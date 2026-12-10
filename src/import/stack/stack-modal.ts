@@ -37,12 +37,25 @@ import {
 	STACK_PROFILES, CUSTOM_PROFILE_LABEL, CUSTOM_PROFILE_DESCRIPTION, applyProfile, availableOptionalMappings, newMappingForm, profileOf,
 	type StackProfileId, type StackSelection,
 } from './stack-model';
+import {
+	commitSavedStackBuildFileSession,
+	exportGuidedSelectionToStackFile,
+	saveStackBuildFileSession,
+	summarizeStackBuildFile,
+	updateStackBuildFileMetadata,
+	type GuidedFrameworkSourceRef,
+	type GuidedMappingSourceRef,
+	type PreparedStackBuildFileSave,
+	type StackBuildFileSession,
+} from './stack-file-session';
+import { OpenBuildFileModal, SaveBuildFileModal } from './stack-build-file-modals';
 
 export class StackSetupModal extends Modal {
 	private stackSelection: StackSelection = {
 		...DEFAULT_STACK_SELECTION, chosen: [...DEFAULT_STACK_SELECTION.chosen], optionalMappings: [],
 	};
-	private screen: 'picker' | 'checklist' | 'recognize' | 'review' | 'complete' = 'picker';
+	private screen: 'picker' | 'checklist' | 'recognize' | 'review' | 'complete' | 'build-file' = 'picker';
+	private buildFileSession: StackBuildFileSession | null = null;
 	private sourceFiles = new Map<string, TFile>();
 	private sourceViews: StackSource[] = [];
 	private recognition: StackRecognition = recognizeStackSources([], []);
@@ -91,23 +104,235 @@ export class StackSetupModal extends Modal {
 	}
 
 	onOpen(): void { this.render(); }
-	onClose(): void { this.runMappingForm = null; this.contentEl.empty(); this.onChanged?.(); }
+	onClose(): void { this.runMappingForm = null; this.buildFileSession = null; this.contentEl.empty(); this.onChanged?.(); }
 
 	private render(): void {
 		const root = this.contentEl;
 		root.empty();
 		root.addClass('crosswalker-stack-content');
-		if (this.screen === 'picker') this.renderPicker(root);
+		if (this.screen === 'build-file') this.renderBuildFile(root);
+		else if (this.screen === 'picker') this.renderPicker(root);
 		else if (this.screen === 'checklist') this.renderChecklist(root);
 		else if (this.screen === 'recognize') this.renderRecognition(root);
 		else if (this.screen === 'review') this.renderReview(root);
 		else this.renderComplete(root);
 	}
 
+	private openBuildFileDialog(): void {
+		new OpenBuildFileModal(this.app, (session) => {
+			this.buildFileSession = session;
+			this.error = '';
+			this.screen = 'build-file';
+			this.render();
+		}).open();
+	}
+
+	private prepareGuidedBuildFileSave(): PreparedStackBuildFileSave {
+		const slots = frameworkSlots(this.stackSelection);
+		const frameworkSources: Record<string, GuidedFrameworkSourceRef> = {};
+		for (const slot of slots) {
+			const fill = this.recognition.fills.find((item) => item.slot.ontology === slot.ontology);
+			if (!fill) continue;
+			const destination = recognizedDestination(
+				slot.entry,
+				outputRootPath(this.plugin.settings),
+				evidenceJunctionFolder(this.plugin.settings),
+			) ?? outputRootPath(this.plugin.settings);
+			frameworkSources[slot.ontology] = {
+				path: fill.source.path,
+				destination,
+				...(fill.table ? { sheet: fill.table } : {}),
+				headerRow: fill.headerRow,
+			};
+		}
+
+		const mappingSources: Record<string, GuidedMappingSourceRef> = {};
+		const mappingForms: Record<string, MappingForm> = {};
+		for (const mapping of activeMappings(this.stackSelection, slots)) {
+			if (mapping.kind === 'from-slot') continue;
+			mappingForms[mapping.id] = this.mappingFormFor(mapping);
+			const fill = this.recognition.mappingFills.find((item) => item.mapping.id === mapping.id);
+			if (fill) {
+				mappingSources[mapping.id] = {
+					path: fill.source.path,
+					destination: `_crosswalker/mappings/${mapping.from}-to-${mapping.to}`,
+				};
+			}
+		}
+
+		return exportGuidedSelectionToStackFile({
+			selection: this.stackSelection,
+			label: this.stackLabel,
+			frameworkSources,
+			mappingSources,
+			mappingForms,
+			runMappingForm: this.runMappingForm,
+			defaultMappingForm: this.plugin.settings.defaultMappingForm,
+		});
+	}
+
+	private saveBuildFileDialog(): void {
+		let prepared: PreparedStackBuildFileSave;
+		try {
+			prepared = this.buildFileSession
+				? saveStackBuildFileSession(this.buildFileSession)
+				: this.prepareGuidedBuildFileSave();
+		} catch (error) {
+			this.error = error instanceof Error ? error.message : 'Could not save this build file.';
+			this.render();
+			return;
+		}
+		this.error = '';
+		new SaveBuildFileModal(this.app, prepared, this.buildFileSession?.vaultPath, (result) => {
+			if (this.buildFileSession) {
+				this.buildFileSession = commitSavedStackBuildFileSession(this.buildFileSession, result.stack, result.vaultPath);
+			}
+			this.error = '';
+			this.render();
+		}).open();
+	}
+
+	private renderBuildFile(root: HTMLElement): void {
+		const session = this.buildFileSession;
+		if (!session) {
+			this.screen = 'picker';
+			this.renderPicker(root);
+			return;
+		}
+		const doc = session.document;
+		const summary = summarizeStackBuildFile(session.loaded);
+
+		root.createEl('h2', { text: 'Build file' });
+		root.createEl('p', {
+			text: 'Portable v0 .stack.json build file. All steps, IDs, order, references, and conditions stay intact on save.',
+		});
+
+		const scroll = root.createDiv({ cls: 'crosswalker-stack-scroll crosswalker-build-file-scroll' });
+		scroll.createDiv({
+			cls: 'crosswalker-stack-muted crosswalker-build-file-origin',
+			text: session.vaultPath
+				? `Opened from vault: ${session.vaultPath}`
+				: `Opened from file: ${session.sourceName}`,
+		});
+
+		if (this.error) {
+			scroll.createDiv({ cls: 'crosswalker-stack-warning', text: this.error });
+		}
+
+		new Setting(scroll).setName('Build metadata').setHeading();
+		new Setting(scroll)
+			.setName('Build ID')
+			.setDesc('Unique identifier for this portable build file.')
+			.addText((text) => text
+				.setValue(doc.id)
+				.onChange((value) => {
+					if (!this.buildFileSession) return;
+					this.buildFileSession = updateStackBuildFileMetadata(this.buildFileSession, { id: value });
+					this.error = '';
+				}));
+		new Setting(scroll)
+			.setName('Label')
+			.setDesc('Human-readable display name for this stack.')
+			.addText((text) => text
+				.setValue(doc.label)
+				.onChange((value) => {
+					if (!this.buildFileSession) return;
+					this.buildFileSession = updateStackBuildFileMetadata(this.buildFileSession, { label: value });
+					this.error = '';
+				}));
+		new Setting(scroll)
+			.setName('Description')
+			.setDesc('Summary of what this build file creates.')
+			.addTextArea((area) => area
+				.setValue(doc.description)
+				.onChange((value) => {
+					if (!this.buildFileSession) return;
+					this.buildFileSession = updateStackBuildFileMetadata(this.buildFileSession, { description: value });
+					this.error = '';
+				}));
+		new Setting(scroll)
+			.setName('Public stack')
+			.setDesc('Restricts logical paths and folders to public-domain, openly licensed, or synthetic content.')
+			.addToggle((toggle) => toggle
+				.setValue(doc.public)
+				.onChange((value) => {
+					if (!this.buildFileSession) return;
+					this.buildFileSession = updateStackBuildFileMetadata(this.buildFileSession, { public: value });
+					this.error = '';
+				}));
+
+		new Setting(scroll).setName('Logical inputs').setHeading();
+		scroll.createDiv({
+			cls: 'crosswalker-stack-muted',
+			text: 'Logical references only. Host paths, source file bytes, and vault run history are never saved.',
+		});
+		if (summary.inputs.all.length === 0) {
+			scroll.createDiv({ cls: 'crosswalker-stack-muted', text: 'No external input files declared.' });
+		} else {
+			for (const item of summary.inputs.all) {
+				const row = scroll.createDiv({ cls: 'crosswalker-build-file-input-row' });
+				row.createSpan({ cls: 'crosswalker-build-file-code', text: item.path });
+				row.createSpan({
+					cls: 'crosswalker-stack-muted',
+					text: `${item.root} root, ${item.required ? 'required' : 'optional'}`,
+				});
+			}
+		}
+
+		if (summary.guardMarker) {
+			new Setting(scroll).setName('Replacement guard').setHeading();
+			const guardRow = scroll.createDiv({ cls: 'crosswalker-stack-result' });
+			guardRow.createDiv({ cls: 'crosswalker-stack-choice-title', text: summary.guardMarker });
+			guardRow.createDiv({ cls: 'crosswalker-stack-muted', text: 'Read-only guard marker preserved unchanged on save.' });
+		}
+
+		new Setting(scroll).setName(`Steps (${summary.steps.length})`).setHeading();
+		for (const step of summary.steps) {
+			const row = scroll.createDiv({
+				cls: 'crosswalker-stack-result crosswalker-build-file-step',
+				attr: {
+					'data-step-id': step.id,
+					'data-step-kind': step.kind,
+					'data-step-readonly': 'true',
+				},
+			});
+			const header = row.createDiv({ cls: 'crosswalker-build-file-step-header' });
+			header.createSpan({ cls: 'crosswalker-stack-number', text: String(step.index) });
+			header.createSpan({ cls: 'crosswalker-build-file-kind', text: step.kindLabel });
+			header.createSpan({ cls: 'crosswalker-stack-choice-title', text: step.title });
+			header.createSpan({ cls: 'crosswalker-build-file-badge', text: 'Read-only' });
+			row.createDiv({ cls: 'crosswalker-stack-muted crosswalker-build-file-code', text: `ID: ${step.id}` });
+			for (const detail of step.details) {
+				row.createDiv({ cls: 'crosswalker-stack-muted', text: detail });
+			}
+		}
+
+		const footer = root.createDiv({ cls: 'crosswalker-stack-footer' });
+		new Setting(footer)
+			.addButton((button) => button.setButtonText('Return to guided setup').onClick(() => {
+				this.buildFileSession = null;
+				this.error = '';
+				this.screen = 'picker';
+				this.render();
+			}))
+			.addButton((button) => button.setButtonText('Open build file').onClick(() => {
+				this.openBuildFileDialog();
+			}))
+			.addButton((button) => button.setButtonText('Save build file').setCta().onClick(() => {
+				this.saveBuildFileDialog();
+			}));
+	}
+
 	private renderPicker(root: HTMLElement): void {
 		root.createEl('h2', { text: 'Set up a framework stack' });
 		root.createEl('p', { text: 'Pick the frameworks your team works with. Crosswalker adds the mappings that connect them.' });
 		const scroll = root.createDiv({ cls: 'crosswalker-stack-scroll' });
+		new Setting(scroll)
+			.setName('Portable build file')
+			.setDesc('Open or save a portable v0 .stack.json build file with all steps and conditions preserved.')
+			.addButton((button) => button.setButtonText('Open build file').onClick(() => this.openBuildFileDialog()))
+			.addButton((button) => button.setButtonText('Save build file').onClick(() => this.saveBuildFileDialog()));
+		if (this.error) scroll.createDiv({ cls: 'crosswalker-stack-warning', text: this.error });
 		scroll.createEl('h3', { text: 'Frameworks' });
 		const slots = frameworkSlots(this.stackSelection);
 		const chosen = new Set(this.stackSelection.chosen);
@@ -175,7 +400,7 @@ export class StackSetupModal extends Modal {
 		const footer = root.createDiv({ cls: 'crosswalker-stack-footer' });
 		new Setting(footer).addButton((button) => button.setButtonText('Cancel').onClick(() => this.close()))
 			.addButton((button) => button.setButtonText('Next: download checklist').setCta()
-				.setDisabled(slots.length === 0).onClick(() => { this.screen = 'checklist'; this.render(); }));
+				.setDisabled(slots.length === 0).onClick(() => { this.error = ''; this.screen = 'checklist'; this.render(); }));
 	}
 
 	/**
@@ -707,7 +932,9 @@ export class StackSetupModal extends Modal {
 			text: this.counting ? 'Counting files...' : this.stackPlan ? stackPlanSummary(this.stackPlan) : 'Count pending.' });
 		const footer = root.createDiv({ cls: 'crosswalker-stack-footer' });
 		new Setting(footer).addButton((button) => button.setButtonText('Back').setDisabled(this.busy)
-			.onClick(() => { this.screen = 'recognize'; this.render(); }))
+			.onClick(() => { this.error = ''; this.screen = 'recognize'; this.render(); }))
+			.addButton((button) => button.setButtonText('Save build file').setDisabled(this.busy)
+				.onClick(() => this.saveBuildFileDialog()))
 			.addButton((button) => button.setButtonText(this.stackPlan && !stackPlanTotal(this.stackPlan) && !this.stackPlan.failed ? 'Nothing to write'
 				: this.stackPlan ? `Import stack (${this.stackPlan.totals.newFiles.exact && this.stackPlan.totals.rewrites.exact && !this.stackPlan.failed ? '' : '~'}${stackPlanTotal(this.stackPlan).toLocaleString()} files)` : 'Counting files...').setCta()
 				.setDisabled(this.busy || this.counting || !this.stackPlan || (!stackPlanTotal(this.stackPlan) && !this.stackPlan.failed))
@@ -912,6 +1139,12 @@ export class StackSetupModal extends Modal {
 			root.createEl('p', { text: 'Links to left-out enhancements or diagnostic statements stay unlinked on purpose. Import a new set with everything as notes to create those targets.' });
 		}
 		const scroll = root.createDiv({ cls: 'crosswalker-stack-scroll' });
+		new Setting(scroll)
+			.setName('Portable build file')
+			.setDesc('Open or save a portable v0 .stack.json build file with all steps and conditions preserved.')
+			.addButton((button) => button.setButtonText('Open build file').onClick(() => this.openBuildFileDialog()))
+			.addButton((button) => button.setButtonText('Save build file').onClick(() => this.saveBuildFileDialog()));
+		if (this.error) scroll.createDiv({ cls: 'crosswalker-stack-warning', text: this.error });
 		scroll.createEl('h3', { text: 'Frameworks' });
 		for (const item of this.completed) {
 			const row = scroll.createDiv({ cls: 'crosswalker-stack-result' });
