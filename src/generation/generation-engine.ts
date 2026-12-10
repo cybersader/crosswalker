@@ -5376,7 +5376,7 @@ async function applyEnrichment(
 	//    concept). `patch.children` → managed `children` frontmatter array
 	//    (children_lists); `patch.hubChildren` → the managed body "Contents"
 	//    section (level_hubs='notes', hosted folders — module doc step 4.5).
-	const patchByPath = new Map<string, { children?: string[]; hubChildren?: string[]; parent?: { curie: string; label: string } }>();
+	const patchByPath = new Map<string, { children?: string[]; hubChildren?: string[]; parent?: { curie: string; label: string; link: string } }>();
 	for (const [path, parent] of enrichment.parentByPath) {
 		patchByPath.set(path, { ...(patchByPath.get(path) ?? {}), parent });
 	}
@@ -5434,7 +5434,7 @@ async function applyEnrichment(
 		const frontmatter = {
 			...rest,
 			...(patch.children ? { children: patch.children } : {}),
-			...(projectedParentKeys.includes('parent') ? { parent: `[[${patch.parent!.label}]]` } : {}),
+			...(projectedParentKeys.includes('parent') ? { parent: patch.parent!.link } : {}),
 			...(projectedParentKeys.includes('parent_curie') ? { parent_curie: patch.parent!.curie } : {}),
 			...(projectedParentKeys.length > 0 ? { [ENGINE_MANAGED_KEYS]: projectedParentKeys } : {}),
 			...(_crosswalker !== undefined ? { _crosswalker } : {}),

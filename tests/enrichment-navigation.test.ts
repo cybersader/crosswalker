@@ -48,4 +48,250 @@ describe('enrichment navigation resolves duplicate basenames within the final im
 		expect(root.facetLinks).toEqual(['[[F/Hub|Hub]]']);
 		expect(root.body).toContain('- [[F/Hub|Hub]]');
 	});
+
+	it('keeps unique parent basenames shortened to bare wikilinks for rows and implied concepts', () => {
+		const notes: EnrichNote[] = [{
+			path: 'F/DomainA/CatA/Item1.md',
+			curie: 'test:Item1',
+			frontmatter: {},
+			facets: [],
+			layoutValues: [
+				{ level: 'domain', value: 'DomainA', identity: 'DomainA' },
+				{ level: 'category', value: 'CatA', identity: 'CatA' },
+			],
+		}];
+		const result = enrich(notes, {
+			writeSet: writeSet(notes),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true, parent_links: true },
+		});
+		expect(result.parentByPath.get('F/DomainA/CatA/Item1.md')).toEqual({
+			curie: 'test:CatA',
+			label: 'CatA',
+			link: '[[CatA]]',
+		});
+		const domain = result.impliedConcepts.find((hub) => hub.path === 'F/DomainA/DomainA.md')!;
+		const category = result.impliedConcepts.find((hub) => hub.path === 'F/DomainA/CatA/CatA.md')!;
+		expect(domain.frontmatter.children).toEqual(['[[CatA]]']);
+		expect(category.frontmatter.parent).toBe('[[DomainA]]');
+		expect(category.frontmatter.parent_curie).toBe('test:DomainA');
+		expect(category.frontmatter.children).toEqual(['[[Item1]]']);
+	});
+
+	it('qualifies colliding parent basenames consistently across parent and children links', () => {
+		const notes: EnrichNote[] = [
+			{
+				path: 'F/DirA/Shared/LeafA.md',
+				curie: 'test:LeafA',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirA', identity: 'DirA' },
+					{ level: 'group', value: 'Shared', identity: 'DirA-Shared' },
+				],
+			},
+			{
+				path: 'F/DirA/Shared/SubA/ItemA.md',
+				curie: 'test:ItemA',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirA', identity: 'DirA' },
+					{ level: 'group', value: 'Shared', identity: 'DirA-Shared' },
+					{ level: 'sub', value: 'SubA', identity: 'SubA' },
+				],
+			},
+			{
+				path: 'F/DirB/Shared/LeafB.md',
+				curie: 'test:LeafB',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirB', identity: 'DirB' },
+					{ level: 'group', value: 'Shared', identity: 'DirB-Shared' },
+				],
+			},
+			{
+				path: 'F/DirB/Shared/SubB/ItemB.md',
+				curie: 'test:ItemB',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirB', identity: 'DirB' },
+					{ level: 'group', value: 'Shared', identity: 'DirB-Shared' },
+					{ level: 'sub', value: 'SubB', identity: 'SubB' },
+				],
+			},
+		];
+		const run = (batch: EnrichNote[]) => enrich(batch, {
+			writeSet: writeSet(batch),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true, parent_links: true },
+		});
+		const result = run(notes);
+
+		expect(result.parentByPath.get('F/DirA/Shared/LeafA.md')).toEqual({
+			curie: 'test:DirA-Shared',
+			label: 'Shared',
+			link: '[[F/DirA/Shared/Shared|Shared]]',
+		});
+		expect(result.parentByPath.get('F/DirB/Shared/LeafB.md')).toEqual({
+			curie: 'test:DirB-Shared',
+			label: 'Shared',
+			link: '[[F/DirB/Shared/Shared|Shared]]',
+		});
+		expect(result.parentByPath.get('F/DirA/Shared/SubA/ItemA.md')?.link).toBe('[[SubA]]');
+		expect(result.parentByPath.get('F/DirB/Shared/SubB/ItemB.md')?.link).toBe('[[SubB]]');
+
+		const dirA = result.impliedConcepts.find((hub) => hub.path === 'F/DirA/DirA.md')!;
+		const dirB = result.impliedConcepts.find((hub) => hub.path === 'F/DirB/DirB.md')!;
+		const sharedA = result.impliedConcepts.find((hub) => hub.path === 'F/DirA/Shared/Shared.md')!;
+		const sharedB = result.impliedConcepts.find((hub) => hub.path === 'F/DirB/Shared/Shared.md')!;
+		const subA = result.impliedConcepts.find((hub) => hub.path === 'F/DirA/Shared/SubA/SubA.md')!;
+		const subB = result.impliedConcepts.find((hub) => hub.path === 'F/DirB/Shared/SubB/SubB.md')!;
+
+		expect(dirA.frontmatter.children).toEqual(['[[F/DirA/Shared/Shared|Shared]]']);
+		expect(dirB.frontmatter.children).toEqual(['[[F/DirB/Shared/Shared|Shared]]']);
+		expect(sharedA.frontmatter.parent).toBe('[[DirA]]');
+		expect(sharedB.frontmatter.parent).toBe('[[DirB]]');
+		expect(subA.frontmatter.parent).toBe('[[F/DirA/Shared/Shared|Shared]]');
+		expect(subA.frontmatter.parent_curie).toBe('test:DirA-Shared');
+		expect(subB.frontmatter.parent).toBe('[[F/DirB/Shared/Shared|Shared]]');
+		expect(subB.frontmatter.parent_curie).toBe('test:DirB-Shared');
+
+		expect(run([...notes].reverse())).toEqual(result);
+	});
+
+	it('qualifies colliding hosted parent folders and resolves each folder to its own host', () => {
+		const notes: EnrichNote[] = [
+			{
+				path: 'F/DirA/Shared/Shared.md',
+				curie: 'test:DirA-Shared',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirA', identity: 'DirA' },
+					{ level: 'group', value: 'Shared' },
+				],
+			},
+			{
+				path: 'F/DirA/Shared/ChildA.md',
+				curie: 'test:ChildA',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirA', identity: 'DirA' },
+					{ level: 'group', value: 'Shared' },
+				],
+			},
+			{
+				path: 'F/DirB/Shared/Shared.md',
+				curie: 'test:DirB-Shared',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirB', identity: 'DirB' },
+					{ level: 'group', value: 'Shared' },
+				],
+			},
+			{
+				path: 'F/DirB/Shared/ChildB.md',
+				curie: 'test:ChildB',
+				frontmatter: {},
+				facets: [],
+				layoutValues: [
+					{ level: 'dir', value: 'DirB', identity: 'DirB' },
+					{ level: 'group', value: 'Shared' },
+				],
+			},
+		];
+		const result = enrich(notes, {
+			writeSet: writeSet(notes),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true, parent_links: true },
+		});
+		expect(result.parentByPath.get('F/DirA/Shared/ChildA.md')).toEqual({
+			curie: 'test:DirA-Shared',
+			label: 'Shared',
+			link: '[[F/DirA/Shared/Shared|Shared]]',
+		});
+		expect(result.parentByPath.get('F/DirB/Shared/ChildB.md')).toEqual({
+			curie: 'test:DirB-Shared',
+			label: 'Shared',
+			link: '[[F/DirB/Shared/Shared|Shared]]',
+		});
+		expect(result.childrenByPath.get('F/DirA/Shared/Shared.md')).toEqual(['[[ChildA]]']);
+		expect(result.childrenByPath.get('F/DirB/Shared/Shared.md')).toEqual(['[[ChildB]]']);
+	});
+});
+
+describe('re-import parent reader resolves parent_curie and full path targets accurately', () => {
+	it('resolves path-qualified parent links without falling back to first-match basename', () => {
+		const notes: EnrichNote[] = [
+			note('F/DirA/Parent.md', 'test:a-parent'),
+			note('F/DirB/Parent.md', 'test:b-parent'),
+			{ path: 'F/DirA/ChildA.md', curie: 'test:a-child', frontmatter: { parent: '[[F/DirA/Parent|Parent]]' }, facets: [] },
+			{ path: 'F/DirB/ChildB.md', curie: 'test:b-child', frontmatter: { parent: '[[F/DirB/Parent.md|Parent]]' }, facets: [] },
+		];
+		const result = enrich(notes, {
+			writeSet: writeSet(notes),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true },
+		});
+		expect(result.childrenByPath.get('F/DirA/Parent.md')).toEqual(['[[ChildA]]']);
+		expect(result.childrenByPath.get('F/DirB/Parent.md')).toEqual(['[[ChildB]]']);
+	});
+
+	it('uses parent_curie as primary authority even when parent basenames collide or links disagree', () => {
+		const notes: EnrichNote[] = [
+			note('F/DirA/Parent.md', 'test:a-parent'),
+			note('F/DirB/Parent.md', 'test:b-parent'),
+			{
+				path: 'F/DirB/ChildB.md',
+				curie: 'test:b-child',
+				frontmatter: { parent: '[[Parent]]', parent_curie: 'test:b-parent' },
+				facets: [],
+			},
+			{
+				path: 'F/DirA/ChildA.md',
+				curie: 'test:a-child',
+				frontmatter: { parent: '[[F/DirB/Parent|Parent]]', parent_curie: 'test:a-parent' },
+				facets: [],
+			},
+		];
+		const result = enrich(notes, {
+			writeSet: writeSet(notes),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true },
+		});
+		expect(result.childrenByPath.get('F/DirA/Parent.md')).toEqual(['[[ChildA]]']);
+		expect(result.childrenByPath.get('F/DirB/Parent.md')).toEqual(['[[ChildB]]']);
+	});
+
+	it('refuses ambiguous bare parent links, mismatched path-qualified links, and unresolved parent_curie', () => {
+		const notes: EnrichNote[] = [
+			note('F/DirA/Parent.md', 'test:a-parent'),
+			note('F/DirB/Parent.md', 'test:b-parent'),
+			{ path: 'F/DirC/Ambiguous.md', curie: 'test:c1', frontmatter: { parent: '[[Parent]]' }, facets: [] },
+			{ path: 'F/DirC/MissingPath.md', curie: 'test:c2', frontmatter: { parent: '[[F/Missing/Parent|Parent]]' }, facets: [] },
+			{
+				path: 'F/DirC/MissingCurie.md',
+				curie: 'test:c3',
+				frontmatter: { parent: '[[F/DirA/Parent|Parent]]', parent_curie: 'test:missing' },
+				facets: [],
+			},
+		];
+		const result = enrich(notes, {
+			writeSet: writeSet(notes),
+			ontology: 'test',
+			rootFolder: 'F',
+			config: { children_lists: true },
+		});
+		expect(result.childrenByPath.size).toBe(0);
+	});
 });

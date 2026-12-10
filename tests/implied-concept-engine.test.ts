@@ -637,4 +637,48 @@ describe('implied concept notes', () => {
 		expect(files.get(path)).toContain('User prose.');
 		expect(refreshed.orphans ?? []).toEqual([]);
 	});
+
+	it('qualifies colliding parent basenames in note patches and implied concepts and round-trips on re-import', async () => {
+		const { app, files } = vault();
+		const nested: Recipe = {
+			recipe: 'synthetic-colliding-parents',
+			source: { ontology: 'synthetic', levels: ['branch', 'group', 'item'] },
+			target: {
+				layout: [
+					{ level: 'branch', mechanism: 'folder', template: '{branch}', implied_concept: true },
+					{ level: 'group', mechanism: 'folder', template: '{group}', implied_concept: { identity: '{branch}-{group}' } },
+					{ level: 'item', mechanism: 'file', template: '{id}.md' },
+				],
+			},
+		};
+		const rows = [
+			{ branch: 'DirA', group: 'Shared', id: 'A-1' },
+			{ branch: 'DirB', group: 'Shared', id: 'B-1' },
+		];
+		const parsed: ParsedData = { columns: ['branch', 'group', 'id'], rows, rowCount: rows.length };
+		const first = await run(app, nested, parsed, 'replace', 'new');
+		expect(first.errors).toEqual([]);
+
+		expect(fm(files.get(`${base}/DirA/Shared/A-1.md`)!).parent).toBe(`[[${base}/DirA/Shared/Shared|Shared]]`);
+		expect(fm(files.get(`${base}/DirA/Shared/A-1.md`)!).parent_curie).toBe('synthetic:DirA-Shared');
+		expect(fm(files.get(`${base}/DirB/Shared/B-1.md`)!).parent).toBe(`[[${base}/DirB/Shared/Shared|Shared]]`);
+		expect(fm(files.get(`${base}/DirB/Shared/B-1.md`)!).parent_curie).toBe('synthetic:DirB-Shared');
+
+		expect(fm(files.get(`${base}/DirA/DirA.md`)!).children).toEqual([`[[${base}/DirA/Shared/Shared|Shared]]`]);
+		expect(fm(files.get(`${base}/DirB/DirB.md`)!).children).toEqual([`[[${base}/DirB/Shared/Shared|Shared]]`]);
+		expect(fm(files.get(`${base}/DirA/Shared/Shared.md`)!).parent).toBe('[[DirA]]');
+		expect(fm(files.get(`${base}/DirB/Shared/Shared.md`)!).parent).toBe('[[DirB]]');
+		expect(fm(files.get(`${base}/DirA/Shared/Shared.md`)!).children).toEqual(['[[A-1]]']);
+		expect(fm(files.get(`${base}/DirB/Shared/Shared.md`)!).children).toEqual(['[[B-1]]']);
+
+		const normalizeTs = (m: Map<string, string>) => new Map(
+			[...m.entries()].map(([k, v]) => [k, v.replace(/produced_at: "[^"]*"/g, 'produced_at: "<ts>"')]),
+		);
+		const snapshot = normalizeTs(files);
+		const setId = fm(files.get(`${base}/DirA/Shared/A-1.md`)!)._crosswalker.import_set.id;
+		const second = await run(app, nested, parsed, 'replace', { id: setId });
+		expect(second.errors).toEqual([]);
+		expect(second.orphans ?? []).toEqual([]);
+		expect(normalizeTs(files)).toEqual(snapshot);
+	});
 });
