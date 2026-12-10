@@ -24,9 +24,18 @@ export interface InProcessWorker extends Tier2WorkerEndpoint {
 	readonly terminated: boolean;
 	/** Simulate the Worker crashing: fires `onerror` and stops delivering. */
 	crash(message: string): void;
+	/** Simulate a channel deserialization failure: fires `onmessageerror` and stops delivering. */
+	messageError(): void;
+	/** Simulate a broken channel / closed port: future `postMessage` calls throw `error`. */
+	failPostMessage(error: Error): void;
 	/** Hold replies until `release()`; lets a test pile up concurrent requests. */
 	hold(): void;
 	release(): void;
+}
+
+export interface InProcessWorkerFactoryOptions {
+	/** Optional hook called synchronously whenever a new Worker is constructed. */
+	onCreate?: (worker: InProcessWorker, index: number) => void;
 }
 
 export interface InProcessWorkerFactory extends Tier2WorkerFactory {
@@ -34,11 +43,12 @@ export interface InProcessWorkerFactory extends Tier2WorkerFactory {
 	readonly created: InProcessWorker[];
 }
 
-export function createInProcessWorkerFactory(): InProcessWorkerFactory {
+export function createInProcessWorkerFactory(options: InProcessWorkerFactoryOptions = {}): InProcessWorkerFactory {
 	const created: InProcessWorker[] = [];
 	const factory = (() => {
 		let terminated = false;
 		let held = false;
+		let postMessageError: Error | null = null;
 		const heldReplies: Tier2WorkerResponse[] = [];
 		const sent: Tier2WorkerRequest[] = [];
 
@@ -56,9 +66,11 @@ export function createInProcessWorkerFactory(): InProcessWorkerFactory {
 		const endpoint: InProcessWorker = {
 			onmessage: null,
 			onerror: null,
+			onmessageerror: null,
 			sent,
 			get terminated() { return terminated; },
 			postMessage(message: unknown): void {
+				if (postMessageError) throw postMessageError;
 				if (terminated) return;
 				const request = clone(message) as Tier2WorkerRequest;
 				sent.push(request);
@@ -74,6 +86,14 @@ export function createInProcessWorkerFactory(): InProcessWorkerFactory {
 				terminated = true;
 				onerror?.({ message });
 			},
+			messageError(): void {
+				const onmessageerror = endpoint.onmessageerror;
+				terminated = true;
+				onmessageerror?.({});
+			},
+			failPostMessage(error: Error): void {
+				postMessageError = error;
+			},
 			hold(): void {
 				held = true;
 			},
@@ -82,7 +102,9 @@ export function createInProcessWorkerFactory(): InProcessWorkerFactory {
 				for (const reply of heldReplies.splice(0)) deliver(reply);
 			},
 		};
+		const index = created.length;
 		created.push(endpoint);
+		options.onCreate?.(endpoint, index);
 		return endpoint;
 	}) as InProcessWorkerFactory;
 	Object.defineProperty(factory, 'created', { get: () => created });

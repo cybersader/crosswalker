@@ -58,7 +58,7 @@ import { legacyConfigToRecipe } from './generation/legacy-recipe-shim';
 import { mergeFrontmatter, computeManagedKeys } from './generation/frontmatter-merge';
 import { buildProvenance } from './generation/provenance';
 import { generateNotes, generateFromRecipe } from './generation/generation-engine';
-import { openSidecar, clearSidecar, shutdownSidecarHost, lastSidecarInfo, searchIndexStatusLine, type SidecarHandle } from './tier2/sidecar';
+import { openSidecar, clearSidecar, shutdownSidecarHost, lastSidecarInfo, searchIndexStatusLine, type SidecarHandle, type SidecarRecoveryEvent } from './tier2/sidecar';
 import { copyTextWithFallback } from './utils/clipboard';
 import { runEvidenceReportCommand } from './views/evidence-report-command';
 import { runHousekeepingRebaselineCommand } from './views/rebaseline-housekeeping';
@@ -242,6 +242,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				// path-shaped setting is, and cannot disagree with the path the clear
 				// command below hands to the pool.
 				sidecarPath: tier2SidecarPath(this.settings),
+				onRecovered: (event) => this.handleTier2Recovered(event),
 			});
 			// Cache BEFORE any projection below, so the reprojection path cannot
 			// re-enter this function and open a second handle.
@@ -279,6 +280,29 @@ export default class CrosswalkerPlugin extends Plugin {
 
 		return handle;
 	};
+
+	private handleTier2Recovered(event: SidecarRecoveryEvent): void {
+		this.debug?.warn(
+			'tier2',
+			event.outcome === 'reopened' ? 'worker-recovered' : 'worker-fallback-memory',
+			event.outcome === 'reopened'
+				? 'Tier 2 search index worker reopened after mid-session crash'
+				: 'Tier 2 search index worker exceeded crash recovery cap; fell back to in-memory sidecar',
+			{
+				attempts: event.attempts,
+				persistent: event.info.persistent,
+				schemaRebuilt: event.schemaRebuilt,
+				reason: event.reason instanceof Error ? event.reason.message : String(event.reason),
+			},
+		);
+		if (event.schemaRebuilt && !this.tier2TeardownInProgress && !this.tier2Unloaded) {
+			void this.runProjection().catch((err) => {
+				this.debug?.error('tier2', 'worker-recovery-reprojection-failed', 'Tier 2 reprojection after worker recovery failed', {
+					error: err instanceof Error ? err.message : String(err),
+				});
+			});
+		}
+	}
 
 	/**
 	 * Run a Tier 1 → Tier 2 projection pass over the vault. Walks every
