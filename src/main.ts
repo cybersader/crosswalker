@@ -539,29 +539,31 @@ export default class CrosswalkerPlugin extends Plugin {
 						}
 					}
 					this.debug.info('view', 'picker-open', 'Recipe picker opened (Layout B+ CREATE flow)');
-					new RecipePickerModal(this.app, this, async (result) => {
-						if (result.action === 'cancel') {
-							this.debug.info('view', 'picker-cancelled', 'Recipe picker cancelled');
-							return;
-						}
-						const applyResult = await applyQueryToNote({
-							app: this.app,
-							file,
-							editor,
-							recipeId: result.recipeId,
-							recipeName: result.recipeName,
-							shape: result.shape,
-							params: result.params,
-							collisionMode: 'auto-suffix', // TODO Phase 4.7: refuse-and-prompt modal for picker entry point
-							debug: this.debug,
-						});
-						if (applyResult.ok) {
-							new Notice(`Created query: ${applyResult.slug}`, 4000);
-						} else if (applyResult.reason === 'slug-collision') {
-							new Notice(`Query name "${applyResult.existingSlug}" already exists. Pick a different name or use a different recipe.`, 8000);
-						} else {
-							new Notice(`Could not apply query: ${applyResult.reason}.`, 6000);
-						}
+					new RecipePickerModal(this.app, this, (result) => {
+						void (async () => {
+							if (result.action === 'cancel') {
+								this.debug.info('view', 'picker-cancelled', 'Recipe picker cancelled');
+								return;
+							}
+							const applyResult = await applyQueryToNote({
+								app: this.app,
+								file,
+								editor,
+								recipeId: result.recipeId,
+								recipeName: result.recipeName,
+								shape: result.shape,
+								params: result.params,
+								collisionMode: 'auto-suffix', // TODO Phase 4.7: refuse-and-prompt modal for picker entry point
+								debug: this.debug,
+							});
+							if (applyResult.ok) {
+								new Notice(`Created query: ${applyResult.slug}`, 4000);
+							} else if (applyResult.reason === 'slug-collision') {
+								new Notice(`Query name "${applyResult.existingSlug}" already exists. Pick a different name or use a different recipe.`, 8000);
+							} else {
+								new Notice(`Could not apply query: ${applyResult.reason}.`, 6000);
+							}
+						})();
 					}, null).open();
 				});
 			},
@@ -609,7 +611,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				await this.debug.withTrace(traceId, async () => {
 					const { EmbedExistingQueryModal } = await import('./views/embed-existing-query-modal');
 					const { insertEmbedAtCursor } = await import('./views/insert-base-block');
-					new EmbedExistingQueryModal(this.app, async (result) => {
+					new EmbedExistingQueryModal(this.app, (result) => {
 						if (result.action === 'cancel') {
 							this.debug.info('view', 'embed-picker-cancelled', 'Embed picker cancelled');
 							return;
@@ -682,7 +684,6 @@ export default class CrosswalkerPlugin extends Plugin {
 						const modal = new Modal(this.app);
 						modal.contentEl.createEl('h2', { text: 'Import a bundled test fixture' });
 						modal.contentEl.createEl('p', {
-							// eslint-disable-next-line obsidianmd/ui/sentence-case -- SSSOM is a domain acronym not in the linter's default acronym list
 							text: 'Populates _crosswalker/mappings/ with junction notes from a realistic SSSOM crosswalk. Useful for end-to-end pivot testing.',
 							cls: 'crosswalker-modal-subtitle',
 						});
@@ -794,7 +795,6 @@ export default class CrosswalkerPlugin extends Plugin {
 				modal.titleEl.setText('Reset imported notes');
 				const c = modal.contentEl;
 				if (groups.length === 0) {
-					// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Crosswalker" is the plugin's proper name
 					c.createEl('p', { text: 'No Crosswalker-generated notes found.', cls: 'crosswalker-modal-subtitle' });
 				} else {
 					c.createEl('p', {
@@ -1218,7 +1218,6 @@ export default class CrosswalkerPlugin extends Plugin {
 		);
 		// Ribbon tooltips carry no plugin context (unlike palette commands,
 		// which Obsidian prefixes with the plugin name), so this one names it.
-		// eslint-disable-next-line obsidianmd/ui/sentence-case -- Crosswalker is the plugin's proper name
 		this.addRibbonIcon('network', 'Open Crosswalker workspace', () => {
 			void this.activateWorkspaceView();
 		});
@@ -1266,7 +1265,6 @@ export default class CrosswalkerPlugin extends Plugin {
 				if (!isImportableExtension(file.extension)) return;
 				menu.addItem((item) => {
 					item
-						// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Crosswalker" is the plugin's proper name
 						.setTitle('Import into vault with Crosswalker')
 						.setIcon('import')
 						.onClick(() => {
@@ -1415,7 +1413,6 @@ export default class CrosswalkerPlugin extends Plugin {
 		const notice = new Notice('', 12000);
 		notice.noticeEl.createEl('div', { text: 'Crosswalker is ready.' });
 		const link = notice.noticeEl.createEl('a', {
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Crosswalker" is the plugin's proper name
 			text: 'Open the Crosswalker workspace to get started',
 			href: '#',
 		});

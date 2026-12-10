@@ -1303,7 +1303,6 @@ export class ImportFlow {
 			}).open();
 		});
 		vaultRow.createEl('span', {
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- CSV/XLSX/JSON are file-format acronyms
 			text: 'Finds CSV, XLSX, and JSON files even when the file explorer hides them.',
 			cls: 'setting-item-description',
 		});
@@ -1322,10 +1321,12 @@ export class ImportFlow {
 			}
 		});
 
-		fileInput.addEventListener('change', async (e) => {
+		fileInput.addEventListener('change', (e) => {
 			const target = e.target as HTMLInputElement;
-			if (target.files && target.files.length > 0) {
-				this.sourceFile = target.files[0];
+			const file = target.files?.[0];
+			if (!file) return;
+			void (async () => {
+				this.sourceFile = file;
 				this.detectFileType();
 				this.resetForNewSource();
 				if (this.sourceType === 'xlsx') {
@@ -1364,7 +1365,7 @@ export class ImportFlow {
 				}
 				this.applyRunAgainBinding();
 				this.renderStep(); // Re-render to show file info
-			}
+			})();
 		});
 
 		const savedRow = container.createEl('div', { cls: 'crosswalker-saved-recipe-row' });
@@ -1469,7 +1470,6 @@ export class ImportFlow {
 					});
 				new Setting(container)
 					.setName('Header row')
-					// eslint-disable-next-line obsidianmd/ui/sentence-case -- Excel is a proper product name in report-approved copy.
 					.setDesc('The spreadsheet row that holds the column names, as numbered in Excel. Raise it to skip banner rows above them.')
 					.addText((t) => {
 						t.setValue(String(this.xlsxHeaderRow + 1));
@@ -1590,23 +1590,27 @@ export class ImportFlow {
 		const actions = row.createEl('div', { cls: 'crosswalker-draft-actions' });
 
 		const resumeBtn = actions.createEl('button', { text: 'Resume', cls: 'mod-cta' });
-		resumeBtn.addEventListener('click', async () => {
-			await this.hydrateFromDraft(draft);
-			this.renderStep();
+		resumeBtn.addEventListener('click', () => {
+			void (async () => {
+				await this.hydrateFromDraft(draft);
+				this.renderStep();
+			})();
 		});
 
 		const deleteBtn = actions.createEl('button', { text: 'Delete' });
 		deleteBtn.addClass('mod-warning');
-		deleteBtn.addEventListener('click', async () => {
-			try {
-				await this.plugin.draftStore.delete(draft.id);
-				this.availableDrafts = this.availableDrafts.filter(d => d.id !== draft.id);
-				new Notice(`Draft "${draft.name}" deleted.`);
-				this.renderStep();
-			} catch (err) {
-				const msg = err instanceof Error ? err.message : String(err);
-				new Notice(`Failed to delete draft: ${msg}`);
-			}
+		deleteBtn.addEventListener('click', () => {
+			void (async () => {
+				try {
+					await this.plugin.draftStore.delete(draft.id);
+					this.availableDrafts = this.availableDrafts.filter(d => d.id !== draft.id);
+					new Notice(`Draft "${draft.name}" deleted.`);
+					this.renderStep();
+				} catch (err) {
+					const msg = err instanceof Error ? err.message : String(err);
+					new Notice(`Failed to delete draft: ${msg}`);
+				}
+			})();
 		});
 	}
 
@@ -2090,7 +2094,6 @@ export class ImportFlow {
 		}
 		// The two questions every first run asks, answered up front:
 		container.createEl('p', {
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Skip" and "Use as" quote literal control labels
 			text: 'All columns are imported as frontmatter properties by default. Nothing is dropped unless you set it to Skip. Change "Use as" to map a column onto a different vault primitive (folder, filename, link, body); the last column previews the result.',
 			cls: 'setting-item-description'
 		});
@@ -2252,7 +2255,6 @@ export class ImportFlow {
 			const useAsSelect = useAsCell.createEl('select', { cls: 'dropdown' });
 			useAsSelect.createEl('option', { text: 'Frontmatter', attr: { value: 'frontmatter' } });
 			useAsSelect.createEl('option', { text: 'Hierarchy level', attr: { value: 'hierarchy' } });
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- "id" is the literal column-role label
 			useAsSelect.createEl('option', { text: 'Folder tree (from id)', attr: { value: 'folder-tree' } });
 			useAsSelect.createEl('option', { text: 'Note title', attr: { value: 'title' } });
 			useAsSelect.createEl('option', { text: 'Crosswalk link', attr: { value: 'link' } });
@@ -2269,7 +2271,6 @@ export class ImportFlow {
 				value: currentConfig.outputKey,
 				cls: 'crosswalker-key-input'
 			});
-			// eslint-disable-next-line obsidianmd/ui/sentence-case
 			keyInput.placeholder = 'output_key';
 
 			// Live vault preview cell — updates as the role/key change
@@ -3286,7 +3287,7 @@ export class ImportFlow {
 		const head = block.createEl('div', { cls: 'crosswalker-dest-head' });
 		head.createEl('div', { cls: 'crosswalker-dest-label', text: 'Destination' });
 		const revealBtn = head.createEl('button', { cls: 'crosswalker-dest-reveal', text: 'Show in file explorer' });
-		revealBtn.addEventListener('click', () => this.revealDestinationInExplorer());
+		revealBtn.addEventListener('click', () => { void this.revealDestinationInExplorer(); });
 		this.renderDestinationPath(block.createEl('div', { cls: 'crosswalker-dest-pathwrap' }));
 		const refreshing = this.refreshTargetSet();
 		if (refreshing?.root) {
@@ -3310,7 +3311,6 @@ export class ImportFlow {
 		}
 		if (this.destEditing) {
 			const input = wrap.createEl('input', { type: 'text', cls: 'crosswalker-dest-input', value: this.currentOutputPath() });
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- placeholder is an example vault path
 			input.placeholder = 'Frameworks/My import';
 			const commit = () => {
 				const typed = input.value.trim();
@@ -4326,12 +4326,14 @@ export class ImportFlow {
 			const setGone = this.runAgainSetMissing();
 			nextBtn.disabled = this.isParsing || setGone;
 			if (setGone) nextBtn.setAttr('title', STALE_SET_NEXT_HINT);
-			nextBtn.addEventListener('click', async () => {
-				if (await this.validateCurrentStep()) {
-					this.currentStep++;
-					await this.saveDraftNow();
-					this.renderStep();
-				}
+			nextBtn.addEventListener('click', () => {
+				void (async () => {
+					if (await this.validateCurrentStep()) {
+						this.currentStep++;
+						await this.saveDraftNow();
+						this.renderStep();
+					}
+				})();
 			});
 		} else {
 			const generateBtn = container.createEl('button', {
@@ -4366,7 +4368,6 @@ export class ImportFlow {
 	) {
 		if (sample.length > 0) {
 			const wrap = parent.createEl('div', { cls: 'crosswalker-json-sample' });
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- "e.g." abbreviation
 			wrap.createEl('span', { text: 'e.g. ', cls: 'crosswalker-json-sample-lead' });
 			sample.forEach((f, i) => {
 				if (i > 0) wrap.createEl('span', { text: ' · ', cls: 'crosswalker-json-sample-sep' });
@@ -4454,7 +4455,6 @@ export class ImportFlow {
 
 		if (st?.parseError) {
 			const warn = container.createEl('div', { cls: 'crosswalker-json-warning' });
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- "JSON" is a proper-noun acronym
 			warn.createEl('div', { text: "⚠️ This file isn't valid JSON", cls: 'crosswalker-json-warning-title' });
 			warn.createEl('div', { text: st.parseError, cls: 'setting-item-description' });
 		} else if (st && st.rootIsArray) {
@@ -4521,7 +4521,6 @@ export class ImportFlow {
 			cls: 'setting-item-description'
 		});
 		const filterInput = filterBlock.createEl('input', { type: 'text', cls: 'crosswalker-field-input' });
-		// eslint-disable-next-line obsidianmd/ui/sentence-case -- literal filter example
 		filterInput.placeholder = 'e.g. status=active';
 		filterInput.value = this.jsonWhere;
 		filterInput.addEventListener('input', () => { this.jsonWhere = filterInput.value.trim(); });
@@ -4994,7 +4993,6 @@ export class ImportFlow {
 					new Notice(`⚠️ ${n} ${n === 1 ? 'note was' : 'notes were'} left unchanged because Crosswalker could not safely update ${n === 1 ? 'it' : 'them'}. See the results screen.`, 10000);
 				}
 				if (result.created.length === 0 && result.updated.length === 0 && (result.upToDate?.length ?? 0) === 0 && result.skipped.length === 0 && result.errors.length === 0) {
-					// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Note title" and "In the vault" quote literal UI labels
 					new Notice('⚠️ Nothing was generated. Check that the Note title column actually has values (Step 2 "In the vault" preview shows the filename each row would get).', 10000);
 				}
 

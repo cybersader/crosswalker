@@ -18,7 +18,6 @@ export class MappingTablePickerModal extends FuzzySuggestModal<TFile> {
 	/** Open the picker, or explain in a notice when the vault holds no mapping table. */
 	openOrExplain(): void {
 		if (!this.getItems().length) {
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- names the Store as control, its Table choice and the Installed stacks panel
 			new Notice('This vault has no mapping tables. Import a mapping with Store as set to Table, or convert a mapping set to a table from Installed stacks.', 8000);
 			return;
 		}

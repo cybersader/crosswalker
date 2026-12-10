@@ -1,12 +1,3 @@
-/* eslint-disable obsidianmd/ui/sentence-case --
- * UI text in this modal frequently references SSSOM (Simple Standard for
- * Sharing Ontological Mappings — proper-noun acronym, MUST stay all-caps),
- * TSV (proper-noun acronym), BioPortal/OxO/OBO Foundry/Biomappings (product
- * names with canonical casing). The sentence-case rule fires on these
- * legitimate proper nouns; rule-disable is correct here. Per CLAUDE.md
- * convention "Use eslint-disable-next-line for intentional exceptions
- * (e.g., code examples)."
- */
 /**
  * sssom-import-modal.ts — Phase 2 v0.1.6 (per Ch 35)
  *

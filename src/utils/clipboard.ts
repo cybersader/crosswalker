@@ -41,7 +41,6 @@ class CopyTextFallbackModal extends Modal {
 		area.value = this.text;
 		area.readOnly = true;
 		area.rows = 12;
-		area.setCssStyles({ width: '100%', fontFamily: 'var(--font-monospace)' });
 		new Setting(this.contentEl).addButton((button) => button.setButtonText('Close').onClick(() => this.close()));
 		window.setTimeout(() => {
 			area.focus();

@@ -3871,3 +3871,9 @@
 .crosswalker-recognized-card.is-yours {
 	border-color: var(--color-green, var(--interactive-accent));
 }
+
+/* Manual clipboard fallback modal */
+.crosswalker-copy-fallback {
+	width: 100%;
+	font-family: var(--font-monospace);
+}

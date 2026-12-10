@@ -10,12 +10,6 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 3
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
-    },
-    "eslint-comments/require-description": {
-      "count": 1
     }
   },
   "src/config/config-manager.ts": {
@@ -151,9 +145,6 @@
     "@typescript-eslint/no-floating-promises": {
       "count": 3
     },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 5
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 6
     },
@@ -162,12 +153,6 @@
     },
     "@typescript-eslint/restrict-template-expressions": {
       "count": 2
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 10
-    },
-    "eslint-comments/require-description": {
-      "count": 1
     }
   },
   "src/import/mapping/facets.ts": {
@@ -233,12 +218,6 @@
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
-    },
-    "eslint-comments/disable-enable-pair": {
-      "count": 1
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
     }
   },
   "src/import/sssom-importer.ts": {
@@ -252,11 +231,6 @@
   "src/import/sssom-parser.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 3
-    }
-  },
-  "src/import/stack/installed-stacks.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
     }
   },
   "src/import/stack/licensed-workbook-readers.ts": {
@@ -278,21 +252,10 @@
   "src/import/stack/stack-modal.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 4
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
-    },
-    "eslint-comments/require-description": {
-      "count": 1
     }
   },
   "src/import/stack/stack-persistence.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/import/stack/stack-run.ts": {
-    "@typescript-eslint/no-require-imports": {
       "count": 1
     }
   },
@@ -311,14 +274,11 @@
       "count": 4
     },
     "obsidianmd/no-static-styles-assignment": {
-      "count": 2
+      "count": 1
     }
   },
   "src/main.ts": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 2
-    },
-    "@typescript-eslint/no-misused-promises": {
       "count": 2
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
@@ -329,9 +289,6 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 5
     },
     "obsidianmd/no-static-styles-assignment": {
       "count": 2
@@ -368,17 +325,11 @@
     "no-control-regex": {
       "count": 2
     },
-    "no-irregular-whitespace": {
-      "count": 2
-    },
     "no-useless-escape": {
       "count": 1
     }
   },
   "src/settings/settings-tab.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 4
-    },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
@@ -390,12 +341,6 @@
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 5
-    },
-    "eslint-comments/require-description": {
-      "count": 2
     }
   },
   "src/source/expression.ts": {
@@ -511,11 +456,6 @@
       "count": 1
     }
   },
-  "src/ui/vault-file-picker.ts": {
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
-    }
-  },
   "src/utils/debug.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -553,11 +493,6 @@
       "count": 1
     }
   },
-  "src/views/browse-queries-modal.ts": {
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
-    }
-  },
   "src/views/crosswalker-pivot-view.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2
@@ -570,9 +505,6 @@
     },
     "@typescript-eslint/no-unsafe-return": {
       "count": 2
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 2
     }
   },
   "src/views/diff-primitive.ts": {
@@ -581,11 +513,6 @@
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
-    }
-  },
-  "src/views/embed-existing-query-modal.ts": {
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
     }
   },
   "src/views/evidence-link-modal.ts": {
@@ -608,11 +535,6 @@
   },
   "src/views/mapping-review-view.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
-  "src/views/mapping-table-picker.ts": {
-    "eslint-comments/no-restricted-disable": {
       "count": 1
     }
   },
@@ -663,17 +585,6 @@
   "src/views/recipe-parameter-editor.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
-    }
-  },
-  "src/views/recipe-picker-modal.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
-    "eslint-comments/no-restricted-disable": {
-      "count": 1
     }
   },
   "src/views/recipe-templates.ts": {

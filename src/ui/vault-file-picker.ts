@@ -17,7 +17,6 @@ export class VaultImportFilePicker extends FuzzySuggestModal<TFile> {
 	constructor(app: App, onChoose: (file: TFile) => void) {
 		super(app);
 		this.onChoose = onChoose;
-		// eslint-disable-next-line obsidianmd/ui/sentence-case -- CSV/XLSX/JSON are file-format acronyms
 		this.setPlaceholder('Search importable files in this vault (CSV, XLSX, JSON)');
 	}
 

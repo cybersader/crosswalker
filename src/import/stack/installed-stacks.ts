@@ -199,19 +199,21 @@ export function renderInstalledStacks(root: HTMLElement, app: App, plugin: Cross
 		const buttons = card.createDiv({ cls: 'crosswalker-workspace-ontology-actions' });
 		buttons.createEl('button', { text: 'Run again' }).addEventListener('click', () =>
 			new StackSetupModal(app, plugin, stack, redraw).open());
-		buttons.createEl('button', { text: 'Export' }).addEventListener('click', async () => {
-			const json = JSON.stringify(stack, null, 2);
-			try {
-				const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
-				const link = document.createElement('a'); link.href = url; link.download = `crosswalker-stack-${stack.id}.json`;
-				document.body.appendChild(link);
-				link.click(); link.remove();
-				setTimeout(() => URL.revokeObjectURL(url), 0);
-			} catch { new Notice('Could not download this stack. Check download permissions, then try again.'); return; }
-			const outcome = await copyTextWithFallback(app, json, 'Stack definition');
-			new Notice(outcome === 'copied'
-				? 'Stack definition downloaded and copied to the clipboard.'
-				: 'Stack definition downloaded. Its text is open for you to copy.');
+		buttons.createEl('button', { text: 'Export' }).addEventListener('click', () => {
+			void (async () => {
+				const json = JSON.stringify(stack, null, 2);
+				try {
+					const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+					const link = document.createElement('a'); link.href = url; link.download = `crosswalker-stack-${stack.id}.json`;
+					document.body.appendChild(link);
+					link.click(); link.remove();
+					setTimeout(() => URL.revokeObjectURL(url), 0);
+				} catch { new Notice('Could not download this stack. Check download permissions, then try again.'); return; }
+				const outcome = await copyTextWithFallback(app, json, 'Stack definition');
+				new Notice(outcome === 'copied'
+					? 'Stack definition downloaded and copied to the clipboard.'
+					: 'Stack definition downloaded. Its text is open for you to copy.');
+			})();
 		});
 		buttons.createEl('button', { text: 'Delete' }).addEventListener('click', () =>
 			new DeleteStackModal(app, plugin, stack, redraw).open());

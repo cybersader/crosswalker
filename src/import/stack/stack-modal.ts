@@ -145,8 +145,6 @@ export class StackSetupModal extends Modal {
 			if (mapping.versionNote) row.createSpan({ cls: 'crosswalker-stack-muted', text: mapping.versionNote });
 		}
 		if (chosen.has('cri-profile') && chosen.has('nist-800-53') && !endpoints.has(CONNECTOR_ONTOLOGY)) {
-			// NIST and CSF are publisher acronyms, not title-case UI copy.
-			// eslint-disable-next-line obsidianmd/ui/sentence-case
 			scroll.createEl('p', { cls: 'crosswalker-stack-warning', text: 'This profile will not connect to NIST 800-53 through CSF 2.0; tick the connector to restore that route.' });
 		}
 		const optional = MAPPING_PRESETS.filter((mapping) => mapping.optional && endpoints.has(mapping.from) && endpoints.has(mapping.to));
