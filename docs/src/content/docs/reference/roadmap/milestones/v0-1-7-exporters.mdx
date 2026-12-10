@@ -15,7 +15,9 @@ Make the portable parts of the import/export chain explicit without collapsing d
 
 ## Status
 
-🚧 In progress (started 2026-07-12) — exporter first slice ✅; ImportRecipe fidelity foundation ✅ 2026-07-21; recipe library ✅ 2026-10-02; Run again with source/run binding ✅ 2026-10-02; full NIST replay proofs ✅ 2026-10-03; mapping set release record slices 1 and 2 ✅ 2026-10-03 (Track 3 closed). Remaining scope is exporter completion and the OSCAL target-shape decision. Delivery detail lives only in `CHANGELOG.md` `[Unreleased]`. This milestone also tracks nested source records (SchemaVer 1.13.0) and [body projection](/crosswalker/agent-context/zz-log/2026-09-23-body-projection-sections-inside-the-note/) (1.14.0), assigned 2026-09-23 and merged the same day (PR #4), released in prerelease 0.1.2.
+🚧 In progress (started 2026-07-12) — exporter first slice ✅; ImportRecipe fidelity foundation ✅ 2026-07-21; recipe library ✅ 2026-10-02; Run again with source/run binding ✅ 2026-10-02; full NIST replay proofs ✅ 2026-10-03; mapping set release record slices 1 and 2 ✅ 2026-10-03 (Track 3 closed). Exporter acceptance remains open. Delivery detail lives only in `CHANGELOG.md` `[Unreleased]`. This milestone also tracks nested source records (SchemaVer 1.13.0) and [body projection](/crosswalker/agent-context/zz-log/2026-09-23-body-projection-sections-inside-the-note/) (1.14.0), assigned 2026-09-23 and merged the same day (PR #4), released in prerelease 0.1.2.
+
+**Scoped verification, 2026-12-10:** OSCAL selection, schema and endpoint conformance, and the 10K yielding criterion only (`tests/export/oscal-mapping-collection.test.ts`, `tests/export/large-mapping-export.test.ts`). Other acceptance criteria are unchanged.
 
 **Scoped addendum, 2026-09-23** — the Status paragraph and the nested-records scope bullet only. Nested records and body projection were assigned to this milestone; no status symbol, checkbox or success criterion changed.
 
@@ -23,7 +25,7 @@ Make the portable parts of the import/export chain explicit without collapsing d
 
 **Scoped addendum, 2026-09-07** — the Track 2 paragraph below only. Re-checked against the local working tree (`src/import/parsers/xlsx-parser.ts`, `src/generation/hash.ts`, `src/generation/generation-engine.ts`, `src/generation/provenance.ts`) and `CHANGELOG.md` `[Unreleased]`. No status cell, checkbox or success criterion changed, and no other section of this page was re-verified on this date.
 
-**Status last verified:** 2026-10-03 (Status paragraph and Track 2 merge/release wording re-checked against the merge history of `main` and tags 0.1.0 and 0.1.2. Track 3 release record slice 2: checkboxes 4, 5 and 6, the MappingSet success criterion and the STRM and SSSOM round-trip criterion ticked, verified against `spec/recipe.schema.json` SchemaVer 1.18.0, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/export/sssom-exporter.ts`, `src/generation/crosswalk-edge-pass.ts`, `tests/strm-import-roundtrip.test.ts`, `tests/crosswalk-edge-pass.test.ts` and `tests/recipe-crosswalk-mapping-set.test.ts`; real-Obsidian run of `tests/e2e/strm-import.spec.ts` (export, import with the release file, record equality) plus the four updated mapping e2e specs. Slice 1, same day: checkboxes 1 to 3 ticked and notes on 4 and 5, verified against `spec/tier1.schema.json` SchemaVer 1.7.0, `src/mappings/mapping-set.ts`, `src/export/sssom-exporter.ts`, `tests/mapping-set-roundtrip.test.ts` and a real-Obsidian run of `tests/e2e/mapping-set-envelope.spec.ts`. Track 2 replay proofs: the full-source replay checkbox and its two success criteria, verified against `tests/replay-proof-nist.test.ts` and a real-Obsidian run of `tests/e2e/replay-proof-nist.spec.ts` with `CW_SCALE=1`; the library criterion (save, reopen, browse, inspect, export, delete) re-checked against `src/import/recipe-library-modal.ts`. Earlier, 2026-10-02, Track 2: the three run-binding checkboxes and the run-binding success criterion, verified against `src/import/recipe-runs.ts`, `src/generation/managed-equivalence.ts` and real-Obsidian runs of `tests/e2e/recipe-run-again.spec.ts` and `tests/e2e/visual-recipe-library.spec.ts`. Track 1: the three library checkboxes and Gate 2, verified against `src/import/recipe-library.ts`, `src/import/recipe-library-modal.ts` and real-Obsidian runs of `tests/e2e/recipe-library-flow.spec.ts` and `tests/e2e/visual-recipe-library.spec.ts`). Rest of the page last verified 2026-09-06 against `CHANGELOG.md` `[Unreleased]`, `src/main.ts`, `src/export/`, and the targeted real-Obsidian typed-export walkthrough. Typed mapping command wiring is complete; see [CHANGELOG.md — Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present) for measured delivery detail. The parent command/settings task and OSCAL target-shape decision remain open. The per-import-root work merged 2026-09-14 (PR #2) and remains separate from this milestone slice.
+**Status last verified:** 2026-10-03 (Status paragraph and Track 2 merge/release wording re-checked against the merge history of `main` and tags 0.1.0 and 0.1.2. Track 3 release record slice 2: checkboxes 4, 5 and 6, the MappingSet success criterion and the STRM and SSSOM round-trip criterion ticked, verified against `spec/recipe.schema.json` SchemaVer 1.18.0, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/export/sssom-exporter.ts`, `src/generation/crosswalk-edge-pass.ts`, `tests/strm-import-roundtrip.test.ts`, `tests/crosswalk-edge-pass.test.ts` and `tests/recipe-crosswalk-mapping-set.test.ts`; real-Obsidian run of `tests/e2e/strm-import.spec.ts` (export, import with the release file, record equality) plus the four updated mapping e2e specs. Slice 1, same day: checkboxes 1 to 3 ticked and notes on 4 and 5, verified against `spec/tier1.schema.json` SchemaVer 1.7.0, `src/mappings/mapping-set.ts`, `src/export/sssom-exporter.ts`, `tests/mapping-set-roundtrip.test.ts` and a real-Obsidian run of `tests/e2e/mapping-set-envelope.spec.ts`. Track 2 replay proofs: the full-source replay checkbox and its two success criteria, verified against `tests/replay-proof-nist.test.ts` and a real-Obsidian run of `tests/e2e/replay-proof-nist.spec.ts` with `CW_SCALE=1`; the library criterion (save, reopen, browse, inspect, export, delete) re-checked against `src/import/recipe-library-modal.ts`. Earlier, 2026-10-02, Track 2: the three run-binding checkboxes and the run-binding success criterion, verified against `src/import/recipe-runs.ts`, `src/generation/managed-equivalence.ts` and real-Obsidian runs of `tests/e2e/recipe-run-again.spec.ts` and `tests/e2e/visual-recipe-library.spec.ts`. Track 1: the three library checkboxes and Gate 2, verified against `src/import/recipe-library.ts`, `src/import/recipe-library-modal.ts` and real-Obsidian runs of `tests/e2e/recipe-library-flow.spec.ts` and `tests/e2e/visual-recipe-library.spec.ts`). Rest of the page last verified 2026-09-06 against `CHANGELOG.md` `[Unreleased]`, `src/main.ts`, `src/export/`, and the targeted real-Obsidian typed-export walkthrough. Typed mapping command wiring is complete; see [CHANGELOG.md — Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present) for measured delivery detail. The parent command/settings task remains open. The per-import-root work merged 2026-09-14 (PR #2) and remains separate from this milestone slice.
 
 ## Dependencies
 
@@ -34,14 +36,14 @@ Make the portable parts of the import/export chain explicit without collapsing d
 
 **In:**
 - STRM-shaped TSV exporter — produces NIST IR 8278A r1 OLIR template format; Excel-friendly
-- OSCAL JSON exporter — target shape must be selected explicitly before edge emission; no claim that OSCAL Profile itself contains a crosswalk mapping construct
+- [OSCAL 1.2.3 Mapping Collection](/crosswalker/reference/registry/oscal/#in-crosswalker) export for eligible mapping releases
 - SSSOM-flavored TSV (optional, opt-in) — for users who want to share crosswalks with the SSSOM academic ecosystem
 - CSV exporter — any generated framework folder back to a spreadsheet (scope addition, delivered 2026-07-12 ahead of plan)
 - Reusable-configuration library lifecycle — canonical ImportRecipe save/open/browse/inspect/export/delete under `_crosswalker/recipes/import/`
 - Separate source/run binding — recipe reference + recipe hash, exact source-byte hash, parser selectors, destination, and bound parameters; source drift is diagnosed before replay
 - Nested source records and body projection — nested levels become folders, notes, sections inside the parent note, or are left out, set from the Depth dial ([decision log](/crosswalker/agent-context/zz-log/2026-09-23-body-projection-sections-inside-the-note/))
 - Minimal MappingSet portability envelope — stable set identity/version, participants, membership/integrity, provenance/license, canonical SSSOM/STRM round-trip, and inspect/export UI
-- Command palette entries: "Crosswalker: Export STRM TSV", "Export OSCAL JSON" (only after target shape settles), "Export SSSOM TSV"
+- Command palette entries: "Crosswalker: Export STRM TSV", "Export a control mapping collection", "Export SSSOM TSV"
 - Roundtrip test: STRM TSV → import → STRM TSV produces identical bytes (deterministic)
 
 **Out:**
@@ -55,8 +57,8 @@ Make the portable parts of the import/export chain explicit without collapsing d
 - [x] SSSOM TSV exporter — shipped 2026-07-12 as `src/export/sssom-exporter.ts`, reading Tier 1 directly via `src/export/vault-reader.ts` (implementation delta from the sidecar-read plan above; vault is canonical, sidecar not required for export)
 - [x] Round-trip test (SSSOM) — import → export → import, edge sets deep-equal order-independent; the STRM round trip (export, import, export again byte identical) is proved in `tests/strm-import-roundtrip.test.ts` (release record slice 2, 2026-10-03)
 - [x] STRM-shaped typed mapping table exporter — engine and typed-command wiring complete. See [CHANGELOG.md — Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present)
-- [ ] OSCAL JSON exporter — skeleton shipped (`imports` shell real); make an explicit target-shape decision before crosswalk-edge emission. OSCAL 1.1.x Profile has no mapping construct, so the exporter must remain an honest non-implementation unless a valid OSCAL target shape is selected and documented
-- [ ] Command-palette + settings UI — palette commands for CSV (`export-folder-as-csv`), STRM-shaped typed mapping tables (`export-folder-as-typed-mapping-table`), and opt-in SSSOM crosswalk mapping files (`export-folder-as-crosswalk-mapping-file`, gated behind the default-off `enableSssomExport` toggle in Settings → Advanced since "zero GRC adoption" per [Ch 19](/crosswalker/agent-context/zz-research/2026-05-02-challenge-19-overengineering-stress-test/)) are wired; an OSCAL export command (blocked on the target-shape decision above) and any export destination picker remain open. See [CHANGELOG.md — Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present)
+- [x] OSCAL Mapping Collection exporter for eligible releases (2026-12-10)
+- [ ] Command-palette + settings UI — palette commands for CSV (`export-folder-as-csv`), STRM-shaped typed mapping tables (`export-folder-as-typed-mapping-table`), and opt-in SSSOM crosswalk mapping files (`export-folder-as-crosswalk-mapping-file`, gated behind the default-off `enableSssomExport` toggle in Settings → Advanced since "zero GRC adoption" per [Ch 19](/crosswalker/agent-context/zz-research/2026-05-02-challenge-19-overengineering-stress-test/)) are wired; the OSCAL palette command is wired. The export destination picker remains open. See [CHANGELOG.md — Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present)
 - [ ] Validation — exports against published STRM / OSCAL / SSSOM JSON Schemas (not all are formal but where they exist)
 
 ### Track 1 — ImportRecipe / reusable-configuration library lifecycle
@@ -94,9 +96,9 @@ A second slice — [XLSX source-byte provenance](/crosswalker/agent-context/zz-l
 ## Success criteria
 
 - [ ] STRM TSV opens cleanly in Excel; column ordering matches NIST IR 8278A r1
-- [ ] OSCAL target shape is explicitly selected and documented; the chosen representation validates against its published OSCAL schema. If no valid mapping-bearing target is selected, the exporter remains explicitly unsupported rather than emitting misleading JSON
+- [x] OSCAL target selected and validated against the published NIST OSCAL 1.2.3 Mapping Collection JSON Schema (2026-12-10)
 - [ ] SSSOM TSV passes the `sssom-py` validator (optional CI step)
-- [ ] All three exporters handle large vaults (~10K mappings) without UI freeze (cooperative yielding)
+- [x] All three mapping exporters yield during the synthetic 10,000-row notes and table acceptance test (2026-12-10). This measures host heartbeat gaps, not connected-vault performance.
 - [x] STRM and SSSOM round-trip determinism verified at both assertion and MappingSet-envelope levels (release record slice 2, 2026-10-03: `tests/mapping-set-roundtrip.test.ts` and `tests/strm-import-roundtrip.test.ts`; limitation: a typed mapping table cannot carry explicit negations or release lineage (both skipped on export, so such a set always exports as partial), 'roughly the same' (exported as 'intersects with' and comes back as that), confidence beyond tenths (rounded to the 0 to 10 strength scale), labels, per-row providers, or review columns; release identity and metadata travel in the release file beside the table)
 - [x] Untouched canonical ImportRecipe retains normalized semantics, canonical JSON, identity, and deferred fields through the workbench
 - [x] Customized recipe receives deterministic identity + structured ancestry without mutating the original
@@ -108,17 +110,17 @@ A second slice — [XLSX source-byte provenance](/crosswalker/agent-context/zz-l
 ## Files to touch
 
 - `src/export/strm-tsv.ts` — new
-- `src/export/oscal-profile.ts` — new
+- `src/export/oscal-mapping-collection.ts`
 - `src/export/sssom-tsv.ts` — new
 - `src/export/index.ts` — exports + command-palette wiring
 - `src/main.ts` — register commands
 - `tests/export/strm-roundtrip.test.ts` — new
-- `tests/export/oscal-validation.test.ts` — new
+- `tests/export/oscal-mapping-collection.test.ts`
 
 ## Open questions
 
 - [ ] Where does the user choose the export destination — OS file picker, or a vault path? Both have UX trade-offs
-- [ ] OSCAL target shape — OSCAL Profile is useful for imports/tailoring but does not represent crosswalk mappings in OSCAL 1.1.x. Select and document a valid mapping-bearing target before implementing edge emission; Catalog remains out of scope for v0.1
+- [x] OSCAL target: [Mapping Collection](/crosswalker/reference/registry/oscal/#in-crosswalker). Catalog generation remains out of scope.
 
 ## Related
 
@@ -151,11 +153,11 @@ A second slice — [XLSX source-byte provenance](/crosswalker/agent-context/zz-l
 
 **Spec & schema files:**
 - [`spec/tier1.schema.json` crosswalk_edge_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — source data for STRM TSV
-- [`spec/tier1.schema.json` junction_note_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — candidate source data for the eventual OSCAL target adapter
+- [`spec/tier1.schema.json` junction_note_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — junction-note source contract (not a Mapping Collection input)
 
 **Registry references:**
 - [STRM (NIST IR 8477)](/crosswalker/reference/registry/strm/) — predicate vocabulary + TSV format
-- [OSCAL](/crosswalker/reference/registry/oscal/) — OSCAL model registry; v0.1 crosswalk target-shape decision remains explicit and open
+- [OSCAL](/crosswalker/reference/registry/oscal/) — OSCAL model registry; v0.1 crosswalk target and export bindings
 - [SSSOM](/crosswalker/reference/registry/sssom/) — Mapping Commons envelope shape
 - [OLIR](/crosswalker/reference/registry/olir/) — NIST IR 8278A r1 OLIR template
 - [NIST](/crosswalker/reference/registry/nist/) · [ISO](/crosswalker/reference/registry/iso/) · [MITRE](/crosswalker/reference/registry/mitre/) · [CIS](/crosswalker/reference/registry/cis/) · [CRI](/crosswalker/reference/registry/cri/) · [FFIEC](/crosswalker/reference/registry/ffiec/)

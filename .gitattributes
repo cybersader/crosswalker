@@ -1,0 +1,2 @@
+# Preserve the official NIST release artifact byte-for-byte, including its whitespace.
+tests/fixtures/oscal-1.2.3/oscal_mapping_schema.json -text -whitespace

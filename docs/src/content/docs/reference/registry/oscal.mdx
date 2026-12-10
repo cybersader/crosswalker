@@ -25,7 +25,34 @@ OSCAL provides what most frameworks lack: **formal versioning with compatibility
 
 ## In Crosswalker
 
-OSCAL is a planned [export format](/crosswalker/reference/roadmap/#community--share-and-scale) and a model for Crosswalker's own [versioning approach](/crosswalker/concepts/ontology-evolution/#semantic-versioning-for-data). The [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) considers OSCAL the `forbidden` breaking changes model.
+**Status last verified:** 2026-12-10 against `src/export/oscal-mapping-collection.ts` and `tests/export/oscal-mapping-collection.test.ts`.
+
+Crosswalker exports one complete, recorded [mapping set](/crosswalker/concepts/terminology/) as a NIST OSCAL **1.2.3 Mapping Collection**. This is not a Profile or a Catalog generator. Use **Import and export: export a control mapping collection** in the command palette. Choose the folder containing the release, then its JSON bindings file. The command writes a new sibling named `<folder>.export.oscal.json`; move an earlier export before repeating it. The [CLI equivalent](/crosswalker/reference/ui-cli-parity/) is:
+
+```sh
+cw export --vault ./vault --folder Maps --format oscal --bindings releases/bindings.json --out collection.json
+```
+
+**Bindings connect the release to actual controls.** Supply the release id as recorded, the revision time in UTC, the two local OSCAL catalogs (paths relative to the vault root), and their published URLs. The exporter does not contact those URLs: it records a SHA-256 hash of each local catalog so a recipient can check the published copy. The result references each declared resource by UUID and each control or statement by its real string id. No catalog content is included. This example uses synthetic data; replace its values with facts about your release:
+
+```json
+{
+  "mapping_set_id": "urn:example:synthetic",
+  "title": "Example mapping release",
+  "version": "1",
+  "last-modified": "2026-12-10T00:00:00Z",
+  "provenance": {
+    "method": "human",
+    "matching-rationale": "semantic",
+    "status": "draft",
+    "description": "The reviewers compared the requirements in the two catalogs."
+  },
+  "source": { "catalog": "catalogs/source.json", "href": "https://example.org/catalogs/source.json", "prefix": "demo-a" },
+  "target": { "catalog": "catalogs/target.json", "href": "https://example.org/catalogs/target.json", "ids": { "demo-b:Y-1": "t-stmt" } }
+}
+```
+
+`prefix` matches local ids verbatim: `demo-a:s` must resolve to `s` in that catalog. Use an explicit `ids` entry for exceptions. The catalog itself determines whether the id belongs to a control or a statement. Recorded title, version and description can supply missing metadata. Approximate matches, release-lineage assertions and `NOT` cannot be exported as control relationships. `no_relationship` means the requirements do not overlap; it does not negate some other relationship.
 
 ## Links
 
