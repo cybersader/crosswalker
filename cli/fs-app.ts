@@ -328,6 +328,25 @@ export function createFsApp(rootDir: string): FsApp {
 	(vault as any).adapter = {
 		exists: async (path: string) => fs.existsSync(abs(path)),
 		read: async (path: string) => fs.readFileSync(abs(path), 'utf8'),
+		list: async (path: string) => {
+			const key = vaultKey(path);
+			const dir = abs(key);
+			if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return { files: [], folders: [] };
+			const files: string[] = [];
+			const folders: string[] = [];
+			for (const dirent of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+				const child = key ? `${key}/${dirent.name}` : dirent.name;
+				if (dirent.isDirectory()) folders.push(child);
+				else if (dirent.isFile()) files.push(child);
+			}
+			return { files, folders };
+		},
+		stat: async (path: string) => {
+			const target = abs(path);
+			if (!fs.existsSync(target)) return null;
+			const st = fs.statSync(target);
+			return { type: st.isDirectory() ? 'folder' : 'file', ctime: st.ctimeMs, mtime: st.mtimeMs, size: st.size };
+		},
 		write: async (path: string, text: string) => {
 			const key = vaultKey(path);
 			fs.mkdirSync(nodePath.dirname(abs(key)), { recursive: true });
@@ -344,6 +363,37 @@ export function createFsApp(rootDir: string): FsApp {
 			const key = vaultKey(path);
 			fs.mkdirSync(abs(key), { recursive: true });
 			if (!isHidden(key)) ensureFolderEntry(key);
+		},
+		rename: async (from: string, to: string) => {
+			const fromKey = vaultKey(from);
+			const toKey = vaultKey(to);
+			fs.mkdirSync(nodePath.dirname(abs(toKey)), { recursive: true });
+			fs.renameSync(abs(fromKey), abs(toKey));
+			const existing = entries.get(fromKey);
+			if (existing) {
+				entries.delete(fromKey);
+				detach(existing);
+			}
+			if (!isHidden(toKey) && fs.statSync(abs(toKey)).isFile()) {
+				ensureFolderEntry(parentPath(toKey));
+				const file = makeFile(toKey);
+				entries.set(toKey, file);
+				attach(file);
+			}
+		},
+		trashLocal: async (path: string) => {
+			const key = vaultKey(path);
+			const target = abs(key);
+			if (!fs.existsSync(target)) return;
+			let dest = nodePath.join(root, '.trash', ...key.split('/'));
+			for (let n = 1; fs.existsSync(dest); n += 1) dest = `${nodePath.join(root, '.trash', ...key.split('/'))} ${n}`;
+			fs.mkdirSync(nodePath.dirname(dest), { recursive: true });
+			fs.renameSync(target, dest);
+			const existing = entries.get(key);
+			if (existing) {
+				entries.delete(key);
+				detach(existing);
+			}
 		},
 	};
 

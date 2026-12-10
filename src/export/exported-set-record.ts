@@ -88,11 +88,13 @@ export function releaseRecordState(
  * mapping file export carries.
  */
 export function edgeConfidence(edge: CrosswalkEdgeRow): number | undefined {
-	if (typeof edge.match_confidence === 'number') return edge.match_confidence;
+	if (typeof edge.match_confidence === 'number' && Number.isFinite(edge.match_confidence)) {
+		return edge.match_confidence;
+	}
 	const raw = edge.frontmatter.sssom_confidence ?? edge.frontmatter.confidence;
 	if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
 	if (typeof raw === 'string' && raw.trim() !== '') {
-		const n = Number.parseFloat(raw);
+		const n = Number(raw.trim());
 		if (Number.isFinite(n)) return n;
 	}
 	return undefined;

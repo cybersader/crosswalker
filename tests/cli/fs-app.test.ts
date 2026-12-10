@@ -68,4 +68,27 @@ describe('cli/fs-app', () => {
 		const app = createFsApp(tempDir('fsapp-strict'));
 		expect(() => (app.vault as { notAMethod: () => void }).notAMethod()).toThrow(UnsupportedFromCommandLineError);
 	});
+
+	it('supports adapter list, stat, rename, and trashLocal for saved recipe library reads', async () => {
+		const root = tempDir('fsapp-adapter');
+		const app = createFsApp(root);
+		await app.vault.adapter.mkdir('_crosswalker/import-recipes');
+		await app.vault.adapter.write('_crosswalker/import-recipes/demo.json', '{"recipe":"demo"}');
+
+		expect(await app.vault.adapter.list('_crosswalker/import-recipes')).toEqual({
+			files: ['_crosswalker/import-recipes/demo.json'],
+			folders: [],
+		});
+		const stat = await app.vault.adapter.stat('_crosswalker/import-recipes/demo.json');
+		expect(stat?.type).toBe('file');
+		expect(stat?.size).toBeGreaterThan(0);
+
+		await app.vault.adapter.rename('_crosswalker/import-recipes/demo.json', '_crosswalker/import-recipes/renamed.json');
+		expect(await app.vault.adapter.exists('_crosswalker/import-recipes/demo.json')).toBe(false);
+		expect(await app.vault.adapter.exists('_crosswalker/import-recipes/renamed.json')).toBe(true);
+
+		await app.vault.adapter.trashLocal('_crosswalker/import-recipes/renamed.json');
+		expect(await app.vault.adapter.exists('_crosswalker/import-recipes/renamed.json')).toBe(false);
+		expect(fs.existsSync(path.join(root, '.trash/_crosswalker/import-recipes/renamed.json'))).toBe(true);
+	});
 });
