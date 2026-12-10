@@ -20,8 +20,8 @@ Manage the Crosswalker documentation site built with Astro Starlight.
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| Framework | Astro | 6.x |
-| Docs theme | Starlight | 0.38.x |
+| Framework | Astro | 7.x |
+| Docs theme | Starlight | 0.43.x |
 | Visual theme | starlight-theme-nova | Top nav, modern layout |
 | CSS | Tailwind CSS v4 | Via `@tailwindcss/vite` |
 | Styling | Custom brand.css | Cyber dark palette |
@@ -37,7 +37,6 @@ Manage the Crosswalker documentation site built with Astro Starlight.
 | `starlight-announcement` | Dismissible announcement banners |
 | `starlight-image-zoom` | Click-to-zoom images |
 | `starlight-heading-badges` | Badge labels on headings |
-| `starlight-sidebar-topics` | Multi-topic sidebar organization |
 | `remark-obsidian-callout` | Obsidian `> [!note]` callout syntax |
 | `remark-wiki-link` | Obsidian `[[wikilink]]` syntax |
 | `rehype-external-links` | External links open in new tab |
@@ -148,7 +147,7 @@ Add inline badges to headings:
 
 - **Auto-deploys** on push to `main` when `docs/**` changes
 - **Workflow**: `.github/workflows/deploy-docs.yml`
-- **Requires**: Node.js 22+ (Astro 6 requirement)
+- **Requires**: the Node.js version pinned in `.nvmrc` (Astro 7.4.13 requires at least 22.23.4)
 - **URL**: https://crosswalker.io/
 
 ### Verify deployment
@@ -164,7 +163,8 @@ cd docs && TEST_URL=https://crosswalker.io bun run test:deploy
 | Tailwind classes not applied | Ensure `@source` in `global.css` points to Nova component dirs |
 | 404 on GitHub Pages | Check root `base: '/'` and `site: 'https://crosswalker.io'` via docs/site-urls.mjs |
 | Mermaid not rendering | Check `starlightClientMermaid()` is in plugins array |
-| Build needs Node 22+ | Astro 6 requires Node.js >= 22.12.0 |
+| Build rejects the Node version | Use the version in `.nvmrc` |
+| Astro cannot find a built path for a Nova component script | Keep the `@astrojs/vite-plugin-astro` override in `docs/package.json` with Astro 7.4.13. Recheck the production build and Playwright search before dropping the pin on an Astro upgrade. |
 
 ## Website path compatibility
 

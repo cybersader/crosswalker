@@ -8,7 +8,7 @@ date: 2026-04-10
 ## Prerequisites
 
 - [Bun](https://bun.sh/) — primary package manager and runtime
-- [Node.js](https://nodejs.org/) 18+ (used by some sub-tools like Playwright)
+- [Node.js](https://nodejs.org/) at the version pinned in `.nvmrc` (Astro 7.4.13 requires at least 22.23.4)
 - [Obsidian](https://obsidian.md/) — for plugin testing
 - [Git](https://git-scm.com/)
 
@@ -139,9 +139,9 @@ These all work standalone if you prefer not to use the orchestrator:
 | `bun run demo:build -- --out <dir> [--sources-dir <checkout>]` | Build the public demo offline through `cw`: full NIST CSF 2.0, SP 800-53 r5, MITRE F3 v1.2, ATT&CK Enterprise v16.1 techniques plus a separate mitigation set, and D3FEND; publisher crosswalks, synthetic CSF-to-ATT&CK links and evidence, Bases queries, `Start here.md` and graph colors. Reads held `Frameworks/` files from `--sources-dir` (default: repository root), never modifies that directory, stages derived mapping TSVs outside the repository, and refuses output inside either checkout. Obtain the pinned files using the [source reference](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources). Ends with `cw validate`; no restricted framework content |
 | `bun run demo:add-licensed -- --private-room-only --vault <dir> [--only cri,cis,scf] [--sources-dir <dir>] [--source <workbook>]` | Add locally held CRI Profile 2.2, CIS Controls 8.1 and SCF 2026.1.1, subject tags, available mappings and selected identifier-only referenced-framework notes to a fresh demo vault outside the repository. Fixed manifest order; missing sources are skipped with acquisition guidance. `--only` selects framework keys; `--sources-dir` resolves default relative source paths (default: this checkout); `--source` overrides the framework workbook only and requires one explicit `--only` key. Never part of `demo:build`; explicit private-room acknowledgement required. See [source bindings and restrictions](/crosswalker/reference/framework-data-sources/#private-room-demo-add-on) |
 | **Docs** | |
-| `cd docs && bun run dev` | Docs Astro dev server |
+| `cd docs && bun run dev` | Docs Astro dev server, running in the foreground |
 | `cd docs && bun run build` | Docs production build → `docs/dist` |
-| `cd docs && bun run preview` | Serve the built dist locally |
+| `cd docs && bun run preview` | Serve the built dist locally, in the foreground |
 | `cd docs && bun run test:local` | Docs Playwright E2E tests |
 | `bun run check:parity` | Check UI/CLI command and verb coverage, tracked gaps, and the generated [parity reference](/crosswalker/reference/ui-cli-parity/) |
 | `bun run parity:write` | Regenerate the parity table and counts from `tools/parity/capabilities.ts` |
