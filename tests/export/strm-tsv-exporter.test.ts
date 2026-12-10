@@ -2,7 +2,9 @@
  * strm-tsv-exporter.test.ts — v0.1.7 exporters: crosswalk-edge notes -> OLIR/STRM-shaped TSV.
  */
 
-import { crosswalkEdgesToStrmTsv } from '../../src/export/strm-tsv-exporter';
+import Papa from 'papaparse';
+import { crosswalkEdgesToStrmTsv, STRM_COLUMNS } from '../../src/export/strm-tsv-exporter';
+import { strmToSssomDocument } from '../../src/import/strm-importer';
 import type { CrosswalkEdgeRow } from '../../src/export/vault-reader';
 
 function edge(overrides: Partial<CrosswalkEdgeRow> = {}): CrosswalkEdgeRow {
@@ -88,5 +90,119 @@ describe('crosswalkEdgesToStrmTsv', () => {
 		const result = crosswalkEdgesToStrmTsv([edge({ subject_id: '' })]);
 		expect(result.rowCount).toBe(0);
 		expect(result.skipped).toHaveLength(1);
+	});
+
+	it('locks the exact 7-column OLIR header and column order', () => {
+		expect(STRM_COLUMNS).toEqual([
+			'Focal Document',
+			'Focal Document Element',
+			'Reference Document',
+			'Reference Document Element',
+			'Relationship',
+			'Strength of Relationship (Optional)',
+			'Rationale',
+		]);
+		const result = crosswalkEdgesToStrmTsv([
+			edge({
+				match_confidence: 0.7,
+				mapping_justification: 'Shared control objective',
+			}),
+		]);
+		const parsed = Papa.parse<Record<string, string>>(result.tsv, {
+			header: true,
+			delimiter: '\t',
+			skipEmptyLines: 'greedy',
+		});
+		expect(parsed.meta.fields).toEqual([...STRM_COLUMNS]);
+		expect(parsed.data).toEqual([{
+			'Focal Document': 'nist-800-53',
+			'Focal Document Element': 'AC-2',
+			'Reference Document': 'cri-profile',
+			'Reference Document Element': 'GV.OC-03.01',
+			Relationship: 'subset of',
+			'Strength of Relationship (Optional)': '7',
+			Rationale: 'Shared control objective',
+		}]);
+	});
+
+	it('clamps finite out-of-range confidence values to 0..10 so strm-importer accepts them', () => {
+		const edges = [
+			edge({ path: 'edges/01.md', subject_id: 'demo-a:C-1', object_id: 'demo-b:D-1', match_confidence: 1.5 }),
+			edge({ path: 'edges/02.md', subject_id: 'demo-a:C-2', object_id: 'demo-b:D-2', match_confidence: 95 }),
+			edge({ path: 'edges/03.md', subject_id: 'demo-a:C-3', object_id: 'demo-b:D-3', match_confidence: -0.2 }),
+			edge({ path: 'edges/04.md', subject_id: 'demo-a:C-4', object_id: 'demo-b:D-4', match_confidence: -0.01 }),
+			edge({ path: 'edges/05.md', subject_id: 'demo-a:C-5', object_id: 'demo-b:D-5', frontmatter: { sssom_confidence: '1.8' } }),
+			edge({ path: 'edges/06.md', subject_id: 'demo-a:C-6', object_id: 'demo-b:D-6', frontmatter: { sssom_confidence: '-0.4' } }),
+			edge({ path: 'edges/07.md', subject_id: 'demo-a:C-7', object_id: 'demo-b:D-7', match_confidence: 0 }),
+			edge({ path: 'edges/08.md', subject_id: 'demo-a:C-8', object_id: 'demo-b:D-8', match_confidence: 1 }),
+		];
+		const result = crosswalkEdgesToStrmTsv(edges);
+		const parsed = Papa.parse<Record<string, string>>(result.tsv, {
+			header: true,
+			delimiter: '\t',
+			skipEmptyLines: 'greedy',
+		});
+		expect(parsed.data.map((row) => row['Strength of Relationship (Optional)'])).toEqual([
+			'10', '10', '0', '0', '10', '0', '0', '10',
+		]);
+
+		const imported = strmToSssomDocument(result.tsv);
+		expect(imported.ok).toBe(true);
+		if (imported.ok) expect(imported.rowCount).toBe(8);
+	});
+
+	it('emits empty strength for non-finite or non-numeric confidence values', () => {
+		const edges = [
+			edge({ path: 'edges/01.md', subject_id: 'demo-a:C-1', object_id: 'demo-b:D-1', match_confidence: Number.NaN }),
+			edge({ path: 'edges/02.md', subject_id: 'demo-a:C-2', object_id: 'demo-b:D-2', match_confidence: Number.POSITIVE_INFINITY }),
+			edge({ path: 'edges/03.md', subject_id: 'demo-a:C-3', object_id: 'demo-b:D-3', match_confidence: Number.NEGATIVE_INFINITY }),
+			edge({ path: 'edges/04.md', subject_id: 'demo-a:C-4', object_id: 'demo-b:D-4', frontmatter: { sssom_confidence: '0.8abc' } }),
+		];
+		const result = crosswalkEdgesToStrmTsv(edges);
+		const parsed = Papa.parse<Record<string, string>>(result.tsv, {
+			header: true,
+			delimiter: '\t',
+			skipEmptyLines: 'greedy',
+		});
+		expect(parsed.data.map((row) => row['Strength of Relationship (Optional)'])).toEqual(['', '', '', '']);
+		expect(strmToSssomDocument(result.tsv).ok).toBe(true);
+	});
+
+	it('escapes tabs, newlines, and quotes in Excel-safe RFC 4180 TSV format and round-trips through strm-importer', () => {
+		const trickyRationale = 'Line 1\twith tab\nLine 2 with "quotes"\r\nLine 3';
+		const result = crosswalkEdgesToStrmTsv([
+			edge({
+				path: 'edges/a.md',
+				subject_id: 'demo-a:AC-2',
+				object_id: 'demo-b:GV.OC-03',
+				match_confidence: 0.9,
+				mapping_justification: trickyRationale,
+			}),
+		]);
+		// RFC 4180 / Excel-safe TSV quotes cells containing tabs, newlines, or double quotes
+		// and doubles embedded quotes inside the quoted field.
+		expect(result.tsv).toContain('"Line 1\twith tab\nLine 2 with ""quotes""\r\nLine 3"');
+
+		const parsed = Papa.parse<Record<string, string>>(result.tsv, {
+			header: true,
+			delimiter: '\t',
+			skipEmptyLines: 'greedy',
+		});
+		expect(parsed.errors).toEqual([]);
+		expect(parsed.meta.fields).toEqual([...STRM_COLUMNS]);
+		expect(parsed.data).toHaveLength(1);
+		expect(parsed.data[0].Rationale).toBe(trickyRationale);
+
+		const imported = strmToSssomDocument(result.tsv);
+		expect(imported.ok).toBe(true);
+		if (imported.ok) {
+			expect(imported.rowCount).toBe(1);
+			const sssomParsed = Papa.parse<Record<string, string>>(imported.sssomTsv, {
+				header: true,
+				delimiter: '\t',
+				skipEmptyLines: 'greedy',
+			});
+			expect(sssomParsed.data[0].mapping_justification).toBe(trickyRationale);
+		}
 	});
 });

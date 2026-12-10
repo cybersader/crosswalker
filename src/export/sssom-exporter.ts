@@ -92,6 +92,7 @@ import {
 	LINEAGE_NOT_REPRESENTABLE_REASON,
 	isLineagePredicate,
 } from '../tier2/predicate-characteristics';
+import { plural } from '../utils/plural';
 
 /**
  * STRM predicate_id → SSSOM/SKOS predicate. Reverse of SKOS_TO_STRM in
@@ -112,7 +113,7 @@ const STRM_TO_SKOS: Record<string, string> = {
 	no_relationship: 'skos:relatedMatch',
 };
 
-const SSSOM_COLUMNS = [
+export const SSSOM_COLUMNS = [
 	'subject_id',
 	'predicate_id',
 	'object_id',
@@ -128,6 +129,8 @@ export interface SssomExportOptions {
 	mappingProvider?: string;
 	/** Override the header's `mapping_set_id` (default: mode across exported rows). */
 	mappingSetId?: string;
+	/** Override the header's `license` URI (omitted unless present on the release record or supplied here — never fabricated). */
+	license?: string;
 	/** Header's `mapping_date` — omitted entirely unless supplied (see module doc comment; not recoverable from the vault). */
 	mappingDate?: string;
 	/** Override the header's `subject_source` (default: mode of `source_framework` frontmatter field, else the subject CURIE prefix). */
@@ -149,10 +152,36 @@ export interface SssomExportOptions {
  */
 export type ReleaseRecordSource = ReleaseRecordState;
 
+export type SssomConformanceWarningCode =
+	| 'missing_mapping_set_id'
+	| 'invalid_mapping_set_id'
+	| 'missing_license'
+	| 'invalid_license'
+	| 'missing_mapping_justification'
+	| 'invalid_mapping_justification'
+	| 'out_of_range_confidence';
+
+export interface SssomConformanceWarning {
+	code: SssomConformanceWarningCode;
+	field: 'mapping_set_id' | 'license' | 'mapping_justification' | 'confidence';
+	message: string;
+	/** Paths of affected notes, for row-level omissions/warnings. */
+	paths?: string[];
+}
+
 export interface SssomExportResult {
 	tsv: string;
 	rowCount: number;
 	skipped: SkippedNote[];
+	/**
+	 * Explicit SSSOM 1.0 conformance warnings/omissions when required metadata
+	 * (`mapping_set_id`, `license`) or row values (`mapping_justification`,
+	 * in-range `confidence`) are missing or non-conformant. Missing values are
+	 * never fabricated. Empty when the export satisfies SSSOM 1.0 requirements.
+	 */
+	warnings: string[];
+	/** Machine-readable conformance omissions/warnings matching `warnings`. */
+	conformanceWarnings: SssomConformanceWarning[];
 	release_record: ReleaseRecordSource;
 	/** The record's mapping count, when the export carries a record. */
 	recordedCount?: number;
@@ -174,12 +203,42 @@ export function releaseRecordLine(source: ReleaseRecordSource, counts?: { export
 }
 
 /**
- * One header line. Values are written double-quoted and unescaped, which is
- * exactly what `parseSssomTsv` strips back off, so a value survives a round
- * trip unchanged. Line breaks would end the header line, so they become spaces.
+ * Double-quoted YAML scalar for one header value. Escapes backslashes and
+ * double quotes so external YAML/SSSOM parsers accept the embedded metadata
+ * block, and collapses embedded line breaks to spaces. `parseSssomTsv` strips
+ * quotes and unescapes `\"` / `\\`, so values round-trip unchanged.
  */
+function yamlQuoted(value: string): string {
+	return `"${value.replace(/[\r\n]+/g, ' ').replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+/** One header line in the embedded YAML metadata block. */
 function headerLine(key: string, value: string): string {
-	return `# ${key}: "${value.replace(/[\r\n]+/g, ' ')}"`;
+	return `# ${key}: ${yamlQuoted(value)}`;
+}
+
+/**
+ * Check whether a value is a valid URI (`scheme://...` or `urn:<nid>:<nss>`),
+ * as required by SSSOM 1.0 for `mapping_set_id` and `license`.
+ */
+function isValidSssomUri(value: string): boolean {
+	if (!value || /\s/.test(value)) return false;
+	if (!/^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+|urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\S+)$/i.test(value)) {
+		return false;
+	}
+	try {
+		new URL(value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+const CURIE_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*:[^\s]+$/;
+
+/** Check whether a value is a CURIE or full URI, as required for SSSOM 1.0 EntityReference slots. */
+function isValidEntityReference(value: string): boolean {
+	return CURIE_PATTERN.test(value) || isValidSssomUri(value);
 }
 
 /** The standard SSSOM header lines (M3) of a release record, in SSSOM's own order. */
@@ -190,12 +249,12 @@ export function recordHeaderLines(record: Omit<MappingSetRecord, 'importSetId'>,
 	add('mapping_set_version', record.mapping_set_version);
 	add('mapping_set_title', record.mapping_set_title);
 	add('mapping_set_description', record.mapping_set_description);
-	add('license', record.license);
+	add('license', options.license === undefined ? asOptionalString(record.license?.trim()) : asOptionalString(options.license.trim()));
 	add('mapping_provider', options.mappingProvider ?? record.mapping_provider);
 	add('mapping_date', options.mappingDate ?? record.mapping_date);
 	if (record.creator_id?.length) {
 		lines.push('# creator_id:');
-		for (const creator of record.creator_id) lines.push(`#   - "${creator.replace(/[\r\n]+/g, ' ')}"`);
+		for (const creator of record.creator_id) lines.push(`#   - ${yamlQuoted(creator)}`);
 	}
 	add('subject_source', options.subjectSource ?? record.subject_source);
 	add('subject_source_version', record.subject_source_version);
@@ -252,6 +311,9 @@ export function crosswalkEdgesToSssomTsv(
 	const objectSourceCounts = new Map<string, number>();
 	/** Membership facts of the rows actually exported, for the partial-export guard (S6). */
 	const exportedFacts: MappingSetAssertionFacts[] = [];
+	const missingJustificationPaths: string[] = [];
+	const invalidJustificationPaths: string[] = [];
+	const outOfRangeConfidencePaths: string[] = [];
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
 	for (const edge of sorted) {
@@ -288,14 +350,28 @@ export function crosswalkEdgesToSssomTsv(
 		}
 		const sssomPredicate = asOptionalString(fm.sssom_predicate) ?? STRM_TO_SKOS[edge.predicate_id] ?? 'skos:relatedMatch';
 		const confidence = edgeConfidence(edge);
+		let confidenceCell = '';
+		if (confidence !== undefined) {
+			if (confidence < 0 || confidence > 1) {
+				outOfRangeConfidencePaths.push(edge.path);
+			} else {
+				confidenceCell = String(confidence);
+			}
+		}
+		const justification = edge.mapping_justification?.trim() ?? '';
+		if (!justification) {
+			missingJustificationPaths.push(edge.path);
+		} else if (!isValidEntityReference(justification)) {
+			invalidJustificationPaths.push(edge.path);
+		}
 
 		rows.push({
 			subject_id: edge.subject_id,
 			predicate_id: sssomPredicate,
 			object_id: edge.object_id,
 			predicate_modifier: predicateModifier,
-			mapping_justification: edge.mapping_justification ?? '',
-			confidence: confidence !== undefined ? String(confidence) : '',
+			mapping_justification: justification,
+			confidence: confidenceCell,
 			subject_label: asOptionalString(fm.subject_label) ?? '',
 			object_label: asOptionalString(fm.object_label) ?? '',
 		});
@@ -328,7 +404,15 @@ export function crosswalkEdgesToSssomTsv(
 	}
 
 	let headerLines: string[];
+	let effectiveMappingSetId: string | undefined;
+	let effectiveLicense: string | undefined;
 	if (options.record) {
+		effectiveMappingSetId = options.mappingSetId === undefined
+			? options.record.mapping_set_id
+			: normalizeMappingSetId(options.mappingSetId) || undefined;
+		effectiveLicense = options.license === undefined
+			? asOptionalString(options.record.license?.trim())
+			: asOptionalString(options.license.trim());
 		headerLines = recordHeaderLines(options.record, options);
 	} else {
 		// No release record (a set imported before records existed, or rows that
@@ -336,15 +420,71 @@ export function crosswalkEdgesToSssomTsv(
 		const subjectSource = options.subjectSource ?? mode(subjectSourceCounts);
 		const objectSource = options.objectSource ?? mode(objectSourceCounts);
 		const mappingProvider = options.mappingProvider ?? mode(providerCounts);
-		const mappingSetId = options.mappingSetId === undefined
+		effectiveMappingSetId = options.mappingSetId === undefined
 			? mode(setIdCounts)
 			: normalizeMappingSetId(options.mappingSetId) || undefined;
+		effectiveLicense = asOptionalString(options.license?.trim());
 		headerLines = [];
-		if (subjectSource) headerLines.push(`# subject_source: "${subjectSource}"`);
-		if (objectSource) headerLines.push(`# object_source: "${objectSource}"`);
-		if (mappingSetId) headerLines.push(`# mapping_set_id: "${mappingSetId}"`);
-		if (mappingProvider) headerLines.push(`# mapping_provider: "${mappingProvider}"`);
-		if (options.mappingDate) headerLines.push(`# mapping_date: "${options.mappingDate}"`);
+		if (effectiveMappingSetId) headerLines.push(headerLine('mapping_set_id', effectiveMappingSetId));
+		if (effectiveLicense) headerLines.push(headerLine('license', effectiveLicense));
+		if (mappingProvider) headerLines.push(headerLine('mapping_provider', mappingProvider));
+		if (options.mappingDate) headerLines.push(headerLine('mapping_date', options.mappingDate));
+		if (subjectSource) headerLines.push(headerLine('subject_source', subjectSource));
+		if (objectSource) headerLines.push(headerLine('object_source', objectSource));
+	}
+
+	const conformanceWarnings: SssomConformanceWarning[] = [];
+	if (rows.length > 0) {
+		if (!effectiveMappingSetId) {
+			conformanceWarnings.push({
+				code: 'missing_mapping_set_id',
+				field: 'mapping_set_id',
+				message: 'Omitted required mapping_set_id header: no release record or mapping declares one (none was fabricated).',
+			});
+		} else if (!isValidSssomUri(effectiveMappingSetId)) {
+			conformanceWarnings.push({
+				code: 'invalid_mapping_set_id',
+				field: 'mapping_set_id',
+				message: `Header mapping_set_id "${effectiveMappingSetId}" is not a valid URI (expected e.g. https://... or urn:...).`,
+			});
+		}
+		if (!effectiveLicense) {
+			conformanceWarnings.push({
+				code: 'missing_license',
+				field: 'license',
+				message: 'Omitted required license header: no license is recorded for this set (none was fabricated).',
+			});
+		} else if (!isValidSssomUri(effectiveLicense)) {
+			conformanceWarnings.push({
+				code: 'invalid_license',
+				field: 'license',
+				message: `Header license "${effectiveLicense}" is not a valid URI (expected a license URI such as https://...).`,
+			});
+		}
+		if (missingJustificationPaths.length > 0) {
+			conformanceWarnings.push({
+				code: 'missing_mapping_justification',
+				field: 'mapping_justification',
+				message: `${plural(missingJustificationPaths.length, 'mapping row')} omitted required mapping_justification (left blank rather than fabricated).`,
+				paths: missingJustificationPaths,
+			});
+		}
+		if (invalidJustificationPaths.length > 0) {
+			conformanceWarnings.push({
+				code: 'invalid_mapping_justification',
+				field: 'mapping_justification',
+				message: `${plural(invalidJustificationPaths.length, 'mapping row')} had a mapping_justification that is not a CURIE or URI (expected a term such as semapv:ManualMappingCuration).`,
+				paths: invalidJustificationPaths,
+			});
+		}
+		if (outOfRangeConfidencePaths.length > 0) {
+			conformanceWarnings.push({
+				code: 'out_of_range_confidence',
+				field: 'confidence',
+				message: `${plural(outOfRangeConfidencePaths.length, 'mapping row')} had an out-of-range confidence (expected 0 to 1; left blank rather than fabricated).`,
+				paths: outOfRangeConfidencePaths,
+			});
+		}
 	}
 
 	const body = Papa.unparse(rows, { columns: [...SSSOM_COLUMNS], delimiter: '\t', newline: '\n' });
@@ -354,6 +494,8 @@ export function crosswalkEdgesToSssomTsv(
 		tsv,
 		rowCount: rows.length,
 		skipped,
+		warnings: conformanceWarnings.map((warning) => warning.message),
+		conformanceWarnings,
 		// S6: recomputed over the rows written, never assumed from the record.
 		release_record: releaseRecordState(options.record, exportedFacts),
 		...(options.record ? { recordedCount: options.record.assertion_count } : {}),

@@ -278,11 +278,11 @@ function parseHeader(lines: string[], warnings: string[]): SssomHeader {
 	return header;
 }
 
-/** Strip surrounding double-quotes from a value (SSSOM headers often quote URLs). */
+/** Strip surrounding double-quotes and unescape YAML `\"` / `\\` escapes. */
 function stripQuotes(s: string): string {
 	const trimmed = s.trim();
 	if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-		return trimmed.slice(1, -1);
+		return trimmed.slice(1, -1).replace(/\\(["\\])/g, '$1');
 	}
 	return trimmed;
 }

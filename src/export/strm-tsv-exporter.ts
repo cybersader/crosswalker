@@ -148,6 +148,17 @@ function asString(v: unknown): string | undefined {
 }
 
 /**
+ * Convert a 0-1 confidence value to an integer on OLIR's 0-10 strength scale.
+ * Finite values outside [0, 1] are clamped to [0, 10] so emitted rows stay
+ * valid for `strm-importer.ts` (which rejects any strength outside 0..10).
+ */
+function confidenceToOlirStrength(confidence: number | undefined): string {
+	if (confidence === undefined || !Number.isFinite(confidence)) return '';
+	const clamped = Math.min(10, Math.max(0, Math.round(confidence * 10)));
+	return String(clamped === 0 ? 0 : clamped);
+}
+
+/**
  * Serialize a set of crosswalk-edge rows into an OLIR/STRM-shaped TSV.
  * Pure — no vault I/O. Rows re-sorted by path first for determinism.
  */
@@ -181,7 +192,7 @@ export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: Strm
 		// from that importer store confidence as text `sssom_confidence`, and
 		// reading only `match_confidence` exported their strength as empty.
 		const confidence = edgeConfidence(edge);
-		const strength = confidence !== undefined ? String(Math.round(confidence * 10)) : '';
+		const strength = confidenceToOlirStrength(confidence);
 
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({

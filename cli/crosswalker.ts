@@ -44,8 +44,10 @@ import { parseSssomTsv } from '../src/import/sssom-parser';
 import { candidateCrosswalkCuries } from '../src/generation/generation-engine';
 import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
-import { exportFolderAsSssomTsv } from '../src/export/sssom-exporter';
+import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
 import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
+import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
+import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 import { recipeStampOf } from '../src/export/recipe-for-note';
 import { readImportSetRecipe } from '../src/import/import-set-recipes';
@@ -591,54 +593,89 @@ async function commandValidate(flags: Flags, io: Io): Promise<number> {
 
 // --------------------------------------------------------------------- export
 
+function skippedNotesSuffix(count: number): string {
+	if (count === 0) return '';
+	return ` (${count} note${count === 1 ? '' : 's'} skipped)`;
+}
+
 async function commandExport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'folder', 'format', 'out'], 'export');
 	const app = openVault(flags);
 	const folder = folderFlag(flags, 'folder', true)!;
 	const format = stringFlag(flags, 'format', true, 'Choose --format csv, sssom or strm.');
 	const out = stringFlag(flags, 'out', true, 'Pass the file to write, for example --out export.csv.');
+	if (format !== 'csv' && format !== 'sssom' && format !== 'strm') {
+		throw new CliError(`Unknown export format "${format}". Choose --format csv, sssom or strm.`);
+	}
 	if (!app.vault.getFolderByPath(folder)) {
 		throw new CliError(`Folder not found in the vault: ${folder}. Check the spelling, then run the export again.`);
 	}
 	const outAbs = nodePath.resolve(out);
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
 
-	let rows: number;
-	let skipped: number;
-	// The CSV export says what it could not rebuild, the same lines the plugin shows.
-	let csvNotice: string | null = null;
 	if (format === 'csv') {
-		const result = await exportFolderAsCsv(app as never, folder);
+		const result = await exportFolderAsCsv(app as never, folder, {
+			library: obsidianRecipeLibraryFiles(app as never),
+		});
 		if (result.rowCount === 0 && (result.mappingCount ?? 0) > 0) {
 			throw new CliError(`${folder} holds ${result.mappingCount} mappings and no concepts. Export it with --format sssom or --format strm instead.`);
 		}
-		fs.writeFileSync(outAbs, result.csv);
-		rows = result.rowCount;
-		skipped = result.skipped.length;
-		csvNotice = csvExportNotice({ ...result, skippedCount: skipped }, out);
-	} else if (format === 'sssom') {
-		const result = await exportFolderAsSssomTsv(app as never, folder);
-		fs.writeFileSync(outAbs, result.tsv);
-		rows = result.rowCount;
-		skipped = result.skipped.length;
-	} else if (format === 'strm') {
-		const result = await exportFolderAsStrmTsv(app as never, folder);
-		fs.writeFileSync(outAbs, result.tsv);
-		if (result.record) {
-			const releaseAbs = releaseFilePathFor(outAbs);
-			fs.writeFileSync(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)));
-			io.out(`Wrote the release record beside it: ${nodePath.basename(releaseAbs)}.`);
+		if (result.rowCount === 0) {
+			io.err(`Nothing to export from ${folder} as csv${skippedNotesSuffix(result.skipped.length)}. Check the folder holds imported concepts.`);
+			return 1;
 		}
-		rows = result.rowCount;
-		skipped = result.skipped.length;
-	} else {
-		throw new CliError(`Unknown export format "${format}". Choose --format csv, sssom or strm.`);
+		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
+		fs.writeFileSync(outAbs, result.csv);
+		io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length }, out));
+		return 0;
 	}
-	if (rows === 0) {
-		io.err(`Nothing to export from ${folder} as ${format}. Check the folder holds ${format === 'csv' ? 'imported concepts' : 'mappings'}.`);
+
+	if (format === 'sssom') {
+		const result = await exportFolderAsSssomTsv(app as never, folder);
+		if (result.rowCount === 0) {
+			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}. Check the folder holds mappings.`);
+			return 1;
+		}
+		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
+		fs.writeFileSync(outAbs, result.tsv);
+		for (const warning of result.warnings) io.err(`warning: ${warning}`);
+		io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
+		io.out(releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }));
+		return 0;
+	}
+
+	const result = await exportFolderAsStrmTsv(app as never, folder);
+	if (result.rowCount === 0) {
+		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}. Check the folder holds mappings.`);
 		return 1;
 	}
-	io.out(csvNotice ?? `Exported ${rows} rows from ${folder} to ${out}${skipped ? ` (${skipped} notes skipped)` : ''}.`);
+	const releaseAbs = releaseFilePathFor(outAbs);
+	const releaseOut = releaseFilePathFor(out);
+	if (result.record && fs.existsSync(releaseAbs) && !fs.statSync(releaseAbs).isFile()) {
+		throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again.`);
+	}
+	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
+	fs.writeFileSync(outAbs, result.tsv);
+	const releaseState: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
+	io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
+	if (result.record) {
+		fs.writeFileSync(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)));
+		if (releaseState === 'recorded-partial') {
+			io.out(`${partialExportLine(result.rowCount, result.record.assertion_count)} Release file: ${releaseOut}.`);
+		} else {
+			io.out(`Release record: recorded. Release file written to ${releaseOut}.`);
+		}
+	} else {
+		let releaseLine = 'Release record: derived from rows (no release record). No release file was written.';
+		if (fs.existsSync(releaseAbs) && fs.statSync(releaseAbs).isFile()) {
+			try {
+				fs.unlinkSync(releaseAbs);
+				releaseLine += ` Removed stale release file ${releaseOut} because it no longer matches this table.`;
+			} catch {
+				releaseLine += ` The old release file ${releaseOut} no longer matches this table. Delete it before importing the table.`;
+			}
+		}
+		io.out(releaseLine);
+	}
 	return 0;
 }
 

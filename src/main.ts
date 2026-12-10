@@ -1148,14 +1148,16 @@ export default class CrosswalkerPlugin extends Plugin {
 						}
 						const destPath = exportSiblingPath(folder, 'tsv');
 						await writeExportFile(this.app, destPath, result.tsv);
-						new Notice(
+						const noticeLines = [
 							`Exported ${result.rowCount} mapping${result.rowCount === 1 ? '' : 's'} to ${destPath}` +
 								(result.skipped.length > 0
 									? ` (${result.skipped.length} note${result.skipped.length === 1 ? '' : 's'} skipped)`
 									: '') +
-								`.\n${releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount })}`,
-							8000,
-						);
+								'.',
+							releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }),
+							...result.warnings,
+						];
+						new Notice(noticeLines.join('\n'), result.warnings.length > 0 ? 12000 : 8000);
 					})();
 				}).open();
 			},
