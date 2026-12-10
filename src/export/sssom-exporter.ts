@@ -74,7 +74,9 @@
  *     `recorded-partial` (src/export/exported-set-record.ts).
  */
 
-import Papa from 'papaparse';
+import { finish, finishCooperatively } from '../utils/cooperative';
+import { ExportSnapshot } from './export-snapshot';
+import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
 import { readVaultTree, type CrosswalkEdgeRow, type SkippedNote } from './vault-reader';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
@@ -85,7 +87,7 @@ import {
 	partialExportLine,
 	readImportSetId,
 	recordOfExportedSet,
-	releaseRecordState,
+	releaseRecordBatches,
 	type ReleaseRecordState,
 } from './exported-set-record';
 import {
@@ -301,6 +303,10 @@ export function crosswalkEdgesToSssomTsv(
 	edges: CrosswalkEdgeRow[],
 	options: SssomExportOptions = {},
 ): SssomExportResult {
+	return finish(serialize(edges, options));
+}
+
+function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Generator<void, SssomExportResult> {
 	const skipped: SkippedNote[] = [];
 	const rows: Record<string, string>[] = [];
 	const providerCounts = new Map<string, number>();
@@ -316,7 +322,9 @@ export function crosswalkEdgesToSssomTsv(
 	const outOfRangeConfidencePaths: string[] = [];
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
+	let visited = 0;
 	for (const edge of sorted) {
+		if (++visited % 128 === 0) yield;
 		if (!edge.subject_id || !edge.object_id) {
 			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
 			continue;
@@ -487,7 +495,8 @@ export function crosswalkEdgesToSssomTsv(
 		}
 	}
 
-	const body = Papa.unparse(rows, { columns: [...SSSOM_COLUMNS], delimiter: '\t', newline: '\n' });
+	sortMappingRows(rows, SSSOM_COLUMNS);
+	const body = yield* unparseBatches(rows, [...SSSOM_COLUMNS], '\t');
 	const tsv = headerLines.length > 0 ? `${headerLines.join('\n')}\n${body}\n` : `${body}\n`;
 
 	return {
@@ -497,7 +506,7 @@ export function crosswalkEdgesToSssomTsv(
 		warnings: conformanceWarnings.map((warning) => warning.message),
 		conformanceWarnings,
 		// S6: recomputed over the rows written, never assumed from the record.
-		release_record: releaseRecordState(options.record, exportedFacts),
+		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { recordedCount: options.record.assertion_count } : {}),
 	};
 }
@@ -512,9 +521,10 @@ export async function exportFolderAsSssomTsv(
 	rootPath: string,
 	options: SssomExportOptions = {},
 ): Promise<SssomExportResult> {
-	const tree = await readVaultTree(app, rootPath);
-	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges);
-	const result = crosswalkEdgesToSssomTsv(tree.crosswalkEdges, record ? { ...options, record } : options);
+	const snapshot = new ExportSnapshot(app);
+	const tree = await readVaultTree(app, rootPath, { snapshot });
+	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges, snapshot);
+	const result = await finishCooperatively(serialize(tree.crosswalkEdges, record ? { ...options, record } : options));
 	result.skipped.push(...tree.skipped);
 	return result;
 }

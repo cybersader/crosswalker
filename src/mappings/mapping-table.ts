@@ -3,6 +3,7 @@
  * predicate a generic SSSOM reader expects; standards exports use the SSSOM
  * exporter instead. This codec does no vault I/O or provenance stamping.
  */
+import { finish, finishCooperatively, yieldToHost } from '../utils/cooperative';
 import Papa from 'papaparse';
 import { sha256Hex } from '../generation/hash';
 import { crosswalkEdgeCuriePrefix, sssomEdgeCurie } from '../generation/crosswalk-identity';
@@ -237,7 +238,7 @@ export interface ParsedMappingTable {
 }
 
 /** Refuse unknown ledgers instead of treating STRM predicate_id as SKOS. */
-export function parseMappingTable(tsv: string): ParsedMappingTable {
+function parseHeader(tsv: string) {
 	const errors: string[] = [];
 	const rowErrors: string[] = [];
 	const warnings: string[] = [];
@@ -284,8 +285,40 @@ export function parseMappingTable(tsv: string): ParsedMappingTable {
 	errors.push(...blockErrors);
 	const provenance: MappingTableProvenanceState = provenanceLineInvalid || blockErrors.length ? 'invalid'
 		: header.crosswalker_provenance ? 'valid' : 'absent';
-	// Do not split/rejoin the body: quoted cell data may contain literal CRLF.
-	const parsed = Papa.parse<Record<string, string>>(tsv.slice(offset), { header: true, delimiter: '\t', newline: '\n', skipEmptyLines: true });
+	return { header, errors, rowErrors, warnings, provenance, body: tsv.slice(offset) };
+}
+
+type Cells = Record<string, string>;
+const tsvOptions = { header: true, delimiter: '\t', newline: '\n', skipEmptyLines: true } as const;
+
+export function parseMappingTable(tsv: string): ParsedMappingTable {
+	const head = parseHeader(tsv);
+	return finish(validateRows(head, Papa.parse<Cells>(head.body, tsvOptions)));
+}
+
+/** Let Papa own quoted multiline cells and the partial record at each chunk boundary. */
+export async function parseMappingTableCooperatively(tsv: string): Promise<ParsedMappingTable> {
+	const head = parseHeader(tsv);
+	if (head.body.length < 65536) return finishCooperatively(validateRows(head, Papa.parse<Cells>(head.body, tsvOptions)));
+	const parsed = await new Promise<Papa.ParseResult<Cells>>((resolve) => {
+		const data: Cells[] = [];
+		const errors: Papa.ParseError[] = [];
+		let meta: Papa.ParseMeta;
+		Papa.parse<Cells>(head.body, { ...tsvOptions, chunkSize: 65536,
+			chunk: (chunk: Papa.ParseResult<Cells>, parser: Papa.Parser) => {
+				data.push(...chunk.data);
+				errors.push(...chunk.errors);
+				meta = chunk.meta;
+				parser.pause();
+				void yieldToHost().then(() => parser.resume());
+			},
+			complete: () => resolve({ data, errors, meta }),
+		});
+	});
+	return finishCooperatively(validateRows(head, parsed));
+}
+
+function* validateRows({ header, errors, rowErrors, warnings, provenance }: ReturnType<typeof parseHeader>, parsed: Papa.ParseResult<Cells>): Generator<void, ParsedMappingTable> {
 	const columns = parsed.meta.fields ?? [];
 	for (const key of REQUIRED) if (!columns.includes(key)) errors.push(`Missing required mapping table column: ${key}.`);
 	for (const problem of parsed.errors) errors.push(`Invalid mapping table TSV near row ${(problem.row ?? 0) + 1}: ${problem.message}`);
@@ -294,6 +327,7 @@ export function parseMappingTable(tsv: string): ParsedMappingTable {
 	const seen = new Set<string>();
 	let skipped = 0;
 	for (const [index, record] of parsed.data.entries()) {
+		if (index && index % 256 === 0) yield;
 		const rowNumber = index + 1;
 		const missing = REQUIRED.filter((key) => typeof record[key] !== 'string' || !record[key]);
 		if (missing.length) {

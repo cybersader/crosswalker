@@ -16,15 +16,18 @@
  *      legitimate.
  */
 
+import { ExportSnapshot } from './export-snapshot';
 import type { App } from 'obsidian';
 import type { CrosswalkEdgeRow } from './vault-reader';
 import { discoverImportSet } from '../generation/import-set';
 import {
-	computeMappingSetDigests,
+	membershipClaim,
 	readMappingSet,
 	type MappingSetAssertionFacts,
 	type MappingSetRecord,
 } from '../mappings/mapping-set';
+import { sha256TextBatches } from '../generation/hash';
+import { finish } from '../utils/cooperative';
 import { plural } from '../utils/plural';
 
 /** Where an export's release metadata came from (M5, S6). */
@@ -46,13 +49,14 @@ export function readImportSetId(fm: Record<string, unknown>): string | undefined
  * before records existed. Throws the reader's actionable error when the set's
  * record is malformed.
  */
-export async function recordOfExportedSet(app: App, edges: CrosswalkEdgeRow[]): Promise<MappingSetRecord | undefined> {
+export async function recordOfExportedSet(app: App, edges: CrosswalkEdgeRow[], snapshot?: ExportSnapshot): Promise<MappingSetRecord | undefined> {
 	const ids = new Set(edges.map((edge) => readImportSetId(edge.frontmatter) ?? ''));
 	if (ids.size !== 1) return undefined;
 	const [id] = [...ids];
 	if (!id) return undefined;
-	const set = await discoverImportSet(app, id);
-	return set ? readMappingSet(app, set) : undefined;
+	const source = snapshot ?? new ExportSnapshot(app);
+	const set = await discoverImportSet(app, id, source);
+	return set ? readMappingSet(app, set, source) : undefined;
 }
 
 /**
@@ -76,8 +80,21 @@ export function releaseRecordState(
 	record: MappingSetRecord | undefined,
 	exported: Iterable<MappingSetAssertionFacts>,
 ): ReleaseRecordState {
+	return finish(releaseRecordBatches(record, exported));
+}
+
+export function* releaseRecordBatches(
+	record: MappingSetRecord | undefined,
+	exported: Iterable<MappingSetAssertionFacts>,
+): Generator<void, ReleaseRecordState> {
 	if (!record) return 'derived';
-	return computeMappingSetDigests(exported).membership_digest === record.membership_digest ? 'recorded' : 'recorded-partial';
+	const claims: string[] = [];
+	for (const row of exported) {
+		claims.push(membershipClaim(row));
+		if (claims.length % 256 === 0) yield;
+	}
+	const digest = yield* sha256TextBatches(claims.sort().join('\n'));
+	return `sha256-${digest}` === record.membership_digest ? 'recorded' : 'recorded-partial';
 }
 
 /**

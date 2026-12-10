@@ -7,6 +7,7 @@
  * Obsidian's metadata cache and reads cache-cold destination frontmatter directly.
  */
 
+import { yieldToHost } from '../utils/cooperative';
 import { App, normalizePath, parseYaml, TFile } from 'obsidian';
 import { slugifyForCurie } from './curie';
 import { buildIdentityIndex } from './identity-index';
@@ -14,8 +15,8 @@ import { normalizeFolderSetting } from '../settings/folder-settings';
 import { IDENTITY_SENTINELS } from './legacy-recipe-shim';
 import type { KnownSource } from '../import/vault-source-scan';
 import type { NestedRecordLevel } from '../types/generated/recipe';
-import { readMappingTables, tableRowsAsEdgeRecords } from '../mappings/mapping-table-reader';
-import { conversionReadRule, readConversionMarkers, type ConversionMarker, type ConversionPhase } from '../mappings/conversion-marker';
+import { readMappingTables, iterateTableEdges } from '../mappings/mapping-table-reader';
+import { readConversionReadState, conversionReadRule, readConversionMarkers, type ConversionMarker, type ConversionPhase } from '../mappings/conversion-marker';
 import {
 	IMPORT_SET_DERIVATIONS,
 	IMPORT_SET_ID_PATTERN,
@@ -295,9 +296,16 @@ export async function discoverImportSets(app: App, basePath?: string): Promise<D
  * unrelated set elsewhere in the vault cannot block a reader of this one.
  * Undefined when the vault holds nothing of the set.
  */
-export async function discoverImportSet(app: App, id: string): Promise<DiscoveredImportSet | undefined> {
-	const markers = await readConversionMarkers(app);
-	return buildDiscoveredSets(await collectObservations(app, undefined, id, markers), markers)[0];
+export interface ImportSetReadSnapshot {
+	conversion: ReturnType<typeof readConversionReadState>;
+	markdown: TFile[];
+	properties(file: TFile): Record<string, unknown> | undefined;
+	tables(): ReturnType<typeof readMappingTables>;
+}
+
+export async function discoverImportSet(app: App, id: string, snapshot?: ImportSetReadSnapshot): Promise<DiscoveredImportSet | undefined> {
+	const markers = snapshot ? (await snapshot.conversion).markers : await readConversionMarkers(app);
+	return buildDiscoveredSets(await collectObservations(app, undefined, id, markers, snapshot), markers)[0];
 }
 
 export function knownSourcesOf(sets: readonly DiscoveredImportSet[]): KnownSource[] {
@@ -806,12 +814,15 @@ async function collectObservations(
 	basePath?: string,
 	onlyId?: string,
 	markers?: readonly ConversionMarker[],
+	snapshot?: ImportSetReadSnapshot,
 ): Promise<ImportSetObservation[]> {
 	const reads = conversionReadRule(markers ?? await readConversionMarkers(app));
 	const observations: ImportSetObservation[] = [];
-	for (const file of app.vault.getMarkdownFiles()) {
+	let visited = 0;
+	for (const file of snapshot?.markdown ?? app.vault.getMarkdownFiles()) {
+		if (snapshot && ++visited % 128 === 0) await yieldToHost();
 		if (!isWithinDestination(file.path, basePath)) continue;
-		let fm = app.metadataCache.getFileCache(file)?.frontmatter;
+		let fm = snapshot ? snapshot.properties(file) : app.metadataCache.getFileCache(file)?.frontmatter;
 		if ((!fm || typeof fm !== 'object') && basePath !== undefined) {
 			// Cache lag is not evidence that a destination has no owned notes. Read only
 			// cache-cold files inside the destination so mint-vs-reuse stays correct
@@ -843,7 +854,7 @@ async function collectObservations(
 			(fm as Record<string, unknown>).kind === MAPPING_SET_KIND,
 		));
 	}
-	observations.push(...await collectTableObservations(app, basePath, onlyId, reads));
+	observations.push(...await collectTableObservations(app, basePath, onlyId, reads, snapshot));
 	return observations;
 }
 
@@ -874,9 +885,10 @@ async function collectTableObservations(
 	basePath?: string,
 	onlyId?: string,
 	reads: (setId: string | null, form: MappingForm) => boolean = () => true,
+	snapshot?: ImportSetReadSnapshot,
 ): Promise<ImportSetObservation[]> {
 	const observations: ImportSetObservation[] = [];
-	for (const table of await readMappingTables(app, basePath)) {
+	for (const table of await (snapshot?.tables() ?? readMappingTables(app, basePath))) {
 		if (table.readable && table.provenance === 'absent') continue;
 		const provenance = table.header.crosswalker_provenance;
 		const rawBlock = provenance?.import_set;
@@ -900,9 +912,13 @@ async function collectTableObservations(
 		const block = validateImportSetBlock(rawBlock, table.path, { schemeAndDerivation: 'set' });
 		// The prefix a row's edge would carry, so `ontologyPrefixes` answers for a
 		// table set the way it answers for the same rows as notes.
-		const curies = new Set(tableRowsAsEdgeRecords(table)
-			.map((record) => readString(record.frontmatter.curie))
-			.filter((curie): curie is string => curie !== null));
+		const curies = new Set<string>();
+		let visited = 0;
+		for (const record of iterateTableEdges(table)) {
+			if (snapshot && ++visited % 128 === 0) await yieldToHost();
+			const curie = readString(record.frontmatter.curie);
+			if (curie !== null) curies.add(curie);
+		}
 		observations.push(observationOf(
 			block,
 			provenance,

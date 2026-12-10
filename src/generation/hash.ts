@@ -18,6 +18,7 @@
  * in tests/generation-hash.test.ts).
  */
 
+import { finish } from '../utils/cooperative';
 import { interpolationColumn, parseTemplateSegments, type Interpolation } from '../render/template';
 import type { Recipe } from '../render';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
@@ -93,9 +94,11 @@ function rightRotate(x: number, n: number): number {
  * (jsdom, depending on version), and a hash function that only works in some
  * test environments is worse than a dozen extra lines here.
  */
-function utf8Encode(str: string): Uint8Array {
+function* utf8Encode(str: string): Generator<void, Uint8Array> {
+	let checkpoint = 65536;
 	const bytes: number[] = [];
 	for (let i = 0; i < str.length; i++) {
+		if (i >= checkpoint) { yield; checkpoint = i + 65536; }
 		const codePoint = str.codePointAt(i) as number;
 		if (codePoint > 0xffff) i++; // consumed a surrogate pair
 		if (codePoint < 0x80) {
@@ -126,6 +129,10 @@ function utf8Encode(str: string): Uint8Array {
  * allocation length above 4 GiB before Uint8Array gets a chance to reject it.
  */
 export function sha256BytesHex(bytes: Uint8Array): string {
+	return finish(sha256Blocks(bytes));
+}
+
+function* sha256Blocks(bytes: Uint8Array): Generator<void, string> {
 	const byteLen = bytes.byteLength;
 	const bitLen = byteLen * 8;
 	if (!Number.isSafeInteger(bitLen)) {
@@ -153,6 +160,7 @@ export function sha256BytesHex(bytes: Uint8Array): string {
 
 	const w = new Uint32Array(64);
 	for (let chunkStart = 0; chunkStart < totalLen; chunkStart += 64) {
+		if (chunkStart && chunkStart % 65536 === 0) yield;
 		for (let i = 0; i < 16; i++) {
 			w[i] = view.getUint32(chunkStart + i * 4, false);
 		}
@@ -197,7 +205,11 @@ export function sha256BytesHex(bytes: Uint8Array): string {
 
 /** sha256 over the existing manual UTF-8 encoding of `input`. */
 export function sha256Hex(input: string): string {
-	return sha256BytesHex(utf8Encode(input));
+	return finish(sha256TextBatches(input));
+}
+
+export function* sha256TextBatches(input: string): Generator<void, string> {
+	return yield* sha256Blocks(yield* utf8Encode(input));
 }
 
 // ---------------------------------------------------------------------------

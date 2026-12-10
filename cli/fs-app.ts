@@ -107,6 +107,29 @@ function frontmatterOf(text: string): Record<string, unknown> | undefined {
 	}
 }
 
+/** A cold CLI has no vault-wide metadata index. Inspect headers for moved releases,
+ * but don't read the rest of every Markdown body just to do that lookup. */
+function readFileProperties(path: string): Record<string, unknown> | undefined {
+	const fd = fs.openSync(path, 'r');
+	try {
+		const chunks: Buffer[] = [];
+		let tail = '';
+		for (;;) {
+			const buf = Buffer.allocUnsafe(4096);
+			const n = fs.readSync(fd, buf, 0, buf.length, null);
+			if (!n) break;
+			const chunk = buf.subarray(0, n);
+			// Scan only ASCII delimiters; decode UTF-8 once so a split code point survives.
+			const scan = tail + chunk.toString('latin1');
+			if (!chunks.length && !/^---\r?\n/.test(scan)) return undefined;
+			chunks.push(chunk);
+			if (/\n---\r?\n/.test(scan)) break;
+			tail = scan.slice(-5);
+		}
+		return frontmatterOf(Buffer.concat(chunks).toString('utf8'));
+	} finally { fs.closeSync(fd); }
+}
+
 /** Wikilinks inside frontmatter values, shaped like Obsidian's `frontmatterLinks`. */
 function frontmatterLinksOf(fm: Record<string, unknown> | undefined): Array<{ key: string; link: string; original: string; displayText?: string }> {
 	if (!fm) return [];
@@ -405,7 +428,7 @@ export function createFsApp(rootDir: string): FsApp {
 			const entry = entries.get(key);
 			if (!(entry instanceof TFile)) return null;
 			if (entry.extension !== 'md') return {};
-			const frontmatter = frontmatterOf(fs.readFileSync(abs(key), 'utf8'));
+			const frontmatter = readFileProperties(abs(key));
 			if (!frontmatter) return {};
 			const links = frontmatterLinksOf(frontmatter);
 			return { frontmatter, ...(links.length > 0 ? { frontmatterLinks: links } : {}) };

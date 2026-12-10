@@ -30,10 +30,12 @@
  */
 
 import type { App, TFile } from 'obsidian';
-import { parseYaml } from 'obsidian';
+import { ExportSnapshot } from './export-snapshot';
+import { yieldToHost } from '../utils/cooperative';
+export { readNoteFrontmatter, readNoteFrontmatterState, type NoteFrontmatterRead } from './note-frontmatter';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
-import { readMappingTables, tableRowsAsEdgeRecords } from '../mappings/mapping-table-reader';
-import { conversionReadRule, importSetIdOf, readConversionReadState, unusableMarkerMessage } from '../mappings/conversion-marker';
+import { iterateTableEdges } from '../mappings/mapping-table-reader';
+import { conversionReadRule, importSetIdOf, unusableMarkerMessage } from '../mappings/conversion-marker';
 
 export type VaultNoteKind = 'concept' | 'crosswalk-edge' | 'junction-note' | 'hub' | 'facet';
 
@@ -147,71 +149,6 @@ export function listMarkdownFilesUnder(app: App, rootPath: string): TFile[] {
 	return [...inScope].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/**
- * AM-26 (2026-08-31). What a read of one note's properties actually found.
- *
- * Three answers, never two. `none` is a FACT about the file: it has no
- * properties block, so it carries no title, no curie, and no marker, and a
- * caller may say so. `unreadable` is the ABSENCE of a fact: the bytes would not
- * read, or the block is there and will not parse, so nothing at all is known.
- *
- * Failure mode prevented: a caller telling a user "Crosswalker did not generate
- * this note. Move or rename it." about a note Crosswalker did generate and a
- * hand edit damaged. That is a false cause attached to a destructive
- * instruction. Same rule as `identity-index.ts`'s `AddressStamp` and
- * `generation-engine`'s `unreadable` refusal, and the same rule as
- * `project_cache_lag_is_not_absence` one level up.
- */
-export type NoteFrontmatterRead =
-	| { state: 'ok'; frontmatter: Record<string, unknown> }
-	| { state: 'none' }
-	| { state: 'unreadable' };
-
-/**
- * One note's frontmatter, distinguishing "has none" from "could not be read".
- * See the module doc comment for the cache-then-fallback strategy (mirrors
- * `producerKindOf` in src/views/workspace-view.ts).
- */
-export async function readNoteFrontmatterState(app: App, file: TFile): Promise<NoteFrontmatterRead> {
-	const cached = app.metadataCache?.getFileCache?.(file)?.frontmatter;
-	if (cached && Object.keys(cached).length > 0) {
-		return { state: 'ok', frontmatter: cached as unknown as Record<string, unknown> };
-	}
-
-	let content: string;
-	try {
-		const reader = app.vault.cachedRead ? app.vault.cachedRead.bind(app.vault) : app.vault.read.bind(app.vault);
-		content = await reader(file);
-	} catch {
-		return { state: 'unreadable' };
-	}
-	const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
-	if (!match) return { state: /^---\r?\n/.test(content) ? 'unreadable' : 'none' };
-	try {
-		const parsed = parseYaml(match[1]) as unknown;
-		if (parsed === null || parsed === undefined) return { state: 'none' };
-		// A YAML document that is not a mapping is a properties block nothing can be
-		// read out of, which is a failure to read, not an absence of properties.
-		if (typeof parsed !== 'object' || Array.isArray(parsed)) return { state: 'unreadable' };
-		return { state: 'ok', frontmatter: parsed as Record<string, unknown> };
-	} catch {
-		return { state: 'unreadable' };
-	}
-}
-
-/**
- * One note's frontmatter, or null if it can't be read/parsed.
- *
- * Two-state convenience over `readNoteFrontmatterState`, for callers whose next
- * step is the same either way (they need values, and there are none). A caller
- * that TELLS THE USER A CAUSE must use the tri-state read instead: null here
- * cannot distinguish a stranger's plain note from a damaged note of our own.
- */
-export async function readNoteFrontmatter(app: App, file: TFile): Promise<Record<string, unknown> | null> {
-	const read = await readNoteFrontmatterState(app, file);
-	return read.state === 'ok' ? read.frontmatter : null;
-}
-
 /** Discriminate a note's Tier 1 kind from its frontmatter (see module doc comment). */
 export function classifyFrontmatterKind(fm: Record<string, unknown>): VaultNoteKind {
 	const kind = typeof fm.kind === 'string' ? fm.kind : undefined;
@@ -248,7 +185,7 @@ function asStringArray(v: unknown): string[] {
  * whole export. Every bucket is sorted by path (matches the file-list sort),
  * so exporters built on top of this are deterministic without re-sorting.
  */
-export async function readVaultTree(app: App, rootPath: string, options: { ignoreUnmanagedNotes?: boolean } = {}): Promise<ReadVaultTreeResult> {
+export async function readVaultTree(app: App, rootPath: string, options: { ignoreUnmanagedNotes?: boolean; snapshot?: ExportSnapshot } = {}): Promise<ReadVaultTreeResult> {
 	const result: ReadVaultTreeResult = {
 		concepts: [],
 		crosswalkEdges: [],
@@ -262,16 +199,20 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 	// destination, which need not be under the exported root.
 	// A set whose marker cannot be read exports in neither form (reading both
 	// would double it), and the marker itself is reported with its fix.
-	const conversionState = await readConversionReadState(app);
+	const snapshot = options.snapshot ?? new ExportSnapshot(app);
+	const conversionState = await snapshot.conversion;
 	const reads = conversionReadRule(conversionState.markers, conversionState.unusable);
 	const blockedSets = new Set(conversionState.unusable.flatMap((entry) => entry.setIds));
 	const blockedReason = 'mapping set has a conversion marker Crosswalker cannot read, so neither of its forms is exported';
 	for (const entry of conversionState.unusable) {
 		result.skipped.push({ path: entry.path, reason: unusableMarkerMessage(entry, 'neither form of {sets} is exported.') });
 	}
-	const files = listMarkdownFilesUnder(app, rootPath);
+	const root = normalizeFolderPath(rootPath);
+	const files = snapshot.markdown.filter(f => !root || f.path === root || f.path.startsWith(`${root}/`)).sort((a, b) => a.path.localeCompare(b.path));
+	let visited = 0;
 	for (const file of files) {
-		const read = await readNoteFrontmatterState(app, file);
+		if (++visited % 128 === 0) await yieldToHost();
+		const read = await snapshot.note(file);
 		if (options.ignoreUnmanagedNotes && read.state === 'none') continue;
 		const fm = read.state === 'ok' ? read.frontmatter : null;
 		if (!fm) {
@@ -370,8 +311,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 	// exporter treats a table set exactly as it treats the same rows as notes.
 	// A table that would not read, or has any bad row, is skipped whole, with its
 	// errors as the reason.
-	const root = normalizeFolderPath(rootPath);
-	for (const table of await readMappingTables(app, root === '' ? undefined : root)) {
+	for (const table of await snapshot.tables(root)) {
 		if (!reads(importSetIdOf(table.header.crosswalker_provenance), 'table')) {
 			result.skipped.push({ path: table.path, reason: blockedSets.has(importSetIdOf(table.header.crosswalker_provenance) ?? '') ? blockedReason : 'mapping set is being converted; its notes are read instead' });
 			continue;
@@ -383,7 +323,8 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 			result.skipped.push({ path: table.path, reason: problems.join(' ') });
 			continue;
 		}
-		for (const record of tableRowsAsEdgeRecords(table)) {
+		for (const record of iterateTableEdges(table)) {
+			if (++visited % 128 === 0) await yieldToHost();
 			const curie = asString(record.frontmatter.curie);
 			if (!curie) {
 				result.skipped.push({ path: record.source_path, reason: 'mapping table row has no derivable `curie` (its header records no usable import set)' });

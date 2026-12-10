@@ -17,6 +17,7 @@ import { normalizeFolderSetting } from '../settings/folder-settings';
 import {
 	MAPPING_TABLE_FORMAT,
 	parseMappingTable,
+	parseMappingTableCooperatively,
 	tableRowToEdgeFrontmatter,
 	type MappingTableHeader,
 	type MappingTableProvenanceState,
@@ -80,14 +81,14 @@ export async function readMappingTables(app: App, basePath?: string): Promise<Ma
  * view) parsing a table its own way and accepting a file the vault-wide reader
  * refuses, such as one with no provenance header.
  */
-export async function readMappingTableFile(app: App, file: TFile): Promise<MappingTableFile> {
+export async function readMappingTableFile(app: App, file: TFile, cooperative = false): Promise<MappingTableFile> {
 	let content: string;
 	try {
 		content = await app.vault.read(file);
 	} catch {
 		return unreadableMappingTable(file.path);
 	}
-	return mappingTableFromContent(file.path, content);
+	return cooperative ? checkedTable(file.path, await parseMappingTableCooperatively(content)) : mappingTableFromContent(file.path, content);
 }
 
 /** The record for a table whose bytes could not be read, so nothing about it is known. */
@@ -106,7 +107,10 @@ export function unreadableMappingTable(path: string): MappingTableFile {
 
 /** Parse bytes already read from `path` under the vault reader's rules. */
 export function mappingTableFromContent(path: string, content: string): MappingTableFile {
-	const parsed = parseMappingTable(content);
+	return checkedTable(path, parseMappingTable(content));
+}
+
+function checkedTable(path: string, parsed: ReturnType<typeof parseMappingTable>): MappingTableFile {
 	// The header is a table set's only provenance record. Without it the rows
 	// would reach consumers as edges owned by no import set, so refuse here.
 	// The codec still parses such a file; only the vault reader refuses it.
@@ -135,11 +139,15 @@ export function mappingTableFromContent(path: string, content: string): MappingT
  * `_crosswalker`.
  */
 export function tableRowsAsEdgeRecords(table: MappingTableFile): Array<{ source_path: string; frontmatter: Record<string, unknown> }> {
-	return table.rows.map((row) => ({
+	return [...iterateTableEdges(table)];
+}
+
+export function* iterateTableEdges(table: MappingTableFile): Generator<{ source_path: string; frontmatter: Record<string, unknown> }> {
+	for (const row of table.rows) yield {
 		source_path: `${table.path}#${row.row_id}`,
 		frontmatter: {
 			...tableRowToEdgeFrontmatter(row, table.header),
 			_crosswalker: table.header.crosswalker_provenance,
 		},
-	}));
+	};
 }

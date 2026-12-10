@@ -26,7 +26,8 @@
  * path for notes without one.
  */
 
-import Papa from 'papaparse';
+import { finish, finishCooperatively, yieldToHost } from '../utils/cooperative';
+import { unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
 import { readVaultTree, type ConceptRow, type HubRow, type SkippedNote } from './vault-reader';
 import { readImportSetSourceColumns, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
@@ -178,6 +179,11 @@ export interface RecipeAwareRow {
  * known get its source columns rebuilt; the rest export their properties.
  */
 export function recipeAwareRowsToCsv(input: RecipeAwareRow[], options: CsvExportOptions = {}): CsvExportResult {
+	return finish(serialize(input, options));
+}
+
+function* serialize(input: RecipeAwareRow[], options: CsvExportOptions): Generator<void, CsvExportResult> {
+	let visited = 0;
 	const sorted = [...input].sort((a, b) => compareRows(a.row, b.row));
 
 	const plans = new Map<string, RecipeColumnPlan>();
@@ -186,6 +192,7 @@ export function recipeAwareRowsToCsv(input: RecipeAwareRow[], options: CsvExport
 	const managedKeys = new Set<string>();
 	const omitted = new Map<string, string>();
 	for (const item of sorted) {
+		if (++visited % 256 === 0) yield;
 		if (!item.recipe || plans.has(item.recipe.key)) continue;
 		const plan = planRecipeColumns(item.recipe.recipe);
 		plans.set(item.recipe.key, plan);
@@ -213,6 +220,7 @@ export function recipeAwareRowsToCsv(input: RecipeAwareRow[], options: CsvExport
 		const taken = new Set<string>([...recipeColumns, ...omitted.keys()]);
 		const extra = new Set<string>();
 		for (const item of sorted) {
+			if (++visited % 256 === 0) yield;
 			for (const key of Object.keys(item.row.frontmatter)) {
 				if (RESERVED_KEYS.has(key) || taken.has(key)) continue;
 				// On a recipe row, a key the recipe wrote is already accounted for
@@ -228,7 +236,9 @@ export function recipeAwareRowsToCsv(input: RecipeAwareRow[], options: CsvExport
 	const recipeColumnSet = new Set(recipeColumns);
 
 	const fromNames = new Set<string>();
-	const rows = sorted.map((item) => {
+	const rows: Record<string, string>[] = [];
+	for (const item of sorted) {
+		if (++visited % 128 === 0) yield;
 		const record: Record<string, string> = {};
 		const plan = item.recipe ? plans.get(item.recipe.key) : undefined;
 		const body =
@@ -252,10 +262,10 @@ export function recipeAwareRowsToCsv(input: RecipeAwareRow[], options: CsvExport
 				record[col] = cellValue(col, item.row);
 			}
 		}
-		return record;
-	});
+		rows.push(record);
+	}
 
-	const csv = Papa.unparse(rows, { columns: finalColumns, newline: '\n' });
+	const csv = yield* unparseBatches(rows, finalColumns, ',');
 	return {
 		csv,
 		rowCount: rows.length,
@@ -297,16 +307,21 @@ function dirOf(path: string): string {
  * Hubs are matched by the set id they carry, never by a folder name.
  */
 export function hubValuesFor(row: ConceptRow, hubs: HubRow[]): Map<string, string> | undefined {
-	const set = importSetId(row.frontmatter);
-	if (!set) return undefined;
-	const dir = dirOf(row.path);
-	const applicable = hubs
-		.filter((h) => h.kind === 'hub' && importSetId(h.frontmatter) === set)
-		.map((h) => ({ h, dir: dirOf(h.path) }))
-		.filter((x) => x.dir === dir || x.dir === '' || dir.startsWith(`${x.dir}/`))
-		.sort((a, b) => a.dir.length - b.dir.length);
-	const out = new Map<string, string>();
-	for (const { h } of applicable) {
+	return indexedHubValues(row, indexHubs(hubs));
+}
+
+type HubIndex = Map<string, Map<string, Map<string, string>>>;
+
+function indexHubs(hubs: HubRow[]): HubIndex {
+	const index: HubIndex = new Map();
+	for (const h of hubs) {
+		const set = importSetId(h.frontmatter);
+		if (!set || h.kind !== 'hub') continue;
+		const byFolder = index.get(set) ?? new Map<string, Map<string, string>>();
+		index.set(set, byFolder);
+		const dir = dirOf(h.path);
+		const out = byFolder.get(dir) ?? new Map<string, string>();
+		byFolder.set(dir, out);
 		const levels = h.frontmatter.hub_levels;
 		const values = h.frontmatter.hub_values;
 		if (!Array.isArray(levels) || !Array.isArray(values) || levels.length !== values.length) continue;
@@ -315,7 +330,18 @@ export function hubValuesFor(row: ConceptRow, hubs: HubRow[]): Map<string, strin
 			if (typeof level === 'string' && value !== undefined && value !== null) out.set(level, String(value));
 		});
 	}
-	return out.size > 0 ? out : undefined;
+	return index;
+}
+
+function indexedHubValues(row: ConceptRow, index: HubIndex): Map<string, string> | undefined {
+	const folders = index.get(importSetId(row.frontmatter) ?? '');
+	if (!folders) return undefined;
+	const out = new Map<string, string>();
+	for (let dir = dirOf(row.path); ; dir = dirOf(dir)) {
+		for (const [level, value] of folders.get(dir) ?? []) if (!out.has(level)) out.set(level, value);
+		if (!dir) break;
+	}
+	return out.size ? out : undefined;
 }
 
 async function readNoteText(app: App, path: string): Promise<string | undefined> {
@@ -368,21 +394,31 @@ export async function exportFolderAsCsv(
 	const library = options.library ?? EMPTY_RECIPE_LIBRARY;
 	const resolver = new NoteRecipeResolver(library, vaultImportSetRecipeFiles(app) ?? library);
 	const input: RecipeAwareRow[] = [];
+	const hubs = indexHubs(tree.hubs);
+	const needsText = new Map<string, boolean>();
 	for (const row of tree.concepts) {
+		if (input.length && input.length % 128 === 0) await yieldToHost();
 		const found = await resolver.resolve(row.frontmatter);
 		if (!found.ok) {
 			input.push({ row });
 			continue;
 		}
+		let body = needsText.get(found.key);
+		if (body === undefined) {
+			body = planRecipeColumns(found.recipe).columns.some(({ column, sources }) =>
+				(!options.columns || options.columns.includes(column)) && !sources.some(s => s.kind === 'property') &&
+				sources.some(s => s.kind === 'heading' || s.kind === 'section' || s.kind === 'append'));
+			needsText.set(found.key, body);
+		}
 		input.push({
 			row,
-			text: await readNoteText(app, row.path),
+			text: body ? await readNoteText(app, row.path) : undefined,
 			recipe: { key: found.key, recipe: found.recipe },
-			hubValues: hubValuesFor(row, tree.hubs),
+			hubValues: indexedHubValues(row, hubs),
 		});
 	}
 	const sourceOrder = options.sourceOrder ?? (await recordedSourceOrder(app, input));
-	const result = recipeAwareRowsToCsv(input, { ...options, sourceOrder });
+	const result = await finishCooperatively(serialize(input, { ...options, sourceOrder }));
 	result.fallbacks = { ...resolver.fallbacks };
 	result.skipped.push(...tree.skipped);
 	result.mappingCount = tree.crosswalkEdges.length + tree.junctionNotes.length;

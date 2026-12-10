@@ -49,7 +49,9 @@
  * holding any of them always exports `recorded-partial`.
  */
 
-import Papa from 'papaparse';
+import { finish, finishCooperatively } from '../utils/cooperative';
+import { ExportSnapshot } from './export-snapshot';
+import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
 import { readVaultTree, type CrosswalkEdgeRow, type SkippedNote } from './vault-reader';
 import {
@@ -61,7 +63,7 @@ import {
 	edgeConfidence,
 	edgeMembershipFacts,
 	recordOfExportedSet,
-	releaseRecordState,
+	releaseRecordBatches,
 	type ReleaseRecordState,
 } from './exported-set-record';
 
@@ -163,12 +165,18 @@ function confidenceToOlirStrength(confidence: number | undefined): string {
  * Pure — no vault I/O. Rows re-sorted by path first for determinism.
  */
 export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: StrmExportOptions = {}): StrmExportResult {
+	return finish(serialize(edges, options));
+}
+
+function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Generator<void, StrmExportResult> {
 	const skipped: SkippedNote[] = [];
 	const rows: Record<string, string>[] = [];
 	const exportedFacts: MappingSetAssertionFacts[] = [];
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
+	let visited = 0;
 	for (const edge of sorted) {
+		if (++visited % 128 === 0) yield;
 		if (!edge.subject_id || !edge.object_id) {
 			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
 			continue;
@@ -206,12 +214,13 @@ export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: Strm
 		});
 	}
 
-	const body = Papa.unparse(rows, { columns: [...STRM_COLUMNS], delimiter: '\t', newline: '\n' });
+	sortMappingRows(rows, STRM_COLUMNS);
+	const body = yield* unparseBatches(rows, [...STRM_COLUMNS], '\t');
 	return {
 		tsv: `${body}\n`,
 		rowCount: rows.length,
 		skipped,
-		release_record: releaseRecordState(options.record, exportedFacts),
+		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { record: options.record } : {}),
 	};
 }
@@ -222,9 +231,10 @@ export async function exportFolderAsStrmTsv(
 	rootPath: string,
 	options: StrmExportOptions = {},
 ): Promise<StrmExportResult> {
-	const tree = await readVaultTree(app, rootPath);
-	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges);
-	const result = crosswalkEdgesToStrmTsv(tree.crosswalkEdges, record ? { ...options, record } : options);
+	const snapshot = new ExportSnapshot(app);
+	const tree = await readVaultTree(app, rootPath, { snapshot });
+	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges, snapshot);
+	const result = await finishCooperatively(serialize(tree.crosswalkEdges, record ? { ...options, record } : options));
 	result.skipped.push(...tree.skipped);
 	return result;
 }

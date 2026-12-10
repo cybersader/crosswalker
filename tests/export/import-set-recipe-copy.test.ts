@@ -459,8 +459,10 @@ describe('classic column-mapping imports keep their recipe too', () => {
 			expect(kept).not.toBeNull();
 			expect(recipeRunDigest(kept!)).toBe(digest);
 
+			const bodies = jest.spyOn(app.vault, 'cachedRead');
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
 			const exported = await exportFolderAsCsv(app as any, 'Frameworks/nist-mini', { library: vaultLibrary(files, folders) });
+			expect(bodies.mock.calls.filter(([f]) => f.path.endsWith('.md'))).toHaveLength(0);
 			expect(exported.fallbacks).toEqual({ 'no-recipe': 0, legacy: 0, missing: 0, 'digest-mismatch': 0 });
 			expect(exported.rowCount).toBe(parsed.rowCount);
 			const back = await parseCSV(exported.csv);
