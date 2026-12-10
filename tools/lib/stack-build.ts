@@ -4,10 +4,22 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
 import { parseSssomTsv } from '../../src/import/sssom-parser';
-import { getRecipeTemplate, renderRecipeTemplate } from '../../src/views/recipe-templates';
+import {
+	checkPublicFolder,
+	checkPublicSource,
+	planStackBuild,
+	queryParams,
+	renderLicenseFiles,
+	renderStartHereLines,
+	StackFileError,
+	type PlannedDerivedStep,
+	type PlannedLicenseStep,
+	type StackBuildPlan,
+} from '../../src/import/stack/stack-file-contract';
+import { renderRecipeTemplate } from '../../src/views/recipe-templates';
 import { demoGraphGroups, demoGraphJson } from './demo-graph';
 import { mappingPairDiff } from './demo-public-sources';
-import { checkPublicFolder, checkPublicSource, isRecipePath, loadStackFile, queryParams, StackFileError, type DerivedStep, type LicenseStep, type StackFile } from './stack-file';
+import { loadStackFile } from './stack-file';
 import { derivedMappingTsv, mappingReaders } from './stack-mapping-readers';
 import { manifest, sourceSummary, type FrameworkImport, type MappingImport } from './stack-report';
 
@@ -54,53 +66,34 @@ function prepareOut(out: string, marker: string | undefined, demo: boolean): voi
 	fs.mkdirSync(out, { recursive: true });
 }
 
-/** Resolve and check inputs before creating or clearing the output folder. */
-function preflight(stack: StackFile, sourcesDir: string, out: string, demo: boolean) {
+/** Resolve and verify planned inputs on disk before creating or clearing the output folder. */
+function preflight(plan: StackBuildPlan, sourcesDir: string, out: string, demo: boolean) {
 	const inputs = new Map<string, string>();
-	const add = (source: string, optional = false) => {
-		if (inputs.has(source)) return;
-		const root = source.startsWith('Frameworks/') ? sourcesDir : REPO;
-		const file = path.resolve(root, source);
+	for (const entry of plan.inputs.all) {
+		const root = entry.root === 'sources' ? sourcesDir : REPO;
+		const file = path.resolve(root, entry.path);
 		if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
-			if (optional) return;
-			const hint = source.startsWith('Frameworks/') || demo
-				? `Use --sources-dir to select the checkout holding the ${stack.public ? 'public ' : ''}Frameworks/ files.`
+			if (!entry.required) continue;
+			const hint = entry.root === 'sources' || demo
+				? `Use --sources-dir to select the checkout holding the ${plan.stack.public ? 'public ' : ''}Frameworks/ files.`
 				: 'Check the path from the repository root.';
-			throw new StackFileError(`Missing fixture ${source}. ${hint}`);
+			throw new StackFileError(`Missing fixture ${entry.path}. ${hint}`);
 		}
 		const real = fs.realpathSync(file);
-		if (contains(out, real)) throw new StackFileError(`The output contains the source ${source}. Choose a separate empty output folder.`);
+		if (contains(out, real)) throw new StackFileError(`The output contains the source ${entry.path}. Choose a separate empty output folder.`);
 		// Public smoke sources intentionally symlink committed fixtures from another checkout.
 		// Check the real target's name too, without requiring it to live in sourcesDir.
-		if (stack.public && real !== file) {
+		if (plan.stack.public && real !== file) {
 			const realRoot = [sourcesDir, REPO].find((candidate) => contains(candidate, real));
 			const realName = realRoot ? path.relative(realRoot, real) : real;
 			if (realRoot) checkPublicSource(realName);
-			else if (realName !== source) {
+			else if (realName !== entry.path) {
 				try { checkPublicSource(realName); } catch {
-					throw new StackFileError(`The source ${source} links to a path that looks like licensed content. Choose a public source or use a private stack.`);
+					throw new StackFileError(`The source ${entry.path} links to a path that looks like licensed content. Choose a public source or use a private stack.`);
 				}
 			}
 		}
-		inputs.set(source, file);
-	};
-	for (const source of stack.requires) add(source);
-	for (const step of stack.steps) {
-		switch (step.kind) {
-			case 'import':
-				add(step.source);
-				if (step.recipe && isRecipePath(step.recipe)) add(step.recipe);
-				break;
-			case 'derived-mappings':
-				Object.values(step.inputs).forEach((file) => add(file));
-				break;
-			case 'license':
-				add(step.file, step.style === 'terms' || Boolean(step.when));
-				break;
-			case 'query':
-				if (getRecipeTemplate(step.template) === null) throw new StackFileError(`The shipped query template "${step.template}" is missing. Choose a shipped query template and update step "${step.id}".`);
-				break;
-		}
+		inputs.set(entry.path, file);
 	}
 	return inputs;
 }
@@ -120,19 +113,6 @@ function emit(text: string, log: (line: string) => void) {
 
 const dump = (fields: Record<string, unknown>) => yaml.dump(fields, { quotingType: '"', lineWidth: -1 });
 
-function licenseMarkdown(step: Extract<LicenseStep, { style: 'wrapped-md' }>, text: string) {
-	return [
-		`# ${step.name} license`,
-		'',
-		`The ${step.shortName} data in this folder is published by ${step.publisher} under the ${step.license}. The text below is the upstream LICENSE file, unchanged.`,
-		'',
-		'```text',
-		text.replace(/\n$/, ''),
-		'```',
-		'',
-	].join('\n');
-}
-
 /** Run an ordered build. Import steps still go through the public command line. */
 export function buildStack(options: BuildOptions, io: Io): number {
 	const { file, vault, sourcesDir = REPO, demo = false } = options;
@@ -147,13 +127,14 @@ export function buildStack(options: BuildOptions, io: Io): number {
 		throw new StackFileError(`The ${noun} output must not contain the inputs. Choose a separate empty folder.`);
 	}
 	const stack = loadStackFile(file);
-	const inputs = preflight(stack, sources, out, demo);
+	const plan = planStackBuild(stack);
+	const inputs = preflight(plan, sources, out, demo);
 	const sourcePath = (key: string) => {
-		const file = inputs.get(key);
-		if (!file) throw new StackFileError(`Missing fixture ${key}. Supply the file in the correct checkout, then run the build again.`);
-		return file;
+		const resolved = inputs.get(key);
+		if (!resolved) throw new StackFileError(`Missing fixture ${key}. Supply the file in the correct checkout, then run the build again.`);
+		return resolved;
 	};
-	prepareOut(out, stack.guard?.emptyOrMarker, demo);
+	prepareOut(out, plan.guardMarker, demo);
 	io.out(`Building the ${noun} vault in ${out}`);
 
 	const write = (relative: string, text: string) => {
@@ -165,8 +146,8 @@ export function buildStack(options: BuildOptions, io: Io): number {
 	const frameworks: FrameworkImport[] = [];
 	const mappings: MappingImport[] = [];
 	const graphKeys = () => frameworks.map((framework) => framework.graphKey);
-	const importStep = (id: string, label: string, source: string, options: [string, string | number | undefined][]) => {
-		const flags = options.flatMap(([flag, value]) => value === undefined ? [] : [`--${flag}=${value}`]);
+	const importStep = (id: string, label: string, source: string, flagsInput: [string, string | number | undefined][]) => {
+		const flags = flagsInput.flatMap(([flag, value]) => value === undefined ? [] : [`--${flag}=${value}`]);
 		const result = cw(out, ['import', '--source', source, ...flags, '--deterministic']);
 		if (result.code !== 0) {
 			emit(result.stdout + result.stderr, io.err);
@@ -178,19 +159,17 @@ export function buildStack(options: BuildOptions, io: Io): number {
 		sets.set(id, setId);
 		return setId;
 	};
-	const writeLicense = (step: LicenseStep) => {
-		if (step.when && !sets.has(step.when.slice('set:'.length))) return;
+	const writeLicense = (planned: PlannedLicenseStep) => {
+		const { step } = planned;
+		if (planned.whenSetId && !sets.has(planned.whenSetId)) return;
 		const local = inputs.get(step.file);
-		const md = `${step.folder}/LICENSE.md`;
-		if (step.style === 'terms' && !local) {
-			write(md, `${step.publisher}\n\n[Official terms](${step.url})\n`);
-			io.out(`License link only: ${md}`);
-			return;
-		}
-		const text = fs.readFileSync(local ?? sourcePath(step.file), 'utf8');
-		write(`${step.folder}/LICENSE.txt`, text);
-		write(md, step.style === 'wrapped-md' ? licenseMarkdown(step, text) :
-			`# ${step.publisher}\n\n[Official terms](${step.url})\n\n\`\`\`text\n${text.replace(/\n$/, '')}\n\`\`\`\n`);
+		const text = step.style === 'terms' && !local
+			? undefined
+			: fs.readFileSync(local ?? sourcePath(step.file), 'utf8');
+		const rendered = renderLicenseFiles(step, text);
+		if (rendered.text !== undefined) write(planned.textPath, rendered.text);
+		write(planned.markdownPath, rendered.markdown);
+		if (rendered.linkOnly) io.out(`License link only: ${planned.markdownPath}`);
 	};
 
 	let temporary: string | undefined;
@@ -200,15 +179,16 @@ export function buildStack(options: BuildOptions, io: Io): number {
 		if (pendingFidelity) io.out(FIDELITY_GAP);
 		pendingFidelity = false;
 	};
-	const runDerived = (steps: DerivedStep[]) => {
+	const runDerived = (plannedSteps: PlannedDerivedStep[]) => {
 		temporary ??= fs.mkdtempSync(path.join(os.tmpdir(), 'cw-public-mappings-'));
 		const staged: MappingImport[] = [];
 		// Prepare each consecutive batch before importing it. This keeps the pair
 		// diff and skip messages ahead of the batch, as in the original demo.
-		for (const step of steps) {
+		for (const planned of plannedSteps) {
+			const { step } = planned;
 			const rows = mappingReaders[step.reader](step, (input) => fs.readFileSync(sourcePath(step.inputs[input])));
-			if (step.when) {
-				const previousId = step.when.slice('adds-pairs-over:'.length);
+			if (planned.compareAgainstSetId) {
+				const previousId = planned.compareAgainstSetId;
 				const previous = [...mappings, ...staged].find((mapping) => mapping.id === previousId);
 				if (!previous) throw new StackFileError(`Step "${step.id}" cannot compare with "${previousId}" because it did not run. Use an earlier mapping that was imported.`);
 				const existing = previous.derived?.rows ?? parseSssomTsv(fs.readFileSync(previous.source, 'utf8')).rows;
@@ -231,69 +211,61 @@ export function buildStack(options: BuildOptions, io: Io): number {
 	};
 
 	try {
-		for (let i = 0; i < stack.steps.length; i++) {
-			const step = stack.steps[i];
+		for (const unit of plan.units) {
 			// The original demo prints the report's final advisory just after licenses.
-			if (step.kind !== 'license') flushFidelity();
-			switch (step.kind) {
+			if (unit.kind !== 'license') flushFidelity();
+			switch (unit.kind) {
 				case 'import': {
+					const { step } = unit;
 					const source = sourcePath(step.source);
-					const recipe = step.recipe && isRecipePath(step.recipe) ? sourcePath(step.recipe) : step.recipe;
-					const setId = importStep(step.id, step.role === 'mapping' ? `${step.label} links` : step.label, source,
+					const recipe = unit.recipeKind === 'path' && step.recipe ? sourcePath(step.recipe) : step.recipe;
+					const setId = importStep(step.id, unit.displayLabel, source,
 						[['recipe', recipe], ['sheet', step.sheet], ['header-row', step.headerRow], ['destination', step.destination]]);
-					const destination = step.destination && step.destination !== '.' ? step.destination : '';
-					const record = { id: step.id, label: step.label, source, destination, setId };
-					if (step.role === 'framework') frameworks.push({ ...record, graphKey: step.graphKey ?? step.id, describe: step.describe });
+					const record = { id: step.id, label: step.label, source, destination: unit.destination, setId };
+					if (step.role === 'framework') frameworks.push({ ...record, graphKey: unit.graphKey ?? step.id, describe: step.describe });
 					if (step.role === 'mapping') mappings.push(record);
 					break;
 				}
-				case 'derived-mappings': {
-					const batch = [step];
-					for (let next = stack.steps[i + 1]; next?.kind === 'derived-mappings'; next = stack.steps[i + 1]) {
-						batch.push(next);
-						i++;
-					}
-					runDerived(batch);
+				case 'derived-mappings-batch':
+					runDerived(unit.steps);
 					break;
-				}
 				case 'note':
-					write(step.path, `---\n${dump(step.frontmatter)}---\n\n${step.body}\n`);
+					write(unit.step.path, `---\n${dump(unit.step.frontmatter)}---\n\n${unit.step.body}\n`);
 					break;
 				case 'set-fields':
-					for (const file of step.files) {
-						const target = `${step.folder}/${file}`;
+					for (const target of unit.targetPaths) {
 						if (!fs.existsSync(path.join(out, target))) throw new StackFileError(`Could not set fields on "${target}": the note is missing. Check the path and that an earlier step creates the note.`);
 						const text = fs.readFileSync(path.join(out, target), 'utf8');
 						if (!/^---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/.test(text)) {
 							throw new StackFileError(`Could not set fields on "${target}": it has no frontmatter. Add frontmatter or correct the path, then run the build again.`);
 						}
-						write(target, text.replace(/^---\r?\n/, `---\n${dump(step.fields)}`));
+						write(target, text.replace(/^---\r?\n/, `---\n${dump(unit.step.fields)}`));
 					}
 					break;
 				case 'license':
-					writeLicense(step);
+					writeLicense(unit);
 					break;
 				case 'query': {
-					const params = queryParams(step.params, (id) => {
+					const params = queryParams(unit.step.params, (id) => {
 						const setId = sets.get(id);
-						if (!setId) throw new StackFileError(`Query "${step.id}" needs a set id from "${id}", but that step did not produce one. Choose a step that imports a set.`);
+						if (!setId) throw new StackFileError(`Query "${unit.step.id}" needs a set id from "${id}", but that step did not produce one. Choose a step that imports a set.`);
 						return setId;
 					});
-					write(step.path, `${renderRecipeTemplate(step.template, params)}\n`);
+					write(unit.step.path, `${renderRecipeTemplate(unit.step.template, params)}\n`);
 					break;
 				}
 				case 'start-here': {
 					const summary = sourceSummary(out, frameworks, mappings);
-					const bullets: Record<string, string[]> = {
+					const bullets = {
 						'{{frameworks}}': summary.frameworks.map(({ framework: f, counts }) => `- **${f.label}** in \`${f.destination || '(vault root)'}\`: ${f.describe ? `${f.describe}. ` : ''}${counts.notesCreated} notes; ${counts.parentResolved} resolved parent links.`),
 						'{{mappings}}': summary.mappings.map(({ mapping: m, counts }) => `- **${m.label} links** in \`${m.destination || '(vault root)'}\`. ${counts.notesCreated} link notes; ${counts.subjectLinksResolved} resolved subject links and ${counts.objectLinksResolved} resolved object links.`),
 						'{{graph-colors}}': demoGraphGroups(graphKeys()).map((group) => `- **${group.name}**: ${group.label}`),
 					};
-					write(step.path, step.lines.flatMap((line) => Object.prototype.hasOwnProperty.call(bullets, line) ? bullets[line] : [line]).join('\n'));
+					write(unit.step.path, renderStartHereLines(unit.step.lines, bullets));
 					break;
 				}
 				case 'graph':
-					write(step.path, demoGraphJson(graphKeys()));
+					write(unit.step.path, demoGraphJson(graphKeys()));
 					break;
 				case 'report': {
 					const summary = sourceSummary(out, frameworks, mappings);
