@@ -242,8 +242,8 @@ export interface EnrichmentResult {
 	impliedConcepts: (HubNote & { impliedLevel: string; parentCurie?: string; parentLabel?: string })[];
 	/** FINAL (post-relocation) path → sorted `children` wikilink array, to patch onto that parent note. */
 	childrenByPath: Map<string, string[]>;
-	/** Nested row path → parent concept identity, never inferred from an address. */
-	parentByPath: Map<string, { curie: string; label: string }>;
+	/** Nested row path → parent concept identity and formatted navigation link, never inferred from an address. */
+	parentByPath: Map<string, { curie: string; label: string; link: string }>;
 	/** Materialized facet hub notes (sorted by path). Empty unless facet_notes='notes'. */
 	hubs: HubNote[];
 	/** Materialized level (hierarchy MOC) hubs. Empty unless level_hubs='notes'. */
@@ -531,23 +531,64 @@ export function enrich(notes: EnrichNote[], opts: EnrichOptions): EnrichmentResu
 		relocations: [],
 	};
 
-	// --- 1. Index: basename → note, curie → note (first occurrence wins, deterministic). ---
-	const byBasename = new Map<string, EnrichNote>();
+	// --- 1. Index: curie → note, full path → note, basename → notes (deterministic). ---
+	const byBasename = new Map<string, EnrichNote[]>();
+	const byPath = new Map<string, EnrichNote>();
 	const byCurie = new Map<string, EnrichNote>();
 	for (const note of notes) {
 		const bn = basename(note.path);
-		if (!byBasename.has(bn)) byBasename.set(bn, note);
+		let bucket = byBasename.get(bn);
+		if (!bucket) {
+			bucket = [];
+			byBasename.set(bn, bucket);
+		}
+		bucket.push(note);
+		const normalizedPath = normalizeLinkTarget(note.path);
+		if (normalizedPath && !byPath.has(normalizedPath)) byPath.set(normalizedPath, note);
 		if (!byCurie.has(note.curie)) byCurie.set(note.curie, note);
 	}
+	for (const note of notes) {
+		if (!note.renderedPath) continue;
+		const normalizedRendered = normalizeLinkTarget(note.renderedPath);
+		if (normalizedRendered && !byPath.has(normalizedRendered)) byPath.set(normalizedRendered, note);
+	}
 
-	// --- Derive parent→children from each note's parent link, keyed by the
+	const normalizedRoot = stripSlashes(opts.rootFolder ?? '');
+	const resolveParentTarget = (target: string): EnrichNote | undefined => {
+		const normalized = normalizeLinkTarget(target);
+		if (!normalized) return undefined;
+		const exact = byPath.get(normalized);
+		if (exact) return exact;
+		if (normalized.includes('/')) {
+			if (normalizedRoot) {
+				const underRoot = byPath.get(`${normalizedRoot}/${normalized}`);
+				if (underRoot) return underRoot;
+			}
+			return undefined;
+		}
+		const matches = byBasename.get(basename(normalized));
+		return matches && matches.length === 1 ? matches[0] : undefined;
+	};
+
+	// --- Derive parent→children from each note's parent identity/link, keyed by the
 	//     PARENT'S CURIE (stable identity — its path may still move below). ---
 	const childrenByParentCurie = new Map<string, EnrichNote[]>();
 	let parentLinkEdges = 0;
 	for (const note of notes) {
-		for (const target of parentTargets(note.frontmatter)) {
-			const parent = byBasename.get(basename(target));
-			if (!parent || parent === note) continue;
+		const curies = parentCuries(note.frontmatter);
+		const resolvedParents: EnrichNote[] = [];
+		if (curies.length > 0) {
+			for (const curie of curies) {
+				const parent = byCurie.get(curie);
+				if (parent && parent !== note) resolvedParents.push(parent);
+			}
+		} else {
+			for (const target of parentTargets(note.frontmatter)) {
+				const parent = resolveParentTarget(target);
+				if (parent && parent !== note) resolvedParents.push(parent);
+			}
+		}
+		for (const parent of resolvedParents) {
 			parentLinkEdges++;
 			let kids = childrenByParentCurie.get(parent.curie);
 			if (!kids) {
@@ -641,7 +682,7 @@ export function enrich(notes: EnrichNote[], opts: EnrichOptions): EnrichmentResu
 
 /** Keep the exact target until every synthetic note's basename is known. */
 function navigationLink(path: string, label: string): string {
-	return `[[${path.replace(/\.md$/, '')}|${label}]]`;
+	return `[[${path.replace(/\.md$/i, '')}|${label}]]`;
 }
 
 /** Finalize only enrichment-owned navigation; unique names retain prior bytes. */
@@ -659,10 +700,16 @@ function shortenNavigationLinks(paths: string[], rootFolder: string | undefined,
 	for (const map of [result.childrenByPath, result.levelHubs.hostedChildrenByPath]) {
 		for (const [path, links] of map) map.set(path, links.map(shorten));
 	}
+	for (const [path, parent] of result.parentByPath) {
+		result.parentByPath.set(path, { ...parent, link: shorten(parent.link) });
+	}
 	for (const hub of [...result.hubs, ...result.impliedConcepts, ...result.levelHubs.notes]) {
 		for (const key of ['children', 'members']) {
 			const links = hub.frontmatter[key];
 			if (Array.isArray(links)) hub.frontmatter[key] = links.map((link: string) => shorten(link));
+		}
+		if (typeof hub.frontmatter.parent === 'string') {
+			hub.frontmatter.parent = shorten(hub.frontmatter.parent);
 		}
 		if (hub.childrenLinks) hub.childrenLinks = hub.childrenLinks.map(shorten);
 		if (hub.facetLinks) hub.facetLinks = hub.facetLinks.map(shorten);
@@ -848,7 +895,7 @@ function computeLevelHubs(
 	 * which is what AM-60 corrected and what stays corrected.
 	 */
 	isWritable: (note: EnrichNote) => boolean,
-	byBasename: Map<string, EnrichNote>,
+	byBasename: Map<string, EnrichNote[]>,
 	config: RecipeEnrichment,
 	ontology: string,
 	rootFolder: string | undefined,
@@ -1306,10 +1353,13 @@ function computeLevelHubs(
 	 */
 	const hostByFolder = new Map<string, EnrichNote>();
 	for (const f of folders) {
-		const host = byBasename.get(basename(f));
-		if (!host) continue;
-		const hostDir = dirOf(finalPath(host));
-		if (hostDir === f || hostDir === dirOf(f)) hostByFolder.set(f, host);
+		const candidates = byBasename.get(basename(f));
+		if (!candidates) continue;
+		const host = candidates.find((note) => {
+			const hostDir = dirOf(finalPath(note));
+			return hostDir === f || hostDir === dirOf(f);
+		});
+		if (host) hostByFolder.set(f, host);
 	}
 
 	/**
@@ -1758,17 +1808,22 @@ function computeLevelHubs(
 		// AM-50. Unreachable behind the refusal above; the belt is here so a folder
 		// this run cannot name can never be written under a name taken from its path.
 		if (!id) continue;
+		const folderPath = id.hostedPath ?? joinMd(f, id.label);
 		const childRefs: { curie: string; label: string; path: string }[] = [];
 		// The parent identity comes from the same folder decision that emits its
 		// concept note. A folder's address supplies placement, never a CURIE.
-		const attachParent = (path: string, childCurie: string, parent: FolderIdentity): void => {
+		const attachParent = (path: string, childCurie: string, parent: FolderIdentity, parentPath: string): void => {
 			if (flaggedFolders.size === 0 || config.parent_links === false || childCurie === parent.curie) return;
 			if (!parent.impliedLevel && !parent.hostedPath) return;
-			result.parentByPath.set(path, { curie: parent.curie, label: parent.label });
+			result.parentByPath.set(path, {
+				curie: parent.curie,
+				label: parent.label,
+				link: navigationLink(parentPath, parent.label),
+			});
 		};
 		for (const e of filesOf.get(f) ?? []) {
 			childRefs.push({ curie: e.note.curie, label: basename(e.path), path: e.path });
-			attachParent(e.path, e.note.curie, id);
+			attachParent(e.path, e.note.curie, id, folderPath);
 		}
 		for (const g of subfoldersOf.get(f) ?? []) {
 			// AM-44. A refused subfolder is not linked to. Its hub note is not being
@@ -1779,7 +1834,7 @@ function computeLevelHubs(
 			const gid = identityOf(g);
 			if (!gid) continue;
 			childRefs.push({ curie: gid.curie, label: gid.label, path: gid.hostedPath ?? joinMd(g, gid.label) });
-			if (gid.hostedPath) attachParent(gid.hostedPath, gid.curie, id);
+			if (gid.hostedPath) attachParent(gid.hostedPath, gid.curie, id, folderPath);
 		}
 		childRefs.sort((a, b) => cmp(a.curie, b.curie));
 		const links = childRefs.map((c) => navigationLink(c.path, c.label));
@@ -1827,6 +1882,9 @@ function computeLevelHubs(
 			const parent = parentFolder && !isImportRoot(parentFolder) && folders.has(parentFolder)
 				&& !refusalFor(parentFolder) ? identityOf(parentFolder) : null;
 			const parentConcept = parent?.impliedLevel || parent?.hostedPath ? parent : null;
+			const parentLink = parentConcept
+				? navigationLink(parentConcept.hostedPath ?? joinMd(parentFolder, parentConcept.label), parentConcept.label)
+				: undefined;
 			result.impliedConcepts.push({
 				path: joinMd(f, id.label),
 				curie: id.curie,
@@ -1835,7 +1893,7 @@ function computeLevelHubs(
 					implied_levels: values.map((value) => value.level),
 					implied_values: values.map((value) => value.value),
 					children: config.children_lists === false ? [] : links,
-					...(parentConcept ? { parent: `[[${parentConcept.label}]]`, parent_curie: parentConcept.curie } : {}),
+					...(parentConcept ? { parent: parentLink, parent_curie: parentConcept.curie } : {}),
 				},
 				body: `# ${id.label}\n\n${buildManagedChildrenSection('Contents', config.children_lists === false ? [] : links)}`,
 				childrenLinks: config.children_lists === false ? [] : links, impliedLevel: id.impliedLevel,
@@ -2096,9 +2154,32 @@ export function folderNoteCandidatePath(siblingPath: string): string {
 // Helpers (pure)
 // ---------------------------------------------------------------------------
 
+/** The explicit `parent_curie` identities on a note's frontmatter (primary authority when present). */
+function parentCuries(frontmatter: Record<string, unknown>): string[] {
+	const value = frontmatter.parent_curie;
+	const out: string[] = [];
+	if (typeof value === 'string') {
+		const trimmed = value.trim();
+		if (trimmed) out.push(trimmed);
+	} else if (Array.isArray(value)) {
+		for (const item of value) {
+			if (typeof item === 'string') {
+				const trimmed = item.trim();
+				if (trimmed) out.push(trimmed);
+			}
+		}
+	}
+	return out;
+}
+
 /** The wikilink targets of a note's `parent` frontmatter value (empty `[[]]` → none). */
 function parentTargets(frontmatter: Record<string, unknown>): string[] {
 	return extractWikilinkTargets(frontmatter.parent);
+}
+
+/** Normalize a vault-relative note path or wikilink target (forward slashes, no leading/trailing slashes, no `.md`). */
+function normalizeLinkTarget(path: string): string {
+	return stripSlashes(path.replace(/\\/g, '/').trim().replace(/\.md$/i, ''));
 }
 
 /** Extract every `[[target]]` inner target from a string or array value. */
