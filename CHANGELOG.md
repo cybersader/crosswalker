@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: large folder exports yield to the host (2026-12-10)
+
+- Folder exports reuse Tier 1 observations for mapping rows and their release record. Mapping exports yield during reading and serialization, and write rows in cell order instead of file-name order. CSV export indexes folder hubs and skips note-body reads for columns reconstructed from properties alone.
+
 ### Changed: the website Changelog is built from this file (2026-11-23)
 
 - The website's Changelog had one hand-written post, from 2026-04-02, while this file kept growing. It is now generated from this file every time the site builds: each dated entry under Unreleased becomes a post, and each prerelease section becomes a release post. The site also redeploys when only this file changes.

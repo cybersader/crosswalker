@@ -230,11 +230,11 @@ function unusableMarkerSetIds(path: string, text: string | undefined): string[] 
  * Every marker file under `basePath` (the whole vault when omitted), sorted by
  * path, with a parse error for each unusable one. Never throws for one bad file.
  */
-export async function readConversionMarkerFiles(app: App, basePath?: string): Promise<ConversionMarkerFile[]> {
+export async function readConversionMarkerFiles(app: App, basePath?: string, inventory?: readonly TFile[]): Promise<ConversionMarkerFile[]> {
 	// A vault double that lists only markdown has no markers to offer; the real
 	// vault always has `getFiles`.
 	const listFiles = typeof app.vault.getFiles === 'function' ? app.vault.getFiles.bind(app.vault) : (): TFile[] => [];
-	const files = listFiles()
+	const files = (inventory ?? listFiles())
 		.filter((file: TFile) => file.path.endsWith(CONVERSION_MARKER_SUFFIX) && isWithinBase(file.path, basePath))
 		.sort((a: TFile, b: TFile) => a.path.localeCompare(b.path));
 	const out: ConversionMarkerFile[] = [];
@@ -270,10 +270,10 @@ export async function readConversionMarkers(app: App, basePath?: string): Promis
 }
 
 /** Usable markers plus every unusable one with the sets it may govern. */
-export async function readConversionReadState(app: App, basePath?: string): Promise<{ markers: ConversionMarker[]; unusable: UnusableConversionMarker[] }> {
+export async function readConversionReadState(app: App, basePath?: string, inventory?: readonly TFile[]): Promise<{ markers: ConversionMarker[]; unusable: UnusableConversionMarker[] }> {
 	const markers: ConversionMarker[] = [];
 	const unusable: UnusableConversionMarker[] = [];
-	for (const entry of await readConversionMarkerFiles(app, basePath)) {
+	for (const entry of await readConversionMarkerFiles(app, basePath, inventory)) {
 		if (entry.marker) markers.push(entry.marker);
 		else unusable.push({ path: entry.path, error: entry.error ?? `Conversion marker ${entry.path} cannot be read.`, setIds: entry.setIds ?? [] });
 	}

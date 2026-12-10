@@ -31,6 +31,18 @@ describe('cli/fs-app', () => {
 		expect(app.vault.getMarkdownFiles()).toHaveLength(0);
 	});
 
+	it('reads multi-block UTF-8 properties including a split CRLF delimiter without reading a large body', async () => {
+		const app = createFsApp(tempDir('fsapp-header'));
+		const prefix = '---\r\ntitle: ';
+		const title = 'x'.repeat(4095 - prefix.length) + 'é' + 'y'.repeat(4092);
+		const file = await app.vault.create('demo.md', `${prefix}${title}\r\n---\r\n${'body'.repeat(100_000)}`);
+		const reads = jest.spyOn(jest.requireActual<typeof fs>('node:fs'), 'readSync');
+		try {
+			expect(app.metadataCache.getFileCache(file).frontmatter.title).toBe(title);
+			expect(reads.mock.results.reduce((n, r) => n + Number(r.value), 0)).toBeLessThanOrEqual(3 * 4096);
+		} finally { reads.mockRestore(); }
+	});
+
 	it('indexes a folder that already has notes in it', () => {
 		const root = tempDir('fsapp-scan');
 		fs.mkdirSync(path.join(root, 'A/B'), { recursive: true });

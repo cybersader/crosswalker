@@ -115,6 +115,13 @@ function factText(value: unknown): string {
 	return String(value).trim();
 }
 
+export function membershipClaim(row: MappingSetAssertionFacts): string {
+	return [
+		factText(row.subject_id), factText(row.predicate_id), factText(row.object_id),
+		row.predicate_modifier === 'NOT' ? 'NOT' : '',
+	].join('\t');
+}
+
 /**
  * Membership and content digests of a set's rows (M4). Order independent;
  * review columns, labels, notes, extra fields, row ids and ordinals never enter
@@ -124,10 +131,7 @@ export function computeMappingSetDigests(rows: Iterable<MappingSetAssertionFacts
 	const membership: string[] = [];
 	const content: string[] = [];
 	for (const row of rows) {
-		const claim = [
-			factText(row.subject_id), factText(row.predicate_id), factText(row.object_id),
-			row.predicate_modifier === 'NOT' ? 'NOT' : '',
-		].join('\t');
+		const claim = membershipClaim(row);
 		membership.push(claim);
 		content.push([
 			claim, factText(row.mapping_justification), confidenceText(row.confidence), factText(row.mapping_provider),
@@ -478,6 +482,10 @@ async function findSetNotesOfKind(
 /** The one set note of `setId` as a record, or undefined; two notes that disagree are refused. */
 async function recordFromNotes(app: App, setId: string, scope: { folder?: string | null; paths?: readonly string[] }, index?: SetNoteIndex): Promise<MappingSetRecord | undefined> {
 	const notes = await findSetNotesOfKind(app, setId, MAPPING_SET_KIND, scope, index);
+	return agreedNoteRecord(notes, setId);
+}
+
+function agreedNoteRecord(notes: MappingSetNote[], setId: string): MappingSetRecord | undefined {
 	if (notes.length === 0) return undefined;
 	const records = notes.map((note) => mappingSetFromStored(note.frontmatter, setId, note.file.path));
 	const first = JSON.stringify(storedMappingSet(records[0]));
@@ -499,15 +507,22 @@ export function mappingSetFromTableHeader(header: MappingTableHeader, setId: str
  * undefined for a set that has none (a set imported before records existed).
  * Never derives a record from rows.
  */
-export async function readMappingSet(app: App, importSet: DiscoveredImportSet, index?: SetNoteIndex): Promise<MappingSetRecord | undefined> {
+export interface MappingSetReadSources {
+	tables(): ReturnType<typeof readMappingTables>;
+	releaseNotes(set: DiscoveredImportSet): Promise<MappingSetNote[]>;
+}
+
+export async function readMappingSet(app: App, importSet: DiscoveredImportSet, index?: SetNoteIndex | MappingSetReadSources): Promise<MappingSetRecord | undefined> {
 	if (importSet.mapping_form === 'table') {
 		let tables: Awaited<ReturnType<typeof readMappingTables>>;
-		if (index) { index.tables ??= readMappingTables(app); tables = await index.tables; }
+		if (index && 'releaseNotes' in index) tables = await index.tables();
+		else if (index) { index.tables ??= readMappingTables(app); tables = await index.tables; }
 		else tables = await readMappingTables(app);
 		const owned = tables.filter((table) => importSetIdOf(table.header.crosswalker_provenance) === importSet.id);
 		if (owned.length !== 1) return undefined;
 		return mappingSetFromTableHeader(owned[0].header, importSet.id, owned[0].path);
 	}
+	if (index && 'releaseNotes' in index) return agreedNoteRecord(await index.releaseNotes(importSet), importSet.id);
 	return recordFromNotes(app, importSet.id, { folder: importSet.root, paths: importSet.paths }, index);
 }
 
