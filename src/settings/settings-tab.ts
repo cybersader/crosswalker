@@ -413,10 +413,12 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 					refresh();
 				});
-			new FolderSuggest(this.app, text.inputEl, async (value) => {
-				this.plugin.settings.defaultOutputPath = value;
-				await this.plugin.saveSettings();
-				refresh();
+			new FolderSuggest(this.app, text.inputEl, (value) => {
+				void (async () => {
+					this.plugin.settings.defaultOutputPath = value;
+					await this.plugin.saveSettings();
+					refresh();
+				})();
 			});
 		});
 
@@ -558,7 +560,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			.setDesc('Used by the full and custom link styles to name the link property.')
 			.addText((text) =>
 				text
-					// eslint-disable-next-line obsidianmd/ui/sentence-case
 					.setPlaceholder('crosswalker')
 					.setValue(this.plugin.settings.customLinkNamespace)
 					.onChange(async (value) => {
@@ -661,9 +662,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 		const enabled: Set<string> = this.app.plugins?.enabledPlugins ?? new Set();
 		if (detectWaypointPlugin(enabled)) {
 			new Setting(root)
-				// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Waypoint" is the plugin's proper name
 				.setName('Also mark folder notes for Waypoint')
-				// eslint-disable-next-line obsidianmd/ui/sentence-case -- "Waypoint" is the plugin's proper name
 				.setDesc('Crosswalker already generates its own index notes above. This additionally lets Waypoint track notes you add to a folder by hand, later.')
 				.addToggle((toggle) =>
 					toggle
@@ -977,8 +976,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(details)
 			.setName('Default mapping storage')
-			// Bases is the Obsidian product name, not title-case UI copy.
-			// eslint-disable-next-line obsidianmd/ui/sentence-case
 			.setDesc('How a new mapping set is stored. Notes: one note per mapping. Table: one file that opens in a spreadsheet, not visible to Bases, graph view or backlinks.')
 			.addDropdown((dropdown) => dropdown
 				.addOption('notes', 'Notes')
@@ -990,7 +987,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 				}));
 
 		new Setting(details)
-			// eslint-disable-next-line obsidianmd/ui/sentence-case -- Crosswalker is the plugin's proper name
 			.setName('Open mapping tables in Crosswalker')
 			.setDesc('Opens every .tsv file in the Crosswalker mapping review, including .tsv files that are not mapping tables, which show as plain text. Turn this off if another plugin opens your .tsv files. Takes effect after you reload Obsidian.')
 			.addToggle((toggle) => toggle
@@ -1073,9 +1069,9 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 						this.plugin.settings.evidenceJunctionFolder = value || DEFAULT_EVIDENCE_JUNCTION_FOLDER;
 						await this.plugin.saveSettings();
 					});
-				new FolderSuggest(this.app, text.inputEl, async (value) => {
+				new FolderSuggest(this.app, text.inputEl, (value) => {
 					this.plugin.settings.evidenceJunctionFolder = value || DEFAULT_EVIDENCE_JUNCTION_FOLDER;
-					await this.plugin.saveSettings();
+					void this.plugin.saveSettings();
 				});
 			});
 
@@ -1090,9 +1086,9 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 						this.plugin.settings.evidenceReportFolder = value || DEFAULT_EVIDENCE_REPORT_FOLDER;
 						await this.plugin.saveSettings();
 					});
-				new FolderSuggest(this.app, text.inputEl, async (value) => {
+				new FolderSuggest(this.app, text.inputEl, (value) => {
 					this.plugin.settings.evidenceReportFolder = value || DEFAULT_EVIDENCE_REPORT_FOLDER;
-					await this.plugin.saveSettings();
+					void this.plugin.saveSettings();
 				});
 			});
 
@@ -1109,10 +1105,12 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 						refreshSidecar();
 					});
-				new FolderSuggest(this.app, text.inputEl, async (value) => {
-					this.plugin.settings.tier2SidecarPath = value || DEFAULT_TIER2_SIDECAR_PATH;
-					await this.plugin.saveSettings();
-					refreshSidecar();
+				new FolderSuggest(this.app, text.inputEl, (value) => {
+					void (async () => {
+						this.plugin.settings.tier2SidecarPath = value || DEFAULT_TIER2_SIDECAR_PATH;
+						await this.plugin.saveSettings();
+						refreshSidecar();
+					})();
 				});
 			});
 		refreshSidecar = this.addPreview(details, 'Index file', (el) => {

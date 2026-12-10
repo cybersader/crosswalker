@@ -642,7 +642,7 @@ const FILTERS: Record<string, (v: unknown, arg?: string, ctx?: FilterCtx) => unk
 		String(v)
 			// Invisible formatting (zero-width, bidi controls, BOM) would let a name display
 			// differently from its text; lone surrogates (e.g. from an earlier truncate) are invalid.
-			.replace(/[​-‏‪-‮⁠-⁩﻿]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
+			.replace(/([\ud800-\udbff][\udc00-\udfff])|[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ud800-\udfff]/g, '$1')
 			.replace(/[\\/:*?"<>|#^\[\]\u0000-\u001f\u007f-\u009f\s]+/g, ' ')
 			.trim()
 			.replace(/^[.\s]+|[.\s]+$/g, ''),

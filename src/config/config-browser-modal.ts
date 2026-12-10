@@ -270,7 +270,6 @@ export class ConfigBrowserModal extends Modal {
 		// RIGHT: User Configuration (what gets applied)
 		const configCol = twoCol.createEl('div', { cls: 'crosswalker-detail-col' });
 		configCol.createEl('div', {
-			// eslint-disable-next-line obsidianmd/ui/sentence-case
 			text: '⚙️ Configuration (applied on use)',
 			cls: 'crosswalker-col-header config'
 		});
