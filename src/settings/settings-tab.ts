@@ -1122,6 +1122,18 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			// chip could name a file the buttons beside it do not open.
 			this.renderPathChip(el, 'database', sidecarPathDisplay(tier2SidecarPath(this.plugin.settings)));
 		});
+
+		new Setting(details).setName('Exports').setHeading();
+
+		new Setting(details)
+			.setName('Crosswalk mapping file export')
+			.setDesc('Show the command to export a folder as a crosswalk mapping file (.tsv) in the command palette. Off by default; typed mapping tables remain available for standard exports.')
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.enableSssomExport)
+				.onChange(async (value) => {
+					this.plugin.settings.enableSssomExport = value;
+					await this.plugin.saveSettings();
+				}));
 	}
 
 	// =========================================================================

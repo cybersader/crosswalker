@@ -16,6 +16,7 @@ describe('DEFAULT_SETTINGS', () => {
       'savedConfigs',
       'defaultEnrichment',
       'autoApplyExactMatch',
+      'enableSssomExport',
     ];
 
     for (const key of requiredKeys) {
@@ -59,5 +60,9 @@ describe('DEFAULT_SETTINGS', () => {
 
   it('has streaming threshold > 0', () => {
     expect(DEFAULT_SETTINGS.streamingThresholdMB).toBeGreaterThan(0);
+  });
+
+  it('keeps SSSOM crosswalk mapping file export off by default', () => {
+    expect(DEFAULT_SETTINGS.enableSssomExport).toBe(false);
   });
 });

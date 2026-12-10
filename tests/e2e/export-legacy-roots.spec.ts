@@ -254,33 +254,56 @@ describe('Legacy export commands at the real vault root', function () {
 	});
 
 	it('exports crosswalk mappings from the real root to vault.export.tsv without touching old dotfiles or sources', async () => {
-		const registered = await browser.executeObsidian(({ app }) => {
+		const priorSetting = await browser.executeObsidian(({ app }) => {
+			// @ts-expect-error - internal plugin registry used only by E2E.
+			const plugin = app.plugins.plugins['crosswalker'];
+			const prior = Boolean(plugin?.settings?.enableSssomExport);
 			// @ts-expect-error - internal command registry used only by E2E.
 			const command = app.commands.findCommand('crosswalker:export-folder-as-crosswalk-mapping-file');
-			return { found: Boolean(command), name: command?.name ?? '' };
+			const gatedOff = Boolean(command?.checkCallback?.(true));
+			return { prior, found: Boolean(command), name: command?.name ?? '', gatedOff };
 		});
-		expect(registered).toEqual({
+		expect(priorSetting).toMatchObject({
 			found: true,
 			name: 'Crosswalker: Import and export: export folder as a crosswalk mapping file',
+			gatedOff: false,
 		});
 
-		await refusePreExistingOutput(ROOT_TSV);
-		await browser.executeObsidianCommand('crosswalker:export-folder-as-crosswalk-mapping-file');
-		await browser.waitUntil(
-			async () => browser.execute(() => Boolean(document.querySelector('.prompt-input'))),
-			{ timeout: 10_000, interval: 100, timeoutMsg: 'crosswalk root picker did not open' },
-		);
-		await browser.saveScreenshot(path.join(OUT, 'legacy-root-export-02-crosswalk-picker.png'));
-		await chooseFolder(ROOT_PICKER_LABEL);
+		await browser.executeObsidian(async ({ app }) => {
+			// @ts-expect-error - internal plugin registry used only by E2E.
+			const plugin = app.plugins.plugins['crosswalker'];
+			plugin.settings.enableSssomExport = true;
+			await plugin.saveSettings();
+		});
 
-		const tsv = await waitForOwnedOutput(ROOT_TSV, 'rootmap:source-alpha');
-		ownedOutputs.push({ path: ROOT_TSV, marker: 'rootmap:source-alpha' });
-		expect(tsv.split('\n')).toContain(
-			'subject_id\tpredicate_id\tobject_id\tpredicate_modifier\tmapping_justification\tconfidence\tsubject_label\tobject_label',
-		);
-		expect(tsv.split('\n').filter((line) => line.startsWith('rootmap:source-alpha\t'))).toEqual([
-			'rootmap:source-alpha\tskos:exactMatch\troot-target:target-alpha\t\tRoot crosswalk rationale.\t1\t\t',
-		]);
-		await expectSourcesAndDotfilesUnchanged();
+		try {
+			await refusePreExistingOutput(ROOT_TSV);
+			await browser.executeObsidianCommand('crosswalker:export-folder-as-crosswalk-mapping-file');
+			await browser.waitUntil(
+				async () => browser.execute(() => Boolean(document.querySelector('.prompt-input'))),
+				{ timeout: 10_000, interval: 100, timeoutMsg: 'crosswalk root picker did not open' },
+			);
+			await browser.saveScreenshot(path.join(OUT, 'legacy-root-export-02-crosswalk-picker.png'));
+			await chooseFolder(ROOT_PICKER_LABEL);
+
+			const tsv = await waitForOwnedOutput(ROOT_TSV, 'rootmap:source-alpha');
+			ownedOutputs.push({ path: ROOT_TSV, marker: 'rootmap:source-alpha' });
+			expect(tsv.split('\n')).toContain(
+				'subject_id\tpredicate_id\tobject_id\tpredicate_modifier\tmapping_justification\tconfidence\tsubject_label\tobject_label',
+			);
+			expect(tsv.split('\n').filter((line) => line.startsWith('rootmap:source-alpha\t'))).toEqual([
+				'rootmap:source-alpha\tskos:exactMatch\troot-target:target-alpha\t\tRoot crosswalk rationale.\t1\t\t',
+			]);
+			await expectSourcesAndDotfilesUnchanged();
+		} finally {
+			await browser.executeObsidian(async ({ app }, restore) => {
+				// @ts-expect-error - internal plugin registry used only by E2E.
+				const plugin = app.plugins.plugins['crosswalker'];
+				if (plugin?.settings) {
+					plugin.settings.enableSssomExport = restore;
+					await plugin.saveSettings();
+				}
+			}, priorSetting.prior);
+		}
 	});
 });
