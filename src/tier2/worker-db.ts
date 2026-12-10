@@ -30,6 +30,7 @@ export interface Tier2WorkerEndpoint {
 	postMessage(message: unknown, transfer?: Transferable[]): void;
 	onmessage: ((event: { data: unknown }) => void) | null;
 	onerror: ((event: unknown) => void) | null;
+	onmessageerror?: ((event: unknown) => void) | null;
 	terminate(): void;
 }
 
@@ -84,6 +85,8 @@ export class Tier2WorkerHost {
 	private readonly pending = new Map<number, Pending>();
 	private tail: Promise<unknown> = Promise.resolve();
 	private deadReason: Error | null = null;
+	private stoppedUnexpectedly = false;
+	private readonly unexpectedStopListeners = new Set<(reason: Error) => void>();
 	private initResult: Tier2WorkerInitResult | null = null;
 
 	private constructor(private readonly endpoint: Tier2WorkerEndpoint) {
@@ -92,7 +95,10 @@ export class Tier2WorkerHost {
 			const detail = event instanceof Error
 				? event.message
 				: String((event as { message?: unknown } | null)?.message ?? 'unknown error');
-			this.fail(new Tier2DbError(`The search index worker stopped: ${detail}`));
+			this.failUnexpected(new Tier2DbError(`The search index worker stopped: ${detail}`));
+		};
+		endpoint.onmessageerror = () => {
+			this.failUnexpected(new Tier2DbError('The search index worker channel failed: message error'));
 		};
 	}
 
@@ -158,6 +164,27 @@ export class Tier2WorkerHost {
 		return this.deadReason !== null;
 	}
 
+	get deadError(): Error | null {
+		return this.deadReason;
+	}
+
+	/** True only when the Worker failed unexpectedly (not after intentional shutdown/terminate). */
+	get unexpectedStop(): boolean {
+		return this.stoppedUnexpectedly;
+	}
+
+	/**
+	 * Subscribe to unexpected mid-session Worker failure (error, messageerror,
+	 * or broken channel). Intentional `shutdown()` and `terminate()` do not
+	 * invoke these listeners. Returns an unsubscribe function.
+	 */
+	onUnexpectedStop(listener: (reason: Error) => void): () => void {
+		this.unexpectedStopListeners.add(listener);
+		return () => {
+			this.unexpectedStopListeners.delete(listener);
+		};
+	}
+
 	/** Open the index file on the persistent pool. */
 	async open(sidecarPath: string): Promise<WorkerDb> {
 		const info = await this.request<Tier2DbInfo>({ type: 'open', sidecarPath });
@@ -186,7 +213,14 @@ export class Tier2WorkerHost {
 				this.endpoint.postMessage({ ...message, id }, transfer ?? []);
 			} catch (error) {
 				this.pending.delete(id);
-				reject(error);
+				const isCloneError = error instanceof Error && error.name === 'DataCloneError';
+				if (isCloneError) {
+					reject(error);
+					return;
+				}
+				const detail = error instanceof Error ? error.message : String(error);
+				this.failUnexpected(new Tier2DbError(`The search index worker channel failed: ${detail}`));
+				reject(this.deadReason);
 			}
 		});
 		const result = this.tail.then(send, send);
@@ -199,6 +233,7 @@ export class Tier2WorkerHost {
 	 * after `graceMs`, whichever comes first. Never throws.
 	 */
 	async shutdown(graceMs: number = UNLOAD_GRACE_MS): Promise<void> {
+		this.unexpectedStopListeners.clear();
 		if (this.deadReason) return;
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const grace = new Promise<void>((resolve) => { timer = setTimeout(resolve, graceMs); });
@@ -212,8 +247,23 @@ export class Tier2WorkerHost {
 
 	/** Terminate now. Pending requests reject. */
 	terminate(): void {
+		this.unexpectedStopListeners.clear();
 		this.fail(new Tier2DbError('The search index worker was stopped'));
 		try { this.endpoint.terminate(); } catch { /* already gone */ }
+	}
+
+	private failUnexpected(reason: Error): void {
+		if (this.deadReason) return;
+		this.stoppedUnexpectedly = true;
+		this.fail(reason);
+		// Terminate the crashed Worker promptly so Chromium releases its OPFS
+		// sync access handles before a replacement Worker opens the pool.
+		try { this.endpoint.terminate(); } catch { /* already gone */ }
+		const listeners = [...this.unexpectedStopListeners];
+		this.unexpectedStopListeners.clear();
+		for (const listener of listeners) {
+			try { listener(reason); } catch { /* listener errors must not disrupt cleanup */ }
+		}
 	}
 
 	private fail(reason: Error): void {

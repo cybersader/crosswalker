@@ -553,4 +553,52 @@ describe('automatic Tier 2 startup coordination', () => {
 		expect(complete.aborted).toBe(true);
 		expect(complete.errorTotal).toBe(0);
 	});
+
+	it('reprojects after a mid-session recovery that rebuilt the schema, unless unloaded', async () => {
+		const plugin = makePlugin();
+		const sidecar = jest.requireMock('../src/tier2/sidecar') as { openSidecar: jest.Mock };
+		let capturedOnRecovered: ((event: any) => void) | undefined;
+		sidecar.openSidecar.mockImplementationOnce(async (_plugin: unknown, _app: unknown, opts: any) => {
+			capturedOnRecovered = opts?.onRecovered;
+			return { db: {}, sidecarPath: '.crosswalker.sqlite', schemaRebuilt: false, close: jest.fn(), info: jest.fn(), sqliteVersion: jest.fn() };
+		});
+		plugin.runProjection = jest.fn().mockResolvedValue(result());
+
+		await plugin.openTier2();
+		expect(typeof capturedOnRecovered).toBe('function');
+
+		// Persisted reopen with intact schema needs no reprojection.
+		capturedOnRecovered!({
+			outcome: 'reopened',
+			schemaRebuilt: false,
+			attempts: 1,
+			info: { vfs: 'opfs-sahpool', persistent: true, filename: '' },
+			reason: new Error('transient crash'),
+		});
+		await tick();
+		expect(plugin.runProjection).not.toHaveBeenCalled();
+
+		// Fallback to in-memory (schemaRebuilt: true) triggers reprojection.
+		capturedOnRecovered!({
+			outcome: 'fallback-memory',
+			schemaRebuilt: true,
+			attempts: 3,
+			info: { vfs: 'memory', persistent: false, filename: '' },
+			reason: new Error('persistent crash'),
+		});
+		await tick();
+		expect(plugin.runProjection).toHaveBeenCalledTimes(1);
+
+		// Once unloaded, recovery callbacks do not start a projection.
+		plugin.tier2Unloaded = true;
+		capturedOnRecovered!({
+			outcome: 'fallback-memory',
+			schemaRebuilt: true,
+			attempts: 3,
+			info: { vfs: 'memory', persistent: false, filename: '' },
+			reason: new Error('late event'),
+		});
+		await tick();
+		expect(plugin.runProjection).toHaveBeenCalledTimes(1);
+	});
 });
