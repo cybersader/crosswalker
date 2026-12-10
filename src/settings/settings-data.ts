@@ -128,6 +128,13 @@ export interface CrosswalkerSettings {
 	 * user whose other plugin opens `.tsv` files keep that plugin.
 	 */
 	openMappingTablesInCrosswalker: boolean;
+	/**
+	 * Opt-in gate for Obsidian command palette discovery of SSSOM crosswalk
+	 * mapping file export (`export-folder-as-crosswalk-mapping-file`). Off by
+	 * default; SSSOM import, STRM/CSV export, and CLI `cw export --format sssom`
+	 * remain unaffected.
+	 */
+	enableSssomExport: boolean;
 }
 
 export type KeyNamingStyle = 'as-is' | 'lowercase' | 'snake_case' | 'camelCase' | 'kebab-case';
@@ -197,4 +204,5 @@ export const DEFAULT_SETTINGS: CrosswalkerSettings = {
 	stackConfirmFileThreshold: 1000,
 	defaultMappingForm: 'notes',
 	openMappingTablesInCrosswalker: true,
+	enableSssomExport: false,
 };

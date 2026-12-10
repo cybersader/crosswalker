@@ -1123,14 +1123,17 @@ export default class CrosswalkerPlugin extends Plugin {
 
 		// v0.1.7 Phase 1: crosswalk mapping file export (SSSOM-flavored TSV
 		// under the hood — "crosswalk mapping file" is the ui-lexicon term;
-		// no SSSOM/STRM/OSCAL vocabulary in user-facing strings). Interim
-		// door: command palette only, no settings-UI destination picker yet
-		// (parity gap per the UI-parity convention — flag for a follow-up
-		// round, same as the SSSOM importer's own Phase 2 entry point).
+		// no SSSOM/STRM/OSCAL vocabulary in user-facing strings). Opt-in via
+		// Settings → Advanced (`enableSssomExport`, default false): hidden
+		// from the command palette and refused on direct invocation until
+		// enabled. SSSOM import, STRM/CSV export, and CLI `cw export --format
+		// sssom` stay unaffected.
 		this.addCommand({
 			id: 'export-folder-as-crosswalk-mapping-file',
 			name: 'Import and export: export folder as a crosswalk mapping file',
-			callback: () => {
+			checkCallback: (checking: boolean) => {
+				if (!this.settings.enableSssomExport) return false;
+				if (checking) return true;
 				new ExportFolderPickerModal(this.app, (folder) => {
 					void (async () => {
 						let result: Awaited<ReturnType<typeof exportFolderAsSssomTsv>>;
@@ -1158,6 +1161,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						);
 					})();
 				}).open();
+				return true;
 			},
 		});
 
@@ -1948,6 +1952,8 @@ export default class CrosswalkerPlugin extends Plugin {
 		this.settings.recipeRuns = normalizeRecipeRuns(this.settings.recipeRuns);
 		// A hand-edited or future value must not reach an import as an unknown form.
 		if (!(MAPPING_FORMS as readonly string[]).includes(this.settings.defaultMappingForm)) this.settings.defaultMappingForm = 'notes';
+		// Keep SSSOM export strictly opt-in even if data.json has a non-boolean value.
+		this.settings.enableSssomExport = this.settings.enableSssomExport === true;
 	}
 
 	async saveSettings() {
