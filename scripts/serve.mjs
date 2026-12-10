@@ -152,7 +152,7 @@ async function prompt() {
 function startDocsDev() {
   ensureDocsDeps();
   log('Starting docs dev server (Astro HMR)...');
-  const child = track(spawn('bun', ['x', 'astro', 'dev', '--host', '0.0.0.0', '--port', String(DOCS_PORT)], {
+  const child = track(spawn('bun', ['run', 'dev', '--host', '0.0.0.0', '--port', String(DOCS_PORT)], {
     cwd: docsDir,
     stdio: 'inherit',
     shell: isWindows,
@@ -175,7 +175,7 @@ function startDocsPreview() {
     build.on('exit', (code) => {
       if (code !== 0) return rej(new Error(`docs build failed (exit ${code})`));
       log('Starting docs preview server...');
-      track(spawn('bun', ['x', 'astro', 'preview', '--host', '0.0.0.0', '--port', String(DOCS_PORT)], {
+      track(spawn('bun', ['run', 'preview', '--host', '0.0.0.0', '--port', String(DOCS_PORT)], {
         cwd: docsDir,
         stdio: 'inherit',
         shell: isWindows,

@@ -124,11 +124,11 @@ bun run build                          # Preview server serves from dist/
 
 ### Configuration
 
-**Status last verified:** 2026-11-13 — docs URL and preview settings checked against `docs/playwright.config.ts` and `docs/site-urls.mjs`; other test-surface descriptions are not re-verified. Build once before running Playwright. The [website compatibility contract](/development/setup/#docs-site-development-workflow) describes legacy prefixes and indexing.
+**Status last verified:** 2026-12-10 — docs URL and preview settings checked against the local Playwright run, `docs/playwright.config.ts` and `docs/site-urls.mjs`; other test-surface descriptions are not re-verified. Build once before running Playwright. The [website compatibility contract](/development/setup/#docs-site-development-workflow) describes legacy prefixes and indexing.
 
 - **Config file**: `docs/playwright.config.ts`
 - **Base path**: `/` (source: `docs/site-urls.mjs`). Tests navigate directly to root routes
-- **Preview server**: auto-starts `astro preview` on port 14325, with at most 2 workers and no existing-server reuse (source: `docs/playwright.config.ts`)
+- **Preview server**: auto-starts `bun run preview --port 14325` in the foreground so Playwright can stop it. Playwright uses at most 2 workers and never reuses an existing server (source: `docs/playwright.config.ts`)
 - **Browser**: Chromium only (sufficient for docs coverage)
 - **Screenshots on failure**: automatically captured to `docs/test-results/`
 

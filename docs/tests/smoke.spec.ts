@@ -20,10 +20,14 @@ test.describe('Smoke tests', () => {
     await expect(nav.locator('a:has-text("Docs")')).toBeVisible();
   });
 
-  test('sidebar navigation present on content pages', async ({ page }) => {
+  test('docs sidebar renders its groups and preserves collapse defaults', async ({ page }) => {
     await page.goto(`${BASE}/getting-started/installation/`);
-    const sidebar = page.locator('sl-sidebar-state-persist, nav ul, aside nav');
-    await expect(sidebar.first()).toBeVisible();
+    const sidebar = page.getByRole('navigation', { name: 'Main', exact: true });
+    await expect(sidebar.getByRole('link', { name: 'Installation', exact: true })).toBeVisible();
+    const reference = sidebar.locator('details').filter({ has: page.locator('summary').getByText('Reference', { exact: true }) });
+    await expect(reference).toHaveJSProperty('open', true);
+    const roadmap = reference.locator('details').filter({ has: page.locator('summary').getByText('roadmap', { exact: true }) });
+    await expect(roadmap).toHaveJSProperty('open', false);
   });
 
   test('search button is present', async ({ page }) => {

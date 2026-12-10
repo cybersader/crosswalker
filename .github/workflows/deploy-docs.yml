@@ -82,7 +82,7 @@ jobs:
         working-directory: docs
         run: bun run build
 
-      # playwright.config.ts auto-starts `astro preview --port 14325`, which
+      # playwright.config.ts auto-starts `bun run preview --port 14325`, which
       # serves the dist/ built above — the suite tests the deployable artifact.
       - name: Run Playwright suite
         working-directory: docs

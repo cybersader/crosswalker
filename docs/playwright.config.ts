@@ -28,7 +28,8 @@ export default defineConfig({
   webServer: process.env.TEST_URL ? undefined : {
     // Dedicated test port: the dev server owns 14321, and reuseExistingServer
     // would otherwise latch onto it and time out against dev-mode rendering.
-    command: 'bun x astro preview --port 14325',
+    // Keep Astro 7 in the foreground so Playwright owns its lifecycle.
+    command: 'bun run preview --port 14325',
     url: 'http://localhost:14325/',
     reuseExistingServer: false,
     timeout: 120000,

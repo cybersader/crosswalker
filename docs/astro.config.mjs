@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 import nova from 'starlight-theme-nova';
@@ -80,18 +81,17 @@ export default defineConfig({
     },
   },
   markdown: {
-    // remark-gfm explicitly first: the @astrojs/mdx pipeline stopped
-    // auto-applying GFM (tables, strikethrough, etc.) to .mdx files after a
-    // dependency bump — plain .md kept it, .mdx lost it. Adding it here
-    // restores GFM tables for both .md and .mdx.
-    remarkPlugins: [
-      remarkGfm,
-      remarkObsidianCallout,
-      [remarkWikiLink, { aliasDivider: '|' }],
-    ],
-    rehypePlugins: [
-      [rehypeExternalLinks, { target: '_blank', rel: ['noopener', 'noreferrer'] }],
-    ],
+    // Keep the existing remark/rehype pipeline for both Markdown and MDX.
+    processor: unified({
+      remarkPlugins: [
+        remarkGfm,
+        remarkObsidianCallout,
+        [remarkWikiLink, { aliasDivider: '|' }],
+      ],
+      rehypePlugins: [
+        [rehypeExternalLinks, { target: '_blank', rel: ['noopener', 'noreferrer'] }],
+      ],
+    }),
   },
   integrations: [
     changelogPosts,
@@ -146,35 +146,35 @@ export default defineConfig({
       sidebar: [
         {
           label: 'Getting started',
-          autogenerate: { directory: 'getting-started' },
+          items: [{ autogenerate: { directory: 'getting-started' } }],
         },
         {
           label: 'Features',
-          autogenerate: { directory: 'features' },
+          items: [{ autogenerate: { directory: 'features' } }],
         },
         {
           label: 'Examples',
-          autogenerate: { directory: 'examples', collapsed: true },
+          items: [{ autogenerate: { directory: 'examples', collapsed: true } }],
         },
         {
           label: 'Concepts',
-          autogenerate: { directory: 'concepts', collapsed: true },
+          items: [{ autogenerate: { directory: 'concepts', collapsed: true } }],
         },
         {
           label: 'Design',
-          autogenerate: { directory: 'design' },
+          items: [{ autogenerate: { directory: 'design' } }],
         },
         {
           label: 'Agent context & exploration',
-          autogenerate: { directory: 'agent-context', collapsed: true },
+          items: [{ autogenerate: { directory: 'agent-context', collapsed: true } }],
         },
         {
           label: 'Development',
-          autogenerate: { directory: 'development' },
+          items: [{ autogenerate: { directory: 'development' } }],
         },
         {
           label: 'Reference',
-          autogenerate: { directory: 'reference', collapsed: true },
+          items: [{ autogenerate: { directory: 'reference', collapsed: true } }],
         },
       ],
     }),
