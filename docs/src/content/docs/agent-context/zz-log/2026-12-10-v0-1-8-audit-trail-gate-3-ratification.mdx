@@ -1,0 +1,68 @@
+---
+title: "v0.1.8 audit trail: Gate 3 ratified (D7, D8, default receipts, Ed25519 policy)"
+description: "Records the owner's Gate 3 ratification for v0.1.8: no third audit-manifest format (package_kind: audit-snapshot on Package Manifest), immutable default run receipts at _crosswalker/executions/<execution-id>.json with isolated stack builds keeping their no-active-vault-write promise, opt-in Git and Ed25519 signing with no persisted keys in Obsidian or OpenClast, WebCrypto Ed25519 plus strict fail-closed fallback, and separation from the 0.1.7 prerelease baseline."
+tags: [log, decision, architecture, audit, execution-record, package-manifest, v0-1-8, ratification]
+date: 2026-12-10
+sidebar:
+  label: "12-10 · Audit Gate 3 ratified"
+  order: -20261210
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+<Aside type="tip" title="What this page is">
+A **ratification record** closing Gate 3 of the [save-and-exact-replay decision register](/crosswalker/agent-context/zz-log/2026-07-25-save-and-exact-replay-decision-register/) (D7 and D8) alongside the runtime receipt, isolated-build, and cryptographic-key decisions that govern [v0.1.8](/crosswalker/reference/roadmap/milestones/v0-1-8-audit-trail/). Gate 1 (D1 to D4) closed in the [Gate 1 ratification](/crosswalker/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/), and Gate 2 (D5 and D6) closed in the [Gate 2 record](/crosswalker/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/).
+
+**Implementation boundary for PR 1.** This PR freezes the machine-readable Schema Contracts (`spec/execution-record.schema.json`, `spec/package-manifest.schema.json`), the additive optional `_crosswalker.execution_id` field on `spec/tier1.schema.json`, and the browser-safe TypeScript contracts, canonical UTF-8 JSON codec, validators, fixtures, and DI ports under `src/audit/contracts/`. Execution producers (PR 2), package builders and signing/verification implementations (PR 3), and UI or CLI commands (PR 4) are not implemented here.
+</Aside>
+
+## 1. The verdict
+
+All four Gate 3 decisions were ratified by the project owner on 2026-12-10, unblocking the v0.1.8 four-PR implementation sequence without contract drift.
+
+| # | Decision | Ratified | Why in one line |
+|---|---|---|---|
+| **D7** | Audit snapshot manifest format | **(b)** No third contract. Reuse `Package Manifest` with `package_kind: "audit-snapshot"` alongside `"release"` | Preserves the two-envelope boundary (Execution Record vs. Package Manifest) with no redundant third noun |
+| **Receipts** | Default local receipt path and isolated stack rule | Every bound run writes one immutable terminal receipt at `_crosswalker/executions/<execution-id>.json` (kept after set deletion, no automatic expiry, no source-file copies). Isolated stack builds write receipts to a separate destination selected before execution, including failures that produce no ZIP | Every run becomes inspectable without violating D4 source-copy opt-in or the isolated stack no-active-vault-write promise |
+| **D8** | Signing and Git audit commits | **(b)** Opt-in only. Unsigned defaults are called *run history* or *version history*, never authenticated audit evidence. `cw` may read an external key file; Obsidian and OpenClast accept per-operation explicitly selected keys only and never persist private keys in vault files, plugin settings, or logs | Keeps security wording honest while eliminating secret-handling hazards inside synced vaults and browser profiles |
+| **Baseline** | Pre-audit `0.1.7` release line | Keep the `0.1.7` prerelease baseline separate from v0.1.8 audit contract work; do not bump plugin version in PR 1 | Decouples `0.1.7` release hygiene from v0.1.8 contract freezing |
+
+## 2. Why each answer
+
+**D7, no third audit-manifest format.** Earlier research sketched an audit-specific `manifest.json` whose fields overlapped both the Execution Record and the Package Manifest. Introducing a third governing contract would duplicate inventory hashing, path validation, and signature semantics and violate the [artifact roles and authority model](/crosswalker/concepts/artifact-roles-and-authority/). Distinguishing `package_kind: "release"` from `package_kind: "audit-snapshot"` on `spec/package-manifest.schema.json` lets one validator, one canonical UTF-8 JSON serializer, and one detached-signature verification pipeline serve both curated releases and point-in-time audit snapshots.
+
+**Default receipts and isolated stack isolation.** Bound runs (`import`, `replay`, `crosswalk-import`, `export`, and vault-bound `stack-build`) emit one create-once terminal receipt at `_crosswalker/executions/<execution-id>.json` with an `execution_id` minted independently of CLI deterministic clock or PRNG modes. Receipts remain after an import set is deleted, carry no automatic expiry, and never store source-file copies (respecting [Gate 1 D4](/crosswalker/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/)). Browser-isolated stack builds promise never to write to the active vault; therefore their receipt destination is selected before execution outside the active vault, including when a failure terminates before any ZIP is emitted (`outputs.state: "not_reached"` or partial retained writes).
+
+**D8, opt-in signing and honest terminology.** Making Git commits or Ed25519 signing mandatory by default would force key management onto ordinary vault users and invite unsafe key storage in synced folders. Both remain strictly opt-in. When unsigned, the product describes receipts and commits as *run history* or *version history*, never as authenticated audit evidence. In CLI workflows (`cw`), an operator may point to an external key file outside the vault. In Obsidian and OpenClast, signing keys are supplied explicitly per operation and never written to vault files, plugin settings, or logs.
+
+**WebCrypto Ed25519 and strict fail-closed fallback.** Package signing and verification live behind `SignerPort` and `VerifierPort` over canonical UTF-8 manifest bytes (`crosswalker-canonical-json-v1`), with the manifest file and detached signature file strictly excluded from `artifacts[]`. Runtime implementations (PR 3) prefer native WebCrypto Ed25519 (`crypto.subtle`) where available and use a strict, verified fallback or explicit failure on runtimes lacking WebCrypto Ed25519 support. Verification never silently downgrades and never collapses trust into a single boolean: `VerifierPort` always reports three separate verdicts:
+
+- `inventory_intact`: whether every listed payload artifact exists and matches its declared `sha256` bytes with no duplicates or self-inclusion
+- `signature_valid`: whether a detached Ed25519 signature cryptographically verifies over the canonical UTF-8 manifest bytes
+- `signer_trusted`: whether the verified public key is trusted under an explicit trust anchor
+
+**Separate `0.1.7` prerelease baseline.** Plugin version numbers (`manifest.json`, `package.json`, `versions.json`) remain untouched in PR 1 so `0.1.7` release work proceeds independently of v0.1.8 audit contract adoption.
+
+## 3. What is frozen in PR 1
+
+| Surface | Frozen contract |
+|---|---|
+| `spec/execution-record.schema.json` | JSON Schema 2020-12 (`SchemaVer 1.0.0`), one terminal record per `import`, `replay`, `crosswalk-import`, `export`, or `stack-build`; explicit `outputs.state` (`not_reached` vs. `recorded`) |
+| `spec/package-manifest.schema.json` | JSON Schema 2020-12 (`SchemaVer 1.0.0`), `package_kind: "release" \| "audit-snapshot"`, safe relative artifact paths, detached signature metadata over canonical UTF-8 manifest bytes |
+| `spec/tier1.schema.json` | Additive `SchemaVer 1.10.0`: optional `_crosswalker.execution_id` with unchanged required keys so all legacy Tier 1 notes validate unchanged |
+| `src/audit/contracts/` | Browser-safe TypeScript types, `canonicalJsonString` / `canonicalJsonBytes`, safe-path and duplicate-path checks, AJV schema + invariant validators, and DI ports (`ExecutionStorePort`, `ByteReaderPort`, `ClockPort`, `ExecutionIdGeneratorPort`, `SignerPort`, `VerifierPort`) |
+
+## 4. What remains for PRs 2 to 4
+
+- **PR 2 (`src/audit/execution/`):** Execution recorder, create-once store adapters, terminal hooks across import/replay/crosswalk/export/stack runs, and `_crosswalker.execution_id` provenance emission.
+- **PR 3 (`src/audit/package/`, `src/audit/attestation/`):** Package manifest builder, inventory verifier, WebCrypto Ed25519 signer/verifier with strict fallback, Git commit consumer, and FRE 902(13) certification consumer.
+- **PR 4 (UI, CLI, logging hardening):** Run-history and package-inspection UI, `cw` audit/package subcommands, opt-in signing/Git settings, and logging bundle-stripping/rotation/redaction sub-phase.
+
+## Related
+
+- [v0.1.8 milestone](/crosswalker/reference/roadmap/milestones/v0-1-8-audit-trail/) — full milestone scope, status, and remaining implementation slices
+- [Save and exact replay decision register](/crosswalker/agent-context/zz-log/2026-07-25-save-and-exact-replay-decision-register/) — D1 to D8 options and context
+- [Gate 1 ratification](/crosswalker/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) — D1 to D4
+- [Gate 2 record](/crosswalker/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) — D5 and D6
+- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — governing boundary between Schema Contracts, Knowledge Sets, Recipes, Execution Records, and Package Manifests
+- [Artifact roles and authority synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) — why Execution Record and Package Manifest stay separate administrative envelopes

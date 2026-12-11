@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "execution_id": "exec-019b0a20-aaaa-7bbb-8ccc-ddddeeee0002",
+  "parent_execution_id": "exec-019b0a20-aaaa-7bbb-8ccc-ddddeeee0001",
+  "operation": "crosswalk-import",
+  "status": "succeeded",
+  "started_at": "2026-12-10T18:10:01.200Z",
+  "finished_at": "2026-12-10T18:10:03.600Z",
+  "producer": {
+    "kind": "cli",
+    "name": "cw",
+    "version": "0.1.7"
+  },
+  "inputs": [
+    {
+      "role": "mappings",
+      "label": "csf-to-800-53.sssom.tsv",
+      "sha256": "sha256-1212121212121212121212121212121212121212121212121212121212121212",
+      "byte_length": 14320,
+      "media_type": "text/tab-separated-values",
+      "selectors": {
+        "format": "sssom-tsv"
+      }
+    }
+  ],
+  "mapping_set": {
+    "mapping_set_id": "https://example.org/mapping-sets/csf-2-0-to-800-53-r5",
+    "id_origin": "declared",
+    "mapping_set_version": "2026.12",
+    "import_set_id": "iset-9f8e7d",
+    "assertion_count": 42,
+    "membership_digest": "sha256-3434343434343434343434343434343434343434343434343434343434343434",
+    "content_digest": "sha256-5656565656565656565656565656565656565656565656565656565656565656"
+  },
+  "import_set_id": "iset-9f8e7d",
+  "destination": "Mappings/CSF-to-800-53",
+  "write_policy": {
+    "overwrite_mode": "error",
+    "target_kind": "isolated-zip",
+    "receipt_destination": "separate-file",
+    "source_copy": "none"
+  },
+  "outputs": {
+    "state": "recorded",
+    "items": [
+      {
+        "path": "Mappings/CSF-to-800-53/mapping-table.md",
+        "action": "created",
+        "sha256": "sha256-7878787878787878787878787878787878787878787878787878787878787878",
+        "byte_length": 9820,
+        "kind": "mapping-table"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checked_count": 1,
+    "passed_count": 1,
+    "failed_count": 0,
+    "schema_ids": [
+      "https://crosswalker.dev/spec/tier1.schema.json"
+    ]
+  },
+  "warnings": [],
+  "errors": []
+}

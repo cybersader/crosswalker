@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "package_id": "nist-mini-release",
+  "package_version": "1.0.0",
+  "package_kind": "release",
+  "created_at": "2026-12-10T18:15:00.000Z",
+  "title": "NIST Mini Curated Release",
+  "description": "Curated Tier 1 control notes, mapping table, and portable import recipe.",
+  "publisher": "Crosswalker Example Publisher",
+  "license": "CC0-1.0",
+  "attribution": "Derived from NIST SP 800-53 Rev. 5 public domain source.",
+  "artifacts": [
+    {
+      "role": "concept-note",
+      "path": "Frameworks/NIST-mini/AC/AC-2.md",
+      "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+      "byte_length": 1124,
+      "media_type": "text/markdown",
+      "curie": "nist:AC-2",
+      "license": "CC0-1.0",
+      "attribution": "NIST SP 800-53 Rev. 5",
+      "execution_id": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+    },
+    {
+      "role": "recipe",
+      "path": "_crosswalker/import-recipes/nist-800-53-linked.json",
+      "sha256": "sha256-7f3c0e6b9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d",
+      "byte_length": 3420,
+      "media_type": "application/json",
+      "identity": "nist-800-53-linked",
+      "license": "MIT"
+    }
+  ],
+  "dependencies": [
+    {
+      "package_id": "crosswalker-base-queries",
+      "version_range": "^1.0.0",
+      "required": false
+    }
+  ],
+  "executions": [
+    "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+  ]
+}

@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosswalker.dev/spec/package-manifest.schema.json",
+  "title": "Crosswalker Package Manifest",
+  "description": "Governing Schema Contract for a Crosswalker Package Manifest. Separately inventories, hashes, and optionally points to a detached signature over curated staged distribution artifacts for either an ordinary release ('release') or an audit snapshot ('audit-snapshot'). Per Gate 3 D7 ratification (2026-12-10), there is no third audit-manifest format. The manifest file itself and any detached signature file are excluded from the payload artifact inventory; signatures attest the canonical UTF-8 manifest bytes.",
+  "type": "object",
+  "$comment": "v0.1. JSON Schema 2020-12. Stable URI; breaking changes will bump to /v2/. SchemaVer 1.0.0. Frozen in v0.1.8 PR 1 per Gate 3 ratification (2026-12-10). Verification verdicts are always kept separate as inventory_intact, signature_valid, and signer_trusted.",
+  "required": [
+    "schema_version",
+    "package_id",
+    "package_version",
+    "package_kind",
+    "created_at",
+    "title",
+    "artifacts",
+    "dependencies",
+    "executions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "SchemaVer of this Package Manifest document."
+    },
+    "package_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$",
+      "description": "Stable lowercase identifier for this package."
+    },
+    "package_version": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Version label for this packaged release or audit snapshot."
+    },
+    "package_kind": {
+      "type": "string",
+      "enum": ["release", "audit-snapshot"],
+      "description": "D7 discriminator: 'release' for curated distribution bundles; 'audit-snapshot' for point-in-time audit evidence bundles referencing execution receipts."
+    },
+    "created_at": {
+      "$ref": "#/$defs/iso8601_datetime",
+      "description": "ISO 8601 UTC timestamp when this manifest was assembled."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Human-readable title of the package."
+    },
+    "description": {
+      "type": "string",
+      "description": "Optional summary of what this package distributes or snapshots."
+    },
+    "publisher": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Optional publisher or assembling organization label."
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Optional package-level license identifier or statement."
+    },
+    "attribution": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Optional package-level attribution notice."
+    },
+    "artifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/package_artifact"
+      },
+      "description": "Curated payload inventory staged in this package. Paths must be safe relative paths, unique, and must exclude the manifest file itself and any detached signature file."
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/package_dependency"
+      },
+      "description": "Declared package dependencies required by this distribution."
+    },
+    "executions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/execution_id"
+      },
+      "uniqueItems": true,
+      "description": "Execution Record identifiers referenced by this package."
+    },
+    "signature": {
+      "$ref": "#/$defs/detached_signature_metadata",
+      "description": "Optional metadata describing a detached cryptographic signature over the canonical UTF-8 bytes of this manifest. Never embeds private key material or raw signature bytes inside the manifest."
+    }
+  },
+  "$defs": {
+    "execution_id": {
+      "type": "string",
+      "pattern": "^exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122}$",
+      "description": "Execution Record identifier matching spec/execution-record.schema.json."
+    },
+    "curie": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._\\-()/]+$",
+      "description": "Compact URI (W3C CURIE) matching spec/tier1.schema.json."
+    },
+    "sha256_digest": {
+      "type": "string",
+      "pattern": "^sha256-[a-f0-9]{64}$",
+      "description": "Lowercase hex SHA-256 digest in Crosswalker wire syntax ('sha256-<64 lowercase hex chars>')."
+    },
+    "iso8601_datetime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone offset or UTC 'Z'."
+    },
+    "safe_relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+)(?:/(?:[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+))*$",
+      "not": {
+        "pattern": "(?:^|/)(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9]) *(?:\\.|/|$)|[. ](?:/|$)"
+      },
+      "description": "Canonical forward-slash cross-platform safe relative path rejecting absolute paths, drive letters, backslashes, Windows-forbidden characters (<, >, :, \", |, ?, *), control characters, empty segments, trailing dots/spaces, Windows reserved device names, and '.' or '..' traversal segments."
+    },
+    "package_artifact": {
+      "type": "object",
+      "required": ["role", "path", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "concept-note",
+            "junction-note",
+            "crosswalk-edge",
+            "mapping-set",
+            "mapping-table",
+            "recipe",
+            "stack",
+            "execution-record",
+            "query",
+            "license",
+            "documentation",
+            "asset",
+            "other"
+          ],
+          "description": "Semantic role of the staged artifact. Package manifests and detached signatures are intentionally omitted because they are excluded from payload inventory."
+        },
+        "path": {
+          "$ref": "#/$defs/safe_relative_path",
+          "description": "Unique safe relative path of this artifact within the package carrier."
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "Exact byte SHA-256 digest of the staged artifact."
+        },
+        "byte_length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional exact byte size of the artifact."
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "curie": {
+          "$ref": "#/$defs/curie",
+          "description": "Optional canonical concept or assertion CURIE when the artifact is a Tier 1 note."
+        },
+        "identity": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Optional non-CURIE artifact identifier such as a mapping_set_id, recipe id, stack id, or execution_id."
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Optional per-artifact license identifier or statement."
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Optional per-artifact attribution notice."
+        },
+        "execution_id": {
+          "$ref": "#/$defs/execution_id",
+          "description": "Optional execution identifier linking this artifact to the run that emitted it."
+        }
+      }
+    },
+    "package_dependency": {
+      "type": "object",
+      "required": ["package_id", "version_range"],
+      "additionalProperties": false,
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$"
+        },
+        "version_range": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "Optional pinned digest of the dependency's canonical manifest bytes."
+        }
+      }
+    },
+    "detached_signature_metadata": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "canonicalization",
+        "signature_path",
+        "public_key_fingerprint"
+      ],
+      "additionalProperties": false,
+      "description": "Metadata describing a detached signature over the canonical UTF-8 bytes of this manifest. Verification separates inventory_intact, signature_valid, and signer_trusted.",
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": ["ed25519"],
+          "description": "Cryptographic signature algorithm."
+        },
+        "canonicalization": {
+          "type": "string",
+          "const": "crosswalker-canonical-json-v1",
+          "description": "Deterministic canonical UTF-8 JSON profile whose exact bytes are signed."
+        },
+        "signature_path": {
+          "$ref": "#/$defs/safe_relative_path",
+          "description": "Safe relative path to the detached signature file (must not collide with the manifest file path and is excluded from artifacts inventory)."
+        },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Optional non-secret key label or identifier."
+        },
+        "public_key_fingerprint": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "SHA-256 fingerprint of the signer public key bytes."
+        },
+        "signed_at": {
+          "$ref": "#/$defs/iso8601_datetime",
+          "description": "Optional claimed signing timestamp (untrusted unless independently attested)."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "1.0.0",
+      "package_id": "nist-mini-release",
+      "package_version": "1.0.0",
+      "package_kind": "release",
+      "created_at": "2026-12-10T18:05:00.000Z",
+      "title": "NIST Mini Curated Release",
+      "description": "Curated Tier 1 control notes and portable recipe for NIST-mini.",
+      "license": "CC0-1.0",
+      "artifacts": [
+        {
+          "role": "concept-note",
+          "path": "Frameworks/NIST-mini/AC/AC-2.md",
+          "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+          "byte_length": 1124,
+          "curie": "nist:AC-2",
+          "license": "CC0-1.0",
+          "attribution": "NIST SP 800-53 Rev. 5 (public domain)"
+        },
+        {
+          "role": "recipe",
+          "path": "_crosswalker/import-recipes/nist-800-53-linked.json",
+          "sha256": "sha256-7f3c0e6b9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d",
+          "identity": "nist-800-53-linked"
+        }
+      ],
+      "dependencies": [],
+      "executions": [
+        "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+      ]
+    },
+    {
+      "schema_version": "1.0.0",
+      "package_id": "nist-mini-audit-2026-12",
+      "package_version": "2026.12.10",
+      "package_kind": "audit-snapshot",
+      "created_at": "2026-12-10T18:10:00.000Z",
+      "title": "NIST Mini Audit Snapshot (2026-12-10)",
+      "description": "Point-in-time audit snapshot bundling Tier 1 notes and their terminal Execution Record.",
+      "artifacts": [
+        {
+          "role": "concept-note",
+          "path": "Frameworks/NIST-mini/AC/AC-2.md",
+          "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+          "curie": "nist:AC-2",
+          "execution_id": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+        },
+        {
+          "role": "execution-record",
+          "path": "_crosswalker/executions/exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70.json",
+          "sha256": "sha256-1111111111111111111111111111111111111111111111111111111111111111",
+          "identity": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+        }
+      ],
+      "dependencies": [],
+      "executions": [
+        "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+      ],
+      "signature": {
+        "algorithm": "ed25519",
+        "canonicalization": "crosswalker-canonical-json-v1",
+        "signature_path": "package-manifest.json.sig",
+        "key_id": "audit-signer-2026",
+        "public_key_fingerprint": "sha256-2222222222222222222222222222222222222222222222222222222222222222",
+        "signed_at": "2026-12-10T18:10:05.000Z"
+      }
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "execution_id": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70",
+  "operation": "import",
+  "status": "succeeded",
+  "started_at": "2026-12-10T18:00:00.000Z",
+  "finished_at": "2026-12-10T18:00:02.450Z",
+  "producer": {
+    "kind": "plugin-engine",
+    "name": "crosswalker-plugin",
+    "version": "0.1.7"
+  },
+  "inputs": [
+    {
+      "role": "source",
+      "label": "nist-mini.csv",
+      "sha256": "sha256-3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d8f3c0e6b9a5d2f7c1e",
+      "byte_length": 4096,
+      "media_type": "text/csv",
+      "selectors": {
+        "format": "csv",
+        "header_row": 0
+      }
+    }
+  ],
+  "recipe": {
+    "id": "nist-800-53-linked",
+    "recipe_document_digest": "sha256-7f3c0e6b9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d",
+    "source": "built-in"
+  },
+  "import_set_id": "iset-a1b2c3",
+  "destination": "Frameworks/NIST-mini",
+  "write_policy": {
+    "overwrite_mode": "replace",
+    "target_kind": "active-vault",
+    "receipt_destination": "vault-executions",
+    "source_copy": "none"
+  },
+  "outputs": {
+    "state": "recorded",
+    "items": [
+      {
+        "path": "Frameworks/NIST-mini/AC/AC-2.md",
+        "action": "created",
+        "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+        "byte_length": 1124,
+        "curie": "nist:AC-2",
+        "kind": "concept-note"
+      },
+      {
+        "path": "Frameworks/NIST-mini/AC/AC.md",
+        "action": "kept",
+        "sha256": "sha256-5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d8f3c0e6b9a",
+        "byte_length": 412,
+        "curie": "nist:AC",
+        "kind": "concept-note"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checked_count": 2,
+    "passed_count": 2,
+    "failed_count": 0,
+    "schema_ids": [
+      "https://crosswalker.dev/spec/tier1.schema.json"
+    ]
+  },
+  "warnings": [],
+  "errors": [],
+  "trace_id": "trace-20261210-import-001"
+}

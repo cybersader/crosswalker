@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "execution_id": "exec-019b0a16-1122-7c33-8444-5566778899aa",
+  "operation": "import",
+  "status": "cancelled",
+  "started_at": "2026-12-10T18:04:00.000Z",
+  "finished_at": "2026-12-10T18:04:00.310Z",
+  "producer": {
+    "kind": "plugin-engine",
+    "name": "crosswalker-plugin",
+    "version": "0.1.7"
+  },
+  "inputs": [
+    {
+      "role": "source",
+      "label": "large-catalog.json",
+      "sha256": "sha256-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "byte_length": 204800,
+      "media_type": "application/json",
+      "selectors": {
+        "format": "json",
+        "iterator": "catalog.groups"
+      }
+    }
+  ],
+  "write_policy": {
+    "overwrite_mode": "skip",
+    "target_kind": "active-vault",
+    "receipt_destination": "vault-executions",
+    "source_copy": "none"
+  },
+  "outputs": {
+    "state": "not_reached",
+    "reason": "User cancelled the import before the write stage began."
+  },
+  "validation": {
+    "status": "not_reached",
+    "checked_count": 0,
+    "passed_count": 0,
+    "failed_count": 0
+  },
+  "warnings": [
+    {
+      "code": "RUN_CANCELLED",
+      "message": "Cancelled during parse stage before any vault writes occurred.",
+      "stage": "parse"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "package_id": "nist-mini-audit-2026-12",
+  "package_version": "2026.12.10",
+  "package_kind": "audit-snapshot",
+  "created_at": "2026-12-10T18:20:00.000Z",
+  "title": "NIST Mini Audit Snapshot (2026-12-10)",
+  "description": "Point-in-time audit snapshot pairing curated Tier 1 outputs with terminal Execution Records and a detached Ed25519 signature.",
+  "artifacts": [
+    {
+      "role": "concept-note",
+      "path": "Frameworks/NIST-mini/AC/AC-2.md",
+      "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+      "curie": "nist:AC-2",
+      "execution_id": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+    },
+    {
+      "role": "execution-record",
+      "path": "_crosswalker/executions/exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70.json",
+      "sha256": "sha256-9090909090909090909090909090909090909090909090909090909090909090",
+      "media_type": "application/json",
+      "identity": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+    }
+  ],
+  "dependencies": [],
+  "executions": [
+    "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70"
+  ],
+  "signature": {
+    "algorithm": "ed25519",
+    "canonicalization": "crosswalker-canonical-json-v1",
+    "signature_path": "package-manifest.json.sig",
+    "key_id": "audit-signing-key-2026",
+    "public_key_fingerprint": "sha256-abababababababababababababababababababababababababababababababab",
+    "signed_at": "2026-12-10T18:20:05.000Z"
+  }
+}
