@@ -81,14 +81,14 @@ const context = await esbuild.context({
 	define: {
 		__DEBUG__: JSON.stringify(!prod),
 	},
-	minifySyntax: prod,
+	minify: prod,
 	logLevel: "info",
 	sourcemap: prod ? false : "inline",
 	treeShaking: true,
 	outdir: outdir,
 	metafile: true,
 	plugins: [
-		createInlineSqliteAssetsPlugin(sqliteAssets),
+		createInlineSqliteAssetsPlugin(sqliteAssets, { minifyWorker: prod }),
 		verifyInlineSqlitePlugin,
 	],
 });

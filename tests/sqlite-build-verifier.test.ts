@@ -3,15 +3,40 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const VERIFY_SCRIPT = path.join(REPO_ROOT, 'scripts', 'verify-inline-sqlite-assets.mjs');
+const HELPER_URL = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'sqlite-inline-build.mjs')).href;
 const PACKAGE_JSON = require.resolve('@sqlite.org/sqlite-wasm/package.json');
 const PACKAGE_DIR = path.dirname(PACKAGE_JSON);
 const WASM_PATH = path.join(PACKAGE_DIR, 'dist', 'sqlite3.wasm');
 const MJS_PATH = path.join(PACKAGE_DIR, 'dist', 'index.mjs');
-const WASM_BASE64 = readFileSync(WASM_PATH).toString('base64');
-const MJS_TEXT = readFileSync(MJS_PATH, 'utf8');
+const RAW_WASM = readFileSync(WASM_PATH);
+const RAW_WASM_BASE64 = RAW_WASM.toString('base64');
+const RAW_MJS_TEXT = readFileSync(MJS_PATH, 'utf8');
+
+function computeExpectedPayloads(): { wasmBase64: string; mjsText: string } {
+	const result = spawnSync(
+		process.execPath,
+		[
+			'--input-type=module',
+			'-e',
+			`import { readFileSync } from 'node:fs';
+			import { compressSqliteWasm, minifySqliteMjs } from ${JSON.stringify(HELPER_URL)};
+			const wasmBase64 = compressSqliteWasm(readFileSync(${JSON.stringify(WASM_PATH)})).toString('base64');
+			const mjsText = minifySqliteMjs(readFileSync(${JSON.stringify(MJS_PATH)}, 'utf8'));
+			process.stdout.write(JSON.stringify({ wasmBase64, mjsText }));`,
+		],
+		{ cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+	);
+	if (result.status !== 0) {
+		throw new Error(`Failed to compute expected SQLite payloads: ${result.stderr}`);
+	}
+	return JSON.parse(result.stdout) as { wasmBase64: string; mjsText: string };
+}
+
+const { wasmBase64: WASM_BASE64, mjsText: MJS_TEXT } = computeExpectedPayloads();
 
 interface RunOptions {
 	wasmPayload?: string;
@@ -24,9 +49,13 @@ interface RunOptions {
 	includeWasmMetafile?: boolean;
 	includeMjsMetafile?: boolean;
 	extraOutput?: boolean;
+	minifiedKeys?: boolean;
 }
 
-function assetLiteral(kind: 'wasm-base64' | 'mjs-text', payload: string): string {
+function assetLiteral(kind: 'wasm-base64' | 'mjs-text', payload: string, minifiedKeys = false): string {
+	if (minifiedKeys) {
+		return `{cwSqliteAsset:${JSON.stringify(kind)},payload:${JSON.stringify(payload)}}`;
+	}
 	return JSON.stringify({ cwSqliteAsset: kind, payload });
 }
 
@@ -37,12 +66,13 @@ function runVerifier(options: RunOptions = {}): { status: number | null; output:
 		const metafilePath = path.join(dir, 'metafile.json');
 		const includeWasm = options.includeWasm !== false;
 		const includeMjs = options.includeMjs !== false;
+		const minifiedKeys = options.minifiedKeys === true;
 		const chunks: string[] = [];
-		if (includeWasm) chunks.push(`var wasmAsset = ${assetLiteral('wasm-base64', options.wasmPayload ?? WASM_BASE64)};`);
-		if (options.duplicateWasm) chunks.push(`var duplicateWasmAsset = ${assetLiteral('wasm-base64', options.wasmPayload ?? WASM_BASE64)};`);
-		if (includeMjs) chunks.push(`var mjsAsset = ${assetLiteral('mjs-text', options.mjsPayload ?? MJS_TEXT)};`);
-		if (options.duplicateMjs) chunks.push(`var duplicateMjsAsset = ${assetLiteral('mjs-text', options.mjsPayload ?? MJS_TEXT)};`);
-		writeFileSync(bundlePath, chunks.join('\n'));
+		if (includeWasm) chunks.push(`var wasmAsset=${assetLiteral('wasm-base64', options.wasmPayload ?? WASM_BASE64, minifiedKeys)};`);
+		if (options.duplicateWasm) chunks.push(`var duplicateWasmAsset=${assetLiteral('wasm-base64', options.wasmPayload ?? WASM_BASE64, minifiedKeys)};`);
+		if (includeMjs) chunks.push(`var mjsAsset=${assetLiteral('mjs-text', options.mjsPayload ?? MJS_TEXT, minifiedKeys)};`);
+		if (options.duplicateMjs) chunks.push(`var duplicateMjsAsset=${assetLiteral('mjs-text', options.mjsPayload ?? MJS_TEXT, minifiedKeys)};`);
+		writeFileSync(bundlePath, chunks.join(minifiedKeys ? '' : '\n'));
 
 		const inputs: Record<string, { bytesInOutput: number }> = {};
 		if (options.includeWasmMetafile !== false) inputs[`crosswalker-sqlite-wasm-base64:${WASM_PATH}`] = { bytesInOutput: WASM_BASE64.length };
@@ -98,19 +128,60 @@ function runBuildWithMissingWasm(): { status: number | null; output: string } {
 	}
 }
 
+function runDeterministicHelperCheck(): { status: number | null; output: string } {
+	const dir = mkdtempSync(path.join(tmpdir(), 'crosswalker-sqlite-det-'));
+	try {
+		const runner = path.join(dir, 'deterministic-check.mjs');
+		const helperUrl = pathToFileURL(path.join(REPO_ROOT, 'scripts', 'sqlite-inline-build.mjs')).href;
+		writeFileSync(runner, `
+			import { readFileSync } from 'node:fs';
+			import { gunzipSync } from 'node:zlib';
+			import { compressSqliteWasm, minifySqliteMjs } from ${JSON.stringify(helperUrl)};
+			const rawWasm = readFileSync(${JSON.stringify(WASM_PATH)});
+			const gz1 = compressSqliteWasm(rawWasm);
+			const gz2 = compressSqliteWasm(rawWasm);
+			if (!gz1.equals(gz2)) throw new Error('compressSqliteWasm is not deterministic');
+			if (gz1[4] !== 0 || gz1[5] !== 0 || gz1[6] !== 0 || gz1[7] !== 0 || gz1[9] !== 0xff) {
+				throw new Error('compressSqliteWasm did not pin RFC 1952 MTIME/OS bytes');
+			}
+			if (!gunzipSync(gz1).equals(rawWasm)) throw new Error('compressSqliteWasm round-trip mismatch');
+			const rawMjs = readFileSync(${JSON.stringify(MJS_PATH)}, 'utf8');
+			const m1 = minifySqliteMjs(rawMjs);
+			const m2 = minifySqliteMjs(rawMjs);
+			if (m1 !== m2) throw new Error('minifySqliteMjs is not deterministic');
+			if (m1.length >= rawMjs.length) throw new Error('minifySqliteMjs did not shrink dist/index.mjs');
+			console.log('ok');
+		`);
+		const result = spawnSync(process.execPath, [runner], { cwd: REPO_ROOT, encoding: 'utf8' });
+		return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
 describe('inline sqlite production-build verifier', () => {
-	it('accepts complete installed WASM and module bytes with contributing metafile inputs', () => {
-		const result = runVerifier();
+	it('accepts complete gzipped WASM and minified module bytes with contributing metafile inputs', () => {
+		const result = runVerifier({ minifiedKeys: true });
 		expect(result.status).toBe(0);
 		expect(result.output).toContain('@sqlite.org/sqlite-wasm');
 		expect(result.output).toMatch(/sqlite3\.wasm \d+ bytes sha256=[a-f0-9]{64}/);
 		expect(result.output).toMatch(/dist\/index\.mjs \d+ bytes sha256=[a-f0-9]{64}/);
 	});
 
-	it('rejects a corrupted or malformed WASM payload', () => {
-		const corrupted = runVerifier({ wasmPayload: `B${WASM_BASE64.slice(1)}` });
-		expect(corrupted.status).toBe(1);
-		expect(corrupted.output).toMatch(/sqlite3\.wasm payload does not match/);
+	it('rejects a corrupted, uncompressed, or malformed WASM payload', () => {
+		const wrongGzip = gzipSync(Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])).toString('base64');
+		const mismatched = runVerifier({ wasmPayload: wrongGzip });
+		expect(mismatched.status).toBe(1);
+		expect(mismatched.output).toMatch(/sqlite3\.wasm payload does not match/);
+
+		const corruptedGzip = Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff, 0xde, 0xad]).toString('base64');
+		const badGzip = runVerifier({ wasmPayload: corruptedGzip });
+		expect(badGzip.status).toBe(1);
+		expect(badGzip.output).toMatch(/could not be gunzipped/);
+
+		const uncompressed = runVerifier({ wasmPayload: RAW_WASM_BASE64 });
+		expect(uncompressed.status).toBe(1);
+		expect(uncompressed.output).toMatch(/must be gzip-compressed/);
 
 		const malformed = runVerifier({ wasmPayload: 'not-base64!' });
 		expect(malformed.status).toBe(1);
@@ -137,7 +208,11 @@ describe('inline sqlite production-build verifier', () => {
 		expect(duplicateMjs.output).toMatch(/exactly one mjs-text.*found 2/);
 	});
 
-	it('rejects module-text escaping corruption', () => {
+	it('rejects unminified or escaping-corrupted module text', () => {
+		const unminified = runVerifier({ mjsPayload: RAW_MJS_TEXT });
+		expect(unminified.status).toBe(1);
+		expect(unminified.output).toMatch(/dist\/index\.mjs payload does not match/);
+
 		const escapedText = JSON.stringify(MJS_TEXT).slice(1, -1);
 		const result = runVerifier({ mjsPayload: escapedText });
 		expect(result.status).toBe(1);
@@ -167,5 +242,11 @@ describe('inline sqlite production-build verifier', () => {
 		expect(result.status).toBe(1);
 		expect(result.output).toMatch(/Could not read installed sqlite3\.wasm/);
 		expect(result.output).toMatch(/bun install --frozen-lockfile/);
+	});
+
+	it('compresses WASM and minifies dist/index.mjs deterministically with pinned gzip headers', () => {
+		const result = runDeterministicHelperCheck();
+		expect(result.status).toBe(0);
+		expect(result.output.trim()).toBe('ok');
 	});
 });
