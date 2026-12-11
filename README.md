@@ -17,26 +17,25 @@
 
 Import whole frameworks as plain Markdown notes. Open the Obsidian graph to explore their hierarchies as connected clusters, with crosswalk mappings linking controls across frameworks.
 
-**The connections are not just for looks.** Browse which controls map to each other, link your evidence, and use Obsidian Bases views and coverage reports to see what is connected and where evidence is missing. Save the import setup, refresh it when the source changes, and use scripts or agents to manage repeatable work.
+**The connections are not just for looks.** Browse which controls map to each other, link your evidence, query with Obsidian Bases and a persistent SQLite index, and verify every import or release package with immutable execution receipts. Save your import setup, refresh it when the source changes, and run the same engine from Obsidian or the `cw` command line.
 
-Built for compliance and GRC teams working with NIST, MITRE ATT&CK, CIS and other frameworks. Built-in recipes handle recognized publisher exports; guided import handles your own structured sources, including licensed ISO material you are entitled to use.
+Built for compliance and GRC teams working with NIST CSF 2.0, SP 800-53, MITRE ATT&CK, MITRE F3, D3FEND, CIS and other frameworks. Built-in linked recipes handle recognized publisher exports; guided import handles CSV, Excel, JSON, nested records and sparse-depth outlines, including licensed material you are entitled to use.
 
-[Documentation](https://crosswalker.io/) · [Quick start](#quick-start) · [Framework downloads](https://crosswalker.io/reference/framework-data-sources/)
+[Documentation](https://crosswalker.io/), [Quick start](#quick-start), [Framework downloads](https://crosswalker.io/reference/framework-data-sources/)
 
-> **Prerelease.** This README describes the current `main` branch, including work newer than the downloadable release. See [Status](#status) before choosing a build. Try it in a test vault first.
+> **Prerelease.** This README describes the current `main` branch, including work newer than the latest downloadable GitHub prerelease (`0.1.6`). See [Status](#status) before choosing a build. Try it in a test vault first.
 
 ## What you can do
 
 | Goal | What Crosswalker provides |
 |---|---|
-| **Bring frameworks together** | Import CSV, Excel and JSON files individually, or use **Set up a framework stack** to bring in several frameworks and their available mappings in one guided run. |
-| **Make the graph useful** | Linked recipes create parent/child navigation and shared hub notes. Color the graph by framework, then use **Explore framework connections** to inspect recorded mappings between selected frameworks. |
-| **Choose your note layout** | Preview folders, notes, headings, tags, properties and links before writing. Use a built-in recipe or customize how your source becomes a vault. |
-| **Find coverage and gaps** | Create saved Bases views and cross-framework pivot tables. Link evidence to controls and generate an evidence coverage report that includes controls without valid evidence. |
-| **Keep large mapping sets manageable** | Store mappings as individual notes or one compact table. Review table rows individually or in bulk, and convert between the two storage choices. |
-| **Refresh without starting over** | Explicitly choose the existing import to refresh. Update imported fields while keeping your own properties and text outside generated sections. |
-| **Reuse and share the setup** | Save an import as a recipe, export it for a teammate, or choose **Run again** and supply the source file. Recipes do not include your source data. |
-| **Take your work elsewhere** | Keep editable Markdown files, export framework data as CSV, and export crosswalk mappings as tables. CSV export uses the import recipe and reports columns it cannot reconstruct. |
+| **Bring frameworks together** | Import CSV, Excel, JSON, nested records and sparse-depth outlines individually, or use **Set up a framework stack** to bring in several frameworks and their mappings in one guided run. Linked recommended defaults for NIST CSF 2.0, SP 800-53, ATT&CK, MITRE F3 and D3FEND build connected graphs with parent links, children lists and shared hub notes. |
+| **Explore connections and gaps** | Color the graph by framework, use **Explore framework connections** to inspect recorded mappings between selected frameworks, and run the **Unmapped framework entries** report to find controls with no crosswalk to another installed framework. |
+| **Query fast with Bases and SQLite** | Create saved Obsidian Bases views and cross-framework pivot tables backed by a persistent SQLite Worker search index with automatic mid-session crash recovery. Link evidence to controls and generate an evidence coverage report that flags controls without valid evidence. |
+| **Choose your note and mapping layout** | Preview folders, notes, headings, tags, properties and links before writing. Store mappings as individual notes or one compact reviewable table, review rows individually or in bulk, and convert between the two storage forms. |
+| **Reuse, replay and build portable stacks** | Save an import as a portable recipe (without your source data), choose **Run again** for exact replay with source-drift checks, refresh an existing import while preserving your own properties and text, and open, preview or download isolated vaults from portable `.stack.json` build files. |
+| **Export to standard formats** | Keep editable Markdown files, export framework data as recipe-aware CSV, and export crosswalk mappings as typed mapping tables (STRM TSV), opt-in SSSOM 1.0 TSV, or NIST OSCAL 1.2.3 Mapping Collection JSON. |
+| **Audit every run and verify packages** | Record immutable per-run execution receipts under `_crosswalker/executions/`, inspect them in **Browse run history** (with deterministic Git commit summaries), create and verify tamper-evident Package Manifest ZIP bundles, optionally attach Ed25519 detached signatures (opt-in, per-operation keys only, never stored), and export FRE 902(13) certification drafts. |
 
 **Graph or fewer files?** Choose mapping **Notes** for native graph connections, backlinks and Bases views. Choose **Table** for fewer files and a searchable review grid; its individual mappings do not appear in those native views. Crosswalker reads existing mappings, not proof that two controls are equivalent or that your organization is compliant.
 
@@ -44,13 +43,13 @@ Built for compliance and GRC teams working with NIST, MITRE ATT&CK, CIS and othe
 
 ### Install
 
-Requires **Obsidian 1.10.0 or newer**. Enable the built-in **Bases** plugin for query views. Desktop is the current testing focus; mobile use is not yet verified.
+Requires **Obsidian 1.10.0 or newer**. Enable the built-in **Bases** plugin for query views. Desktop is verified (including real Obsidian 1.15.1 end-to-end tests); mobile use is not yet verified.
 
-1. Download `main.js`, `manifest.json` and `styles.css` from a [GitHub release](https://github.com/cybersader/crosswalker/releases).
+1. Download `main.js`, `manifest.json` and `styles.css` from a [GitHub release](https://github.com/cybersader/crosswalker/releases) (latest published prerelease tag: `0.1.6`), or build current `main` from source.
 2. Put them in your vault's `.obsidian/plugins/crosswalker/` folder.
 3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
-Crosswalker is not yet in the community plugin directory. See the [installation guide](https://crosswalker.io/getting-started/installation/) for BRAT and manual installation, or [development setup](https://crosswalker.io/development/setup/) to build current `main`.
+Crosswalker is not in the Obsidian Community Plugins directory (store submission is on hold / optional for now). See the [installation guide](https://crosswalker.io/getting-started/installation/) for BRAT and manual installation, or [development setup](https://crosswalker.io/development/setup/) to build current `main`.
 
 ### Start with a connected stack
 
@@ -58,40 +57,42 @@ Crosswalker is not yet in the community plugin directory. See the [installation 
 2. Pick the frameworks you need. Keep the **Standard** profile for every available framework level as notes and one note per mapping.
 3. Follow the publisher download checklist, then add the files. The wizard shows which mappings connect your selections; you supply any required licensed files.
 4. Review the destinations and file counts, then import. Frameworks are created before their mappings.
-5. On current `main`, run **Crosswalker: Configure framework graph**, follow its preview and apply instructions, then open Graph view. Use **Crosswalker: Explore framework connections** to inspect the links, not just their appearance.
+5. Run **Crosswalker: Configure framework graph**, follow its preview and apply instructions, then open Graph view. Use **Crosswalker: Explore framework connections** to inspect recorded links, **Crosswalker: Unmapped framework entries** to spot gaps, and **Crosswalker: Browse run history** to inspect execution receipts.
 
 **Only importing one file?** Run **Crosswalker: Start here: import structured data**, pick your CSV, Excel or JSON file, and accept a recognized configuration or map the columns yourself. Preview the output before generating. Choose **Save as recipe** to reuse your setup.
 
-[Full walkthrough](https://crosswalker.io/getting-started/quick-start/) · [Publisher files and supported formats](https://crosswalker.io/reference/framework-data-sources/)
+[Full walkthrough](https://crosswalker.io/getting-started/quick-start/), [Publisher files and supported formats](https://crosswalker.io/reference/framework-data-sources/)
 
 ## How it works
 
 1. **Source files + a recipe.** Your framework export supplies the content; the recipe says how it becomes notes, properties and links.
 2. **A connected vault.** Framework notes retain their source identity. Mapping notes connect controls across frameworks; evidence links connect your documents to controls.
-3. **Views and repeatable updates.** Explore the graph, query with Bases, review coverage, or rerun an import against the same set of notes.
+3. **Views, repeatable updates and verification.** Explore the graph, query with Bases and the persistent SQLite search index, review coverage, rerun an import against the same set of notes, or inspect run receipts and verify signed release packages.
 
 Your notes remain ordinary files you can read, edit, back up and version with Git. You decide when to refresh and which import to update; Crosswalker does not silently replace an existing framework with a newly selected source.
 
 ## CLI and agents
 
-The `cw` command-line tool runs against a vault folder **without opening Obsidian**, using the plugin's import and export code. It supports imports, refreshes, replay with the kept recipe revision, validation, exports and inspection of framework connections.
+The `cw` command-line tool runs against a vault folder **without opening Obsidian**, using the plugin's import, export, stack-build and audit code. It supports imports, refreshes, exact replay with the kept recipe revision, validation, exports (CSV, STRM, SSSOM 1.0 and OSCAL 1.2.3), graph configuration and connections, framework summaries and unmapped reports, portable `.stack.json` vault builds (`cw stack build --receipt-out`), run history (`cw runs`) and package creation, verification, signing and FRE 902(13) drafts (`cw package`).
 
-From a clone of this repository, install dependencies with `bun install`. Example commands, with your own vault, source and exported recipe paths:
+From a clone of this repository, install dependencies with `bun install`. Example commands, with your own vault, source and recipe paths:
 
 ```sh
 bun run cw -- recipes
 bun run cw -- import --vault ./my-vault --source ./controls.csv --recipe ./recipe.json
 bun run cw -- validate --vault ./my-vault
+bun run cw -- runs list --vault ./my-vault
+bun run cw -- package verify ./release-package.zip
 bun run cw -- help
 ```
 
-Scripts and agents can work with explicit files and recipes; CI can check the generated notes using validation exit codes. No agent service is required. **Not every UI action has a CLI equivalent yet**: stack setup, saved-query creation and recipe-library management still use the plugin. See the [UI and CLI coverage table](https://crosswalker.io/reference/ui-cli-parity/) for supported commands and tracked gaps.
+Scripts and agents can work with explicit files, recipes and execution receipts; CI can check generated notes and packages using exit codes. No agent service is required. **Not every UI action has a CLI equivalent yet**: guided stack installation into an existing vault, saved-query creation and recipe-library management still use the plugin, while full `import`, `derived-mappings` and `report` stack builds remain CLI-only (`cw stack build`). See the [UI and CLI coverage table](https://crosswalker.io/reference/ui-cli-parity/) for supported commands and tracked gaps.
 
 ## Status
 
-**Status last verified: 2026-11-04**, against the code and [CHANGELOG](CHANGELOG.md). The latest published prerelease is **0.1.6**; current `main` also includes newer linked framework defaults, graph tools, recipe reuse and command-line workflows. A release download does not necessarily include everything described above.
+**Status last verified: 2026-12-11**, against the code and [CHANGELOG](CHANGELOG.md). The latest published GitHub prerelease tag is still **0.1.6**; current `main` includes everything built through 2026-12-11, including linked recommended framework defaults, NIST OSCAL 1.2.3 and validated SSSOM 1.0 exports, persistent SQLite worker crash recovery, portable `.stack.json` browser builds, and the full `v0.1.8` audit trail, package verification and CLI parity (`cw runs`, `cw package`, `cw stack build --receipt-out`). A `0.1.6` release download does not include work merged after `0.1.6`.
 
-Active development continues toward v0.1. Broader framework-version migration and a community sharing registry are **planned**, not current promises. See the [roadmap](https://crosswalker.io/reference/roadmap/) for direction and [CHANGELOG](CHANGELOG.md) for delivered changes.
+Active work is now in `v0.1-RC` (desktop verification is green; bundle-size optimization and remaining manual/mobile release checks are in progress; Obsidian Community Plugins store submission is on hold / optional for now). Broader framework-version migration and a community sharing registry are **planned**, not current promises. See the [roadmap](https://crosswalker.io/reference/roadmap/) for direction and [CHANGELOG](CHANGELOG.md) for delivered changes.
 
 ## Documentation and contributing
 
