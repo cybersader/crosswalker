@@ -1,0 +1,1 @@
+`sssom_schema.schema.json` is the unmodified [SSSOM 1.0.0 JSON Schema](https://raw.githubusercontent.com/mapping-commons/sssom/v1.0.0/project/jsonschema/sssom_schema.schema.json) from `mapping-commons/sssom` tag `v1.0.0`, SHA-256 `1034a8c60e3063f8f621b15a3dcea9f8745040a13e32f0fb91c1ee5244512bb8`.

@@ -37,6 +37,7 @@ export type MappingSetIdOrigin = 'declared' | 'minted';
 
 /** The release record (spec/tier1.schema.json `mapping_set_frontmatter` minus `_crosswalker`). */
 export interface MappingSetRecord {
+	curie_map?: Record<string, string>;
 	mapping_set_id: string;
 	id_origin: MappingSetIdOrigin;
 	mapping_set_version?: string;
@@ -219,6 +220,16 @@ function creatorIds(value: unknown): string[] | undefined {
 	return ids.length ? ids : undefined;
 }
 
+/** SSSOM `curie_map`: declared prefix → URI map, sorted by prefix. Never fabricated. */
+export function normalizeCurieMap(value: unknown): Record<string, string> | undefined {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+	const entries = Object.entries(value as Record<string, unknown>)
+		.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[0].trim().length > 0 && entry[1].trim().length > 0)
+		.map(([prefix, uri]): [string, string] => [prefix.trim(), uri.trim()])
+		.sort(([a], [b]) => a.localeCompare(b));
+	return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /**
  * The record for one set from the source header and its rows. `identity`
  * defaults to `resolveMappingSetIdentity(header)`; a refresh passes the one it
@@ -231,6 +242,8 @@ export function buildMappingSetRecord(
 	identity: MappingSetIdentity = resolveMappingSetIdentity(header),
 ): MappingSetRecord {
 	const record: Partial<MappingSetRecord> = { ...identity };
+	const curieMap = normalizeCurieMap(header.curie_map);
+	if (curieMap) record.curie_map = curieMap;
 	for (const field of DECLARED_TEXT_FIELDS) {
 		const value = headerText(header, field);
 		if (value !== undefined) record[field] = value;
@@ -284,6 +297,10 @@ export function storedMappingSet(record: MappingSetRecord): StoredMappingSet {
 		mapping_set_id: record.mapping_set_id,
 		id_origin: record.id_origin,
 	};
+	if (record.curie_map !== undefined) {
+		const curieMap = normalizeCurieMap(record.curie_map);
+		if (curieMap) stored.curie_map = curieMap;
+	}
 	for (const field of DECLARED_TEXT_FIELDS) {
 		if (record[field] !== undefined) stored[field] = record[field];
 	}
@@ -316,6 +333,16 @@ export function mappingSetFromStored(stored: Record<string, unknown>, importSetI
 		mapping_set_id: id,
 		id_origin: stored.id_origin as MappingSetIdOrigin,
 	};
+	if (stored.curie_map !== undefined && stored.curie_map !== null) {
+		if (typeof stored.curie_map !== 'object' || Array.isArray(stored.curie_map)) {
+			fail('has a curie_map that is not a prefix-to-URI map');
+		}
+		for (const [prefix, uri] of Object.entries(stored.curie_map as Record<string, unknown>)) {
+			if (typeof uri !== 'string') fail(`has a curie_map entry for "${prefix}" that is not text`);
+		}
+		const curieMap = normalizeCurieMap(stored.curie_map);
+		if (curieMap) record.curie_map = curieMap;
+	}
 	for (const field of DECLARED_TEXT_FIELDS) {
 		const value = stored[field];
 		if (value === undefined || value === null || value === '') continue;

@@ -150,7 +150,7 @@ describe('crosswalkEdgesToSssomTsv — unit behavior', () => {
 		expect(header.split('\t').slice(0, 4)).toEqual(['subject_id', 'predicate_id', 'object_id', 'predicate_modifier']);
 		const data = lines.filter((line) => line.startsWith('nist:'));
 		expect(data[0].split('\t')[3]).toBe('');
-		expect(data[1].split('\t')[3]).toBe('NOT');
+		expect(data[1].split('\t')[3]).toBe('Not');
 		expect(result.tsv).toContain('# mapping_set_id: "Set-A"');
 	});
 

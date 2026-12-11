@@ -80,7 +80,7 @@ import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
 import { readVaultTree, type CrosswalkEdgeRow, type SkippedNote } from './vault-reader';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
-import type { MappingSetAssertionFacts, MappingSetRecord } from '../mappings/mapping-set';
+import { normalizeCurieMap, type MappingSetAssertionFacts, type MappingSetRecord } from '../mappings/mapping-set';
 import {
 	edgeConfidence,
 	edgeMembershipFacts,
@@ -127,6 +127,8 @@ export const SSSOM_COLUMNS = [
 ] as const;
 
 export interface SssomExportOptions {
+	/** Override the header's `curie_map` (omitted unless declared on the release record or supplied here — never fabricated). */
+	curieMap?: Record<string, string>;
 	/** Override the header's `mapping_provider` (default: mode across exported rows). */
 	mappingProvider?: string;
 	/** Override the header's `mapping_set_id` (default: mode across exported rows). */
@@ -159,13 +161,15 @@ export type SssomConformanceWarningCode =
 	| 'invalid_mapping_set_id'
 	| 'missing_license'
 	| 'invalid_license'
+	| 'invalid_mapping_provider'
+	| 'invalid_mapping_date'
 	| 'missing_mapping_justification'
 	| 'invalid_mapping_justification'
 	| 'out_of_range_confidence';
 
 export interface SssomConformanceWarning {
 	code: SssomConformanceWarningCode;
-	field: 'mapping_set_id' | 'license' | 'mapping_justification' | 'confidence';
+	field: 'mapping_set_id' | 'license' | 'mapping_provider' | 'mapping_date' | 'mapping_justification' | 'confidence';
 	message: string;
 	/** Paths of affected notes, for row-level omissions/warnings. */
 	paths?: string[];
@@ -236,17 +240,39 @@ function isValidSssomUri(value: string): boolean {
 	}
 }
 
-const CURIE_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]*:[^\s]+$/;
+const SSSOM_1_0_JUSTIFICATION_PATTERN =
+	/^semapv:(MappingReview|ManualMappingCuration|LogicalReasoning|LexicalMatching|CompositeMatching|UnspecifiedMatching|SemanticSimilarityThresholdMatching|LexicalSimilarityThresholdMatching|MappingChaining)$/;
 
-/** Check whether a value is a CURIE or full URI, as required for SSSOM 1.0 EntityReference slots. */
-function isValidEntityReference(value: string): boolean {
-	return CURIE_PATTERN.test(value) || isValidSssomUri(value);
+/** Check whether a value is one of the SSSOM 1.0 SEMAPV matching-process terms. */
+function isValidSssom10Justification(value: string): boolean {
+	return SSSOM_1_0_JUSTIFICATION_PATTERN.test(value);
+}
+
+/** Check whether a value is a valid ISO 8601 calendar date (`YYYY-MM-DD`), as required by SSSOM 1.0 `mapping_date`. */
+function isValidIsoDate(value: string): boolean {
+	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+	if (!match) return false;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const date = new Date(Date.UTC(year, month - 1, day));
+	return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function appendCurieMapLines(lines: string[], curieMap: Record<string, string> | undefined): void {
+	const normalized = normalizeCurieMap(curieMap);
+	if (!normalized) return;
+	lines.push('# curie_map:');
+	for (const [prefix, uri] of Object.entries(normalized)) {
+		lines.push(`#   ${prefix}: ${yamlQuoted(uri)}`);
+	}
 }
 
 /** The standard SSSOM header lines (M3) of a release record, in SSSOM's own order. */
 export function recordHeaderLines(record: Omit<MappingSetRecord, 'importSetId'>, options: SssomExportOptions = {}): string[] {
 	const lines: string[] = [];
 	const add = (key: string, value: string | undefined) => { if (value) lines.push(headerLine(key, value)); };
+	appendCurieMapLines(lines, options.curieMap === undefined ? record.curie_map : options.curieMap);
 	add('mapping_set_id', options.mappingSetId === undefined ? record.mapping_set_id : normalizeMappingSetId(options.mappingSetId) || undefined);
 	add('mapping_set_version', record.mapping_set_version);
 	add('mapping_set_title', record.mapping_set_title);
@@ -369,15 +395,17 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		const justification = edge.mapping_justification?.trim() ?? '';
 		if (!justification) {
 			missingJustificationPaths.push(edge.path);
-		} else if (!isValidEntityReference(justification)) {
+		} else if (!isValidSssom10Justification(justification)) {
 			invalidJustificationPaths.push(edge.path);
 		}
 
+		// SSSOM 1.0 PredicateModifierEnum uses PascalCase "Not" (internal Tier 1 storage uses "NOT").
+		const sssomPredicateModifier = predicateModifier === 'NOT' ? 'Not' : '';
 		rows.push({
 			subject_id: edge.subject_id,
 			predicate_id: sssomPredicate,
 			object_id: edge.object_id,
-			predicate_modifier: predicateModifier,
+			predicate_modifier: sssomPredicateModifier,
 			mapping_justification: justification,
 			confidence: confidenceCell,
 			subject_label: asOptionalString(fm.subject_label) ?? '',
@@ -414,6 +442,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 	let headerLines: string[];
 	let effectiveMappingSetId: string | undefined;
 	let effectiveLicense: string | undefined;
+	let effectiveMappingProvider: string | undefined;
+	let effectiveMappingDate: string | undefined;
 	if (options.record) {
 		effectiveMappingSetId = options.mappingSetId === undefined
 			? options.record.mapping_set_id
@@ -421,6 +451,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		effectiveLicense = options.license === undefined
 			? asOptionalString(options.record.license?.trim())
 			: asOptionalString(options.license.trim());
+		effectiveMappingProvider = asOptionalString((options.mappingProvider ?? options.record.mapping_provider)?.trim());
+		effectiveMappingDate = asOptionalString((options.mappingDate ?? options.record.mapping_date)?.trim());
 		headerLines = recordHeaderLines(options.record, options);
 	} else {
 		// No release record (a set imported before records existed, or rows that
@@ -432,7 +464,10 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 			? mode(setIdCounts)
 			: normalizeMappingSetId(options.mappingSetId) || undefined;
 		effectiveLicense = asOptionalString(options.license?.trim());
+		effectiveMappingProvider = asOptionalString(mappingProvider?.trim());
+		effectiveMappingDate = asOptionalString(options.mappingDate?.trim());
 		headerLines = [];
+		appendCurieMapLines(headerLines, options.curieMap);
 		if (effectiveMappingSetId) headerLines.push(headerLine('mapping_set_id', effectiveMappingSetId));
 		if (effectiveLicense) headerLines.push(headerLine('license', effectiveLicense));
 		if (mappingProvider) headerLines.push(headerLine('mapping_provider', mappingProvider));
@@ -469,6 +504,20 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 				message: `Header license "${effectiveLicense}" is not a valid URI (expected a license URI such as https://...).`,
 			});
 		}
+		if (effectiveMappingProvider && !isValidSssomUri(effectiveMappingProvider)) {
+			conformanceWarnings.push({
+				code: 'invalid_mapping_provider',
+				field: 'mapping_provider',
+				message: `Header mapping_provider "${effectiveMappingProvider}" is not a valid URI (SSSOM 1.0 requires a URI such as https://...).`,
+			});
+		}
+		if (effectiveMappingDate && !isValidIsoDate(effectiveMappingDate)) {
+			conformanceWarnings.push({
+				code: 'invalid_mapping_date',
+				field: 'mapping_date',
+				message: `Header mapping_date "${effectiveMappingDate}" is not an ISO 8601 date (expected YYYY-MM-DD).`,
+			});
+		}
 		if (missingJustificationPaths.length > 0) {
 			conformanceWarnings.push({
 				code: 'missing_mapping_justification',
@@ -481,7 +530,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 			conformanceWarnings.push({
 				code: 'invalid_mapping_justification',
 				field: 'mapping_justification',
-				message: `${plural(invalidJustificationPaths.length, 'mapping row')} had a mapping_justification that is not a CURIE or URI (expected a term such as semapv:ManualMappingCuration).`,
+				message: `${plural(invalidJustificationPaths.length, 'mapping row')} had a mapping_justification outside the SSSOM 1.0 semapv vocabulary (expected e.g. semapv:ManualMappingCuration).`,
 				paths: invalidJustificationPaths,
 			});
 		}
