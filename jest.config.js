@@ -8,8 +8,10 @@ module.exports = {
   modulePathIgnorePatterns: ["<rootDir>/.claude/"],
   collectCoverage: false,
   transform: {
-    '^.+\\.ts$': 'ts-jest',
+    '^.+\\.ts$': ['ts-jest', { tsconfig: { target: 'ES2020' } }],
+    'node_modules/@noble/ed25519/.+\\.js$': ['ts-jest', { diagnostics: false, tsconfig: { target: 'ES2020' } }],
   },
+  transformIgnorePatterns: ['/node_modules/(?!@noble/ed25519/)'],
   moduleDirectories: ["node_modules", "src", "tests"],
   moduleFileExtensions: ['js', 'ts'],
   moduleNameMapper: {

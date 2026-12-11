@@ -88,6 +88,7 @@
 		"wdio-obsidian-service": "^3.0.2"
 	},
 	"dependencies": {
+		"@noble/ed25519": "^2.3.0",
 		"@sqlite.org/sqlite-wasm": "^3.53.0-build1",
 		"fflate": "^0.8.3",
 		"jsonata": "^2.2.2",
