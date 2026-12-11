@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: export one control mapping release as OSCAL JSON (2026-12-10)
+
+- Choose **Export a control mapping collection** or use `cw export --format oscal --bindings <vault-file>`. Both write a NIST OSCAL 1.2.3 Mapping Collection from the same complete release. Export bindings supply the catalog references and mapping provenance, not guesses from a note title or file name.
+- Each endpoint is checked against its local source or target catalog. An unresolved control or statement, missing provenance, mixed releases, explicit negation, approximate match or release-lineage assertion stops the export without replacing the destination. A recorded `no_relationship` remains a positive assertion of no overlap.
+
 ### Changed: large folder exports yield to the host (2026-12-10)
 
 - Folder exports reuse Tier 1 observations for mapping rows and their release record. Mapping exports yield during reading and serialization, and write rows in cell order instead of file-name order. CSV export indexes folder hubs and skips note-body reads for columns reconstructed from properties alone.

@@ -1,0 +1,22 @@
+{
+  "mapping_set_id": "urn:example:synthetic",
+  "title": "Synthetic mapping release",
+  "version": "1",
+  "last-modified": "2026-12-10T00:00:00Z",
+  "provenance": {
+    "method": "human",
+    "matching-rationale": "semantic",
+    "status": "draft",
+    "description": "Synthetic example prepared for export checks."
+  },
+  "source": {
+    "catalog": "source.json",
+    "href": "https://example.org/catalogs/source.json",
+    "prefix": "demo-a"
+  },
+  "target": {
+    "catalog": "target.json",
+    "href": "https://example.org/catalogs/target.json",
+    "prefix": "demo-b"
+  }
+}

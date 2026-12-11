@@ -20,7 +20,7 @@ Only active and future work lives here. The [milestone hub](/crosswalker/referen
 |---|---|---|---|
 | [v0.1.1](/crosswalker/reference/roadmap/milestones/v0-1-1-types-and-validation/) to [v0.1.5](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) | ✅ Done | 2026-05-04 to 05-06 | Types and validation, `render()`, generation engine, junction notes and crosswalk edges, iterator boundary, [Tier 2](/crosswalker/concepts/system-architecture/) sqlite sidecar |
 | [v0.1.6](/crosswalker/reference/roadmap/milestones/v0-1-6-bases-query-layer/) | 🚧 Phases 1 to 7 ✅ | through 2026-07-11 | Bases pivot view, SSSOM import, query primitives, shape workbench. Bases query emission into generated notes is largely unbuilt |
-| [v0.1.7](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) | 🚧 Active | Tracks 1 to 3 ✅ 2026-10-02/03; more shipped through 2026-11-21 | Portability: recipe library, Run again and replay proofs, mapping set release records. Remaining: exporter completion and the OSCAL target-shape decision. [Shipped since 2026-10-03](#shipped-since-2026-10-03) |
+| [v0.1.7](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) | 🚧 Active | Tracks 1 to 3 ✅ 2026-10-02/03; more shipped through 2026-11-21 | Portability: recipe library, Run again and replay proofs, mapping set release records. Remaining: exporter acceptance. [Shipped since 2026-10-03](#shipped-since-2026-10-03) |
 | [v0.1.8](/crosswalker/reference/roadmap/milestones/v0-1-8-audit-trail/) | 📋 Planning | not started | Execution records, audit, package manifests |
 | [v0.1-RC](/crosswalker/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) | 📋 Planning | not started | Artifact-chain acceptance, bundle, mobile check, community submission |
 | Command line and live demo (not a milestone) | 🚧 Mostly done | 2026-10-27 to 11-18 | `cw` imports, validates, exports, replays, builds stacks and reports; the demo vault is built by one command. [See below](#deterministic-avenues-command-line-and-live-demo) |
@@ -38,7 +38,7 @@ Make recipes, source bindings and mapping sets portable without merging their id
 
 | Track | Status | Decision record |
 |---|---|---|
-| Exporters (SSSOM, typed mapping table, OSCAL) | 🚧 First slice ✅ 2026-07-12; typed-table command wiring done. Open: OSCAL target shape, remaining export commands and the SSSOM settings toggle, schema validation, large-vault exporter performance | [primitives register](/crosswalker/agent-context/zz-log/2026-07-25-primitives-reconciliation-decision-register/) (2026-07-25) |
+| Exporters (SSSOM, typed mapping table, OSCAL) | 🚧 First slice ✅ 2026-07-12; typed-table command wiring done. OSCAL Mapping Collection target selected. Open: remaining exporter acceptance criteria | [primitives register](/crosswalker/agent-context/zz-log/2026-07-25-primitives-reconciliation-decision-register/) (2026-07-25) |
 | Track 1: recipe library | ✅ Fidelity foundation 2026-07-21; library 2026-10-02 | [Gate 2 record](/crosswalker/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) |
 | Track 2: source/run binding and replay | ✅ Run again 2026-10-02; full NIST CSF 2.0 and SP 800-53 replay proofs 2026-10-03 | [Run again synthesis](/crosswalker/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/) · [Gate 1](/crosswalker/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) |
 | Track 3: mapping set envelope | ✅ Release records, SSSOM and typed-table round trips, recipe crosswalks 2026-10-03 | [slice 1](/crosswalker/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) · [slice 2](/crosswalker/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/) |
@@ -47,7 +47,7 @@ Also inside this milestone's window: nested source records and [body projection]
 
 ### Shipped since 2026-10-03
 
-Headlines only; delivery detail lives in `CHANGELOG.md` `[Unreleased]`. None of these closes the open exporter or OSCAL items, so v0.1.7 stays 🚧.
+Headlines only; delivery detail lives in `CHANGELOG.md` `[Unreleased]`. None of these closes the remaining exporter acceptance items, so v0.1.7 stays 🚧.
 
 - **Recommended framework defaults** (2026-11-02/03): linked recipes for NIST CSF 2.0, SP 800-53, ATT&CK, MITRE F3 and D3FEND build each framework as a connected graph (parent links, children lists, hub notes); earlier recipes stay as "previous default"
 - **Import**: sparse-depth outline sources (2026-11-02), source-first import navigation (2026-11-13), readable mapping filenames from recipe templates (2026-10-31), recipe-aware CSV export (2026-10-27), and identity rules for publishers sharing a namespace ([decision](/crosswalker/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/))
@@ -169,7 +169,7 @@ A deployment guide, not plugin code ([Ch 16](/crosswalker/agent-context/zz-resea
 ## Community: "Share and scale"
 
 - [ ] **Community recipe registry** and **package lifecycle** (verify Package Manifest hashes, signatures and licenses on install; needs v0.1.8)
-- [ ] **Expanded [OSCAL](/crosswalker/concepts/framework-standards/) support**, only after the v0.1.7 target-shape decision
+- [ ] **Expanded [OSCAL](/crosswalker/concepts/framework-standards/) support**, beyond v0.1.7 Mapping Collection export
 - [ ] **Compliance dashboards and auditor reports** on [Bases](/crosswalker/concepts/metadata-ecosystem/); needs Bases query emission first
 - [ ] **[Custom](/crosswalker/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-5-custom-transfer-logic) and AI-assisted transforms**
 - [ ] **Extended graph support** (DAGs, [hypergraphs](/crosswalker/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-2-beyond-hierarchical-taxonomies))

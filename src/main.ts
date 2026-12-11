@@ -31,6 +31,8 @@ import {
 } from './export';
 import { ConfigBrowserModal } from './config/config-browser-modal';
 import { RecipeLibraryModal, obsidianRecipeLibraryFiles } from './import/recipe-library-modal';
+import { exportFolderAsOscal } from './export/oscal-mapping-collection';
+import { OscalRefusal } from './export/oscal-catalog-binding';
 import { VaultImportFilePicker } from './ui/vault-file-picker';
 import { buildCrosswalkerPivotViewFactory } from './views/crosswalker-pivot-view';
 import {
@@ -1188,6 +1190,24 @@ export default class CrosswalkerPlugin extends Plugin {
 					})();
 				}).open();
 				return true;
+			},
+		});
+
+		this.addCommand({
+			id: 'export-oscal-mapping-collection',
+			name: 'Import and export: export a control mapping collection',
+			callback: () => {
+				new ExportFolderPickerModal(this.app, folder => {
+					new VaultImportFilePicker(this.app, file => {
+						const destination = exportSiblingPath(folder, 'oscal.json');
+						void exportFolderAsOscal(this.app, folder.path, file.path).then(async result => {
+							await writeExportFile(this.app, destination, result.json, { overwriteExisting: false });
+							new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
+						}).catch((error: unknown) => {
+							new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
+						});
+					}, 'export-bindings').open();
+				}).open();
 			},
 		});
 

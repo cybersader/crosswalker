@@ -6,7 +6,7 @@
  *                          [--sheet <name>] [--header-row <n>]
  *                          [--deterministic]
  *   bun run cw -- validate --vault <dir> [--folder <folder>]
- *   bun run cw -- export   --vault <dir> --folder <folder> --format csv|sssom|strm --out <file>
+ *   bun run cw -- export   --vault <dir> --folder <folder> --format csv|sssom|strm|oscal [--bindings <vault-file>] --out <file>
  *   bun run cw -- frameworks --vault <dir> [--framework <id prefix>] [--json]
  *   bun run cw -- replay   --vault <dir> --set <set id> --source <file>
  *                          [--sheet <name>] [--header-row <n>] [--digest sha256-<hex>]
@@ -44,6 +44,8 @@ import { parseSssomTsv } from '../src/import/sssom-parser';
 import { candidateCrosswalkCuries } from '../src/generation/generation-engine';
 import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
+import { plural } from '../src/utils/plural';
+import { exportFolderAsOscal } from '../src/export/oscal-mapping-collection';
 import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
 import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
 import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
@@ -78,7 +80,7 @@ const USAGE = [
 	'  validate  --vault <dir> [--folder <folder>]',
 	'  stack build --file <path> --vault <dir> [--sources-dir <dir>]',
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
-	'  export    --vault <dir> --folder <folder> --format csv|sssom|strm --out <file>',
+	'  export    --vault <dir> --folder <folder> --format csv|sssom|strm|oscal [--bindings <vault-file>] --out <file>',
 	'  frameworks --vault <dir> [--framework <id prefix>] [--unmapped] [--json]',
 	'            Add --unmapped to report entries without a crosswalk to another installed framework.',
 	'            Summarize the frameworks in the vault: notes, parents, links, crosswalks and',
@@ -599,18 +601,28 @@ function skippedNotesSuffix(count: number): string {
 }
 
 async function commandExport(flags: Flags, io: Io): Promise<number> {
-	allowOnly(flags, ['vault', 'folder', 'format', 'out'], 'export');
+	allowOnly(flags, ['vault', 'folder', 'format', 'out', 'bindings'], 'export');
 	const app = openVault(flags);
 	const folder = folderFlag(flags, 'folder', true)!;
-	const format = stringFlag(flags, 'format', true, 'Choose --format csv, sssom or strm.');
+	const format = stringFlag(flags, 'format', true, 'Choose --format csv, sssom, strm or oscal.');
 	const out = stringFlag(flags, 'out', true, 'Pass the file to write, for example --out export.csv.');
-	if (format !== 'csv' && format !== 'sssom' && format !== 'strm') {
-		throw new CliError(`Unknown export format "${format}". Choose --format csv, sssom or strm.`);
+	if (format !== 'csv' && format !== 'sssom' && format !== 'strm' && format !== 'oscal') {
+		throw new CliError(`Unknown export format "${format}". Choose --format csv, sssom, strm or oscal.`);
 	}
 	if (!app.vault.getFolderByPath(folder)) {
 		throw new CliError(`Folder not found in the vault: ${folder}. Check the spelling, then run the export again.`);
 	}
 	const outAbs = nodePath.resolve(out);
+
+	if (format === 'oscal') {
+		const bindings = stringFlag(flags, 'bindings', true, 'Pass --bindings with the vault-relative JSON file for this release.');
+		const result = await exportFolderAsOscal(app as never, folder, bindings);
+		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
+		fs.writeFileSync(outAbs, result.json);
+		io.out(`Exported ${plural(result.rowCount, 'control mapping')} from ${folder} to ${out}.`);
+		return 0;
+	}
+	if (flags.bindings !== undefined) throw new CliError('--bindings is only used with --format oscal. Remove it or choose oscal.');
 
 	if (format === 'csv') {
 		const result = await exportFolderAsCsv(app as never, folder, {

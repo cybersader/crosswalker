@@ -21,8 +21,8 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 
 {/* parity:generated:start */}
 
-51 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 11; map: 6; query: 10; share: 6; maintain: 18. Gaps: CLI 36; UI 2 (source: tools/parity/capabilities.ts).
+52 capabilities (source: tools/parity/capabilities.ts).
+Stages: import: 11; map: 6; query: 10; share: 7; maintain: 18. Gaps: CLI 36; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ Stages: import: 11; map: 6; query: 10; share: 6; maintain: 18. Gaps: CLI 36; UI 
 | share | Export a saved recipe for sharing (recipe-share) | Import recipes &gt; Export | Missing | CLI: No recipe-library export verb. Plan: UI/CLI parity backlog priority 4: recipe library (reference/ui-cli-parity). |
 | share | Copy the troubleshooting log to the clipboard (debug-export) | Settings &gt; Export log to clipboard; Command: export-debug-log | Missing | CLI: CLI has no clipboard log export. Plan: Not planned: cw reports to stdout and stderr, not a plugin clipboard. |
 | share | Copy redacted troubleshooting details (diagnostics-copy) | Settings &gt; Copy diagnostics; Command: copy-diagnostics | Missing | CLI: No headless diagnostics verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
+| share | Export one mapping release as an OSCAL mapping collection (export-oscal) | Command palette; Command: export-oscal-mapping-collection | cw export --folder --format oscal --bindings --out | Covered |
 | share | Export a folder as a crosswalk mapping file (export-sssom) | Settings &gt; Advanced &gt; Crosswalk mapping file export (opt-in); Command: export-folder-as-crosswalk-mapping-file | cw export --folder --format sssom --out | Covered |
 | share | Export a folder as a typed mapping table (export-strm) | Command: export-folder-as-typed-mapping-table | cw export --folder --format strm --out | Covered |
 | share | Export a folder as CSV (export-csv) | Command: export-folder-as-csv | cw export --folder --format csv --out | Covered |

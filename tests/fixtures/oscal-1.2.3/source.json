@@ -1,0 +1,35 @@
+{
+  "catalog": {
+    "uuid": "2d9bd626-f6b4-408f-b41e-3a4176a4cc16",
+    "metadata": {
+      "title": "Synthetic source catalog",
+      "version": "1",
+      "last-modified": "2026-12-10T00:00:00Z",
+      "oscal-version": "1.2.3"
+    },
+    "groups": [
+      {
+        "id": "group",
+        "title": "Synthetic group",
+        "controls": [
+          {
+            "id": "s",
+            "title": "Control",
+            "parts": [
+              {
+                "id": "s-stmt",
+                "name": "statement",
+                "prose": "A synthetic statement."
+              },
+              {
+                "id": "s-guidance",
+                "name": "guidance",
+                "prose": "Not a statement."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

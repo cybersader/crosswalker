@@ -1,0 +1,1 @@
+`oscal_mapping_schema.json` is the unmodified [NIST OSCAL 1.2.3 release asset](https://github.com/usnistgov/OSCAL/releases/download/v1.2.3/oscal_mapping_schema.json), SHA-256 `ed28b68c8e56cc7d39f0c6076a5d7da3e8100fbe25abf5bb731120bd34f8817e`. The two catalogs and their export bindings are synthetic test data, not NIST control content.
