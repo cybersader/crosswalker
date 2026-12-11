@@ -144,9 +144,6 @@ function createMemoryVaultApp(initialSources: Record<string, string> = {}) {
 			if (val === undefined) throw new Error(`ENOENT: ${p}`);
 			return val;
 		},
-		write: async (p, data) => {
-			adapterFiles.set(p, data);
-		},
 		create: async (p, data) => {
 			if (adapterFiles.has(p) || markdownFiles.has(p)) {
 				throw Object.assign(new Error(`Already exists: ${p}`), { code: 'EEXIST' });
@@ -197,7 +194,12 @@ function createMemoryVaultApp(initialSources: Record<string, string> = {}) {
 				if (!bytes) throw new Error(`ENOENT binary: ${file.path}`);
 				return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 			}),
-			adapter,
+			adapter: {
+				...adapter,
+				write: async (p: string, data: string) => {
+					adapterFiles.set(p, data);
+				},
+			},
 		},
 		fileManager: {
 			renameFile: jest.fn(async (file: TFile, newPath: string) => {
@@ -532,7 +534,13 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 			expect((fm._crosswalker as Record<string, unknown>).execution_id).toBe(exec1);
 		}
 
-		// Unchanged refresh writes zero edge notes and produces 1 new receipt.
+		// The mapping-set release note written during the audited run must also carry _crosswalker.execution_id.
+		const releaseNotesAfterFirst = [...env.markdownFiles.entries()].filter(([, text]) => parseFrontmatter(text).kind === 'mapping-set');
+		expect(releaseNotesAfterFirst).toHaveLength(1);
+		const [releaseNotePath, releaseNoteAfterFirst] = releaseNotesAfterFirst[0];
+		expect((parseFrontmatter(releaseNoteAfterFirst)._crosswalker as Record<string, unknown>).execution_id).toBe(exec1);
+
+		// Unchanged refresh writes zero edge notes and zero release notes, preserving exec1, and produces 1 new receipt.
 		env.create.mockClear();
 		env.modify.mockClear();
 		const second = await importSssom(env.app as never, SSSOM_SAMPLE, null, null, {
@@ -551,8 +559,26 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 		expect(second.generation?.upToDate).toHaveLength(2);
 		expect(env.create).not.toHaveBeenCalled();
 		expect(env.modify).not.toHaveBeenCalled();
+		expect(env.markdownFiles.get(releaseNotePath)).toBe(releaseNoteAfterFirst);
+		expect((parseFrontmatter(env.markdownFiles.get(releaseNotePath)!)._crosswalker as Record<string, unknown>).execution_id).toBe(exec1);
 		expect(second.executionRecord!.execution_id).toBe(exec2);
 		expect(second.executionRecord!.outputs).toEqual({ state: 'recorded', items: [] });
+
+		// Changed refresh updates the mapping-set release note and stamps the new execution_id.
+		const exec3: ExecutionId = 'exec-xwalk-000003';
+		const updatedSssom = SSSOM_SAMPLE.replace('skos:broadMatch', 'skos:narrowMatch');
+		const third = await importSssom(env.app as never, updatedSssom, null, null, {
+			importSet: { id: first.generation!.importSetId! },
+			runTier2Projection: false,
+			executionRecording: {
+				store,
+				executionId: exec3,
+				sourceLabel: 'nist-iso.sssom.tsv',
+				clock: { nowIso: () => '2026-12-10T20:10:00.000Z' },
+			},
+		}, quietDebug);
+		expect(third.generation?.success).toBe(true);
+		expect((parseFrontmatter(env.markdownFiles.get(releaseNotePath)!)._crosswalker as Record<string, unknown>).execution_id).toBe(exec3);
 	});
 
 	it('records SSSOM table-form import with mapping-table output and mapping_set digests', async () => {

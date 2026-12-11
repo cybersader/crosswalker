@@ -30,6 +30,7 @@ import {
 	SeparateReceiptDestinationStore,
 	VaultExecutionStore,
 	createCallbackReceiptStore,
+	createObsidianVaultExecutionAdapter,
 	type VaultExecutionStoreAdapter,
 } from '../../../src/audit/execution';
 import { FsExecutionStore } from '../../../tools/lib/audit-execution-store';
@@ -50,9 +51,6 @@ function makeMockVaultAdapter() {
 			const val = files.get(p);
 			if (val === undefined) throw new Error(`ENOENT: ${p}`);
 			return val;
-		},
-		write: async (p, data) => {
-			files.set(p, data);
 		},
 		create: async (p, data) => {
 			if (files.has(p)) {
@@ -282,6 +280,59 @@ describe('ExecutionStorePort implementations (create-once immutability + listing
 		files.delete('Frameworks/NIST/AC-1.md');
 		expect(await store.has('exec-vault-000001')).toBe(true);
 		expect(await store.get('exec-vault-000001')).toEqual(r1);
+	});
+
+	it('VaultExecutionStore enforces create-once across concurrent instances and refuses adapters without exclusive create()', async () => {
+		const { files, adapter } = makeMockVaultAdapter();
+		// Delay exists() so two independent VaultExecutionStore instances both pass pre-checks concurrently.
+		const delayedAdapter: VaultExecutionStoreAdapter = {
+			...adapter,
+			exists: async (p) => {
+				await Promise.resolve();
+				await Promise.resolve();
+				return adapter.exists(p);
+			},
+		};
+
+		const storeA = new VaultExecutionStore(delayedAdapter);
+		const storeB = new VaultExecutionStore(delayedAdapter);
+		const first = makeRecord('exec-race-000001', '2026-12-10T18:01:00.000Z', 'import', 'succeeded');
+		const second = makeRecord('exec-race-000001', '2026-12-10T18:02:00.000Z', 'import', 'failed');
+
+		const results = await Promise.allSettled([
+			storeA.createOnce(first),
+			storeB.createOnce(second),
+		]);
+		const fulfilled = results.filter((r) => r.status === 'fulfilled');
+		const rejected = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+		expect(fulfilled).toHaveLength(1);
+		expect(rejected).toHaveLength(1);
+		expect(rejected[0].reason).toBeInstanceOf(ExecutionAlreadyExistsError);
+		expect(files.get(executionReceiptRelativePath('exec-race-000001'))).toBe(canonicalJsonString(first));
+
+		// Adapters without an exclusive create() primitive must be rejected upfront.
+		const unsafeAdapter = {
+			exists: adapter.exists,
+			read: adapter.read,
+		} as unknown as VaultExecutionStoreAdapter;
+		expect(() => new VaultExecutionStore(unsafeAdapter)).toThrow(/exclusive create\(\) primitive/i);
+
+		// createObsidianVaultExecutionAdapter routes strictly through exclusive vault.create().
+		const obsFiles = new Map<string, string>();
+		const obsVaultAdapter = createObsidianVaultExecutionAdapter({
+			create: async (p, data) => {
+				if (obsFiles.has(p)) throw new Error('File already exists.');
+				obsFiles.set(p, data);
+			},
+			adapter: {
+				exists: async (p) => obsFiles.has(p),
+				read: async (p) => obsFiles.get(p) ?? '',
+			},
+		});
+		const obsStore = new VaultExecutionStore(obsVaultAdapter);
+		await obsStore.createOnce(first);
+		await expect(obsStore.createOnce(second)).rejects.toThrow(ExecutionAlreadyExistsError);
+		expect(obsFiles.get(executionReceiptRelativePath('exec-race-000001'))).toBe(canonicalJsonString(first));
 	});
 
 	it('SeparateReceiptDestinationStore writes to a separate sink without touching any vault', async () => {

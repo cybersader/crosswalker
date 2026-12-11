@@ -710,7 +710,12 @@ async function writeReleaseRecordNote(
 	recorder?: ExecutionRecorder,
 ): Promise<void> {
 	try {
-		const outcome = await writeReleaseRecordForNoteSet(app, folder, record);
+		const outcome = await writeReleaseRecordForNoteSet(
+			app,
+			folder,
+			record,
+			recorder ? { executionId: recorder.executionId } : undefined,
+		);
 		if (outcome.state === 'no-mapping-note') {
 			result.summary.push('The release record for this mapping set was not written because none of its mapping notes could be read yet. Import the file again once indexing finishes to record it.');
 			return;

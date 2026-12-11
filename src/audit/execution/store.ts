@@ -172,18 +172,20 @@ export class InMemoryExecutionStore implements ExecutionStorePort {
  * Minimal browser-safe vault storage adapter for `VaultExecutionStore`.
  *
  * Intentionally has zero `obsidian` runtime dependency; Obsidian callers can
- * adapt `app.vault.adapter` via `createObsidianVaultExecutionAdapter(app.vault.adapter)`.
+ * adapt `app.vault` via `createObsidianVaultExecutionAdapter(app.vault)`.
+ *
+ * Gate 3 immutability rule: `create` is REQUIRED and MUST enforce exclusive
+ * create-only semantics (failing with `EEXIST` or `"already exists"` when the
+ * target path exists). Falling back to an overwriting `write()` is forbidden.
  */
 export interface VaultExecutionStoreAdapter {
 	exists(relativePath: string): Promise<boolean>;
 	read(relativePath: string): Promise<string>;
-	write(relativePath: string, data: string): Promise<void>;
 	/**
-	 * Optional create-only write primitive (e.g., Obsidian `vault.create` or an
-	 * exclusive-create adapter). When provided, `VaultExecutionStore` uses it
-	 * instead of `write` for atomic create-once enforcement.
+	 * Exclusive create-only write primitive (e.g., Obsidian `vault.create` or an
+	 * atomic `wx` create-only adapter). MUST reject if `relativePath` exists.
 	 */
-	create?(relativePath: string, data: string): Promise<void>;
+	create(relativePath: string, data: string): Promise<void>;
 	mkdir?(relativePath: string): Promise<void>;
 	/** Return child file relative paths (or basenames) under `relativeDir`. */
 	listFiles?(relativeDir: string): Promise<readonly string[]>;
@@ -195,22 +197,33 @@ export interface VaultExecutionStoreAdapter {
 export interface ObsidianDataAdapterLike {
 	exists(normalizedPath: string): Promise<boolean>;
 	read(normalizedPath: string): Promise<string>;
-	write(normalizedPath: string, data: string): Promise<void>;
 	mkdir?(normalizedPath: string): Promise<void>;
 	list?(normalizedPath: string): Promise<{ files: string[]; folders: string[] }>;
 }
 
 /**
- * Wrap an Obsidian `vault.adapter` (or compatible test stand-in) as a
- * `VaultExecutionStoreAdapter`.
+ * Structural subset of Obsidian's `Vault` (`app.vault`) providing exclusive
+ * `vault.create(path, data)` plus `vault.adapter` metadata/read helpers.
+ */
+export interface ObsidianVaultLike {
+	create(path: string, data: string): Promise<unknown>;
+	adapter: ObsidianDataAdapterLike;
+}
+
+/**
+ * Wrap an Obsidian `vault` (using exclusive `vault.create` and `vault.adapter`)
+ * as a `VaultExecutionStoreAdapter`.
  */
 export function createObsidianVaultExecutionAdapter(
-	adapter: ObsidianDataAdapterLike,
+	vault: ObsidianVaultLike,
 ): VaultExecutionStoreAdapter {
+	const adapter = vault.adapter;
 	return {
 		exists: (path) => adapter.exists(path),
 		read: (path) => adapter.read(path),
-		write: (path, data) => adapter.write(path, data),
+		create: async (path, data) => {
+			await vault.create(path, data);
+		},
 		...(adapter.mkdir ? { mkdir: (path) => adapter.mkdir!(path) } : {}),
 		...(adapter.list
 			? {
@@ -268,6 +281,9 @@ export class VaultExecutionStore implements ExecutionStorePort {
 	private readonly inFlight = new Set<ExecutionId>();
 
 	constructor(adapter: VaultExecutionStoreAdapter, options: VaultExecutionStoreOptions = {}) {
+		if (!adapter || typeof adapter.create !== 'function') {
+			throw new Error('VaultExecutionStore requires an exclusive create() primitive; overwriting write() is not permitted.');
+		}
 		const dir = options.baseDir ?? DEFAULT_EXECUTIONS_DIR;
 		const check = validateSafeRelativePath(dir);
 		if (!check.valid) {
@@ -301,21 +317,13 @@ export class VaultExecutionStore implements ExecutionStorePort {
 				throw new ExecutionAlreadyExistsError(executionId);
 			}
 			await ensureDirRecursive(this.adapter, this.baseDir);
-			if (this.adapter.create) {
-				try {
-					await this.adapter.create(path, canonical);
-				} catch (error) {
-					if (isAlreadyExistsError(error)) {
-						throw new ExecutionAlreadyExistsError(executionId);
-					}
-					throw error;
-				}
-			} else {
-				// Re-check right before write when adapter lacks native create-only.
-				if (await this.adapter.exists(path)) {
+			try {
+				await this.adapter.create(path, canonical);
+			} catch (error) {
+				if (isAlreadyExistsError(error)) {
 					throw new ExecutionAlreadyExistsError(executionId);
 				}
-				await this.adapter.write(path, canonical);
+				throw error;
 			}
 			return {
 				execution_id: executionId,

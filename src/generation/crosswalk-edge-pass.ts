@@ -573,7 +573,12 @@ export async function runCrosswalkEdgePass(
 				mapping_justification: row.mapping_justification,
 			})), generation.importSetId, identity);
 			try {
-				const outcome = await writeReleaseRecordForNoteSet(app, destination, record);
+				const outcome = await writeReleaseRecordForNoteSet(
+					app,
+					destination,
+					record,
+					args.executionRecorder ? { executionId: args.executionRecorder.executionId } : undefined,
+				);
 				if (outcome.state === 'no-mapping-note') {
 					recordWarnings.push(`The release record for crosswalk links from ${entry.column} was not written because none of its links could be read yet. Run the import again once indexing finishes to record it.`);
 				} else {
