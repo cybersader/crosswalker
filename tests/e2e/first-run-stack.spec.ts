@@ -17,7 +17,8 @@ function workbook(sheet: string, columns: string[], values: Record<string, strin
 }
 async function button(label: string): Promise<void> {
 	const clicked = await browser.executeObsidian((_obs, target) => {
-		const root = document.querySelector('.crosswalker-stack-modal');
+		const modals = document.querySelectorAll('.crosswalker-stack-modal');
+		const root = modals[modals.length - 1];
 		const found = Array.from(root?.querySelectorAll<HTMLButtonElement>('button') ?? [])
 			// The import button carries its planned file count ("Import stack (~13 files)")
 			// since the 2026-09-28 count work, so it is matched by its label prefix.
@@ -61,6 +62,27 @@ async function themeCapture(theme: 'light' | 'dark', fileName: string): Promise<
 describe('First run: synthetic framework stack', function () {
 	this.timeout(300_000);
 	before(() => { mkdirSync(OUT, { recursive: true }); });
+	afterEach(async () => {
+		await browser.executeObsidian(() => {
+			for (const selector of [
+				'.crosswalker-stack-confirm .modal-close-button',
+				'.crosswalker-stack-modal .modal-close-button',
+				'.crosswalker-stack-modal .modal-header-button',
+			]) {
+				document.querySelectorAll<HTMLElement>(selector).forEach((el) => el.click());
+			}
+			for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>('.crosswalker-stack-modal button'))) {
+				if (btn.textContent?.trim() === 'Done') btn.click();
+			}
+		});
+		if (await browser.executeObsidian(() => document.querySelectorAll('.crosswalker-stack-modal, .crosswalker-stack-confirm').length > 0)) {
+			await browser.keys('Escape');
+		}
+		await browser.waitUntil(
+			async () => (await browser.executeObsidian(() => document.querySelectorAll('.crosswalker-stack-modal').length)) === 0,
+			{ timeout: 10_000, timeoutMsg: 'Leftover stack modal did not close in afterEach' },
+		);
+	});
 	it('recognizes three synthetic sources, imports three separate sets, and offers but never selects refresh', async () => {
 		const cri = source('cri-profile-v2-2-flat');
 		const attack = source('mitre-attack-technique-linked');
@@ -130,7 +152,7 @@ describe('First run: synthetic framework stack', function () {
 			throw error;
 		}
 		const result = await browser.executeObsidian(async ({ app, obsidian }) => {
-			const notes = app.vault.getMarkdownFiles().filter((file) => ['Frameworks/NIST 800-53', 'Frameworks/MITRE ATT&CK', 'Frameworks/CRI Profile'].some((root) => file.path.startsWith(root)));
+			const notes = app.vault.getMarkdownFiles().filter((file) => ['Ontologies/NIST 800-53', 'Ontologies/MITRE ATT&CK', 'Ontologies/CRI Profile'].some((root) => file.path.startsWith(root)));
 			const facts = await Promise.all(notes.map(async (file) => {
 				const body = await app.vault.read(file);
 				const yaml = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body)?.[1];
@@ -166,7 +188,7 @@ describe('First run: synthetic framework stack', function () {
 			// Metadata can lag newly written notes. Read the file when its cache is cold;
 			// neither absence nor identity may be inferred from the path alone.
 			let technique;
-			for (const file of app.vault.getMarkdownFiles().filter((note) => ['Frameworks/NIST 800-53', 'Frameworks/MITRE ATT&CK', 'Frameworks/CRI Profile'].some((root) => note.path.startsWith(root)))) {
+			for (const file of app.vault.getMarkdownFiles().filter((note) => ['Ontologies/NIST 800-53', 'Ontologies/MITRE ATT&CK', 'Ontologies/CRI Profile'].some((root) => note.path.startsWith(root)))) {
 				const cached = app.metadataCache.getFileCache(file)?.frontmatter?.curie;
 				if (cached === 'mitre-attack:T9999' || (!cached &&
 					/^curie:\s*["']?mitre-attack:T9999/m.test(await app.vault.read(file)))) {
@@ -196,9 +218,9 @@ describe('First run: synthetic framework stack', function () {
 		await browser.saveScreenshot(path.join(OUT, 'visual-stack-06-graph-connected.png'));
 		const tacticHubs = result.facts.filter((note) => note.kind === 'facet');
 		expect(tacticHubs).toHaveLength(1);
-		expect(tacticHubs[0].path).toBe('Frameworks/MITRE ATT&CK/Execution.md');
+		expect(tacticHubs[0].path).toBe('Ontologies/MITRE ATT&CK/Execution.md');
 		expect(result.facts.find((note) => note.curie === 'mitre-attack:T9999.001')?.parent).toBe('[[T9999]]');
-		expect(result.paths).toContain('Frameworks/NIST 800-53/ZZ/ZZ.md');
+		expect(result.paths).toContain('Ontologies/NIST 800-53/ZZ/ZZ.md');
 		expect(new Set(result.paths.map((file) => file.split('/').slice(0, 2).join('/'))).size).toBe(3);
 		await openStack();
 		await browser.executeObsidian(() => {
@@ -233,7 +255,7 @@ describe('First run: synthetic framework stack', function () {
 		{ timeout: 60_000, timeoutMsg: 'Second new-set import did not finish' });
 		const second = await browser.executeObsidian(({ app }) => ({
 			text: document.querySelector('.crosswalker-stack-modal')?.textContent ?? '',
-			paths: app.vault.getMarkdownFiles().filter((file) => ['Frameworks/NIST 800-53', 'Frameworks/MITRE ATT&CK', 'Frameworks/CRI Profile'].some((root) => file.path.startsWith(root))).map((file) => file.path),
+			paths: app.vault.getMarkdownFiles().filter((file) => ['Ontologies/NIST 800-53', 'Ontologies/MITRE ATT&CK', 'Ontologies/CRI Profile'].some((root) => file.path.startsWith(root))).map((file) => file.path),
 		}));
 		expect(second.text).toContain('5 sets confirmed in the vault');
 		// Each new set writes the same 7 notes again: NIST root, family and control;
@@ -286,7 +308,7 @@ describe('First run: synthetic framework stack', function () {
 		})), { timeout: 180_000, timeoutMsg: 'Bundled mapping import did not finish' });
 		const importState = await browser.executeObsidian(({ app }) => ({
 			modal: document.querySelector('.crosswalker-stack-modal')?.textContent ?? '',
-			unindexedFrameworks: app.vault.getMarkdownFiles().filter((file) => file.path.startsWith('Frameworks/') && !app.metadataCache.getFileCache(file)).map((file) => file.path),
+			unindexedFrameworks: app.vault.getMarkdownFiles().filter((file) => file.path.startsWith('Ontologies/') && !app.metadataCache.getFileCache(file)).map((file) => file.path),
 		}));
 		expect(importState.unindexedFrameworks).toEqual([]);
 		expect(importState.modal).toContain('Framework stack imported');

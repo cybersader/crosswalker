@@ -4,8 +4,9 @@
 # dispatch-only until then -- a blocking gate against an unproven runner teaches
 # maintainers to ignore a red check, which is the failure this lane exists to fix.
 #
-# Scope note: this is the vertical SMOKE slice, not the suite. Eleven specs are
-# quarantined in tests/e2e/QUARANTINE.md, and quarantined is not passing. A green
+# Scope note: this is the vertical SMOKE slice (`smoke-ci.spec.ts` and
+# `tier2-vfs-probe.spec.ts`), not the full suite. Any quarantined specs are
+# tracked in tests/e2e/QUARANTINE.md, and quarantined is not passing. A green
 # check here means the load-bearing runtime boundaries hold, nothing wider.
 name: Plugin E2E smoke
 
@@ -107,13 +108,17 @@ jobs:
           SPEC_INPUT: ${{ inputs.spec }}
         run: |
           set -o pipefail
-          spec="${SPEC_INPUT:-tests/e2e/smoke-ci.spec.ts}"
-          # A manual run may name one spec; refuse anything that is not one.
-          if [[ ! "$spec" =~ ^tests/e2e/[A-Za-z0-9._-]+\.spec\.ts$ ]] || [ ! -f "$spec" ]; then
-            echo "::error::Not a spec under tests/e2e/: $spec"; exit 1
-          fi
           mkdir -p .e2e-artifacts
-          bun run e2e -- --spec "$spec" 2>&1 | tee .e2e-artifacts/wdio.log
+          if [ -n "$SPEC_INPUT" ]; then
+            # A manual run may name one spec; refuse anything that is not one.
+            if [[ ! "$SPEC_INPUT" =~ ^tests/e2e/[A-Za-z0-9._-]+\.spec\.ts$ ]] || [ ! -f "$SPEC_INPUT" ]; then
+              echo "::error::Not a spec under tests/e2e/: $SPEC_INPUT"; exit 1
+            fi
+            specs=(--spec "$SPEC_INPUT")
+          else
+            specs=(--spec tests/e2e/smoke-ci.spec.ts --spec tests/e2e/tier2-vfs-probe.spec.ts)
+          fi
+          bun run e2e -- "${specs[@]}" 2>&1 | tee .e2e-artifacts/wdio.log
 
       # Manual runs exist to look at the plugin; keep their screenshots.
       - name: Upload screenshots from a manual run
