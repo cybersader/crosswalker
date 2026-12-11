@@ -9,15 +9,15 @@ tags: [milestone, v0-1, release, bundle, community-plugins]
 
 import { Aside } from '@astrojs/starlight/components';
 
-Ship the v0.1 implementation phase only after the complete artifact chain is demonstrably coherent: **source bytes → reusable configuration → Knowledge Set/MappingSet → Execution Record → Package Manifest**. The RC then verifies bundle size, confirms mobile portability (per [Ch 23 §5 `isDesktopOnly: false` commitment](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/#5-specific-v01-build-target-locks)), polishes remaining UX rough edges, and prepares [community-plugin submission](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin). Released as **v0.2.0** since v0.1.0 was the original MVP shipped 2026-04-02.
+Ship the v0.1 implementation phase only after the complete artifact chain is demonstrably coherent: **source bytes → reusable configuration → Knowledge Set/MappingSet → Execution Record → Package Manifest**. The RC then verifies bundle size, confirms mobile portability (per [Ch 23 §5 `isDesktopOnly: false` commitment](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/#5-specific-v01-build-target-locks)), polishes remaining UX rough edges, and tracks optional [community-plugin submission](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin) (currently **on hold / optional for now**, not a launch blocker).
 
 This RC consolidates the [six v0.1 architectural commitments](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) and verifies the artifact boundaries described by [artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) and the [artifact-role synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/).
 
 ## Status
 
-📋 Planning
+🚧 In progress (started 2026-12-11)
 
-**Status last verified:** 2026-09-05 — scoped to planning state at commit `30aee63b`: the milestone hub still marks RC as Planning, and its prerequisite Execution Record and Package Manifest contracts remain undefined in `spec/README.md`. No artifact-chain replay, bundle-size, mobile, real-Obsidian, release, or community-submission gate was run or newly verified.
+**Status last verified:** 2026-12-11 — verified against `main` through PR #142, `CHANGELOG.md` `[Unreleased]`, and the milestone hub. All `v0.1.8` audit-trail prerequisites (Execution Record, Package Manifest, signing/verification, Run History and Package UI, CLI parity, logging hardening, and real-Obsidian 1.15.1 E2E) are ✅ Done. Desktop real-Obsidian verification is green, `bun run check` (lint, unit tests, version consistency, production build) is enforced on every PR, and README/ROADMAP/milestone docs are synced. **Obsidian Community Plugins store submission is explicitly on hold / optional for now** (not a launch blocker; users install via GitHub releases, BRAT, or source build). Remaining RC work: bundle-size optimization (active parallel workstream), end-to-end artifact-chain acceptance gate, remaining `v0.1.7` manual checks (desktop Microsoft Excel open check for STRM TSV, real-Obsidian OSCAL export E2E, live 10K vault timing), Obsidian Mobile verification, and final release cut.
 
 ## Dependencies
 
@@ -30,16 +30,16 @@ This RC consolidates the [six v0.1 architectural commitments](/crosswalker/agent
 - UI/config parity — every release-critical portable operation available through UI has equivalent programmatic/config behavior, and every supported programmatic path has a discoverable UI path or an explicitly documented escape-hatch exception
 - Truthful public language — README, notices, settings, docs, and release notes describe implemented guarantees without claiming unsupported OSCAL mappings, generalized Knowledge Set governance, or stronger audit assurance than v0.1 provides
 - Docs/roadmap parity — milestone hub, docs roadmap, root `ROADMAP.md`, release notes, and status labels agree
-- Bundle size verification — measure plugin core + sqlite-wasm + sqlite-vec; target ≤ 1.2 MB compressed
+- Bundle size verification and optimization — measure production `main.js` and revisit the historical 2026-05 ~1.2 MB target against the current ~5.1 MiB baseline (active parallel workstream)
 - Mobile portability test — install on Obsidian Mobile (iOS or Android via Capacitor); verify import wizard, Tier 1 generation, sidecar projection, exporters all work
-- README final polish — aligned with the design-phase-complete state; tagline preserved; jargon stripped
-- Lint clean — `bun run lint` passes for community-plugin submission rules
-- Community plugin submission prep — checklist run-through per [Obsidian Plugin Guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines)
-- Release notes — comprehensive but user-facing (no internal-vocabulary leaks per memory entry)
-- Version bump to v0.2.0 — `package.json`, `manifest.json`, `versions.json`
+- README final polish — aligned with current `main`; jargon stripped
+- Lint clean — `bun run lint` passes for community-plugin submission rules (enforced on every PR in `bun run check`)
+- Community plugin submission prep — **on hold / optional for now (not a launch blocker)**; checklist tracked per [Obsidian Plugin Guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines)
+- Release notes — comprehensive and user-facing
+- Version bump when cutting the release — `package.json`, `manifest.json`, `versions.json` (latest published GitHub prerelease tag remains `0.1.6` until RC cut)
 
 **Out:**
-- v0.2 milestones (XLSX/JSON parsers, tag/wikilink mechanism wiring, graph_edges)
+- v0.2 milestones (JSONL parser, remote acquisition, tag/wikilink mechanism wiring, `graph_edges`)
 - v0.5 external Python producer
 - Marketplace registry
 
@@ -47,41 +47,42 @@ This RC consolidates the [six v0.1 architectural commitments](/crosswalker/agent
 
 ### Artifact-chain release gates
 
-- [ ] Exact replay — pin source bytes by content hash, reopen the reusable configuration + binding, replay through UI and programmatic paths, and verify equivalent canonical output plus a valid terminal Execution Record
+- [ ] Exact replay — pin source bytes by content hash, reopen the reusable configuration + binding, replay through UI and programmatic paths, and verify equivalent canonical output plus a valid terminal Execution Record in one unified RC acceptance gate
 - [ ] MappingSet round-trip — canonical set identity/version, participants, membership/integrity, and provenance/license survive SSSOM → canonical → STRM → canonical interchange
-- [ ] Execution Record terminal coverage — successful, failed, and cancelled UI/programmatic runs each produce one valid terminal record with resolvable source, recipe, output, validation, and trace facts
-- [ ] Package Manifest verification — every distributed artifact is inventoried; byte hashes, dependencies, license/attribution, and signatures verify; tampering or omission fails closed
-- [ ] UI/config parity audit — reusable-configuration lifecycle, source binding/replay, MappingSet inspect/export, run history, and package inspection have equivalent supported UI and programmatic paths
-- [ ] Public-language audit — no unsupported OSCAL, audit, portability, generalized Knowledge Set, or mobile claims
-- [ ] Docs/roadmap parity audit — milestone pages, milestone hub, docs roadmap, root `ROADMAP.md`, README, and release notes agree on scope and status
+- [x] Execution Record terminal coverage — successful, failed, and cancelled UI/programmatic runs each produce one valid terminal record with resolvable source, recipe, output, validation, and trace facts (shipped and verified in v0.1.8, PRs #138 to #142)
+- [x] Package Manifest verification — every distributed artifact is inventoried; byte hashes, dependencies, license/attribution, and signatures verify; tampering or omission fails closed (shipped and verified in v0.1.8, PRs #139, #141, #142)
+- [ ] UI/config parity audit — reusable-configuration lifecycle, source binding/replay, MappingSet inspect/export, run history, and package inspection have equivalent supported UI and programmatic paths (`check:parity` enforced; full release audit pending)
+- [x] Public-language audit — README, roadmap, and milestone docs describe implemented formats, audit guarantees, version posture, and deferred scope accurately (synced 2026-12-11)
+- [x] Docs/roadmap parity audit — milestone pages, milestone hub, docs roadmap, root `ROADMAP.md`, and `README.md` agree on scope and status (synced 2026-12-11)
 
 ### Release engineering
 
-- [ ] Run `bun run build` in production mode; report final bundle size
-- [ ] Compare against the 1.2 MB target; if over, identify trim opportunities (lazy-load XLSX, skip SSSOM exporter unless user enables, etc.)
-- [ ] Install plugin in a real Obsidian Desktop install (not just `test-vault/`); run a full import workflow
+- [ ] Run `bun run build` in production mode after bundle-optimization workstream lands; report final bundle size
+- [ ] Revisit the historical 1.2 MB target against measured production `main.js` and verify remaining trim opportunities (active parallel bundle-shrink workstream)
+- [x] Desktop real-Obsidian verification — real-Obsidian 1.15.1 WDIO E2E passes under Xvfb across smoke, settings, and v0.1.8 audit trail workflows (PR #142)
+- [ ] Close remaining `v0.1.7` manual checks — desktop Microsoft Excel open check for STRM TSV, real-Obsidian E2E for `export-oscal-mapping-collection`, and live 10K vault timing
 - [ ] Install on Obsidian Mobile; run a tree-shaped-source import (CSV); verify sidecar projects + queries work
-- [ ] `bun run lint` clean — no `obsidianmd/*` rule violations
-- [ ] README pass — verify against the "no internal vocabulary" memory rule; tagline still says "Turn your Obsidian vault into an operational GRC knowledge graph"; "How it works" diagram up-to-date
-- [ ] CHANGELOG.md update — convert "Unreleased" section to "0.2.0 — 2026-MM-DD"
-- [ ] ROADMAP.md update — flip v0.1 implementation phase status to ✅ Complete; add a "What carried forward" section
+- [x] `bun run lint` clean — enforced on every PR in `bun run check` with `eslint-plugin-obsidianmd` (existing suppressions in `eslint-suppressions.json` can only shrink)
+- [x] README pass — updated 2026-12-11 to reflect built capabilities through `v0.1.8` while keeping `0.1.6` prerelease tag posture honest
+- [ ] CHANGELOG.md update — finalize release version heading when cutting the release
+- [ ] ROADMAP.md update — flip v0.1 implementation phase status to ✅ Done; add a "What carried forward" section
 - [ ] Archive v0.1 implementation roadmap page — move to `reference/roadmap/v0-1-implementation.mdx` per the archive convention
-- [ ] Submit to obsidianmd/obsidian-releases via PR per community plugin process
+- [ ] Submit to `obsidianmd/obsidian-releases` via PR per community plugin process (**on hold / optional for now; not a launch blocker**)
 
 ## Success criteria
 
-- [ ] The chain source bytes → reusable configuration → Knowledge Set/MappingSet → Execution Record → Package Manifest passes exact-replay and tamper-detection gates
+- [ ] The chain source bytes → reusable configuration → Knowledge Set/MappingSet → Execution Record → Package Manifest passes exact-replay and tamper-detection gates end to end
 - [ ] MappingSet canonical SSSOM/STRM round-trip preserves set and assertion integrity
-- [ ] Every UI and programmatic run path produces a valid terminal Execution Record
-- [ ] Every release Package Manifest completely inventories distributed artifacts and verifies every byte hash/signature
+- [x] Every UI and programmatic run path produces a valid terminal Execution Record (verified in v0.1.8)
+- [x] Every release Package Manifest completely inventories distributed artifacts and verifies every byte hash/signature (verified in v0.1.8)
 - [ ] UI/config parity audit has no unexplained lifecycle gaps
-- [ ] Public language is truthful about implemented formats, audit assurance, portability, and deferred governance
-- [ ] Docs, roadmap mirrors, release notes, and milestone status are semantically aligned
-- [ ] Bundle ≤ 1.2 MB compressed total
-- [ ] Plugin installs and runs cleanly on Obsidian Desktop AND Mobile
-- [ ] `bun run lint` exits 0
-- [ ] All v0.1.1–v0.1.8 milestones marked ✅ Done
-- [ ] PR submitted to obsidianmd/obsidian-releases for community-plugin inclusion
+- [x] Public language is truthful about implemented formats, audit assurance, portability, and deferred governance (verified 2026-12-11)
+- [x] Docs, roadmap mirrors, and milestone status are semantically aligned (verified 2026-12-11)
+- [ ] Production bundle size verified against revised RC budget (historical ≤ 1.2 MB target being revisited alongside active bundle-shrink workstream)
+- [ ] Plugin installs and runs cleanly on Obsidian Desktop (✅ green in Obsidian 1.15.1) and Obsidian Mobile (pending)
+- [x] `bun run lint` exits 0 (enforced in `bun run check`)
+- [ ] All release-blocking v0.1.x milestones closed (`v0.1.1` to `v0.1.5` and `v0.1.8` ✅ Done; remaining `v0.1.7` manual checks and `v0.1.6` Bases-emission disposition open)
+- [ ] Community plugin submission to `obsidianmd/obsidian-releases` (**on hold / optional for now; not a launch blocker**)
 
 ## Files to touch
 
@@ -97,8 +98,8 @@ This RC consolidates the [six v0.1 architectural commitments](/crosswalker/agent
 
 ## Open questions
 
-- [ ] Is the v0.2.0 number right, or do we want v0.1.0-rc.1 → v0.1.0 (overwriting the existing 0.1.0 MVP semantically)? Lean toward v0.2.0 since the MVP shipped and is in user hands; this is genuinely the next minor
-- [ ] Community plugin submission timing — submit immediately on RC pass, or wait through a quiet "early adopter" period?
+- [ ] Release version numbering — next GitHub release after `0.1.6` prerelease (`0.1.7` / `0.1.8` / `0.2.0`?) once RC checks and bundle optimization finish
+- [x] Community plugin submission timing — settled for now (2026-12-11): Obsidian Community Plugins store submission is explicitly **on hold / optional for now** and is not a v0.1-RC launch blocker; users install via GitHub releases, BRAT, or source build
 
 ## Related
 

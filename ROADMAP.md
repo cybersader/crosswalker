@@ -4,22 +4,22 @@ Plain-markdown mirror of the [docs roadmap](https://crosswalker.io/reference/roa
 
 Crosswalker is a **meta-system for [ontology lifecycle](https://crosswalker.io/concepts/ontology-lifecycle/) management**: import an ontology into Obsidian, map it to others and to evidence, query it, and share it. This page shows current work first, then what comes after v0.1. Every significant decision is [logged with rationale](https://crosswalker.io/agent-context/zz-log/); delivery detail lives only in [`CHANGELOG.md` `[Unreleased]`](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present).
 
-**Status last verified:** 2026-12-10 — `v0.1.7` re-checked against its milestone page, `CHANGELOG.md` `[Unreleased]`, and external SSSOM 1.0 conformance validation (`sssom-py` `0.4.23` and vendored official SSSOM 1.0.0 JSON Schema); remaining sections last full-verified 2026-11-23 through PR #114
+**Status last verified:** 2026-12-11 — full verification against the milestone hub, milestone pages, `CHANGELOG.md` `[Unreleased]`, and `main` through PR #142 (`v0.1.8` audit trail and real-Obsidian 1.15.1 E2E, Tier 2 worker crash recovery PR #124, stack UI parity PR #137, external SSSOM 1.0 conformance validation PR #136)
 
 > **How this roadmap is maintained.** Only active and future work lives here. The [milestone hub](https://crosswalker.io/reference/roadmap/milestones/) is the live source for v0.1.x status; if the two disagree, the hub wins. When a phase completes, its checklist moves to an archive page with a "What carried forward" section, and this file mirrors the docs roadmap page.
 
 ---
 
-## Where we are (2026-12-10)
+## Where we are (2026-12-11)
 
 | Milestone | Status | Date | What it is |
 |---|---|---|---|
 | [v0.1.1](https://crosswalker.io/reference/roadmap/milestones/v0-1-1-types-and-validation/) to [v0.1.5](https://crosswalker.io/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) | ✅ Done | 2026-05-04 to 05-06 | Types and validation, `render()`, generation engine, junction notes and crosswalk edges, iterator boundary, [Tier 2](https://crosswalker.io/concepts/system-architecture/) sqlite sidecar |
 | [v0.1.6](https://crosswalker.io/reference/roadmap/milestones/v0-1-6-bases-query-layer/) | 🚧 Phases 1 to 7 ✅ | through 2026-07-11 | Bases pivot view, SSSOM import, query primitives, shape workbench. Bases query emission into generated notes is largely unbuilt |
 | [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) | 🚧 In progress | Tracks 1 to 3 ✅ 2026-10-02/03; exporter slices ✅ 2026-12-10 | Portability: recipe library, Run again and replay proofs, mapping set release records, STRM/SSSOM/OSCAL exporters (OSCAL 1.2.3 and SSSOM 1.0 validated against vendored official schemas; SSSOM 1.0 also verified with external `sssom-py` 0.4.23). Remaining before closure: desktop Microsoft Excel open check for STRM TSV, real-Obsidian E2E for the OSCAL export command and live 10K vault timing, and the export destination picker question. [Shipped since 2026-10-03](#shipped-since-2026-10-03) |
-| [v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/) | 📋 Planning | not started | Execution records, audit, package manifests |
-| [v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) | 📋 Planning | not started | Artifact-chain acceptance, bundle, mobile check, community submission |
-| Command line and live demo (not a milestone) | 🚧 Mostly done | 2026-10-27 to 11-18 | `cw` imports, validates, exports, replays, builds stacks and reports; the demo vault is built by one command. [See below](#deterministic-avenues-command-line-and-live-demo) |
+| [v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/) | ✅ Done | 2026-12-11 | Execution records (`_crosswalker/executions/`), execution-linked provenance, Package Manifest ZIP bundles, opt-in per-operation Ed25519 detached signing, deterministic Git commit summaries, FRE 902(13) certification drafts, Run history and Package UI, CLI parity (`cw runs`, `cw package`, `cw stack build --receipt-out`), and production logging hardening; all 4 implementation slices (PRs #138 to #141) and real-Obsidian 1.15.1 E2E (PR #142) shipped |
+| [v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) | 🚧 In progress | started 2026-12-11 | Artifact-chain acceptance, bundle optimization, and release checks. Desktop real-Obsidian verification is green; Obsidian Community Plugins store submission is explicitly on hold / optional for now (not a launch blocker); bundle optimization and remaining manual/mobile checks stay tracked |
+| Command line and live demo (not a milestone) | 🚧 Mostly done | 2026-10-27 to 12-11 | `cw` imports, validates, exports (CSV, STRM, SSSOM 1.0, OSCAL 1.2.3), replays, builds stacks, reports, inspects run history (`cw runs`) and creates/verifies packages (`cw package`); the demo vault is built by one command. [See below](#deterministic-avenues-command-line-and-live-demo) |
 | Run inside OpenClast (not a milestone) | 🚧 In use | 2026-11-21 | Crosswalker runs in a private browser-hosted Obsidian demo room; [see below](#run-inside-openclast-browser-hosted-obsidian) |
 
 Public prereleases `0.1.0` to `0.1.6` were published as GitHub pre-releases between 2026-09-13 and 2026-10-02 (source: git tags). User-facing notes for each are at the end of `CHANGELOG.md`. No prerelease has been cut since; everything after 2026-10-02 sits in `CHANGELOG.md` `[Unreleased]`. Since 2026-11-16 a version tag builds an attested draft release for a maintainer to publish.
@@ -34,10 +34,10 @@ Make recipes, source bindings and mapping sets portable without merging their id
 
 | Track | Status | Decision record |
 |---|---|---|
-| Exporters (SSSOM, typed mapping table, OSCAL) | 🚧 In progress — exporter slices shipped through 2026-12-10 (PRs #119, #122, #123, #130, plus external SSSOM 1.0 conformance proof: default-off SSSOM toggle, STRM/SSSOM conformance and CLI parity, shared yielding Tier 1 export reader with 10K synthetic host-responsiveness tests, NIST OSCAL 1.2.3 Mapping Collection export validated against the pinned official schema, and SSSOM 1.0 export validated against both the SHA-256-pinned upstream SSSOM 1.0.0 JSON Schema and external `sssom-py` 0.4.23). Remaining before closure: desktop Microsoft Excel open check for STRM TSV, real-Obsidian E2E for the OSCAL export command and live 10K vault timing, and the export destination picker question | [primitives register](https://crosswalker.io/agent-context/zz-log/2026-07-25-primitives-reconciliation-decision-register/) (2026-07-25) |
+| Exporters (SSSOM, typed mapping table, OSCAL) | 🚧 In progress — exporter slices shipped through 2026-12-10 (PRs #119, #122, #123, #130, plus external SSSOM 1.0 conformance proof in PR #136: default-off SSSOM toggle, STRM/SSSOM conformance and CLI parity, shared yielding Tier 1 export reader with 10K synthetic host-responsiveness tests, NIST OSCAL 1.2.3 Mapping Collection export validated against the pinned official schema, and SSSOM 1.0 export validated against both the SHA-256-pinned upstream SSSOM 1.0.0 JSON Schema and external `sssom-py` 0.4.23). Remaining before closure: desktop Microsoft Excel open check for STRM TSV, real-Obsidian E2E for the OSCAL export command and live 10K vault timing, and the export destination picker question | [primitives register](https://crosswalker.io/agent-context/zz-log/2026-07-25-primitives-reconciliation-decision-register/) (2026-07-25) |
 | Track 1: recipe library | ✅ Fidelity foundation 2026-07-21; library 2026-10-02 | [Gate 2 record](https://crosswalker.io/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) |
-| Track 2: source/run binding and replay | ✅ Run again 2026-10-02; full NIST CSF 2.0 and SP 800-53 replay proofs 2026-10-03 | [Run again synthesis](https://crosswalker.io/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/) · [Gate 1](https://crosswalker.io/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) |
-| Track 3: mapping set envelope | ✅ Release records, SSSOM and typed-table round trips, recipe crosswalks 2026-10-03 | [slice 1](https://crosswalker.io/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) · [slice 2](https://crosswalker.io/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/) |
+| Track 2: source/run binding and replay | ✅ Run again 2026-10-02; full NIST CSF 2.0 and SP 800-53 replay proofs 2026-10-03 | [Run again synthesis](https://crosswalker.io/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/), [Gate 1](https://crosswalker.io/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) |
+| Track 3: mapping set envelope | ✅ Release records, SSSOM and typed-table round trips, recipe crosswalks 2026-10-03 | [slice 1](https://crosswalker.io/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/), [slice 2](https://crosswalker.io/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/) |
 
 Also inside this milestone's window: nested source records and [body projection](https://crosswalker.io/agent-context/zz-log/2026-09-23-body-projection-sections-inside-the-note/) (merged 2026-09-23) and [mapping storage as notes or one table](https://crosswalker.io/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/) (merged 2026-09-30).
 
@@ -45,8 +45,10 @@ Also inside this milestone's window: nested source records and [body projection]
 
 Headlines only; delivery detail lives in `CHANGELOG.md` `[Unreleased]`. Desktop Microsoft Excel open check for STRM TSV, real-Obsidian OSCAL export E2E, live 10K vault timing, and the export destination picker question remain open, so v0.1.7 stays 🚧.
 
-- **Exporters** (2026-12-10, PRs #119, #122, #123, #130, plus external SSSOM 1.0 conformance proof): default-off `enableSssomExport` toggle in Settings → Advanced, STRM/SSSOM 1.0 conformance checks and CLI `cw export` parity, shared yielding Tier 1 export reader with 10K synthetic host-responsiveness tests, NIST OSCAL 1.2.3 Mapping Collection export validated against the SHA-256-pinned official JSON Schema, and SSSOM 1.0 export validated against both the SHA-256-pinned upstream SSSOM 1.0.0 JSON Schema and external `sssom-py` 0.4.23
-
+- **Audit trail and verification (v0.1.8)** (2026-12-11, PRs #138 to #142): frozen Execution Record and Package Manifest schemas, immutable per-run receipts under `_crosswalker/executions/`, execution-linked Tier 1 provenance, Run History and Package Inspector/Creator UI, opt-in per-operation Ed25519 detached signing, deterministic Git commit summaries, FRE 902(13) certification drafts, CLI parity (`cw runs`, `cw package`, `cw stack build --receipt-out`), production logging hardening, and real-Obsidian 1.15.1 E2E verification
+- **Exporters** (2026-12-10, PRs #119, #122, #123, #130, #136): default-off `enableSssomExport` toggle in Settings → Advanced, STRM/SSSOM 1.0 conformance checks and CLI `cw export` parity, shared yielding Tier 1 export reader with 10K synthetic host-responsiveness tests, NIST OSCAL 1.2.3 Mapping Collection export validated against the SHA-256-pinned official JSON Schema, and SSSOM 1.0 export validated against both the SHA-256-pinned upstream SSSOM 1.0.0 JSON Schema and external `sssom-py` 0.4.23
+- **Portable stack files in Obsidian** (2026-12-10, PRs #129, #135, #137): lossless open/save of `.stack.json` files, preview and isolated vault ZIP download for non-import steps (`note`, `set-fields`, `license`, `query`, `start-here`, `graph`) with byte parity against `cw stack build`
+- **Tier 2 SQLite worker reliability** (2026-12-10, PR #124): automatic mid-session crash recovery for the persistent Tier 2 SQLite Worker search index
 - **Recommended framework defaults** (2026-11-02/03): linked recipes for NIST CSF 2.0, SP 800-53, ATT&CK, MITRE F3 and D3FEND build each framework as a connected graph (parent links, children lists, hub notes); earlier recipes stay as "previous default"
 - **Import**: sparse-depth outline sources (2026-11-02), source-first import navigation (2026-11-13), readable mapping filenames from recipe templates (2026-10-31), recipe-aware CSV export (2026-10-27), and identity rules for publishers sharing a namespace ([decision](https://crosswalker.io/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/))
 - **Explore and query**: the read-only framework Connections browser (2026-10-30), color the graph by framework (2026-10-29), installed-framework summaries (2026-11-16), and the built-in "Unmapped framework entries" report for entries with no crosswalk to another framework (2026-11-21)
@@ -57,45 +59,45 @@ Headlines only; delivery detail lives in `CHANGELOG.md` `[Unreleased]`. Desktop 
 
 Every lifecycle stage should be reachable both from the UI and from a deterministic script, with the same output either way. The UI stays primary and the command line is the escape hatch ([decision](https://crosswalker.io/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/)). Coverage in both directions is tracked on the [UI and command line parity](https://crosswalker.io/reference/ui-cli-parity/) page.
 
-- [x] **Command line first slice** (2026-10-27/28): `cw` runs import, validate, export and replay over the same engine as the plugin, against a plain folder of Markdown, without the monorepo restructure. It has since gained `graph`, `recipes`, `frameworks` (including `--unmapped`) and `stack build` (2026-11-18). See [producing vaults outside Obsidian](https://crosswalker.io/concepts/producing-vaults-outside-obsidian/) and the [outside-the-plugin decision](https://crosswalker.io/agent-context/zz-log/2026-10-29-outside-the-plugin-invariant/)
+- [x] **Command line first slice** (2026-10-27/28, expanded through 2026-12-11): `cw` runs import, validate, export (CSV, STRM, SSSOM 1.0, OSCAL 1.2.3) and replay over the same engine as the plugin, against a plain folder of Markdown, without the monorepo restructure. It has since gained `graph`, `recipes`, `frameworks` (including `--unmapped`), `stack build` (with `--receipt-out`), `runs` (`list`, `show`, `export`, `commit-message`) and `package` (`create`, `inspect`, `verify`, `export-manifest`, `sign`, `fre-902-13`). See [producing vaults outside Obsidian](https://crosswalker.io/concepts/producing-vaults-outside-obsidian/) and the [outside-the-plugin decision](https://crosswalker.io/agent-context/zz-log/2026-10-29-outside-the-plugin-invariant/)
 - [x] **Demo vault built by one command**: a multi-framework vault (full NIST catalogs, ATT&CK Enterprise, D3FEND, MITRE F3, crosswalks, evidence notes, saved queries) built from redistributable content; since 2026-11-18 it is defined by a stack file. A separate private add-on enriches it with locally held licensed frameworks
 - [ ] **Public live demo**: the demo runs in a private OpenClast room today; a room anyone can open is not set up yet
 - [ ] **Stack files in Obsidian**: opening, saving, previewing and downloading isolated vaults for non-import steps (`note`, `set-fields`, `license`, `query`, `start-here`, `graph`) shipped with CLI byte parity (2026-12-10); `import`, `derived-mappings` and `report` steps remain command line only
 
-## Next: v0.1.8 audit trail and v0.1-RC
+## Shipped: v0.1.8 audit trail and active: v0.1-RC
 
-- **[v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/)**: one terminal Execution Record per run, provenance and log events linked to it, git + Ed25519 + FRE 902(13) consuming it, and a separate Package Manifest per release. Nothing is built yet: no `src/audit/` exists and `spec/README.md` defines neither contract. Gate 3 of the [save-and-replay register](https://crosswalker.io/agent-context/zz-log/2026-07-25-save-and-exact-replay-decision-register/) lands here.
-- **[v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/)**: the full chain **source bytes → recipe → mapping set → Execution Record → Package Manifest** must hold end to end, then bundle, mobile and community-submission checks. The 2026-05 bundle target of ~1.2 MB needs revisiting: the production `main.js` was 5,114,861 bytes on 2026-10-03 (source: [Tier 2 worker synthesis](https://crosswalker.io/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/) ruling W2).
+- **[v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/) (✅ Done, 2026-12-11)**: Gate 3 of the [save-and-replay register](https://crosswalker.io/agent-context/zz-log/2026-07-25-save-and-exact-replay-decision-register/) was ratified on 2026-12-10 ([Gate 3 ratification](https://crosswalker.io/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/)). All 4 implementation slices (PRs #138 to #141) and real-Obsidian 1.15.1 E2E verification (PR #142) shipped: frozen Execution Record and Package Manifest contracts, immutable per-run receipts under `_crosswalker/executions/`, execution-linked provenance, Run History and Package Inspector/Creator UI, opt-in per-operation Ed25519 detached signing, deterministic Git commit summaries, FRE 902(13) certification drafts, CLI parity (`cw runs`, `cw package`, `cw stack build --receipt-out`), and production logging hardening.
+- **[v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) (🚧 In progress, started 2026-12-11)**: desktop real-Obsidian verification is green and all v0.1.8 prerequisites have landed. Active work covers bundle-size optimization (the 2026-05 target of ~1.2 MB needs revisiting against the 5.1 MiB production `main.js` baseline measured on 2026-11-21), end-to-end artifact-chain acceptance (**source bytes → recipe → mapping set → Execution Record → Package Manifest**), remaining v0.1.7 manual checks, and mobile verification. **Obsidian Community Plugins store submission is explicitly on hold / optional for now** (not a launch blocker).
 
 ## Run inside OpenClast (browser-hosted Obsidian)
 
 Owner goal set 2026-10-03: Crosswalker runs inside OpenClast, Obsidian hosted in a browser tab, within about a month. That goal is met: as of 2026-11-21 the current build is installed in a private multi-framework demo room after passing the OpenClast plugin harness check. What was established on 2026-10-03 ([synthesis §4](https://crosswalker.io/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/#4-what-the-openclast-collaboration-established)):
 
-- Crosswalker loads unmodified: 33 commands and 2 views register, the import wizard renders, sqlite loads (source: synthesis §4)
+- Crosswalker loads unmodified: commands and views register, the import wizard renders, sqlite loads (source: synthesis §4)
 - The [Tier 2](https://crosswalker.io/concepts/system-architecture/) search index now persists there and on desktop (it never had, on any host), by hosting sqlite in a worker. This narrowed the 2026-05-04 [Ch 23](https://crosswalker.io/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) "main thread, no Web Workers" commitment to the import engine only ([§3](https://crosswalker.io/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/#3-narrowing-the-ch-23-commitment)). Measured numbers are in `CHANGELOG.md` `[Unreleased]`
 - A repeatable host check exists: `bun run e2e:openclast` ([setup](https://crosswalker.io/development/setup/))
 - Shared rule: Crosswalker runs unmodified, or removes its own native assumption; host gaps go to OpenClast as reproductions, never as Crosswalker-side shims
 
-Open items from the same log (§5, §6):
+Items from the same log (§5, §6):
 
 - [ ] OpenClast's compatibility entry for Crosswalker moves from "Worker not yet exercised" to exercised once the host rerun is green
-- [ ] Reopen the search index automatically if its worker crashes mid-session (today a reset or reload is needed)
+- [x] Reopen the search index automatically if its worker crashes mid-session (shipped 2026-12-10, PR #124)
 - [ ] Stay within OpenClast's plugin store cap of 10 MiB unpacked; the production bundle was about 4.9 MiB on 2026-10-03 (source: ruling W2) and 5,390,519 bytes (about 5.1 MiB) on 2026-11-21 (source: production build of PR #114)
 
 ---
 
-## Where the built system stands (2026-11-23)
+## Where the built system stands (2026-12-11)
 
 One or two honest sentences per area; detail on the linked pages.
 
 | Area | State |
 |---|---|
-| Import | Shipped and tested on full frameworks (CSV, XLSX, JSON, nested records, sparse-depth outlines, framework stacks), from the wizard or `cw`. Linked recommended defaults build connected framework graphs. [Import wizard](https://crosswalker.io/features/import-wizard/) |
-| Crosswalking and mapping | Shipped and tested on full frameworks: SSSOM and typed-table import/export, OSCAL 1.2.3 Mapping Collection export (CLI and unit-tested against the pinned official schema), recipe crosswalk columns, mapping review, release records, readable mapping filenames, a read-only Connections browser and the Unmapped framework entries report. [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) |
+| Import | Shipped and tested on full frameworks (CSV, XLSX, JSON, nested records, sparse-depth outlines, framework stacks, and portable `.stack.json` browser preview/download for non-import steps), from the wizard or `cw`. Linked recommended defaults build connected framework graphs. [Import wizard](https://crosswalker.io/features/import-wizard/) |
+| Crosswalking and mapping | Shipped and tested on full frameworks: SSSOM 1.0 and typed-table import/export (SSSOM 1.0 validated against vendored official schema and external `sssom-py` 0.4.23), NIST OSCAL 1.2.3 Mapping Collection export (validated against the pinned official schema), recipe crosswalk columns, mapping review, release records, readable mapping filenames, a read-only Connections browser and the Unmapped framework entries report. [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) |
 | Evidence mapping | Engine shipped (junction notes, coverage with change detection), surfaced only as a snapshot report; `findCoverageGaps` stays deferred ([v0.1.5 page](https://crosswalker.io/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)) |
-| Query layer | Tier 2 query helpers and the Bases pivot view shipped. Bases query emission into generated notes is largely unbuilt ([v0.1.6 tasks](https://crosswalker.io/reference/roadmap/milestones/v0-1-6-bases-query-layer/)); closure-cache invalidation policy is an open question ([v0.1.5 page](https://crosswalker.io/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)); `review_status` is stored in the index but not filterable through the query helpers (`src/tier2/queries.ts`); `sqlite-vec` was due for a 2026-11-06 revisit ([WASM-A pivot](https://crosswalker.io/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/)); no revisit decision is logged yet, so it stays deferred |
+| Query layer | Tier 2 query helpers (backed by the persistent SQLite Worker with automatic mid-session crash recovery, PR #124) and the Bases pivot view shipped. Bases query emission into generated notes is largely unbuilt ([v0.1.6 tasks](https://crosswalker.io/reference/roadmap/milestones/v0-1-6-bases-query-layer/)); closure-cache invalidation policy is an open question ([v0.1.5 page](https://crosswalker.io/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)); `review_status` is stored in the index but not filterable through the query helpers (`src/tier2/queries.ts`); `sqlite-vec` was due for a 2026-11-06 revisit ([WASM-A pivot](https://crosswalker.io/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/)); no revisit decision is logged yet, so it stays deferred |
 | Analytics | Read-time views and reports only (framework summaries, Connections, unmapped entries). No computed analytics layer and no Crosswalker graph view; the core graph can be colored by framework. Recipe `graph_edges` stay schema-reserved for v0.2 |
-| Audit trail | Not started; that is [v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/) |
+| Audit trail | Shipped and verified in real Obsidian 1.15.1 (2026-12-11, PRs #138 to #142): immutable per-run Execution Records under `_crosswalker/executions/`, execution-linked Tier 1 provenance, Run History UI, tamper-evident Package Manifest ZIP bundles with three-axis verification, opt-in per-operation Ed25519 detached signing, deterministic Git commit summaries, FRE 902(13) certification drafts, production logging hardening, and CLI parity (`cw runs`, `cw package`, `cw stack build --receipt-out`). [v0.1.8](https://crosswalker.io/reference/roadmap/milestones/v0-1-8-audit-trail/) |
 
 ---
 
@@ -140,7 +142,7 @@ Researched 2026-05-02 and reframed by the [v0.1 stack pivot](https://crosswalker
 - [ ] **Incremental Tier 2 projection**: the index persists since 2026-10-03, but every launch still runs a full startup refresh; skip unchanged notes
 - [ ] **"Crosswalker Power Query"**: DuckDB-WASM + Oxigraph + Nemo, for vaults past the ~100K mapping ceiling ([Ch 18 triggers](https://crosswalker.io/agent-context/zz-research/2026-05-02-challenge-18-tier-2-lite-rule-subset/#3-migration-trigger-spec), [Ch 14](https://crosswalker.io/agent-context/zz-research/2026-05-02-challenge-14-missed-engines/))
 - [ ] **Comunica federation** (conditional on an honest assessment; [third-wave §7.2](https://crosswalker.io/agent-context/zz-log/2026-05-02-direction-third-wave-architectural-shifts/#72-confirmed-defaults--user-sign-off-received-2026-05-02))
-- [ ] **Compliance-export mode**: T2/T3 audit profiles ([Ch 15 §E](https://crosswalker.io/agent-context/zz-research/2026-05-02-challenge-15-non-git-audit-trail/)); needs v0.1.8 first
+- [ ] **Compliance-export mode**: T2/T3 audit profiles ([Ch 15 §E](https://crosswalker.io/agent-context/zz-research/2026-05-02-challenge-15-non-git-audit-trail/)), building on v0.1.8
 - [ ] **Migration trigger UX** and a "this will be heavy" confirm gate for large views
 - [ ] **PQC dual-sign** (Ed25519 → ML-DSA-44) from 2027
 
@@ -160,13 +162,13 @@ A deployment guide, not plugin code ([Ch 16](https://crosswalker.io/agent-contex
 
 ## Community: "Share and scale"
 
-- [ ] **Community recipe registry** and **package lifecycle** (verify Package Manifest hashes, signatures and licenses on install; needs v0.1.8)
+- [ ] **Community recipe registry** and **package lifecycle** (verify Package Manifest hashes, signatures and licenses on install, building on v0.1.8)
 - [ ] **Expanded [OSCAL](https://crosswalker.io/concepts/framework-standards/) support**, beyond v0.1.7 Mapping Collection export
 - [ ] **Compliance dashboards and auditor reports** on [Bases](https://crosswalker.io/concepts/metadata-ecosystem/); needs Bases query emission first
 - [ ] **[Custom](https://crosswalker.io/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-5-custom-transfer-logic) and AI-assisted transforms**
 - [ ] **Extended graph support** (DAGs, [hypergraphs](https://crosswalker.io/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-2-beyond-hierarchical-taxonomies))
 - [ ] **Mobile Obsidian preview (exploratory, raised 2026-09-23)**: desktop is primary; mobile is a Capacitor app, so desktop emulation approximates layout only. Supports the mobile-portability constraint behind the [TypeScript engine commitment](https://crosswalker.io/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/)
-- [ ] **Community plugin submission** (at v0.1-RC) and **spec publication** of the StewardshipProfile taxonomy and diff engine
+- [ ] **Community plugin submission** (currently on hold / optional for now, not a v0.1-RC launch blocker) and **spec publication** of the StewardshipProfile taxonomy and diff engine
 
 Long-horizon watch register for substrates not adopted: [embedded-vs-server-substrates](https://crosswalker.io/concepts/embedded-vs-server-substrates/#long-horizon-watch-register).
 
@@ -174,6 +176,7 @@ Long-horizon watch register for substrates not adopted: [embedded-vs-server-subs
 
 ## Recent decisions
 
+- [v0.1.8 audit trail Gate 3 ratification](https://crosswalker.io/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/) (2026-12-10)
 - [UI and command line parity becomes an enforced rule](https://crosswalker.io/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/) (2026-10-30)
 - [Shared publisher namespaces: qualify actual collisions](https://crosswalker.io/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/) (2026-10-30)
 - [Vaults built outside the plugin: no extra tool, one invariant](https://crosswalker.io/agent-context/zz-log/2026-10-29-outside-the-plugin-invariant/) (2026-10-29)
