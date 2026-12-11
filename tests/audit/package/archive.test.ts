@@ -326,4 +326,33 @@ describe('Package ZIP carrier (createPackageZip / openPackageZip / verifyPackage
 		expect(() => createPackageZip({ manifest: signed.manifest, files })).toThrow(/signatureBytes were not provided/i);
 		kp.dispose();
 	});
+
+	it('handles prototype-property payload filenames like __proto__ and constructor safely in ZIP round trips', async () => {
+		const protoBytes = utf8EncodeBytes('# Proto payload\n');
+		const ctorBytes = utf8EncodeBytes('# Constructor payload\n');
+		const files = new Map<string, Uint8Array>([
+			['__proto__', protoBytes],
+			['constructor', ctorBytes],
+		]);
+
+		const manifest = await buildPackageManifest({
+			package_id: 'proto-safe-zip-test',
+			package_version: '1.0.0',
+			package_kind: 'release',
+			created_at: '2026-12-10T18:20:00.000Z',
+			title: 'Prototype-Safe ZIP Test',
+			artifacts: [
+				{ role: 'asset', path: '__proto__' },
+				{ role: 'asset', path: 'constructor' },
+			],
+			reader: createMemoryByteReader(files),
+		});
+
+		const zipBytes = createPackageZip({ manifest, files });
+		const verified = await verifyPackageZip({ zipBytes });
+		expect(verified.report.inventory_intact).toBe(true);
+		expect(verified.report.errors).toEqual([]);
+		expect(await verified.reader!.readBytes('__proto__')).toEqual(protoBytes);
+		expect(await verified.reader!.readBytes('constructor')).toEqual(ctorBytes);
+	});
 });

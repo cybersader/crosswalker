@@ -229,7 +229,7 @@ export function createPackageZip(options: CreatePackageZipOptions): Uint8Array {
 		archiveEntries.set(sigMeta.signature_path, options.signatureBytes);
 	}
 
-	const sortedZippable: Zippable = {};
+	const sortedZippable = Object.create(null) as Zippable;
 	const sortedKeys = Array.from(archiveEntries.keys()).sort(compareCodeUnits);
 	const level = options.level ?? 6;
 	const mtime = options.mtime ?? DETERMINISTIC_ZIP_MTIME;
@@ -315,7 +315,9 @@ export function openPackageZip(zipBytes: Uint8Array): EnumerableByteReaderPort {
 
 	const entryMap = new Map<string, Uint8Array>();
 	for (const name of seenExact) {
-		const data = unzipped[name];
+		const data = Object.prototype.hasOwnProperty.call(unzipped, name)
+			? unzipped[name]
+			: undefined;
 		if (!data) {
 			throw new Error(`ZIP entry ${JSON.stringify(name)} could not be extracted.`);
 		}

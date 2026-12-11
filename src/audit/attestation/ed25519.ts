@@ -157,8 +157,15 @@ function isCanonicalScalarS(sBytes: Uint8Array): boolean {
 /**
  * Strict RFC 8032 / non-malleable pre-check applied uniformly across both
  * WebCrypto and `@noble/ed25519` backends:
- * - Public key must be 32 bytes, canonical encoding (`y < P`), on-curve, and NOT small-order.
- * - Signature must be 64 bytes with canonical `R` (`y < P`, on-curve) and canonical `0 <= S < L`.
+ * - Public key `A` must be 32 bytes, canonical encoding (`y < P`), on-curve,
+ *   non-small-order, and torsion-free (exact prime-order subgroup `L`).
+ * - Signature `R` must be 32 bytes, canonical encoding (`y < P`), on-curve,
+ *   non-small-order, and torsion-free (exact prime-order subgroup `L`), and
+ *   scalar `S` must satisfy canonical `0 <= S < L`.
+ *
+ * Enforcing prime-order `A` and `R` makes non-cofactored WebCrypto verification
+ * (`S*B == R + k*A`) and cofactored `@noble/ed25519` verification
+ * (`8*S*B == 8*R + 8*k*A`) mathematically identical across all inputs.
  */
 function passesStrictRfc8032ShapeChecks(
 	signatureBytes: Uint8Array,
@@ -172,9 +179,10 @@ function passesStrictRfc8032ShapeChecks(
 
 	try {
 		const pubPoint = ed.Point.fromBytes(publicKeyBytes, false);
-		if (pubPoint.isSmallOrder()) return false;
+		if (pubPoint.isSmallOrder() || !pubPoint.isTorsionFree()) return false;
 		const rBytes = signatureBytes.subarray(0, 32);
-		ed.Point.fromBytes(rBytes, false);
+		const rPoint = ed.Point.fromBytes(rBytes, false);
+		if (rPoint.isSmallOrder() || !rPoint.isTorsionFree()) return false;
 		return true;
 	} catch {
 		return false;

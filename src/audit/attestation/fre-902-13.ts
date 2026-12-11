@@ -14,9 +14,14 @@
  */
 
 import {
+	canonicalJsonString,
+	isValidExecutionId,
+	parseExecutionRecord,
 	sha256CanonicalJson,
+	sha256DigestBytes,
 	validateExecutionRecord,
 	validatePackageManifest,
+	type ByteReaderPort,
 	type DetachedSignatureMetadata,
 	type ExecutionId,
 	type ExecutionInputRole,
@@ -24,6 +29,7 @@ import {
 	type ExecutionRecord,
 	type ExecutionStatus,
 	type InventoryStatus,
+	type PackageArtifact,
 	type PackageArtifactRole,
 	type PackageKind,
 	type PackageManifest,
@@ -34,6 +40,7 @@ import {
 	type SignerTrustStatus,
 	type ValidationStatus,
 } from '../contracts';
+import { utf8DecodeBytes } from '../package/archive';
 
 function compareCodeUnits(a: string, b: string): number {
 	if (a < b) return -1;
@@ -103,12 +110,30 @@ export interface Fre90213MachineVerifiedFields {
 	artifact_count: number;
 	artifact_role_counts: Readonly<Record<string, number>>;
 	referenced_execution_ids: readonly ExecutionId[];
+	/** Execution IDs cryptographically matched to verified `execution-record` artifacts in `manifest.artifacts`. */
+	verified_execution_ids: readonly ExecutionId[];
+	/** Alias for `verified_execution_ids` (only package-verified records appear in `machine_verified`). */
 	supplied_execution_ids: readonly ExecutionId[];
+	/** Referenced execution IDs from `manifest.executions` that do not have a package-verified record bound here. */
 	missing_execution_ids: readonly ExecutionId[];
 	executions: readonly Fre90213ExecutionSummary[];
 	recipe_digests: readonly Fre90213RecipeDigestEvidence[];
 	input_digests: readonly Fre90213InputDigestEvidence[];
 	verification: Fre90213VerificationEvidence;
+}
+
+/**
+ * Externally supplied Execution Records that are NOT bound to a verified
+ * `role: "execution-record"` artifact digest in `manifest.artifacts`.
+ * Kept strictly outside `machine_verified` so unverified records are never
+ * presented as package-verified evidence.
+ */
+export interface Fre90213UnverifiedExternalExecutions {
+	readonly notice: string;
+	readonly execution_ids: readonly ExecutionId[];
+	readonly executions: readonly Fre90213ExecutionSummary[];
+	readonly recipe_digests: readonly Fre90213RecipeDigestEvidence[];
+	readonly input_digests: readonly Fre90213InputDigestEvidence[];
 }
 
 /**
@@ -129,6 +154,7 @@ export interface Fre90213HumanAttestedFields {
 export interface Fre90213CertificationDraft {
 	readonly draft_notice: string;
 	readonly machine_verified: Fre90213MachineVerifiedFields;
+	readonly unverified_external_executions: Fre90213UnverifiedExternalExecutions;
 	readonly human_attested: Fre90213HumanAttestedFields;
 	readonly markdown: string;
 	readonly plain_text: string;
@@ -137,16 +163,217 @@ export interface Fre90213CertificationDraft {
 export interface BuildFre90213DraftOptions {
 	manifest: PackageManifest;
 	verification: PackageVerificationReport;
-	/** Referenced Execution Records supplying recipe and source/input digests. */
+	/**
+	 * Execution Records supplied for inclusion.
+	 *
+	 * - Any record whose `execution_id` matches a `role: "execution-record"`
+	 *   artifact in `manifest.artifacts` MUST match that artifact's verified
+	 *   SHA-256 digest (either via `executionRecordBytes` when staged as
+	 *   non-canonical JSON, or via `sha256CanonicalJson(record)`), or this
+	 *   function throws to prevent forged evidence from entering the draft.
+	 * - Any record whose `execution_id` is NOT bundled as an `execution-record`
+	 *   artifact in `manifest.artifacts` is strictly segregated into
+	 *   `unverified_external_executions` and NEVER included in `machine_verified`.
+	 */
 	executions?: readonly ExecutionRecord[];
+	/**
+	 * Optional raw carrier bytes keyed by `execution_id` for `execution-record`
+	 * artifacts whose staged JSON formatting differs from canonical JSON.
+	 */
+	executionRecordBytes?: ReadonlyMap<ExecutionId, Uint8Array> | Readonly<Record<string, Uint8Array>>;
 	/** Optional custom manifest path for manifest validation checks. */
 	manifestPath?: string;
 	/**
 	 * When true, throws if any `execution_id` declared in `manifest.executions`
-	 * is absent from `executions`. Defaults to `false` (missing IDs are recorded
-	 * explicitly in `machine_verified.missing_execution_ids`).
+	 * is not backed by a package-verified `execution-record` artifact. Defaults
+	 * to `false` (unverified or missing IDs are recorded explicitly in
+	 * `machine_verified.missing_execution_ids`).
 	 */
 	requireAllReferencedExecutions?: boolean;
+}
+
+export interface LoadedVerifiedExecutions {
+	executions: ExecutionRecord[];
+	executionRecordBytes: Map<ExecutionId, Uint8Array>;
+}
+
+const EXECUTION_RECORD_FILENAME_RE = /(?:^|\/)(exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122})\.json$/;
+
+const UNVERIFIED_EXTERNAL_NOTICE =
+	'UNVERIFIED EXTERNAL RECORDS: These Execution Records were supplied outside the verified Package Manifest artifact inventory and are NOT bound by the package SHA-256 hashes or detached signature. Independently verify them before relying on them.';
+
+function resolveArtifactExecutionId(artifact: PackageArtifact): ExecutionId | null {
+	if (artifact.identity && isValidExecutionId(artifact.identity)) {
+		return artifact.identity;
+	}
+	const match = EXECUTION_RECORD_FILENAME_RE.exec(artifact.path);
+	if (match && isValidExecutionId(match[1])) {
+		return match[1];
+	}
+	return null;
+}
+
+function indexManifestExecutionArtifacts(manifest: PackageManifest): Map<ExecutionId, PackageArtifact> {
+	const map = new Map<ExecutionId, PackageArtifact>();
+	for (const artifact of manifest.artifacts) {
+		if (artifact.role !== 'execution-record') continue;
+		const execId = resolveArtifactExecutionId(artifact);
+		if (!execId) continue;
+		const existing = map.get(execId);
+		if (existing && existing.sha256 !== artifact.sha256) {
+			throw new Error(
+				`PackageManifest declares conflicting execution-record artifacts for "${execId}" ("${existing.path}" vs "${artifact.path}").`,
+			);
+		}
+		map.set(execId, artifact);
+	}
+	return map;
+}
+
+function lookupRawExecutionBytes(
+	source: BuildFre90213DraftOptions['executionRecordBytes'],
+	executionId: ExecutionId,
+): Uint8Array | undefined {
+	if (!source) return undefined;
+	if (source instanceof Map) {
+		return (source as ReadonlyMap<ExecutionId, Uint8Array>).get(executionId);
+	}
+	return Object.prototype.hasOwnProperty.call(source, executionId)
+		? (source as Readonly<Record<string, Uint8Array>>)[executionId]
+		: undefined;
+}
+
+function summarizeExecutionRecords(
+	records: readonly ExecutionRecord[],
+): {
+	executions: Fre90213ExecutionSummary[];
+	recipe_digests: Fre90213RecipeDigestEvidence[];
+	input_digests: Fre90213InputDigestEvidence[];
+} {
+	const executions: Fre90213ExecutionSummary[] = [];
+	const recipe_digests: Fre90213RecipeDigestEvidence[] = [];
+	const input_digests: Fre90213InputDigestEvidence[] = [];
+
+	for (const rec of records) {
+		executions.push({
+			execution_id: rec.execution_id,
+			...(rec.parent_execution_id ? { parent_execution_id: rec.parent_execution_id } : {}),
+			operation: rec.operation,
+			status: rec.status,
+			started_at: rec.started_at,
+			finished_at: rec.finished_at,
+			validation_status: rec.validation.status,
+			validation_checked_count: rec.validation.checked_count,
+			validation_passed_count: rec.validation.passed_count,
+			validation_failed_count: rec.validation.failed_count,
+			output_state: rec.outputs.state,
+			output_count: rec.outputs.state === 'recorded' ? rec.outputs.items.length : 0,
+		});
+
+		if (rec.recipe) {
+			recipe_digests.push({
+				execution_id: rec.execution_id,
+				recipe_id: rec.recipe.id,
+				recipe_document_digest: rec.recipe.recipe_document_digest,
+				...(rec.recipe.source ? { source: rec.recipe.source } : {}),
+			});
+		}
+
+		for (const input of rec.inputs) {
+			input_digests.push({
+				execution_id: rec.execution_id,
+				role: input.role,
+				label: input.label,
+				...(input.path ? { path: input.path } : {}),
+				sha256: input.sha256,
+				...(input.byte_length !== undefined ? { byte_length: input.byte_length } : {}),
+			});
+		}
+	}
+
+	return { executions, recipe_digests, input_digests };
+}
+
+/**
+ * Load and cryptographically verify every `role: "execution-record"` artifact
+ * declared in `manifest.artifacts` directly from a `ByteReaderPort`.
+ */
+export async function loadVerifiedExecutionsFromReader(
+	manifest: PackageManifest,
+	reader: ByteReaderPort,
+): Promise<LoadedVerifiedExecutions> {
+	const manifestExecArtifacts = indexManifestExecutionArtifacts(manifest);
+	const executions: ExecutionRecord[] = [];
+	const executionRecordBytes = new Map<ExecutionId, Uint8Array>();
+
+	for (const [expectedExecId, artifact] of manifestExecArtifacts.entries()) {
+		const rawBytes = await reader.readBytes(artifact.path);
+		if (!rawBytes) {
+			throw new Error(
+				`Missing execution-record artifact "${artifact.path}" in carrier while loading verified executions.`,
+			);
+		}
+		const actualDigest = sha256DigestBytes(rawBytes);
+		if (actualDigest !== artifact.sha256) {
+			throw new Error(
+				`Execution-record artifact "${artifact.path}" digest mismatch (expected ${artifact.sha256}, actual ${actualDigest}).`,
+			);
+		}
+		if (artifact.byte_length !== undefined && rawBytes.byteLength !== artifact.byte_length) {
+			throw new Error(
+				`Execution-record artifact "${artifact.path}" byte_length mismatch (expected ${artifact.byte_length}, actual ${rawBytes.byteLength}).`,
+			);
+		}
+		const parsed = parseExecutionRecord(utf8DecodeBytes(rawBytes));
+		if (!parsed.ok) {
+			throw new Error(
+				`Execution-record artifact "${artifact.path}" is not a valid ExecutionRecord: ${parsed.errors.join('; ')}`,
+			);
+		}
+		if (parsed.value.execution_id !== expectedExecId) {
+			throw new Error(
+				`Execution-record artifact "${artifact.path}" declares execution_id "${parsed.value.execution_id}", which does not match expected "${expectedExecId}".`,
+			);
+		}
+		executions.push(parsed.value);
+		executionRecordBytes.set(expectedExecId, rawBytes);
+	}
+
+	return { executions, executionRecordBytes };
+}
+
+export interface BuildFre90213DraftFromReaderOptions
+	extends Omit<BuildFre90213DraftOptions, 'executions' | 'executionRecordBytes'> {
+	/** Verified carrier reader from which bundled `execution-record` artifacts are loaded and hash-checked. */
+	reader: ByteReaderPort;
+	/** Optional additional external Execution Records (segregated as unverified if not bundled in manifest). */
+	externalExecutions?: readonly ExecutionRecord[];
+}
+
+/**
+ * Load all bundled `execution-record` artifacts directly from a verified
+ * carrier `ByteReaderPort`, verify their SHA-256 digests against
+ * `manifest.artifacts`, and build the FRE 902(13) certification draft.
+ */
+export async function buildFre90213CertificationDraftFromReader(
+	options: BuildFre90213DraftFromReaderOptions,
+): Promise<Fre90213CertificationDraft> {
+	const loaded = await loadVerifiedExecutionsFromReader(options.manifest, options.reader);
+	const mergedExecutions: ExecutionRecord[] = [...loaded.executions];
+	const loadedIds = new Set(loaded.executions.map((e) => e.execution_id));
+	for (const ext of options.externalExecutions ?? []) {
+		if (!loadedIds.has(ext.execution_id)) {
+			mergedExecutions.push(ext);
+		}
+	}
+	return buildFre90213CertificationDraft({
+		manifest: options.manifest,
+		verification: options.verification,
+		executions: mergedExecutions,
+		executionRecordBytes: loaded.executionRecordBytes,
+		manifestPath: options.manifestPath,
+		requireAllReferencedExecutions: options.requireAllReferencedExecutions,
+	});
 }
 
 const DRAFT_NOTICE =
@@ -218,8 +445,13 @@ export function buildFre90213CertificationDraft(
 		);
 	}
 
-	// Validate and deduplicate supplied Execution Records.
-	const suppliedMap = new Map<ExecutionId, ExecutionRecord>();
+	// Index verified execution-record artifacts declared in manifest.artifacts.
+	const manifestExecArtifacts = indexManifestExecutionArtifacts(manifest);
+
+	// Validate, cryptographically bind, and segregate supplied Execution Records.
+	const verifiedMap = new Map<ExecutionId, ExecutionRecord>();
+	const externalMap = new Map<ExecutionId, ExecutionRecord>();
+
 	for (const record of options.executions ?? []) {
 		const recValidation = validateExecutionRecord(record);
 		if (!recValidation.valid) {
@@ -227,16 +459,51 @@ export function buildFre90213CertificationDraft(
 				`Cannot build FRE 902(13) certification draft with invalid ExecutionRecord: ${recValidation.errors.join('; ')}`,
 			);
 		}
-		suppliedMap.set(record.execution_id, record);
+
+		const boundArtifact = manifestExecArtifacts.get(record.execution_id);
+		if (boundArtifact) {
+			const rawBytes = lookupRawExecutionBytes(options.executionRecordBytes, record.execution_id);
+			if (rawBytes !== undefined) {
+				const rawDigest = sha256DigestBytes(rawBytes);
+				if (rawDigest !== boundArtifact.sha256) {
+					throw new Error(
+						`Refusing FRE 902(13) certification draft: executionRecordBytes for "${record.execution_id}" do not match verified artifact "${boundArtifact.path}" (expected ${boundArtifact.sha256}, actual ${rawDigest}).`,
+					);
+				}
+				const parsedFromRaw = parseExecutionRecord(utf8DecodeBytes(rawBytes));
+				if (!parsedFromRaw.ok) {
+					throw new Error(
+						`Refusing FRE 902(13) certification draft: executionRecordBytes for "${record.execution_id}" failed validation: ${parsedFromRaw.errors.join('; ')}`,
+					);
+				}
+				if (canonicalJsonString(parsedFromRaw.value) !== canonicalJsonString(record)) {
+					throw new Error(
+						`Refusing FRE 902(13) certification draft: supplied ExecutionRecord "${record.execution_id}" does not match the verified carrier bytes at "${boundArtifact.path}".`,
+					);
+				}
+			} else {
+				const canonicalDigest = sha256CanonicalJson(record);
+				if (canonicalDigest !== boundArtifact.sha256) {
+					throw new Error(
+						`Refusing FRE 902(13) certification draft: supplied ExecutionRecord "${record.execution_id}" does not match verified artifact "${boundArtifact.path}" in PackageManifest (expected ${boundArtifact.sha256}, actual ${canonicalDigest}). Pass executionRecordBytes or use buildFre90213CertificationDraftFromReader if the artifact was staged as non-canonical JSON.`,
+					);
+				}
+			}
+			verifiedMap.set(record.execution_id, record);
+		} else {
+			// Not bound by a manifest execution-record artifact digest: keep strictly out of machine_verified.
+			externalMap.set(record.execution_id, record);
+		}
 	}
 
 	const referencedIds = Array.from(new Set(manifest.executions)).sort(compareCodeUnits);
-	const suppliedIds = Array.from(suppliedMap.keys()).sort(compareCodeUnits);
-	const missingIds = referencedIds.filter((id) => !suppliedMap.has(id));
+	const verifiedIds = Array.from(verifiedMap.keys()).sort(compareCodeUnits);
+	const externalIds = Array.from(externalMap.keys()).sort(compareCodeUnits);
+	const missingIds = referencedIds.filter((id) => !verifiedMap.has(id));
 
 	if (options.requireAllReferencedExecutions && missingIds.length > 0) {
 		throw new Error(
-			`Missing referenced Execution Record(s) required for FRE 902(13) draft: ${missingIds.join(', ')}`,
+			`Missing package-verified Execution Record(s) required for FRE 902(13) draft: ${missingIds.join(', ')}`,
 		);
 	}
 
@@ -250,47 +517,8 @@ export function buildFre90213CertificationDraft(
 		artifactRoleCounts[role] = roleCountsRaw.get(role)!;
 	}
 
-	const executionSummaries: Fre90213ExecutionSummary[] = [];
-	const recipeDigests: Fre90213RecipeDigestEvidence[] = [];
-	const inputDigests: Fre90213InputDigestEvidence[] = [];
-
-	for (const id of suppliedIds) {
-		const rec = suppliedMap.get(id)!;
-		executionSummaries.push({
-			execution_id: rec.execution_id,
-			...(rec.parent_execution_id ? { parent_execution_id: rec.parent_execution_id } : {}),
-			operation: rec.operation,
-			status: rec.status,
-			started_at: rec.started_at,
-			finished_at: rec.finished_at,
-			validation_status: rec.validation.status,
-			validation_checked_count: rec.validation.checked_count,
-			validation_passed_count: rec.validation.passed_count,
-			validation_failed_count: rec.validation.failed_count,
-			output_state: rec.outputs.state,
-			output_count: rec.outputs.state === 'recorded' ? rec.outputs.items.length : 0,
-		});
-
-		if (rec.recipe) {
-			recipeDigests.push({
-				execution_id: rec.execution_id,
-				recipe_id: rec.recipe.id,
-				recipe_document_digest: rec.recipe.recipe_document_digest,
-				...(rec.recipe.source ? { source: rec.recipe.source } : {}),
-			});
-		}
-
-		for (const input of rec.inputs) {
-			inputDigests.push({
-				execution_id: rec.execution_id,
-				role: input.role,
-				label: input.label,
-				...(input.path ? { path: input.path } : {}),
-				sha256: input.sha256,
-				...(input.byte_length !== undefined ? { byte_length: input.byte_length } : {}),
-			});
-		}
-	}
+	const verifiedSummary = summarizeExecutionRecords(verifiedIds.map((id) => verifiedMap.get(id)!));
+	const externalSummary = summarizeExecutionRecords(externalIds.map((id) => externalMap.get(id)!));
 
 	const { posture, notice } = determineAttestationPosture(manifest, verification);
 
@@ -308,11 +536,12 @@ export function buildFre90213CertificationDraft(
 		artifact_count: manifest.artifacts.length,
 		artifact_role_counts: artifactRoleCounts,
 		referenced_execution_ids: referencedIds,
-		supplied_execution_ids: suppliedIds,
+		verified_execution_ids: verifiedIds,
+		supplied_execution_ids: verifiedIds,
 		missing_execution_ids: missingIds,
-		executions: executionSummaries,
-		recipe_digests: recipeDigests,
-		input_digests: inputDigests,
+		executions: verifiedSummary.executions,
+		recipe_digests: verifiedSummary.recipe_digests,
+		input_digests: verifiedSummary.input_digests,
 		verification: {
 			inventory_intact: verification.inventory_intact,
 			inventory_status: verification.inventory_status,
@@ -324,6 +553,14 @@ export function buildFre90213CertificationDraft(
 			evidence_scope_notice: notice,
 			...(manifest.signature ? { signature_metadata: { ...manifest.signature } } : {}),
 		},
+	};
+
+	const unverifiedExternalExecutions: Fre90213UnverifiedExternalExecutions = {
+		notice: UNVERIFIED_EXTERNAL_NOTICE,
+		execution_ids: externalIds,
+		executions: externalSummary.executions,
+		recipe_digests: externalSummary.recipe_digests,
+		input_digests: externalSummary.input_digests,
 	};
 
 	const humanAttested: Fre90213HumanAttestedFields = Object.freeze({
@@ -338,6 +575,7 @@ export function buildFre90213CertificationDraft(
 	const draftBase = {
 		draft_notice: DRAFT_NOTICE,
 		machine_verified: machineVerified,
+		unverified_external_executions: unverifiedExternalExecutions,
 		human_attested: humanAttested,
 	};
 
@@ -353,7 +591,7 @@ export function buildFre90213CertificationDraft(
 
 export type Fre90213RenderableDraft = Pick<
 	Fre90213CertificationDraft,
-	'draft_notice' | 'machine_verified' | 'human_attested'
+	'draft_notice' | 'machine_verified' | 'unverified_external_executions' | 'human_attested'
 >;
 
 /**
@@ -443,6 +681,20 @@ export function renderFre90213DraftMarkdown(draft: Fre90213RenderableDraft): str
 			const size = inp.byte_length !== undefined ? `, ${inp.byte_length} bytes` : '';
 			lines.push(
 				`- **Input** (\`${inp.execution_id}\`, role=\`${inp.role}\`): ${inp.label}, sha256=\`${inp.sha256}\`${size}`,
+			);
+		}
+	}
+
+	if (draft.unverified_external_executions.execution_ids.length > 0) {
+		const ext = draft.unverified_external_executions;
+		lines.push('');
+		lines.push('## Supplemental Unverified External Execution Records (Not Bound by Package Manifest)');
+		lines.push('');
+		lines.push(`> ${ext.notice}`);
+		lines.push('');
+		for (const exec of ext.executions) {
+			lines.push(
+				`- \`${exec.execution_id}\`: operation=\`${exec.operation}\`, status=\`${exec.status}\`, outputs=${exec.output_state === 'recorded' ? `${exec.output_count} recorded` : 'not_reached'}, validation=\`${exec.validation_status}\` (${exec.validation_passed_count}/${exec.validation_checked_count} passed, ${exec.validation_failed_count} failed)`,
 			);
 		}
 	}
@@ -539,6 +791,19 @@ export function renderFre90213DraftPlainText(draft: Fre90213RenderableDraft): st
 		}
 	}
 	lines.push('');
+
+	if (draft.unverified_external_executions.execution_ids.length > 0) {
+		const ext = draft.unverified_external_executions;
+		lines.push('SUPPLEMENTAL UNVERIFIED EXTERNAL EXECUTION RECORDS (NOT BOUND BY PACKAGE MANIFEST)');
+		lines.push('----------------------------------------------------------------------------------');
+		lines.push(ext.notice);
+		for (const exec of ext.executions) {
+			lines.push(
+				`  - ${exec.execution_id}: operation=${exec.operation}, status=${exec.status}, outputs=${exec.output_state === 'recorded' ? `${exec.output_count} recorded` : 'not_reached'}, validation=${exec.validation_status} (${exec.validation_passed_count}/${exec.validation_checked_count} passed, ${exec.validation_failed_count} failed)`,
+			);
+		}
+		lines.push('');
+	}
 
 	lines.push('PART 2: HUMAN-ATTESTED CERTIFICATION FIELDS (TO BE COMPLETED BY QUALIFIED PERSON)');
 	lines.push('---------------------------------------------------------------------------------');

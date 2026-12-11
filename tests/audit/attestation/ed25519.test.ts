@@ -5,6 +5,7 @@
  */
 
 import { webcrypto } from 'node:crypto';
+import * as ed from '@noble/ed25519';
 import {
 	CANONICAL_JSON_PROFILE,
 	canonicalJsonBytes,
@@ -236,6 +237,58 @@ describe('Ed25519 signing, verification, and cross-backend interop', () => {
 		}
 
 		kp.dispose();
+	});
+
+	it('rejects mixed-order torsion R and A points identically on both Noble and WebCrypto backends', async () => {
+		const orderL = BigInt('0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed');
+		const payload = new Uint8Array([0x63, 0x77, 0x2d, 0x74, 0x6f, 0x72, 0x73, 0x69, 0x6f, 0x6e]);
+
+		// Nonzero order-2 torsion point T = (0, -1) -> canonical compressed encoding 0xecff...7f
+		const torsionBytes = hexToBytes('ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f');
+		const torsionPoint = ed.Point.fromBytes(torsionBytes, false);
+		expect(torsionPoint.isSmallOrder()).toBe(true);
+		expect(torsionPoint.isTorsionFree()).toBe(false);
+
+		// Adversarial case 1: A = B (prime order), R = 2*B + T (canonical mixed-order point),
+		// S = (2 + k) mod L so 8*S*B == 8*R + 8*k*A holds under cofactored verification,
+		// while S*B != R + k*A under non-cofactored verification.
+		const pubA = ed.Point.BASE;
+		const pubABytes = pubA.toBytes();
+		const mixedR = ed.Point.BASE.multiply(2n).add(torsionPoint);
+		const mixedRBytes = mixedR.toBytes();
+
+		const hashInput = new Uint8Array(32 + 32 + payload.byteLength);
+		hashInput.set(mixedRBytes, 0);
+		hashInput.set(pubABytes, 32);
+		hashInput.set(payload, 64);
+		const digest = sha512Bytes(hashInput);
+		let k = 0n;
+		for (let i = digest.byteLength - 1; i >= 0; i--) {
+			k = (k << 8n) | BigInt(digest[i]);
+		}
+		const sScalar = (2n + (k % orderL)) % orderL;
+		const sBytes = new Uint8Array(32);
+		let tmp = sScalar;
+		for (let i = 0; i < 32; i++) {
+			sBytes[i] = Number(tmp & 0xffn);
+			tmp >>= 8n;
+		}
+
+		const mixedRSig = new Uint8Array(64);
+		mixedRSig.set(mixedRBytes, 0);
+		mixedRSig.set(sBytes, 32);
+
+		const pubADesc = createPublicKeyDescriptor(pubABytes);
+		const nobleResultMixedR = await verifyEd25519Signature(payload, mixedRSig, pubADesc, { backend: 'noble' });
+		const webResultMixedR = await verifyEd25519Signature(payload, mixedRSig, pubADesc, { backend: 'webcrypto' });
+		expect(nobleResultMixedR).toBe(false);
+		expect(webResultMixedR).toBe(false);
+
+		// Adversarial case 2: mixed-order public key A = B + T must also be rejected on both backends.
+		const mixedPubBytes = ed.Point.BASE.add(torsionPoint).toBytes();
+		const mixedPubDesc = createPublicKeyDescriptor(mixedPubBytes);
+		expect(await verifyEd25519Signature(payload, mixedRSig, mixedPubDesc, { backend: 'noble' })).toBe(false);
+		expect(await verifyEd25519Signature(payload, mixedRSig, mixedPubDesc, { backend: 'webcrypto' })).toBe(false);
 	});
 
 	it('enforces Gate 3 D8 ephemeral handle safety (no secret serialization, disposal zeros secret)', async () => {
