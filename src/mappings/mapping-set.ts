@@ -364,14 +364,21 @@ export function mappingSetFromStored(stored: Record<string, unknown>, importSetI
 /**
  * The `_crosswalker` block a set note carries: the block its set's mapping
  * notes carry (same ownership pins, so discovery reads one consistent set),
- * with a fresh `produced_at`. Row-level fingerprints are not copied.
+ * with a fresh `produced_at` and optional `execution_id` for the current run.
+ * Row-level fingerprints are not copied.
  */
-export function setNoteProvenance(edgeProvenance: Record<string, unknown>): Record<string, unknown> {
+export function setNoteProvenance(
+	edgeProvenance: Record<string, unknown>,
+	options?: { executionId?: string },
+): Record<string, unknown> {
 	const block: Record<string, unknown> = {};
 	for (const key of ['spec_version', 'source_ref', 'produced_at', 'producer', 'recipe', 'import_set'] as const) {
 		if (edgeProvenance[key] !== undefined) block[key] = edgeProvenance[key];
 	}
 	block.produced_at = new Date().toISOString();
+	if (options?.executionId) {
+		block.execution_id = options.executionId;
+	}
 	return block;
 }
 
@@ -671,10 +678,11 @@ function canonicalJson(value: unknown): string {
 	return JSON.stringify(sort(value));
 }
 
-function withoutProducedAt(block: unknown): unknown {
+function withoutVolatileProvenance(block: unknown): unknown {
 	if (!block || typeof block !== 'object') return block;
 	const rest = { ...(block as Record<string, unknown>) };
 	delete rest.produced_at;
+	delete rest.execution_id;
 	return rest;
 }
 
@@ -697,10 +705,11 @@ export async function writeReleaseRecordForNoteSet(
 	app: App,
 	folder: string,
 	record: MappingSetRecord,
+	options?: { executionId?: string },
 ): Promise<ReleaseRecordNoteOutcome> {
 	const edgeProvenance = await mappingNoteProvenance(app, record.importSetId, folder);
 	if (!edgeProvenance) return { state: 'no-mapping-note' };
-	const provenance = setNoteProvenance(edgeProvenance);
+	const provenance = setNoteProvenance(edgeProvenance, options);
 	const existing = await findMappingSetNotes(app, record.importSetId, { folder });
 	if (existing.length === 1) {
 		let held: MappingSetRecord | undefined;
@@ -711,7 +720,7 @@ export async function writeReleaseRecordForNoteSet(
 		}
 		if (held
 			&& canonicalJson(storedMappingSet(held)) === canonicalJson(storedMappingSet(record))
-			&& canonicalJson(withoutProducedAt(existing[0].frontmatter._crosswalker)) === canonicalJson(withoutProducedAt(provenance))) {
+			&& canonicalJson(withoutVolatileProvenance(existing[0].frontmatter._crosswalker)) === canonicalJson(withoutVolatileProvenance(provenance))) {
 			return { state: 'unchanged', path: existing[0].file.path };
 		}
 	}

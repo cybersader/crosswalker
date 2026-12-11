@@ -6,6 +6,7 @@
  * the things a re-run is allowed to change, nothing else differs:
  *
  *   - `_crosswalker.produced_at` (wall clock of the run)
+ *   - `_crosswalker.execution_id` (terminal execution id of the run that wrote it)
  *   - `_crosswalker.producer.version` (the plugin build that ran)
  *   - every user_preserve key the caller names (user-owned properties)
  *   - body text outside managed regions (user-authored prose)
@@ -42,6 +43,7 @@ export interface ManagedEquivalenceResult {
 /** Paths a re-run may legitimately change. Dotted, rooted at the frontmatter. */
 const EXCLUDED_PATHS: readonly (readonly string[])[] = [
 	['_crosswalker', 'produced_at'],
+	['_crosswalker', 'execution_id'],
 	['_crosswalker', 'producer', 'version'],
 ];
 

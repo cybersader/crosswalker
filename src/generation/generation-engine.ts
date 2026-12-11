@@ -60,6 +60,12 @@ import { normalizeFolderSetting } from '../settings/folder-settings';
 // AM-33: the tri-state note read, for the hub value index's cache-cold fallback.
 import { readNoteFrontmatterState, type NoteFrontmatterRead } from '../export/vault-reader';
 import { buildProvenance } from './provenance';
+import {
+	isValidSha256Digest,
+	type ExecutionId,
+	type ImportSetId,
+} from '../audit/contracts';
+import type { ExecutionRecorder } from '../audit/execution';
 import { computeRecipeDocumentDigest } from './hash';
 import { normalizeRecipe } from '../import/recipe-document';
 import { IMPORT_SET_RECIPES_FOLDER, keepImportSetRecipe, keepImportSetSourceColumns, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
@@ -225,6 +231,18 @@ export interface GenerationOptions {
 	 * architectural commitment "schema-as-primitive" identically.
 	 */
 	strictValidation?: boolean;
+
+	/**
+	 * Optional terminal Execution Record identifier stamped into
+	 * `_crosswalker.execution_id` ONLY when a note is actually written.
+	 */
+	executionId?: ExecutionId;
+
+	/**
+	 * Optional session recorder capturing exact written outputs, validation
+	 * counts, and diagnostics for this generation run.
+	 */
+	executionRecorder?: ExecutionRecorder;
 }
 
 interface GeneratedNoteData {
@@ -272,6 +290,10 @@ interface EnrichmentWriteOptions {
 	 * chosen a destination that never asks for a move.
 	 */
 	overwriteMode?: 'skip' | 'replace' | 'error';
+	/** Optional terminal execution ID stamped ONLY on written notes. */
+	executionId?: ExecutionId;
+	/** Optional execution recorder capturing written hub/host outputs. */
+	executionRecorder?: ExecutionRecorder;
 }
 
 function declaredCrosswalks(recipe: Recipe): CrosswalkColumnEntry[] {
@@ -284,7 +306,7 @@ async function applyDeclaredCrosswalks(
 	sourceOntology: string,
 	inputs: CrosswalkEdgeInput[],
 	producerSetId: string,
-	options: Pick<GenerationOptions, 'sourceFileName' | 'overwriteMode' | 'onProgress' | 'tier2'>,
+	options: Pick<GenerationOptions, 'sourceFileName' | 'overwriteMode' | 'onProgress' | 'tier2' | 'executionId' | 'executionRecorder'>,
 	result: GenerationResult,
 	debug?: DebugLog,
 ): Promise<void> {
@@ -303,6 +325,7 @@ async function applyDeclaredCrosswalks(
 		return;
 	}
 
+	const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
 	const pass = await runCrosswalkEdgePass(app, {
 		entries,
 		sourceOntology,
@@ -311,6 +334,8 @@ async function applyDeclaredCrosswalks(
 		sourceFileName: options.sourceFileName,
 		inputs,
 		overwriteMode: options.overwriteMode,
+		...(effectiveExecutionId ? { executionId: effectiveExecutionId } : {}),
+		...(options.executionRecorder ? { executionRecorder: options.executionRecorder } : {}),
 		runProjection: options.tier2?.runProjection,
 		precomputeClosure: options.tier2?.precomputeClosure,
 		onProgress: options.onProgress,
@@ -468,6 +493,84 @@ function normalizeBasePath(basePath: string): string {
 /**
  * Generate notes from parsed data using the provided configuration.
  */
+const TIER1_SCHEMA_ID = 'https://crosswalker.dev/spec/tier1.schema.json';
+
+function recordNoteWrite(
+	recorder: ExecutionRecorder | undefined,
+	path: string,
+	action: 'created' | 'updated',
+	content: string,
+	frontmatter: Record<string, unknown>,
+	previousContent?: string,
+): void {
+	if (!recorder) return;
+	const curie = typeof frontmatter.curie === 'string' && frontmatter.curie.length > 0
+		? frontmatter.curie
+		: undefined;
+	const kind = typeof frontmatter.kind === 'string' && frontmatter.kind.length > 0
+		? frontmatter.kind
+		: 'concept-note';
+	recorder.recordWrittenOutput({
+		path,
+		action,
+		bytes: content,
+		...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
+		...(curie ? { curie } : {}),
+		kind,
+	});
+}
+
+function syncGenerationToRecorder(
+	recorder: ExecutionRecorder | undefined,
+	params: {
+		importSetId?: string;
+		recipeId?: string;
+		recipeDocumentDigest?: string;
+		validationChecked: number;
+		validationPassed: number;
+		validationFailed: number;
+		result: GenerationResult;
+	},
+): void {
+	if (!recorder) return;
+	if (params.importSetId && /^iset-[a-z0-9]{6}$/.test(params.importSetId)) {
+		recorder.setImportSetId(params.importSetId as ImportSetId);
+	}
+	if (params.recipeId && params.recipeDocumentDigest && isValidSha256Digest(params.recipeDocumentDigest)) {
+		recorder.setRecipe({
+			id: params.recipeId,
+			recipe_document_digest: params.recipeDocumentDigest,
+		});
+	}
+	const warningCount = params.result.warnings?.length ?? 0;
+	if (params.validationChecked > 0) {
+		recorder.setValidation({
+			status: params.validationFailed > 0 ? 'failed' : 'passed',
+			checked_count: params.validationChecked,
+			passed_count: params.validationPassed,
+			failed_count: params.validationFailed,
+			...(warningCount > 0 ? { warning_count: warningCount } : {}),
+			schema_ids: [TIER1_SCHEMA_ID],
+		});
+	}
+	for (const warning of params.result.warnings ?? []) {
+		recorder.addWarning({
+			code: warning.code ? `generation.${warning.code}` : 'generation.warning',
+			message: warning.message,
+			...(warning.row >= 1 ? { row: warning.row } : {}),
+			stage: 'generation',
+		});
+	}
+	for (const err of params.result.errors) {
+		recorder.addError({
+			code: err.code ? `generation.${err.code}` : 'generation.error',
+			message: err.message,
+			...(err.row >= 1 ? { row: err.row } : {}),
+			stage: 'generation',
+		});
+	}
+}
+
 export async function generateNotes(
 	app: App,
 	parsedData: ParsedData,
@@ -753,6 +856,11 @@ export async function generateNotes(
 		}
 
 		total = sourceStage.expectedRowCount ?? total;
+		let validationChecked = 0;
+		let validationPassed = 0;
+		let validationFailed = 0;
+		const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
+		options.executionRecorder?.markOutputsReached();
 		let sourceStageFailure: SourceStageError | null = null;
 		const captureSourceStageFailure = (stageErr: unknown): void => {
 			if (!(stageErr instanceof SourceStageError)) throw stageErr;
@@ -937,7 +1045,11 @@ export async function generateNotes(
 					// load-bearing contract").
 					{
 						const validation = validateTier1Frontmatter(noteData.frontmatter);
-						if (!validation.valid) {
+						validationChecked += 1;
+						if (validation.valid) {
+							validationPassed += 1;
+						} else {
+							validationFailed += 1;
 							const errMsg = `Tier 1 validation failed for row ${rowNum} (${noteData.path}): ${
 								validation.errors.length > 0 ? validation.errors.join('; ') : 'unknown'
 							}`;
@@ -1082,7 +1194,7 @@ export async function generateNotes(
 
 					// Create or update file
 					if (existingFile instanceof TFile) {
-						const changed = await writeMergedNote(app, existingFile, noteData.frontmatter, bodyToWrite);
+						const changed = await writeMergedNote(app, existingFile, noteData.frontmatter, bodyToWrite, options.executionRecorder);
 						(changed ? result.updated : result.upToDate).push(writePath);
 						debug?.info(
 							'generation',
@@ -1092,6 +1204,7 @@ export async function generateNotes(
 						);
 					} else {
 						await app.vault.create(writePath, content);
+						recordNoteWrite(options.executionRecorder, writePath, 'created', content, noteData.frontmatter);
 						debug?.info('generation', 'file-created', `Created new file ${writePath}`, { path: writePath });
 						result.created.push(writePath);
 					}
@@ -1208,6 +1321,8 @@ export async function generateNotes(
 						sourceHash: parsedData.sourceByteDigest,
 						recipeHash,
 						overwriteMode: options.overwriteMode,
+						...(effectiveExecutionId ? { executionId: effectiveExecutionId } : {}),
+						...(options.executionRecorder ? { executionRecorder: options.executionRecorder } : {}),
 					},
 					curiePrefix,
 					[...enrichRecords, ...keptRecords],
@@ -1283,6 +1398,16 @@ export async function generateNotes(
 		// properties only. Same rule as generateFromRecipe; this entry point has no
 		// `provenanceRecipe` override, so the stamped recipe is always the run's.
 		await keepRunRecipe(app, recipe, importSet.id, parsedData.columns, result, debug);
+
+		syncGenerationToRecorder(options.executionRecorder, {
+			importSetId: importSet.id,
+			recipeId: provenanceRecipeId,
+			recipeDocumentDigest: recipeDocumentDigestFor(recipe),
+			validationChecked,
+			validationPassed,
+			validationFailed,
+			result,
+		});
 
 		// Final progress update
 		if (options.onProgress) {
@@ -2126,6 +2251,7 @@ function buildNoteDataViaRender(
 			// SchemaVer 1.8.0: the folder levels' values, so an export rebuilds
 			// them from the note instead of parsing its path.
 			layoutValues,
+			executionId: options.executionId ?? options.executionRecorder?.executionId,
 		},
 		PLUGIN_VERSION,
 	);
@@ -3121,6 +3247,16 @@ export interface RecipeImportOptions {
 	 * `deriveFacetMemberships(mapping, row)` for faithful display names.
 	 */
 	facetsForRow?: (row: Record<string, unknown>, rowNum: number) => FacetMembership[];
+	/**
+	 * Optional terminal Execution Record identifier stamped into
+	 * `_crosswalker.execution_id` ONLY when a note is actually written.
+	 */
+	executionId?: ExecutionId;
+	/**
+	 * Optional session recorder capturing exact written outputs, validation
+	 * counts, and diagnostics for this generation run.
+	 */
+	executionRecorder?: ExecutionRecorder;
 }
 
 /** Mutation-free preparation shared ONLY by mapping conversion preflight and execution. */
@@ -3145,6 +3281,7 @@ export function prepareMappingConversionNote(
   recipeHash: options.provenanceRecipe?.hash ?? computeRecipeHash(recipe.target, recipe.source),
   recipeDocumentDigest: stampedRecipeDocumentDigest(recipe, options), importSet,
   conceptCid: computeConceptCid(record), reviewCid: computeReviewCid(record), reviewGroups: computeReviewGroupCids(record, recipe), layoutValues,
+  executionId: options.executionId ?? options.executionRecorder?.executionId,
  }, PLUGIN_VERSION);
  const managedBody = buildDefaultBody(frontmatter, address, recipe, renderScope, report);
  return { address, fullPath, frontmatter, managedBody, renderScope, report, layoutValues };
@@ -3473,6 +3610,11 @@ export async function generateFromRecipe(
 	// Captured through `.catch` rather than by wrapping the row loop in a try
 	// block, so the loop below keeps its indentation and its diff.
 	total = sourceStage.expectedRowCount ?? total;
+	let validationChecked = 0;
+	let validationPassed = 0;
+	let validationFailed = 0;
+	const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
+	options.executionRecorder?.markOutputsReached();
 	let sourceStageFailure: SourceStageError | null = null;
 	const captureSourceStageFailure = (stageErr: unknown): void => {
 		if (!(stageErr instanceof SourceStageError)) throw stageErr;
@@ -3720,6 +3862,7 @@ export async function generateFromRecipe(
 					// SchemaVer 1.8.0: the folder levels' values, so an export rebuilds
 					// them from the note instead of parsing its path.
 					layoutValues,
+					executionId: effectiveExecutionId,
 				},
 				PLUGIN_VERSION,
 			);
@@ -3728,7 +3871,11 @@ export async function generateFromRecipe(
 			//    enforcement happens inside the schema's crosswalk_edge_frontmatter
 			//    enum constraint; AJV catches it here.
 			const validation = validateTier1Frontmatter(frontmatter);
-			if (!validation.valid) {
+			validationChecked += 1;
+			if (validation.valid) {
+				validationPassed += 1;
+			} else {
+				validationFailed += 1;
 				const errMsg = `Tier 1 validation failed for row ${rowNum} (${fullPath}): ${
 					validation.errors.length > 0 ? validation.errors.join('; ') : 'unknown'
 				}`;
@@ -3889,10 +4036,11 @@ export async function generateFromRecipe(
 			if (options.mappingConversion?.beforeWrite) await options.mappingConversion.beforeWrite(writePath);
 			const content = buildNoteContent(frontmatter, body);
 			if (existingFile instanceof TFile) {
-				const changed = await writeMergedNote(app, existingFile, frontmatter, body);
+				const changed = await writeMergedNote(app, existingFile, frontmatter, body, options.executionRecorder);
 				(changed ? result.updated : result.upToDate).push(writePath);
 			} else {
 				await app.vault.create(writePath, content);
+				recordNoteWrite(options.executionRecorder, writePath, 'created', content, frontmatter);
 				result.created.push(writePath);
 			}
 			if (takingOverImplied) rowTakenOverImplied.set(curie, writePath);
@@ -4058,6 +4206,16 @@ export async function generateFromRecipe(
 	if (options.onProgress) options.onProgress(completed, total, 'Complete');
 	if (result.errors.length > 0) result.success = false;
 	result.duration = Date.now() - startTime;
+
+	syncGenerationToRecorder(options.executionRecorder, {
+		importSetId: importSet.id,
+		recipeId: provenanceRecipeId,
+		recipeDocumentDigest: stampedRecipeDocumentDigest(recipe, options),
+		validationChecked,
+		validationPassed,
+		validationFailed,
+		result,
+	});
 
 	debug?.info('generation', 'recipe-complete', `generateFromRecipe: complete (${result.created.length} created, ${result.updated.length} updated, ${result.errors.length} errors, ${result.warnings?.length ?? 0} warnings, ${result.edgeCount ?? 0} edges)`, {
 		success: result.success,
@@ -4563,23 +4721,27 @@ function heldHubProvenance(
 		return { preserved: fresh, stamped: fresh };
 	}
 	const preserved = recorded as Record<string, unknown>;
-	const freshProducedAt = fresh && typeof fresh === 'object' && !Array.isArray(fresh)
-		? (fresh as Record<string, unknown>).produced_at
+	const freshObj = fresh && typeof fresh === 'object' && !Array.isArray(fresh)
+		? (fresh as Record<string, unknown>)
 		: undefined;
+	const updates: Record<string, unknown> = {};
+	if (freshObj?.produced_at !== undefined) updates.produced_at = freshObj.produced_at;
+	if (freshObj?.execution_id !== undefined) updates.execution_id = freshObj.execution_id;
 	return {
 		preserved,
-		stamped: freshProducedAt === undefined
+		stamped: Object.keys(updates).length === 0
 			? preserved
-			: { ...preserved, produced_at: freshProducedAt },
+			: { ...preserved, ...updates },
 	};
 }
 
-/** Write a merged generated note only when bytes other than `produced_at` changed. */
+/** Write a merged generated note only when bytes other than `produced_at` and `execution_id` changed. */
 async function writeMergedNote(
 	app: App,
 	file: TFile,
 	frontmatter: Record<string, any>,
 	body: string,
+	executionRecorder?: ExecutionRecorder,
 ): Promise<boolean> {
 	let existingFrontmatter: Record<string, unknown>;
 	let onDisk: string;
@@ -4588,28 +4750,39 @@ async function writeMergedNote(
 		existingFrontmatter = existing.frontmatter;
 		onDisk = await app.vault.read(file);
 	} catch {
-		await app.vault.modify(file, buildNoteContent(frontmatter, body));
+		const content = buildNoteContent(frontmatter, body);
+		await app.vault.modify(file, content);
+		recordNoteWrite(executionRecorder, file.path, 'updated', content, frontmatter);
 		return true;
 	}
 
 	const recorded = existingFrontmatter._crosswalker;
 	const fresh = frontmatter._crosswalker;
-	const recordedProducedAt = recorded && typeof recorded === 'object' && !Array.isArray(recorded)
-		? (recorded as Record<string, unknown>).produced_at
+	const recordedObj = recorded && typeof recorded === 'object' && !Array.isArray(recorded)
+		? (recorded as Record<string, unknown>)
 		: undefined;
-	frontmatter._crosswalker = (
-		recordedProducedAt !== undefined
-		&& fresh
-		&& typeof fresh === 'object'
-		&& !Array.isArray(fresh)
-	)
-		? { ...(fresh as Record<string, unknown>), produced_at: recordedProducedAt }
-		: fresh;
+	const freshObj = fresh && typeof fresh === 'object' && !Array.isArray(fresh)
+		? (fresh as Record<string, unknown>)
+		: undefined;
+	if (recordedObj && freshObj) {
+		const candidateCw: Record<string, unknown> = { ...freshObj };
+		if (recordedObj.produced_at !== undefined) {
+			candidateCw.produced_at = recordedObj.produced_at;
+		}
+		if ('execution_id' in recordedObj && recordedObj.execution_id !== undefined) {
+			candidateCw.execution_id = recordedObj.execution_id;
+		} else {
+			delete candidateCw.execution_id;
+		}
+		frontmatter._crosswalker = candidateCw;
+	}
 	const unchangedCandidate = buildNoteContent(frontmatter, body);
 	if (unchangedCandidate === onDisk) return false;
 
 	frontmatter._crosswalker = fresh;
-	await app.vault.modify(file, buildNoteContent(frontmatter, body));
+	const finalContent = buildNoteContent(frontmatter, body);
+	await app.vault.modify(file, finalContent);
+	recordNoteWrite(executionRecorder, file.path, 'updated', finalContent, frontmatter, onDisk);
 	return true;
 }
 
@@ -4810,6 +4983,7 @@ async function maintainHeldHostRegions(
 	result: GenerationResult,
 	deviationsSeen: Set<string>,
 	debug?: DebugLog,
+	executionRecorder?: ExecutionRecorder,
 ): Promise<void> {
 	if (!patch.hubChildren) return;
 	const file = app.vault.getAbstractFileByPath(normalizePath(path));
@@ -4960,6 +5134,7 @@ async function maintainHeldHostRegions(
 		return;
 	}
 	await app.vault.modify(file, candidate);
+	recordNoteWrite(executionRecorder, file.path, 'updated', candidate, existingNote.frontmatter, onDisk);
 	debug?.info('generation', 'held-host-regions-rebuilt', `Kept host ${path}: managed regions rebuilt`, {
 		path,
 		children: patch.hubChildren.length,
@@ -5210,8 +5385,9 @@ async function applyEnrichment(
 	// `produced_at` is ever taken (`heldHubProvenance`), except on a host that
 	// records no provenance at all, where writing one is a gain and not an
 	// overwrite.
+	const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
 	const freshProvenance = buildProvenance(
-		{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet },
+		{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId },
 		PLUGIN_VERSION,
 	);
 	const enrichment = enrich(
@@ -5408,6 +5584,7 @@ async function applyEnrichment(
 				result,
 				deviationsSeen,
 				debug,
+				options.executionRecorder,
 			);
 			continue;
 		}
@@ -5452,7 +5629,7 @@ async function applyEnrichment(
 			);
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 		}
-		await writeMergedNote(app, file, frontmatter, body);
+		await writeMergedNote(app, file, frontmatter, body, options.executionRecorder);
 	}
 
 	// 2. Facet hub notes — create or merge, preserving user body prose + user keys.
@@ -5461,7 +5638,7 @@ async function applyEnrichment(
 		const fullPath = options.basePath ? normalizePath(`${options.basePath}/${hub.path}`) : normalizePath(hub.path);
 		const frontmatter: Record<string, any> = { ...hub.frontmatter };
 		frontmatter._crosswalker = buildProvenance(
-			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet },
+			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId },
 			PLUGIN_VERSION,
 		);
 		// Hub ownership and produced membership are recorded together. Splitting
@@ -5622,8 +5799,12 @@ async function applyEnrichment(
 					continue;
 				}
 				frontmatter._crosswalker = facetProvenance.stamped;
+				const facetContent = buildNoteContent(frontmatter, body);
+				await app.vault.modify(existing, facetContent);
+				recordNoteWrite(options.executionRecorder, existing.path, 'updated', facetContent, frontmatter, facetOnDisk ?? undefined);
+			} else {
+				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
-			await app.vault.modify(existing, buildNoteContent(frontmatter, body));
 		} else {
 			// AM-64. AN ABSENT FACET HUB IS CREATED ONLY FOR A RUN THAT WROTE ONE OF ITS
 			// MEMBERS. Its curie is already claimed above, so the hub is ACCOUNTED FOR
@@ -5642,7 +5823,9 @@ async function applyEnrichment(
 			body = wrapManagedBody(hub.body);
 			const parentPath = getParentPath(writePath);
 			if (parentPath) await ensureFolderExists(app, parentPath).catch(() => {});
-			await app.vault.create(writePath, buildNoteContent(frontmatter, body));
+			const facetContent = buildNoteContent(frontmatter, body);
+			await app.vault.create(writePath, facetContent);
+			recordNoteWrite(options.executionRecorder, writePath, 'created', facetContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
 		}
@@ -5703,7 +5886,7 @@ async function applyEnrichment(
 				['implied_level', 'implied_levels', 'implied_values', ...ENGINE_PARENT_KEYS].filter((key) => note.frontmatter[key] !== undefined) } : {}),
 			_crosswalker: buildProvenance({ sourceFile: options.sourceFileName,
 				sourceVersion: options.sourceVersion, sourceHash: options.sourceHash,
-				recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet }, PLUGIN_VERSION) };
+				recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId }, PLUGIN_VERSION) };
 		const writePath = note.heldFolder && existing instanceof TFile ? existing.path
 			: await applyHubRelocation(app, target, curie, result, options.overwriteMode, producedThisRun, debug);
 		let body = note.body;
@@ -5743,14 +5926,19 @@ async function applyEnrichment(
 				try { onDisk = await app.vault.read(existing); } catch { /* Fail closed on unreadable comparison. */ }
 				if (onDisk === candidate) continue;
 				frontmatter._crosswalker = held.stamped;
+				const impliedContent = buildNoteContent(frontmatter, body);
+				await app.vault.modify(existing, impliedContent);
+				recordNoteWrite(options.executionRecorder, existing.path, 'updated', impliedContent, frontmatter, onDisk ?? undefined);
+			} else {
+				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
-			if (note.heldFolder) await app.vault.modify(existing, buildNoteContent(frontmatter, body));
-			else await writeMergedNote(app, existing, frontmatter, body);
 		} else {
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 			const parent = getParentPath(writePath);
 			if (parent) await ensureFolderExists(app, parent);
-			await app.vault.create(writePath, buildNoteContent(frontmatter, body));
+			const impliedContent = buildNoteContent(frontmatter, body);
+			await app.vault.create(writePath, impliedContent);
+			recordNoteWrite(options.executionRecorder, writePath, 'created', impliedContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(writePath);
 		}
@@ -5764,7 +5952,7 @@ async function applyEnrichment(
 		const fullPath = normalizePath(hub.path);
 		const frontmatter: Record<string, any> = { ...hub.frontmatter };
 		frontmatter._crosswalker = buildProvenance(
-			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet },
+			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId },
 			PLUGIN_VERSION,
 		);
 		// Hub ownership and produced membership are recorded together. Splitting
@@ -6115,13 +6303,19 @@ async function applyEnrichment(
 				// Something did change, so the note is written - and a note this run
 				// writes records when this run wrote it.
 				frontmatter._crosswalker = held.stamped;
+				const hubContent = buildNoteContent(frontmatter, body);
+				await app.vault.modify(existing, hubContent);
+				recordNoteWrite(options.executionRecorder, existing.path, 'updated', hubContent, frontmatter, onDisk ?? undefined);
+			} else {
+				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
-			await app.vault.modify(existing, buildNoteContent(frontmatter, body));
 		} else {
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 			const parentPath = getParentPath(writePath);
 			if (parentPath) await ensureFolderExists(app, parentPath).catch(() => {});
-			await app.vault.create(writePath, buildNoteContent(frontmatter, body));
+			const hubContent = buildNoteContent(frontmatter, body);
+			await app.vault.create(writePath, hubContent);
+			recordNoteWrite(options.executionRecorder, writePath, 'created', hubContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
 		}

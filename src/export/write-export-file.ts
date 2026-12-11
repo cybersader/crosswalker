@@ -13,6 +13,7 @@
 
 import type { App, TFolder } from 'obsidian';
 import { TFile, normalizePath } from 'obsidian';
+import type { ExecutionRecorder } from '../audit/execution';
 
 /** The vault-relative sibling path `<folder>.export.<ext>` for a chosen export folder. */
 export function exportSiblingPath(folder: TFolder, extension: string): string {
@@ -28,6 +29,10 @@ export interface WriteExportFileOptions {
 	 * behavior. Set false when the caller has not obtained explicit consent.
 	 */
 	overwriteExisting?: boolean;
+	/** Optional execution recorder capturing created/updated export bytes. */
+	executionRecorder?: ExecutionRecorder;
+	/** Optional output kind label for the Execution Record item. */
+	outputKind?: string;
 }
 
 /** Create a missing file, and replace an existing file only when policy permits it. */
@@ -43,7 +48,22 @@ export async function writeExportFile(
 		if (options.overwriteExisting === false) {
 			throw new Error(`Export destination already exists: ${normalized}`);
 		}
+		let previousContent: string | undefined;
+		if (options.executionRecorder) {
+			try {
+				previousContent = await app.vault.read(existing);
+			} catch {
+				previousContent = undefined;
+			}
+		}
 		await app.vault.modify(existing, content);
+		options.executionRecorder?.recordWrittenOutput({
+			path: normalized,
+			action: 'updated',
+			bytes: content,
+			...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
+			...(options.outputKind ? { kind: options.outputKind } : {}),
+		});
 		return;
 	}
 	if (existing) {
@@ -57,4 +77,10 @@ export async function writeExportFile(
 	// actor creates the destination after our check, Obsidian rejects this call;
 	// we never fall through to modify without a fresh, explicit confirmation.
 	await app.vault.create(normalized, content);
+	options.executionRecorder?.recordWrittenOutput({
+		path: normalized,
+		action: 'created',
+		bytes: content,
+		...(options.outputKind ? { kind: options.outputKind } : {}),
+	});
 }
