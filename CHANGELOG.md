@@ -11,7 +11,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Added: preview a stack build and download a separate vault (2026-12-10)
 
 - In **Set up a framework stack**, open a `.stack.json` file and choose **Preview build**. Match full input paths under folders you choose, or select or drop a file for one named input. The checklist includes recipe and license files.
-- **Build and download** writes supported steps into a new vault zip, never the active vault. Plans containing imports, derived mappings, or reports must run as a whole with `cw stack build`; the preview names those steps rather than downloading a partial result.
+- **Build and download** writes supported steps (`note`, `set-fields`, `license`, `query`, `start-here`, and `graph`) into a new vault zip using the same deterministic YAML serializer as `cw stack build`, emitting byte-identical files without touching the active vault. Plans containing `import`, `derived-mappings`, or `report` steps remain command line only (`cw stack build`); the preview names those steps rather than downloading a partial result.
 
 ### Added: export one control mapping release as OSCAL JSON (2026-12-10)
 

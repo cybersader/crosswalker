@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting, stringifyYaml, TFile } from 'obsidian';
+import { App, Modal, Notice, Setting, TFile } from 'obsidian';
 import { ExportFolderPickerModal } from '../../export/folder-picker-modal';
 import { VaultImportFilePicker } from '../../ui/vault-file-picker';
 import { buildStackDownload, needsCli, resolveStackInputs, type InputChoices, type StackInputFile } from './stack-browser-build';
@@ -107,7 +107,7 @@ export class StackDownloadModal extends Modal {
 		this.busy = true;
 		this.render();
 		try {
-			const blob = await buildStackDownload(this.plan, this.choices, this.lookup, this.abort.signal, stringifyYaml);
+			const blob = await buildStackDownload(this.plan, this.choices, this.lookup, this.abort.signal);
 			if (this.abort.signal.aborted) return;
 			downloadBlob(this.contentEl, blob, `${this.plan.stack.id}-vault.zip`);
 			new Notice('Vault download started. Extract it into a new folder.');

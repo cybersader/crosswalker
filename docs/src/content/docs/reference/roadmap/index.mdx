@@ -64,7 +64,7 @@ Every lifecycle stage should be reachable both from the UI and from a determinis
 - [x] **Command line first slice** (2026-10-27/28): `cw` runs import, validate, export and replay over the same engine as the plugin, against a plain folder of Markdown, without the monorepo restructure. It has since gained `graph`, `recipes`, `frameworks` (including `--unmapped`) and `stack build` (2026-11-18). See [producing vaults outside Obsidian](/crosswalker/concepts/producing-vaults-outside-obsidian/) and the [outside-the-plugin decision](/crosswalker/agent-context/zz-log/2026-10-29-outside-the-plugin-invariant/)
 - [x] **Demo vault built by one command**: a multi-framework vault (full NIST catalogs, ATT&CK Enterprise, D3FEND, MITRE F3, crosswalks, evidence notes, saved queries) built from redistributable content; since 2026-11-18 it is defined by a stack file. A separate private add-on enriches it with locally held licensed frameworks
 - [ ] **Public live demo**: the demo runs in a private OpenClast room today; a room anyone can open is not set up yet
-- [ ] **Stack files in Obsidian**: saving and loading stack files from the plugin UI (command line only today)
+- [ ] **Stack files in Obsidian**: opening, saving, previewing and downloading isolated vaults for non-import steps (`note`, `set-fields`, `license`, `query`, `start-here`, `graph`) shipped with CLI byte parity (2026-12-10); `import`, `derived-mappings` and `report` steps remain command line only
 
 ## Next: v0.1.8 audit trail and v0.1-RC
 

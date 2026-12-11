@@ -81,7 +81,7 @@ These support testing and troubleshooting rather than the normal import workflow
 
 ## Build a vault from a stack file
 
-**Stack build last verified:** 2026-11-18 against `spec/stack.schema.json`, `tools/lib/stack-file.ts`, `tools/lib/stack-build.ts`, and the CLI stack and demo tests.
+**Stack build last verified:** 2026-12-10 against `spec/stack.schema.json`, `tools/lib/stack-file.ts`, `tools/lib/stack-build.ts`, `src/import/stack/stack-browser-build.ts`, `src/import/stack/stack-note-text.ts`, and the CLI and UI parity tests (`tests/cli/stack-ui-parity.test.ts`).
 
 A **stack file** lists the work needed to build a vault: which [import recipes](/crosswalker/concepts/etl-and-import/) to run, which relationships and example notes to include, and which saved queries to open. The [public demo stack](https://github.com/cybersader/Crosswalker/blob/main/stacks/public-grc-demo.stack.json) is a working example. Get its [pinned public sources](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources) first, then run:
 
@@ -111,4 +111,4 @@ Submit a public stack by adding `stacks/<slug>.stack.json` in a pull request. Ne
 
 In **Set up a framework stack**, choose **Open build file**, then **Preview build**. Choose the vault folder containing `Frameworks` and the repository folder for other inputs, or choose or drop a file on its named row. Two inputs with the same filename stay separate. Optional terms files can be left out; the license note then links to the publisher’s terms.
 
-**Build and download** produces a zip to extract into a new folder. The active vault and its graph settings are never targets. Note, field update, license, saved query, welcome note and graph steps can run in the download. If the preview marks a step **command line only** (imports, derived mappings or reports), run the whole file with `cw stack build` instead. Full [UI and CLI parity](/crosswalker/reference/ui-cli-parity/) remains open.
+**Build and download** produces a zip to extract into a new folder, emitting byte-identical files to `cw stack build` for the supported step kinds (`note`, `set-fields`, `license`, `query`, `start-here`, and `graph`). The active vault and its graph settings are never targets. If the preview marks a step **command line only** (`import`, `derived-mappings`, or `report`), run the whole file with `cw stack build` instead; full [UI and CLI parity](/crosswalker/reference/ui-cli-parity/) for those three step kinds remains open.
