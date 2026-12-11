@@ -8,6 +8,10 @@ This directory holds Crosswalker's **governing machine-readable Schema Contracts
 |---|---|---|---|
 | `tier1.schema.json` | Valid Tier 1 record representations | The canonical Crosswalker-managed Markdown representation of concepts and assertions from one or more Knowledge Sets | External producers; validators; plugin generation/projector code |
 | `recipe.schema.json` | Valid ImportRecipe specifications | An intensional Recipe subtype declaring deterministic source-to-Tier-1 behavior | Recipe authors; workbench/editor code; bundled or external engines |
+| `execution-record.schema.json` | Valid terminal Execution Record receipts | Administrative receipt for one accepted run (`import`, `replay`, `crosswalk-import`, `export`, `stack-build`), capturing status, timing, input byte digests, normalized recipe digest, outputs, validation summary, and diagnostics | Audit consumers; run-history UI; CLI/plugin execution recorders; external verifiers |
+| `package-manifest.schema.json` | Valid Package Manifest envelopes | Administrative distribution and attestation envelope (`package_kind`: `"release"` or `"audit-snapshot"`) inventorying staged payload artifacts, byte digests, dependencies, referenced executions, and optional detached signature metadata | Package builders; verifiers; signing/attestation consumers; auditors |
+| `stack.schema.json` | Valid v0 framework stack files | Ordered declarative workspace build plans shared between CLI and browser stack preview/download | Stack authors; CLI and plugin build planners |
+| `preset.schema.json` | Valid level-agnostic shape presets | Reusable structural policy templates without column bindings | Preset authors; shape workbench |
 | `primitives/` (TODO) | Reusable transformation primitive shapes | Potential shared vocabulary for engine implementations; not a new root artifact family | Engine implementers; Recipe validators |
 
 ## Contract and artifact boundaries
@@ -31,7 +35,8 @@ Tier 1 Schema Contract ──governs──► Tier 1 member records
 | **Recipe** | Intensional specification family: what should be done. `ImportRecipe` is the concrete v0.1 subtype governed by `recipe.schema.json`. |
 | **Tier 1** | Canonical representation/authority tier for Crosswalker-managed local knowledge, not a root artifact class and not the home of ImportRecipe. |
 | **Tier 2** | Deletable, reproducible Tier 1 → Tier 2 projection/cache. Never independently authoritative. |
-| **Execution Record / Package Manifest** | Later separate administrative envelopes. Neither contract is defined in this directory yet. |
+| **Execution Record** | Administrative receipt governed by `execution-record.schema.json`. Reports what actually happened in one terminal run; distinct from per-note `_crosswalker` provenance (which links via optional `execution_id`) and rotating debug logs. Default local path: `_crosswalker/executions/<execution-id>.json` (isolated stack builds select a separate receipt destination before execution). |
+| **Package Manifest** | Administrative distribution and attestation envelope governed by `package-manifest.schema.json`. Covers both ordinary releases (`package_kind: "release"`) and audit snapshots (`package_kind: "audit-snapshot"`); there is no third audit-manifest format (Gate 3 D7). Excludes itself and any detached signature file from payload inventory; signatures attest canonical UTF-8 manifest bytes. |
 
 Implementation-only objects such as `ImportMapping`, `RecipeDocument`, `SavedConfig`, `ParsedData`, `ConceptIdentity`, `Address`, `GeneratedNote`, and render/generation diagnostics do not become governing domain artifacts merely because runtime code uses or persists them.
 

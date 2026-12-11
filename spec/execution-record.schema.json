@@ -1,0 +1,600 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosswalker.dev/spec/execution-record.schema.json",
+  "title": "Crosswalker Execution Record",
+  "description": "Governing Schema Contract for a terminal Crosswalker Execution Record. Exactly one immutable record is written per accepted import, replay, crosswalk-import, export, or stack-build run, capturing what actually happened: identity, status, timing, exact input byte digests and selectors, normalized recipe document digest, optional mapping set metadata, write policy, recorded or not-reached outputs, validation summary, and structured diagnostics. Distinct from per-note _crosswalker provenance, rotating debug logs, and Package Manifests.",
+  "type": "object",
+  "$comment": "v0.1. JSON Schema 2020-12. Stable URI; breaking changes will bump to /v2/. SchemaVer 1.0.0. Frozen in v0.1.8 PR 1 per Gate 3 ratification (2026-12-10). Default vault receipt path is _crosswalker/executions/<execution-id>.json; isolated stack builds write receipts to a separate caller-selected destination.",
+  "required": [
+    "schema_version",
+    "execution_id",
+    "operation",
+    "status",
+    "started_at",
+    "finished_at",
+    "inputs",
+    "write_policy",
+    "outputs",
+    "validation",
+    "warnings",
+    "errors"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "SchemaVer of this Execution Record document."
+    },
+    "execution_id": {
+      "$ref": "#/$defs/execution_id",
+      "description": "Unique identifier for this terminal run. Minted independently of CLI deterministic clock or PRNG flags so every real execution receives its own immutable receipt."
+    },
+    "parent_execution_id": {
+      "$ref": "#/$defs/execution_id",
+      "description": "Optional identifier of the enclosing stack-build execution when this record was emitted by a child step inside a stack."
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "import",
+        "replay",
+        "crosswalk-import",
+        "export",
+        "stack-build"
+      ],
+      "description": "Accepted Crosswalker run kind that produced this terminal receipt."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "failed",
+        "cancelled",
+        "partial"
+      ],
+      "description": "Terminal outcome of the run. 'partial' records a run that failed or stopped after retaining one or more writes."
+    },
+    "started_at": {
+      "$ref": "#/$defs/iso8601_datetime",
+      "description": "ISO 8601 UTC timestamp when the accepted run started."
+    },
+    "finished_at": {
+      "$ref": "#/$defs/iso8601_datetime",
+      "description": "ISO 8601 UTC timestamp when the run reached its terminal state."
+    },
+    "producer": {
+      "$ref": "#/$defs/producer_info",
+      "description": "Optional producer metadata identifying which Crosswalker surface executed the run."
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/execution_input"
+      },
+      "description": "Exact input byte digests and decode selectors bound to this run. Never requires host absolute paths or retained source copies."
+    },
+    "recipe": {
+      "$ref": "#/$defs/recipe_reference",
+      "description": "Optional reference to the canonical ImportRecipe executed by this run, pinned by its full normalized recipe_document_digest (not the compatibility or effective-target hash)."
+    },
+    "mapping_set": {
+      "$ref": "#/$defs/mapping_set_reference",
+      "description": "Optional MappingSet release identity, version, and assertion digests associated with a crosswalk import or mapping export."
+    },
+    "import_set_id": {
+      "$ref": "#/$defs/import_set_id",
+      "description": "Optional durable import-set identifier bound to this run."
+    },
+    "destination": {
+      "$ref": "#/$defs/safe_relative_path",
+      "description": "Optional vault-relative or carrier-relative destination root for outputs."
+    },
+    "write_policy": {
+      "$ref": "#/$defs/write_policy",
+      "description": "Closed write policy selected before execution."
+    },
+    "outputs": {
+      "$ref": "#/$defs/execution_outputs",
+      "description": "Explicitly distinguishes between outputs never reached ('not_reached') and outputs recorded ('recorded', which may legitimately contain zero items or partial retained writes)."
+    },
+    "validation": {
+      "$ref": "#/$defs/validation_summary",
+      "description": "Aggregate schema and contract validation outcome for the run."
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/structured_diagnostic"
+      },
+      "description": "Structured non-fatal warnings emitted during the run."
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/structured_diagnostic"
+      },
+      "description": "Structured fatal or item-level errors recorded during the run."
+    },
+    "trace_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "Optional correlation identifier linking this receipt to durable NDJSON execution/audit events."
+    }
+  },
+  "$defs": {
+    "execution_id": {
+      "type": "string",
+      "pattern": "^exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122}$",
+      "description": "Filename-safe execution identifier with 'exec-' prefix. Must be minted independently of CLI deterministic clock/PRNG modes."
+    },
+    "import_set_id": {
+      "type": "string",
+      "pattern": "^iset-[a-z0-9]{6}$",
+      "description": "Durable ownership import-set identifier matching spec/tier1.schema.json."
+    },
+    "curie": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*:[A-Za-z0-9._\\-()/]+$",
+      "description": "Compact URI (W3C CURIE) matching spec/tier1.schema.json."
+    },
+    "sha256_digest": {
+      "type": "string",
+      "pattern": "^sha256-[a-f0-9]{64}$",
+      "description": "Lowercase hex SHA-256 digest in Crosswalker wire syntax ('sha256-<64 lowercase hex chars>')."
+    },
+    "iso8601_datetime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with timezone offset or UTC 'Z'."
+    },
+    "safe_relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?:[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:\\u0000-\\u001f\\u007f]+)(?:/(?:[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:\\u0000-\\u001f\\u007f]+))*$",
+      "description": "Canonical forward-slash relative path rejecting absolute paths, drive letters, backslashes, control characters, empty segments, and '.' or '..' traversal segments."
+    },
+    "producer_info": {
+      "type": "object",
+      "required": ["kind", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["plugin-engine", "cli", "external-cli", "agent", "other"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "input_selectors": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Closed D2-aligned decode and parse selectors for an input.",
+      "properties": {
+        "format": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Declared input format or parser kind (e.g. 'csv', 'xlsx', 'json', 'sssom-tsv', 'oscal-json', 'stack-json')."
+        },
+        "sheet": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Selected worksheet name for workbook inputs."
+        },
+        "header_row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Selected 0-based header row index."
+        },
+        "iterator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "JSON record-list path or iterator selector."
+        },
+        "filter": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Explicit input row filter expression when bound."
+        }
+      }
+    },
+    "execution_input": {
+      "type": "object",
+      "required": ["role", "label", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["source", "recipe", "stack", "bindings", "catalog", "mappings", "license", "other"],
+          "description": "Functional role of this input in the run."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Human-readable input name (typically basename or stack input name; never requires a host absolute path)."
+        },
+        "path": {
+          "$ref": "#/$defs/safe_relative_path",
+          "description": "Optional vault-relative or carrier-relative path when the input came from a vault or package."
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "Exact SHA-256 digest of the pre-parse input bytes."
+        },
+        "byte_length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Exact byte length of the input."
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "selectors": {
+          "$ref": "#/$defs/input_selectors"
+        }
+      }
+    },
+    "recipe_reference": {
+      "type": "object",
+      "required": ["id", "recipe_document_digest"],
+      "additionalProperties": false,
+      "description": "Normalized canonical recipe reference. Always carries recipe_document_digest, never the reduced effective-target compatibility hash.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Canonical recipe identifier."
+        },
+        "recipe_document_digest": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "SHA-256 digest of the complete validated and normalized canonical ImportRecipe JSON."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["built-in", "vault", "file", "inline"],
+          "description": "Where the recipe was loaded from."
+        }
+      }
+    },
+    "mapping_set_reference": {
+      "type": "object",
+      "required": ["mapping_set_id"],
+      "additionalProperties": false,
+      "description": "MappingSet release identity and assertion digests recorded during crosswalk import or mapping export.",
+      "properties": {
+        "mapping_set_id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Declared or minted mapping_set_id."
+        },
+        "id_origin": {
+          "type": "string",
+          "enum": ["declared", "minted"]
+        },
+        "mapping_set_version": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "import_set_id": {
+          "$ref": "#/$defs/import_set_id"
+        },
+        "assertion_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "membership_digest": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "SHA-256 digest over canonical assertion membership tuples."
+        },
+        "content_digest": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "SHA-256 digest over canonical assertion membership plus evidence metadata."
+        }
+      }
+    },
+    "write_policy": {
+      "type": "object",
+      "required": ["overwrite_mode", "target_kind"],
+      "additionalProperties": false,
+      "properties": {
+        "overwrite_mode": {
+          "type": "string",
+          "enum": ["skip", "replace", "error"],
+          "description": "Conflict policy for existing output paths."
+        },
+        "target_kind": {
+          "type": "string",
+          "enum": ["active-vault", "isolated-zip", "external-directory", "stdout", "none"],
+          "description": "Where run outputs are directed. 'isolated-zip' marks browser stack builds that never touch the active vault."
+        },
+        "receipt_destination": {
+          "type": "string",
+          "enum": ["vault-executions", "separate-file", "memory"],
+          "description": "Where this receipt was selected to be written before execution began."
+        },
+        "source_copy": {
+          "type": "string",
+          "enum": ["none", "retained"],
+          "description": "D4 source retention status for this run; default is 'none'."
+        }
+      }
+    },
+    "execution_output_item": {
+      "type": "object",
+      "required": ["path", "action"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/safe_relative_path",
+          "description": "Safe relative path of the output file within the target carrier."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["created", "updated", "kept", "deleted"],
+          "description": "Observed write action for this path."
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "Exact post-write byte SHA-256 digest. Required for created, updated, and kept actions."
+        },
+        "previous_sha256": {
+          "$ref": "#/$defs/sha256_digest",
+          "description": "Optional pre-write byte SHA-256 digest for updated or deleted items."
+        },
+        "byte_length": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "curie": {
+          "$ref": "#/$defs/curie"
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+              "action": {
+                "enum": ["created", "updated", "kept"]
+              }
+            }
+          },
+          "then": {
+            "required": ["sha256"]
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["action"],
+            "properties": {
+              "action": {
+                "const": "deleted"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": ["sha256"]
+            }
+          }
+        }
+      ]
+    },
+    "execution_outputs": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["not_reached", "recorded"]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "const": "not_reached"
+              }
+            }
+          },
+          "then": {
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "const": "not_reached"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S",
+                "description": "Why execution stopped before the write stage was reached."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "const": "recorded"
+              }
+            }
+          },
+          "then": {
+            "additionalProperties": false,
+            "required": ["state", "items"],
+            "properties": {
+              "state": {
+                "const": "recorded"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/execution_output_item"
+                },
+                "description": "Recorded output entries. An empty array unambiguously means zero outputs were produced after reaching the write stage."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "validation_summary": {
+      "type": "object",
+      "required": ["status", "checked_count", "passed_count", "failed_count"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["passed", "failed", "skipped", "not_reached"]
+        },
+        "checked_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warning_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schema_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uri"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "structured_diagnostic": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,63}$"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "path": {
+          "$ref": "#/$defs/safe_relative_path"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "schema_version": "1.0.0",
+      "execution_id": "exec-019b0a12-4c7d-7a8e-9f10-2b3c4d5e6f70",
+      "operation": "import",
+      "status": "succeeded",
+      "started_at": "2026-12-10T18:00:00.000Z",
+      "finished_at": "2026-12-10T18:00:02.450Z",
+      "producer": {
+        "kind": "plugin-engine",
+        "name": "crosswalker-plugin",
+        "version": "0.1.7"
+      },
+      "inputs": [
+        {
+          "role": "source",
+          "label": "nist-mini.csv",
+          "sha256": "sha256-3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d8f3c0e6b9a5d2f7c1e",
+          "byte_length": 4096,
+          "media_type": "text/csv",
+          "selectors": {
+            "format": "csv",
+            "header_row": 0
+          }
+        }
+      ],
+      "recipe": {
+        "id": "nist-800-53-linked",
+        "recipe_document_digest": "sha256-7f3c0e6b9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d",
+        "source": "built-in"
+      },
+      "import_set_id": "iset-a1b2c3",
+      "destination": "Frameworks/NIST-mini",
+      "write_policy": {
+        "overwrite_mode": "replace",
+        "target_kind": "active-vault",
+        "receipt_destination": "vault-executions",
+        "source_copy": "none"
+      },
+      "outputs": {
+        "state": "recorded",
+        "items": [
+          {
+            "path": "Frameworks/NIST-mini/AC/AC-2.md",
+            "action": "created",
+            "sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+            "byte_length": 1124,
+            "curie": "nist:AC-2",
+            "kind": "concept-note"
+          }
+        ]
+      },
+      "validation": {
+        "status": "passed",
+        "checked_count": 1,
+        "passed_count": 1,
+        "failed_count": 0,
+        "schema_ids": [
+          "https://crosswalker.dev/spec/tier1.schema.json"
+        ]
+      },
+      "warnings": [],
+      "errors": []
+    }
+  ]
+}

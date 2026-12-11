@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "execution_id": "exec-019b0a20-aaaa-7bbb-8ccc-ddddeeee0001",
+  "operation": "stack-build",
+  "status": "succeeded",
+  "started_at": "2026-12-10T18:10:00.000Z",
+  "finished_at": "2026-12-10T18:10:05.000Z",
+  "producer": {
+    "kind": "cli",
+    "name": "cw",
+    "version": "0.1.7"
+  },
+  "inputs": [
+    {
+      "role": "stack",
+      "label": "grc-public-demo.stack.json",
+      "path": "stacks/grc-public-demo.stack.json",
+      "sha256": "sha256-dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "byte_length": 6144,
+      "media_type": "application/json",
+      "selectors": {
+        "format": "stack-json"
+      }
+    }
+  ],
+  "write_policy": {
+    "overwrite_mode": "error",
+    "target_kind": "isolated-zip",
+    "receipt_destination": "separate-file",
+    "source_copy": "none"
+  },
+  "outputs": {
+    "state": "recorded",
+    "items": [
+      {
+        "path": "Start Here.md",
+        "action": "created",
+        "sha256": "sha256-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "byte_length": 820,
+        "kind": "note"
+      },
+      {
+        "path": ".obsidian/graph.json",
+        "action": "created",
+        "sha256": "sha256-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "byte_length": 310,
+        "kind": "graph"
+      }
+    ]
+  },
+  "validation": {
+    "status": "passed",
+    "checked_count": 2,
+    "passed_count": 2,
+    "failed_count": 0
+  },
+  "warnings": [],
+  "errors": []
+}

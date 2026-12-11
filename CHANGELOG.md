@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: v0.1.8 audit contracts, browser-safe ports, and Gate 3 decision log (2026-12-10)
+
+- Froze the two governing JSON Schema 2020-12 audit contracts in `spec/execution-record.schema.json` (terminal receipts for `import`, `replay`, `crosswalk-import`, `export`, and `stack-build`, distinguishing `outputs.state: "not_reached"` from `"recorded"` zero or partial writes) and `spec/package-manifest.schema.json` (`package_kind: "release" | "audit-snapshot"` with safe relative artifact paths, detached signature metadata over canonical UTF-8 manifest bytes, and manifest/signature exclusion from payload inventory).
+- Extended `spec/tier1.schema.json` additively (SchemaVer 1.10.0) with optional `_crosswalker.execution_id` while keeping required keys unchanged so legacy Tier 1 notes continue validating unchanged, and updated `spec/README.md` to list both audit contracts.
+- Added browser-safe TypeScript contracts, deterministic canonical UTF-8 JSON codecs (`canonicalJsonString`, `canonicalJsonBytes`), safe relative-path and duplicate-path checks, AJV schema validators, and DI port interfaces (`ExecutionStorePort`, `ByteReaderPort`, `ClockPort`, `ExecutionIdGeneratorPort`, `SignerPort`, `VerifierPort` returning separate `inventory_intact`, `signature_valid`, and `signer_trusted` verdicts) in `src/audit/contracts/` with unit tests and fixture vectors in `tests/audit/`.
+- Recorded the ratified Gate 3 decisions (D7, default receipts and isolated stack rule, D8 opt-in Git and signing with no persisted keys in Obsidian or OpenClast, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) in `docs/src/content/docs/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification.mdx` and linked it from the v0.1.8 milestone page. Runtime execution producers, package builders, signing crypto, and UI/CLI commands remain for follow-up PRs.
+
 ### Added: preview a stack build and download a separate vault (2026-12-10)
 
 - In **Set up a framework stack**, open a `.stack.json` file and choose **Preview build**. Match full input paths under folders you choose, or select or drop a file for one named input. The checklist includes recipe and license files.

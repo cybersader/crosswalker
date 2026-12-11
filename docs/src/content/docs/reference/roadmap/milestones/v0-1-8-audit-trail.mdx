@@ -13,9 +13,9 @@ Make every run inspectable before adding stronger attestation around it. The pri
 
 ## Status
 
-📋 Planning
+🚧 In progress (PR 1 of 4: contracts frozen; runtime, signing, and UI/CLI unbuilt)
 
-**Status last verified:** 2026-09-05 — scoped to planning state and artifact boundaries at commit `30aee63b`: the milestone hub still marks v0.1.8 as Planning, `spec/README.md` states that neither the Execution Record nor Package Manifest contract is defined yet, and no `src/audit/` implementation directory exists. The scope below is a proposal; no run-history, signing, package-inspection, or other UI/runtime behavior is claimed or verified.
+**Status last verified:** 2026-12-10 — Gate 3 (D7, D8, default receipt path and isolated stack rule, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) was ratified in the [Gate 3 ratification log](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/). PR 1 froze `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, the additive optional `_crosswalker.execution_id` field on `spec/tier1.schema.json`, and browser-safe codecs, validators, fixtures, and DI ports in `src/audit/contracts/`. Execution producers (PR 2), package builders and signing/verification crypto (PR 3), and UI/CLI commands or logging hardening (PR 4) are not yet implemented.
 
 ## Dependencies
 
@@ -43,7 +43,7 @@ Make every run inspectable before adding stronger attestation around it. The pri
 
 ### Execution Record first
 
-- [ ] Define and validate the versioned Execution Record contract; keep it distinct from per-note `_crosswalker` provenance, debug logs, and Package Manifests
+- [x] Define and validate the versioned Execution Record contract (`spec/execution-record.schema.json`, `src/audit/contracts/`); keep it distinct from per-note `_crosswalker` provenance, debug logs, and Package Manifests
 - [ ] Write exactly one terminal record for success, failure, or cancellation through both UI and programmatic run paths
 - [ ] Correlate output notes, validation results, warnings, and durable log events by execution ID
 - [ ] Add run-history browse/filter/inspect/export UI
@@ -59,7 +59,7 @@ Make every run inspectable before adding stronger attestation around it. The pri
 
 ### Package Manifest separately
 
-- [ ] Define the versioned Package Manifest contract and canonical vault path independently from the Execution Record contract
+- [x] Define the versioned Package Manifest contract (`spec/package-manifest.schema.json`, `package_kind: "release" | "audit-snapshot"`) independently from the Execution Record contract
 - [ ] Inventory every distributed artifact with role, identity/version, path, byte hash, dependencies, provenance/license, and optional execution-record reference
 - [ ] Verify inventory completeness and hashes before signing, exporting, or installing a package
 - [ ] Add package inspect/verify/export UI and equivalent programmatic APIs
@@ -98,9 +98,9 @@ Make every run inspectable before adding stronger attestation around it. The pri
 
 ## Open questions
 
-- [ ] Canonical vault paths and retention policy for Execution Records and Package Manifests
+- [x] Canonical vault paths and retention policy for Execution Records — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): default bound runs write `_crosswalker/executions/<execution-id>.json` (kept after set deletion, no automatic expiry, no source-file copies); isolated stack builds select a separate receipt destination before execution
 - [ ] Do we shell out to system git, or use a JS library? `simple-git` exists but adds a dependency
-- [ ] Key management UX — file reference vs. OS credential store; choose a portable v0.1 floor without storing private key material in manifests or logs
+- [x] Key management policy floor — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): opt-in only; `cw` may read an external key file; Obsidian and OpenClast use per-operation explicitly selected keys only and never persist private keys in vault files, settings, or logs
 - [ ] FRE 902(13) PDF — fully programmatic via `pdf-lib`, or a templated approach?
 
 ## Related
@@ -119,6 +119,7 @@ Make every run inspectable before adding stronger attestation around it. The pri
 - [Decisions](/crosswalker/agent-context/decisions/)
 
 **Design decisions (synthesis logs):**
+- [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/) — D7 (`package_kind: "audit-snapshot"`), default receipts and isolated stack rule, D8 opt-in Git/signing, WebCrypto Ed25519 + strict fallback strategy
 - [Direction research wave (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-direction-research-wave-and-roadmap-reshape/) — Ch 08 synthesis lives here; audit-trail tenability call
 - [v0.1 stack pivot §8 (audit trail floor)](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
 - [Direction third-wave architectural shifts (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-direction-third-wave-architectural-shifts/) — T1/T2/T3 model emerges

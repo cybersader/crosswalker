@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "execution_id": "exec-019b0a14-8d2e-7b10-a111-4c5d6e7f8091",
+  "operation": "replay",
+  "status": "partial",
+  "started_at": "2026-12-10T18:02:00.000Z",
+  "finished_at": "2026-12-10T18:02:04.120Z",
+  "producer": {
+    "kind": "plugin-engine",
+    "name": "crosswalker-plugin",
+    "version": "0.1.7"
+  },
+  "inputs": [
+    {
+      "role": "source",
+      "label": "nist-mini-v2.xlsx",
+      "sha256": "sha256-9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d8f3c0e6b",
+      "byte_length": 18432,
+      "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "selectors": {
+        "format": "xlsx",
+        "sheet": "Controls",
+        "header_row": 1
+      }
+    }
+  ],
+  "recipe": {
+    "id": "nist-800-53-linked",
+    "recipe_document_digest": "sha256-7f3c0e6b9a5d2f7c1e3a2c7e8b9d4f1c0e6b8a5d3f7c1e9b4a8d6f2c5e7b1a4d",
+    "source": "vault"
+  },
+  "import_set_id": "iset-a1b2c3",
+  "destination": "Frameworks/NIST-mini",
+  "write_policy": {
+    "overwrite_mode": "replace",
+    "target_kind": "active-vault",
+    "receipt_destination": "vault-executions",
+    "source_copy": "none"
+  },
+  "outputs": {
+    "state": "recorded",
+    "items": [
+      {
+        "path": "Frameworks/NIST-mini/AC/AC-2.md",
+        "action": "updated",
+        "sha256": "sha256-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "previous_sha256": "sha256-bdfd9a8e3c0f7b2d5a8c1e4f6b9d2c5e8a1f4d7c0e3b6a9d2f5c8e1b4a7d0f3c",
+        "byte_length": 1200,
+        "curie": "nist:AC-2",
+        "kind": "concept-note"
+      },
+      {
+        "path": "Frameworks/NIST-mini/AC/AC-99-retired.md",
+        "action": "deleted",
+        "previous_sha256": "sha256-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "curie": "nist:AC-99",
+        "kind": "concept-note"
+      }
+    ]
+  },
+  "validation": {
+    "status": "failed",
+    "checked_count": 3,
+    "passed_count": 2,
+    "failed_count": 1,
+    "warning_count": 1,
+    "schema_ids": [
+      "https://crosswalker.dev/spec/tier1.schema.json"
+    ]
+  },
+  "warnings": [
+    {
+      "code": "SOURCE_DRIFT_DETECTED",
+      "message": "Input bytes differ from the previous run bound to iset-a1b2c3.",
+      "stage": "parse"
+    }
+  ],
+  "errors": [
+    {
+      "code": "TIER1_INVALID_CURIE",
+      "message": "Row 14 declared an invalid CURIE outside the allowed charset.",
+      "path": "Frameworks/NIST-mini/AC/AC-14.md",
+      "row": 14,
+      "stage": "validate"
+    }
+  ]
+}
