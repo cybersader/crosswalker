@@ -101,7 +101,7 @@ class ImportStackModal extends Modal {
 	constructor(app: App, private plugin: CrosswalkerPlugin, private changed: () => void) { super(app); }
 	onOpen(): void {
 		this.contentEl.createEl('h2', { text: 'Import a stack' });
-		this.contentEl.createEl('p', { text: 'Paste an exported stack definition or choose its JSON file. Vault-specific run history is not imported.' });
+		this.contentEl.createEl('p', { text: 'Paste an exported legacy stack preset definition or choose its JSON file. Vault-specific run history is not imported. Open portable v0 .stack.json build files with "Open build file" inside "Set up a framework stack".' });
 		const picker = this.contentEl.createEl('input', { type: 'file', attr: { accept: '.json', 'aria-label': 'Choose stack JSON' } });
 		const input = this.contentEl.createEl('textarea', { attr: { 'aria-label': 'Stack JSON', rows: '8' } });
 		picker.addEventListener('change', () => { const file = picker.files?.[0]; if (file) void file.text().then((text) => { this.json = text; input.value = text; }); });
