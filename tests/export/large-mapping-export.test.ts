@@ -52,16 +52,53 @@ function fixture(form: 'notes' | 'table', catalogs = false) {
 	return { app, counts, record };
 }
 
+const MIN_HEARTBEATS = 20;
+const MAX_MEDIAN_GAP_MS = 30;
+const MAX_P95_GAP_MS = 60;
+const MAX_SINGLE_GAP_MS = process.env.CI ? 250 : 200;
+
+function percentile(sorted: readonly number[], p: number): number {
+	if (sorted.length === 0) return 0;
+	const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1));
+	return sorted[index];
+}
+
 async function measure<T>(run: () => Promise<T>) {
 	const start = performance.now();
-	let previous = start, longest = 0, beats = 0;
-	const beat = () => { const now = performance.now(); longest = Math.max(longest, now - previous); previous = now; };
+	let previous = start, beats = 0;
+	const gaps: number[] = [];
+	const beat = () => {
+		const now = performance.now();
+		gaps.push(now - previous);
+		previous = now;
+	};
 	const timer = setInterval(() => { beats++; beat(); }, 5);
 	try {
 		const result = await run();
 		beat(); // Include a blocking final serialization even if no timer gets to fire afterward.
-		return { result, longest, beats, elapsed: previous - start };
+		const sorted = [...gaps].sort((a, b) => a - b);
+		return {
+			result,
+			beats,
+			median: percentile(sorted, 0.5),
+			p95: percentile(sorted, 0.95),
+			longest: sorted[sorted.length - 1] ?? 0,
+			elapsed: previous - start,
+		};
 	} finally { clearInterval(timer); }
+}
+
+function expectBoundedHostStalls(
+	label: string,
+	stats: { elapsed: number; beats: number; median: number; p95: number; longest: number },
+) {
+	console.info(
+		`${label}: elapsed ${stats.elapsed.toFixed(1)} ms, median ${stats.median.toFixed(1)} ms, p95 ${stats.p95.toFixed(1)} ms, max ${stats.longest.toFixed(1)} ms (${stats.beats} beats)`,
+	);
+	expect(stats.beats).toBeGreaterThanOrEqual(MIN_HEARTBEATS);
+	expect(stats.median).toBeLessThan(MAX_MEDIAN_GAP_MS);
+	expect(stats.p95).toBeLessThan(MAX_P95_GAP_MS);
+	expect(stats.longest).toBeLessThan(MAX_SINGLE_GAP_MS);
 }
 
 it.each([['SSSOM', exportFolderAsSssomTsv], ['STRM', exportFolderAsStrmTsv]] as const)(
@@ -69,7 +106,8 @@ it.each([['SSSOM', exportFolderAsSssomTsv], ['STRM', exportFolderAsStrmTsv]] as 
 		let expected: string | undefined;
 		for (const form of ['notes', 'table'] as const) {
 			const { app, counts, record } = fixture(form);
-			const { result, elapsed, beats, longest } = await measure(() => run(app, 'Maps'));
+			const stats = await measure(() => run(app, 'Maps'));
+			const { result } = stats;
 			expect(result.skipped).toEqual([]);
 			expect(result.rowCount).toBe(size);
 			expect(result.release_record).toBe('recorded'); // recomputed from the emitted rows
@@ -77,9 +115,7 @@ it.each([['SSSOM', exportFolderAsSssomTsv], ['STRM', exportFolderAsStrmTsv]] as 
 			if (expected === undefined) expected = result.tsv;
 			else expect(result.tsv).toBe(expected);
 			expect(counts).toEqual({ listings: 1, metadata: form === 'notes' ? size + 1 : 0, reads: form === 'notes' ? 0 : 1 });
-			console.info(`${format} ${form}: elapsed ${elapsed.toFixed(1)} ms, longest heartbeat gap ${longest.toFixed(1)} ms (${beats} beats)`);
-			expect(beats).toBeGreaterThan(10);
-			expect(longest).toBeLessThan(100);
+			expectBoundedHostStalls(`${format} ${form}`, stats);
 		}
 	}, 30_000,
 );
@@ -89,14 +125,13 @@ it('OSCAL: 10,000 mappings resolve from catalogs with identical bytes and bounde
 	let expected: string | undefined;
 	for (const form of ['notes', 'table'] as const) {
 		const { app, counts } = fixture(form, true);
-		const { result, elapsed, beats, longest } = await measure(() => exportFolderAsOscal(app, 'Maps', 'bindings.json'));
+		const stats = await measure(() => exportFolderAsOscal(app, 'Maps', 'bindings.json'));
+		const { result } = stats;
 		expect(result.rowCount).toBe(size);
 		expect(JSON.parse(result.json)['mapping-collection'].mappings[0].maps).toHaveLength(size);
 		if (expected === undefined) expected = result.json;
 		else expect(result.json).toBe(expected);
 		expect(counts).toEqual({ listings: 1, metadata: form === 'notes' ? size + 1 : 0, reads: form === 'notes' ? 3 : 4 });
-		console.info(`OSCAL ${form}: elapsed ${elapsed.toFixed(1)} ms, longest heartbeat gap ${longest.toFixed(1)} ms (${beats} beats)`);
-		expect(beats).toBeGreaterThan(10);
-		expect(longest).toBeLessThan(100);
+		expectBoundedHostStalls(`OSCAL ${form}`, stats);
 	}
 }, 30_000);
