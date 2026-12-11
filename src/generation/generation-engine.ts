@@ -1154,7 +1154,7 @@ export async function generateNotes(
 						const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
 						const managedKeys = computeManagedKeys(noteData.frontmatter, userPreserve, declaredManagedKeys);
 						const previous = await readFrontmatterForRun(app, existingFile);
-						if (previous.state === 'ok') {
+						if (!enrichmentEnabled && previous.state === 'ok') {
 							const owned = recordedEngineParentKeys(previous.frontmatter);
 							if (owned.length > 0) managedKeys.add(ENGINE_MANAGED_KEYS);
 							for (const key of owned) managedKeys.add(key);
@@ -4000,7 +4000,7 @@ export async function generateFromRecipe(
 				const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
 				const managedKeys = computeManagedKeys(frontmatter, userPreserve, declaredManagedKeys);
 				const previous = await readFrontmatterForRun(app, existingFile);
-				if (previous.state === 'ok') {
+				if (!enrichmentEnabled && previous.state === 'ok') {
 					const owned = recordedEngineParentKeys(previous.frontmatter);
 					if (owned.length > 0) managedKeys.add(ENGINE_MANAGED_KEYS);
 					for (const key of owned) managedKeys.add(key);
@@ -5630,6 +5630,23 @@ async function applyEnrichment(
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 		}
 		await writeMergedNote(app, file, frontmatter, body, options.executionRecorder);
+	}
+
+	// Clean up stale engine-written parent keys on records that received no Pass 1.5 patch
+	// (because Pass 1 deferred engine parent-key ownership to Pass 1.5 so unchanged notes
+	// avoid redundant strip-and-restore disk writes and execution_id churn).
+	const declaredForCleanup = computeDeclaredManagedKeys(recipe.target.also_emit?.frontmatter);
+	for (const [path, record] of recordsByPath) {
+		if (!writePaths.has(path) || patchByPath.has(path)) continue;
+		const fm = record.frontmatter;
+		const staleOwned = recordedEngineParentKeys(fm).filter((key) => !declaredForCleanup.has(key));
+		if (staleOwned.length === 0 && !(ENGINE_MANAGED_KEYS in fm)) continue;
+		const file = app.vault.getAbstractFileByPath(normalizePath(path));
+		if (!(file instanceof TFile)) continue;
+		const cleaned: Record<string, unknown> = { ...fm };
+		for (const key of staleOwned) delete cleaned[key];
+		delete cleaned[ENGINE_MANAGED_KEYS];
+		await writeMergedNote(app, file, cleaned, record.body, options.executionRecorder);
 	}
 
 	// 2. Facet hub notes — create or merge, preserving user body prose + user keys.
