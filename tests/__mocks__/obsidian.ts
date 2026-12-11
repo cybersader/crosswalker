@@ -179,7 +179,11 @@ export function parseYaml(text: string): unknown {
   const parseScalar = (raw: string): unknown => {
     const t = raw.trim();
     if (t.startsWith('"') && t.endsWith('"') && t.length >= 2) {
-      return t.slice(1, -1).replace(/\\"/g, '"');
+      try {
+        return JSON.parse(t);
+      } catch {
+        return t.slice(1, -1).replace(/\\"/g, '"');
+      }
     }
     if (t === 'true') return true;
     if (t === 'false') return false;

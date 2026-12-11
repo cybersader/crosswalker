@@ -2818,10 +2818,27 @@ function formatYamlLine(key: string, value: any, indent: number): string {
 	return `${prefix}${key}: ${formatYamlValue(value)}`;
 }
 
+function hasYamlControlOrLineBreak(value: string): boolean {
+	for (let i = 0; i < value.length; i++) {
+		const code = value.charCodeAt(i);
+		if (code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029) {
+			return true;
+		}
+	}
+	return false;
+}
+
+function quoteYamlDoubleQuoted(value: string): string {
+	return JSON.stringify(value).replace(
+		/[\u007f-\u009f\u2028\u2029]/g,
+		(ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
+	);
+}
+
 /**
  * Format a YAML value (quote strings if needed)
  */
-function formatYamlValue(value: any): string {
+export function formatYamlValue(value: any): string {
 	if (typeof value === 'string') {
 		// Quote if contains special characters or looks like a number/boolean.
 		// Leading YAML-structural characters MUST be quoted: an unquoted
@@ -2834,11 +2851,14 @@ function formatYamlValue(value: any): string {
 			value.includes('"') ||
 			value.includes("'") ||
 			value.includes('\n') ||
+			value.includes('\r') ||
+			value.includes('\t') ||
+			value.includes('\\') ||
+			hasYamlControlOrLineBreak(value) ||
 			value.match(/^[0-9]/) ||
 			['true', 'false', 'yes', 'no', 'null'].includes(value.toLowerCase())
 		) {
-			// Use double quotes and escape internal quotes
-			return `"${value.replace(/"/g, '\\"')}"`;
+			return quoteYamlDoubleQuoted(value);
 		}
 		return value;
 	}

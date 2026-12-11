@@ -59,6 +59,7 @@ import type {
 } from './mapping/types';
 import { CROSSWALK_PREDICATES, CROSSWALK_PREDICATE_LABELS, toSourceRefs, isConstantRef } from './mapping/types';
 import { deriveFacetMemberships } from './mapping/facets';
+import { formatYamlValue } from '../generation/generation-engine';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
 import { isTier1CuriePrefix } from '../validation/validator';
 import { entriesByOntology, RECIPE_REGISTRY } from './recipe-registry';
@@ -3664,10 +3665,14 @@ export class MappingWorkbench {
 		const lines: string[] = ['---'];
 		for (const [k, v] of Object.entries(a.frontmatter)) {
 			if (k === 'curie') continue;
-			lines.push(`${k}: ${String(v)}`);
+			if (Array.isArray(v)) {
+				lines.push(`${k}: [${v.map((item) => formatYamlValue(item)).join(', ')}]`);
+			} else {
+				lines.push(`${k}: ${formatYamlValue(v)}`);
+			}
 		}
-		if (a.tags.length) lines.push(`tags: [${a.tags.join(', ')}]`);
-		if (a.aliases.length) lines.push(`aliases: [${a.aliases.join(', ')}]`);
+		if (a.tags.length) lines.push(`tags: [${a.tags.map((t) => formatYamlValue(t)).join(', ')}]`);
+		if (a.aliases.length) lines.push(`aliases: [${a.aliases.map((al) => formatYamlValue(al)).join(', ')}]`);
 		lines.push('---');
 		return lines.length > 2 ? lines.join('\n') : '';
 	}
