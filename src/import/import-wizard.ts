@@ -30,6 +30,7 @@ import {
 	buildConfigFromWizardState,
 	deriveIdSplitTemplates,
 	estimateOutput,
+	formatYamlValue,
 	slugifyForCurie,
 	GenerationOptions
 } from '../generation/generation-engine';
@@ -4087,11 +4088,7 @@ export class ImportFlow {
 			for (const fm of config.mapping.frontmatter) {
 				const value = row[fm.column];
 				if (value !== undefined && value !== null && value !== '') {
-					if (typeof value === 'string' && (value.includes(':') || value.includes('"'))) {
-						lines.push(`${fm.key}: "${value.replace(/"/g, '\\"')}"`);
-					} else {
-						lines.push(`${fm.key}: ${value}`);
-					}
+					lines.push(`${fm.key}: ${formatYamlValue(value)}`);
 				}
 			}
 		}
@@ -4102,7 +4099,7 @@ export class ImportFlow {
 				const value = row[link.column];
 				if (value && (link.location === 'frontmatter' || link.location === 'both')) {
 					const key = link.frontmatterKey || link.column;
-					lines.push(`${key}: "[[${value}]]"`);
+					lines.push(`${key}: ${formatYamlValue(`[[${String(value)}]]`)}`);
 				}
 			}
 		}
