@@ -971,6 +971,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 	private renderAdvanced(root: HTMLElement): void {
 		const details = root.createEl('details', { cls: 'crosswalker-settings-advanced' });
+		details.open = true;
 		const summary = details.createEl('summary', { cls: 'crosswalker-settings-advanced-summary' });
 		const ico = summary.createSpan({ cls: 'crosswalker-settings-advanced-ico' });
 		setIcon(ico, 'chevron-right');

@@ -540,6 +540,7 @@ export class PackageInspectorModal extends Modal {
 		const exportRow = new Setting(root)
 			.setName('Manifest and certification draft')
 			.setDesc('Export the canonical manifest JSON or derive an FRE 902(13) certification draft from verified evidence.');
+		exportRow.settingEl.addClass('crosswalker-audit-export-setting');
 
 		exportRow.addButton((btn) =>
 			btn.setButtonText('Export manifest JSON').onClick(() => {
@@ -611,8 +612,15 @@ export class PackageInspectorModal extends Modal {
 	private renderAxis(parent: HTMLElement, label: string, ok: boolean, status: string): void {
 		const row = parent.createDiv({ cls: 'crosswalker-audit-axis' });
 		row.createSpan({ cls: 'crosswalker-audit-axis-label', text: label });
+		const isErrorStatus = !ok && (
+			status === 'corrupted'
+			|| status === 'invalid'
+			|| status === 'missing_manifest'
+			|| status === 'tampered'
+		);
+		const stateCls = ok ? 'is-ok' : (isErrorStatus ? 'is-error' : 'is-not-ok');
 		row.createSpan({
-			cls: 'crosswalker-audit-axis-val ' + (ok ? 'is-ok' : 'is-not-ok'),
+			cls: `crosswalker-audit-axis-val ${stateCls}`,
 			text: `${ok ? 'Yes' : 'No'} (${status})`,
 		});
 	}
@@ -714,7 +722,9 @@ export class PackageInspectorModal extends Modal {
 					}),
 			);
 
-		new Setting(root).setName(`Execution receipts (${this.selectedExecutionIds.size} selected)`).setHeading();
+		const execHeading = new Setting(root)
+			.setName(`Execution receipts (${this.selectedExecutionIds.size} selected)`)
+			.setHeading();
 		if (this.availableExecutions.length === 0) {
 			root.createEl('p', {
 				cls: 'crosswalker-audit-subtitle',
@@ -729,6 +739,7 @@ export class PackageInspectorModal extends Modal {
 				cb.addEventListener('change', () => {
 					if (cb.checked) this.selectedExecutionIds.add(item.execution_id);
 					else this.selectedExecutionIds.delete(item.execution_id);
+					execHeading.setName(`Execution receipts (${this.selectedExecutionIds.size} selected)`);
 				});
 				label.createSpan({
 					text: `${item.execution_id} (${item.operation}, ${item.status}, ${item.finished_at})`,

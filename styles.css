@@ -3893,7 +3893,36 @@
    ========================================================================== */
 
 .crosswalker-audit-modal {
-	width: min(880px, 92vw);
+	width: min(920px, 92vw);
+	max-height: 86vh;
+	display: flex;
+	flex-direction: column;
+}
+
+.crosswalker-audit-modal .modal-content {
+	overflow-y: auto;
+	flex: 1 1 auto;
+}
+
+.crosswalker-audit-modal .mono {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+}
+
+.crosswalker-audit-modal .setting-item-heading {
+	border-top: none;
+	padding: 6px 0 4px;
+	margin-top: 10px;
+}
+
+.crosswalker-audit-modal .setting-item-heading .setting-item-info {
+	margin-inline-start: 0;
+	padding-inline-start: 0;
+}
+
+.crosswalker-audit-detail > .setting-item-heading:first-child {
+	margin-top: 0;
+	padding-top: 0;
 }
 
 .crosswalker-audit-subtitle {
@@ -3923,14 +3952,28 @@
 
 .crosswalker-audit-filters {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-	gap: 8px;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 12px 20px;
+	align-items: center;
 	margin-bottom: 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.crosswalker-audit-modal .modal-content .crosswalker-audit-filters .setting-item,
+.crosswalker-audit-modal .modal-content .crosswalker-audit-filters .setting-item:first-child,
+.crosswalker-audit-modal .modal-content .crosswalker-audit-filters .setting-item:last-child,
+.crosswalker-audit-modal .modal-content .crosswalker-audit-filters .setting-item + .setting-item {
+	border-top: none;
+	padding-top: 0;
+	padding-bottom: 0;
+	margin-top: 0;
+	margin-bottom: 0;
 }
 
 .crosswalker-audit-split {
 	display: grid;
-	grid-template-columns: minmax(220px, 280px) 1fr;
+	grid-template-columns: minmax(250px, 300px) 1fr;
 	gap: 16px;
 	align-items: start;
 }
@@ -3938,8 +3981,8 @@
 .crosswalker-audit-list {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	max-height: 460px;
+	gap: 8px;
+	max-height: 480px;
 	overflow-y: auto;
 	padding-right: 4px;
 }
@@ -3948,14 +3991,23 @@
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: 2px;
+	gap: 4px;
 	width: 100%;
-	padding: 8px 10px;
+	height: auto;
+	min-height: 0;
+	padding: 10px 12px;
 	text-align: left;
+	white-space: normal;
+	line-height: 1.35;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
 	background: var(--background-secondary);
+	box-shadow: none;
 	cursor: pointer;
+}
+
+.crosswalker-audit-row:hover {
+	background: var(--background-modifier-hover);
 }
 
 .crosswalker-audit-row.is-selected {
@@ -3966,6 +4018,8 @@
 .crosswalker-audit-row-head {
 	display: flex;
 	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
 	width: 100%;
 	font-size: var(--font-ui-small);
 	font-weight: 600;
@@ -3975,6 +4029,7 @@
 	padding: 1px 6px;
 	border-radius: var(--radius-s);
 	font-size: var(--font-ui-smaller);
+	flex-shrink: 0;
 }
 
 .crosswalker-audit-badge.status-succeeded {
@@ -3998,23 +4053,24 @@
 }
 
 .crosswalker-audit-detail {
-	max-height: 460px;
+	max-height: 480px;
 	overflow-y: auto;
-	padding-left: 8px;
+	padding-left: 16px;
+	padding-right: 6px;
 	border-left: 1px solid var(--background-modifier-border);
 }
 
 .crosswalker-audit-kv-grid {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
+	gap: 5px;
 	margin-bottom: 10px;
 }
 
 .crosswalker-audit-kv-row {
 	display: grid;
 	grid-template-columns: 160px 1fr;
-	gap: 8px;
+	gap: 10px;
 	font-size: var(--font-ui-small);
 }
 
@@ -4052,11 +4108,33 @@
 	background: var(--background-secondary);
 }
 
+.crosswalker-audit-export-setting {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+}
+
+.crosswalker-audit-export-setting .setting-item-info {
+	padding-right: 0;
+	margin-right: 0;
+}
+
+.crosswalker-audit-export-setting .setting-item-control {
+	justify-content: flex-start;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .crosswalker-audit-dropzone {
 	padding: 12px 14px;
 	border: 1px dashed var(--background-modifier-border-hover);
 	border-radius: var(--radius-m);
 	margin-bottom: 12px;
+}
+
+.crosswalker-audit-dropzone .setting-item {
+	border-top: none;
+	padding-bottom: 0;
 }
 
 .crosswalker-audit-dropzone.is-dragover {
@@ -4101,6 +4179,10 @@
 
 .crosswalker-audit-axis-val.is-not-ok {
 	color: var(--text-warning);
+}
+
+.crosswalker-audit-axis-val.is-error {
+	color: var(--text-error);
 }
 
 .crosswalker-audit-posture {

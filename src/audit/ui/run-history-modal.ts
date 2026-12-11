@@ -284,6 +284,7 @@ export class RunHistoryModal extends Modal {
 					? 'Copy canonical JSON, download the receipt file, or copy a deterministic Git commit summary.'
 					: 'Copy canonical JSON or download the receipt file. Enable Git commit summaries under Settings > Advanced > Audit and attestation to copy commit summaries.',
 			);
+		actions.settingEl.addClass('crosswalker-audit-export-setting');
 
 		actions.addButton((btn) =>
 			btn.setButtonText('Copy JSON').onClick(() => {
