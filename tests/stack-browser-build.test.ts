@@ -1,6 +1,5 @@
 /** @jest-environment node */
 import { buildSync } from 'esbuild';
-import { dump } from 'js-yaml';
 import { strFromU8, unzipSync } from 'fflate';
 import { buildStackDownload, resolveStackInputs, type InputChoices, type StackInputFile } from '../src/import/stack/stack-browser-build';
 import { planStackBuild, type StackFile, type StackStep } from '../src/import/stack/stack-file-contract';
@@ -12,7 +11,7 @@ const stack = (steps: StackStep[], requires: string[] = []): StackFile => ({ sta
 const file = (path: string, content = path): StackInputFile => ({ path, text: () => Promise.resolve(content), available: () => true });
 const choices = (): InputChoices => ({ folders: {}, files: new Map() });
 const none = () => undefined;
-const run = (doc: StackFile, inputs = choices(), lookup: (path: string) => StackInputFile | undefined = none, signal = new AbortController().signal) => buildStackDownload(planStackBuild(doc), inputs, lookup, signal, dump);
+const run = (doc: StackFile, inputs = choices(), lookup: (path: string) => StackInputFile | undefined = none, signal = new AbortController().signal) => buildStackDownload(planStackBuild(doc), inputs, lookup, signal);
 const contents = async (blob: Blob) => Object.fromEntries(Object.entries(unzipSync(new Uint8Array(await blob.arrayBuffer()))).map(([k, v]) => [k, strFromU8(v)]));
 
 describe('named stack input checklist', () => {

@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import * as yaml from 'js-yaml';
 import { setStackFields, stackNoteText } from '../../src/import/stack/stack-note-text';
 import { parseSssomTsv } from '../../src/import/sssom-parser';
 import {
@@ -111,8 +110,6 @@ function cw(out: string, args: string[]) {
 function emit(text: string, log: (line: string) => void) {
 	if (text) log(text.replace(/\n$/, ''));
 }
-
-const dump = (fields: Record<string, unknown>) => yaml.dump(fields, { quotingType: '"', lineWidth: -1 });
 
 /** Run an ordered build. Import steps still go through the public command line. */
 export function buildStack(options: BuildOptions, io: Io): number {
@@ -231,12 +228,12 @@ export function buildStack(options: BuildOptions, io: Io): number {
 					runDerived(unit.steps);
 					break;
 				case 'note':
-					write(unit.step.path, stackNoteText(unit.step, dump));
+					write(unit.step.path, stackNoteText(unit.step));
 					break;
 				case 'set-fields':
 					for (const target of unit.targetPaths) {
 						const file = path.join(out, target);
-						write(target, setStackFields(target, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined, unit.step.fields, dump));
+						write(target, setStackFields(target, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined, unit.step.fields));
 					}
 					break;
 				case 'license':

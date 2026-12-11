@@ -5,7 +5,7 @@ import {
 	assertRelativeStackPath, checkPublicFolder, checkPublicSource, renderLicenseFiles, renderStartHereLines,
 	StackFileError, type PlannedStackStep, type StackBuildPlan, type StackInputItem, type StackInputRoot,
 } from './stack-file-contract';
-import { setStackFields, stackNoteText, type FieldsYaml } from './stack-note-text';
+import { serializeStackFieldsYaml, setStackFields, stackNoteText, type FieldsYaml } from './stack-note-text';
 
 /** Read capability only. A device file is never staged in the active vault. */
 export interface StackInputFile {
@@ -52,7 +52,7 @@ export function needsCli(step: PlannedStackStep): boolean {
 }
 
 /** No output-directory parameter, no vault writer: every run starts with an empty archive. */
-export async function buildStackDownload(plan: StackBuildPlan, choices: InputChoices, lookup: (path: string) => StackInputFile | undefined, signal: AbortSignal, fieldsYaml: FieldsYaml): Promise<Blob> {
+export async function buildStackDownload(plan: StackBuildPlan, choices: InputChoices, lookup: (path: string) => StackInputFile | undefined, signal: AbortSignal, fieldsYaml: FieldsYaml = serializeStackFieldsYaml): Promise<Blob> {
 	const checkCancelled = () => {
 		if (signal.aborted) throw new StackFileError('Build cancelled. Nothing was downloaded.');
 	};

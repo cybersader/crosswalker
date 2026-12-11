@@ -11,7 +11,7 @@ Every user action the plugin performs on a vault must also be reachable from `cw
 
 **Status last verified:** 2026-10-30 — verified against `src/main.ts` command registrations, `cli/crosswalker.ts` dispatch, the import wizard, settings, recipe library, mapping review and evidence editor; inventory recorded in `tools/parity/capabilities.ts`.
 
-**Stack build coverage last verified:** 2026-11-18 against `tools/parity/capabilities.ts`, `cli/crosswalker.ts` and the [stack build command](/crosswalker/reference/commands/#build-a-vault-from-a-stack-file).
+**Stack build coverage last verified:** 2026-12-10 against `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `src/import/stack/stack-browser-build.ts`, `tests/cli/stack-ui-parity.test.ts` and the [stack build command](/crosswalker/reference/commands/#build-a-vault-from-a-stack-file).
 
 The UI stays primary. Wizard steps, previews, pickers and navigation need no command line twin; the vault action they produce does. A script, an agent, CI and a person should be able to use the same engine for the [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/). This makes [schema-as-primitive](/crosswalker/concepts/etl-and-import/) practical without maintaining a second implementation. The [decision record](/crosswalker/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/) captures the owner's direction.
 
@@ -21,14 +21,15 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 
 {/* parity:generated:start */}
 
-52 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 11; map: 6; query: 10; share: 7; maintain: 18. Gaps: CLI 36; UI 2 (source: tools/parity/capabilities.ts).
+53 capabilities (source: tools/parity/capabilities.ts).
+Stages: import: 12; map: 6; query: 10; share: 7; maintain: 18. Gaps: CLI 36; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
 | import | Import structured source data with a recipe (import-data) | Import wizard; Command: import-structured-data | cw import --source --recipe --destination | Covered |
 | import | Install a framework stack (setup-stack) | Stack setup; Command: set-up-framework-stack | Missing | CLI: The stack file command builds a separate vault; it does not install the guided stack into an existing vault. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
-| import | Build a vault from a stack file (build-stack-file) | Missing | cw stack build --file --sources-dir | UI: The plugin’s stack setup cannot save or load a stack file yet. Plan: Stack files slice 2: save and load from Set up a framework stack. |
+| import | Build a separate vault from a stack file with note, field, license, query, welcome and graph steps (build-stack-file-portable) | Stack setup &gt; Open build file &gt; Preview build &gt; Build and download | cw stack build --file --sources-dir | Covered |
+| import | Build a full vault from a stack file including import, derived-mappings and report steps (build-stack-file) | Missing | cw stack build --file --sources-dir | UI: Stack setup can open, save, preview and download byte-identical isolated vaults for note, set-fields, license, query, start-here and graph steps, but import, derived-mappings and report steps remain command line only. Plan: Extend browser stack builds to run import, derived-mappings and report steps, or run full import stacks with cw stack build (reference/commands). |
 | import | Find framework sources already in the vault (find-sources) | Vault source scan; Command: find-vault-sources | Missing | CLI: CLI requires an explicit source, with no discovery scan. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | import | Import bundled developer test data (bundled-fixture) | Command: import-bundled-fixture | Missing | CLI: Developer fixture shortcut has no CLI equivalent. Plan: Not planned: developer-only shortcut; cw import takes explicit source files and recipes. |
 | import | List built-in import recipes (recipes-built-in) | Import recipes &gt; Built-in recipes | cw recipes | Covered |
