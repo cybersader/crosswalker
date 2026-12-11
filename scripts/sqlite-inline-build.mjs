@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, basename, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import esbuild from 'esbuild';
 import ts from 'typescript';
 
 export const SQLITE_WASM_VIRTUAL_ID = 'virtual:sqlite3-wasm-base64';
@@ -62,13 +64,41 @@ function readRequiredAsset(path, label) {
 }
 
 /**
+ * Deterministically gzip-compress sqlite3.wasm at level 9 with fixed RFC 1952
+ * MTIME (0) and OS (255 = unknown) header bytes so builds across hosts are
+ * byte-identical.
+ */
+export function compressSqliteWasm(wasmBytes) {
+	const compressed = Buffer.from(gzipSync(wasmBytes, { level: 9 }));
+	compressed[4] = 0;
+	compressed[5] = 0;
+	compressed[6] = 0;
+	compressed[7] = 0;
+	compressed[9] = 0xff;
+	return compressed;
+}
+
+/**
+ * Deterministically minify @sqlite.org/sqlite-wasm/dist/index.mjs as ES2020 ESM.
+ */
+export function minifySqliteMjs(mjsText) {
+	return esbuild.transformSync(mjsText, {
+		loader: 'js',
+		format: 'esm',
+		target: 'es2020',
+		minify: true,
+	}).code;
+}
+
+/**
  * One narrowly scoped esbuild plugin for the virtual SQLite asset modules and
  * the Tier 2 Worker program text (W2, 2026-10-03). The Worker program is
  * bundled on its own (ESM, browser, no Obsidian) and embedded as a string, so
  * the plugin still ships only main.js, manifest.json and styles.css.
  */
-export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAssets()) {
+export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAssets(), options = {}) {
 	const workerSourcePath = assets.workerSourcePath ?? DEFAULT_WORKER_SOURCE;
+	const minifyWorker = options.minifyWorker ?? true;
 	return {
 		name: 'crosswalker-inline-sqlite-assets',
 		setup(build) {
@@ -84,6 +114,7 @@ export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAsse
 					format: 'esm',
 					platform: 'browser',
 					target: 'es2020',
+					minify: minifyWorker,
 					metafile: true,
 					logLevel: 'silent',
 				});
@@ -103,7 +134,8 @@ export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAsse
 				namespace: MJS_NAMESPACE,
 			}));
 			build.onLoad({ filter: /.*/, namespace: WASM_NAMESPACE }, (args) => {
-				const payload = readRequiredAsset(args.path, 'sqlite3.wasm').toString('base64');
+				const wasmBytes = readRequiredAsset(args.path, 'sqlite3.wasm');
+				const payload = compressSqliteWasm(wasmBytes).toString('base64');
 				return {
 					contents: `export default ${JSON.stringify({ cwSqliteAsset: 'wasm-base64', payload })};`,
 					loader: 'js',
@@ -111,7 +143,8 @@ export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAsse
 				};
 			});
 			build.onLoad({ filter: /.*/, namespace: MJS_NAMESPACE }, (args) => {
-				const payload = readRequiredAsset(args.path, 'dist/index.mjs').toString('utf8');
+				const sourceMjs = readRequiredAsset(args.path, 'dist/index.mjs').toString('utf8');
+				const payload = minifySqliteMjs(sourceMjs);
 				return {
 					contents: `export default ${JSON.stringify({ cwSqliteAsset: 'mjs-text', payload })};`,
 					loader: 'js',
@@ -127,12 +160,16 @@ function propertyNameText(name) {
 	return null;
 }
 
-function extractEmbeddedAssetLiterals(bundlePath, sourceText) {
+function parseBundleSource(bundlePath, sourceText) {
 	const source = ts.createSourceFile(bundlePath, sourceText, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
 	if (source.parseDiagnostics.length > 0) {
 		const diagnostic = source.parseDiagnostics[0];
 		fail(`main.js could not be parsed as JavaScript: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`);
 	}
+	return source;
+}
+
+function extractEmbeddedAssetLiterals(source) {
 	const found = new Map(ASSET_KINDS.map((kind) => [kind, []]));
 	const visit = (node) => {
 		if (ts.isObjectLiteralExpression(node)) {
@@ -175,6 +212,17 @@ function decodeCanonicalBase64(payload) {
 	const bytes = Buffer.from(payload, 'base64');
 	if (bytes.toString('base64') !== payload) fail('wasm-base64 payload changed during decoding');
 	return bytes;
+}
+
+function decompressEmbeddedWasm(compressedBytes) {
+	if (compressedBytes.length < 2 || compressedBytes[0] !== 0x1f || compressedBytes[1] !== 0x8b) {
+		fail('wasm-base64 payload must be gzip-compressed');
+	}
+	try {
+		return gunzipSync(compressedBytes);
+	} catch (error) {
+		fail(`wasm-base64 payload could not be gunzipped: ${error instanceof Error ? error.message : String(error)}`);
+	}
 }
 
 function assertExactBytes(label, actual, expected) {
@@ -231,8 +279,7 @@ function assertMetafileContract(metafile, bundlePath, assets) {
  * Worker program: it carries the protocol sentinel and reaches for no Obsidian
  * module (a Worker has no Obsidian API; such an import would fail at start).
  */
-function verifyEmbeddedWorkerText(bundlePath, sourceText) {
-	const source = ts.createSourceFile(bundlePath, sourceText, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+function verifyEmbeddedWorkerText(source) {
 	const found = [];
 	const visit = (node) => {
 		if (ts.isObjectLiteralExpression(node)) {
@@ -271,24 +318,27 @@ function verifyEmbeddedWorkerText(bundlePath, sourceText) {
  */
 export function verifyInlineSqliteBundle({ bundlePath, metafile, assets = resolveSqlitePackageAssets(), print = console.log, requireWorkerText = false }) {
 	const bundleBytes = readFileSync(bundlePath);
-	const literals = extractEmbeddedAssetLiterals(bundlePath, bundleBytes.toString('utf8'));
-	const worker = requireWorkerText ? verifyEmbeddedWorkerText(bundlePath, bundleBytes.toString('utf8')) : null;
+	const source = parseBundleSource(bundlePath, bundleBytes.toString('utf8'));
+	const literals = extractEmbeddedAssetLiterals(source);
+	const worker = requireWorkerText ? verifyEmbeddedWorkerText(source) : null;
 	const sourceWasm = readRequiredAsset(assets.wasmPath, 'sqlite3.wasm');
 	const sourceMjs = readRequiredAsset(assets.mjsPath, 'dist/index.mjs');
-	const embeddedWasm = decodeCanonicalBase64(literals.wasmBase64);
+	const expectedMjs = Buffer.from(minifySqliteMjs(sourceMjs.toString('utf8')), 'utf8');
+	const compressedWasm = decodeCanonicalBase64(literals.wasmBase64);
+	const embeddedWasm = decompressEmbeddedWasm(compressedWasm);
 	const embeddedMjs = Buffer.from(literals.mjsText, 'utf8');
 	const wasm = assertExactBytes('sqlite3.wasm', embeddedWasm, sourceWasm);
-	const mjs = assertExactBytes('dist/index.mjs', embeddedMjs, sourceMjs);
+	const mjs = assertExactBytes('dist/index.mjs', embeddedMjs, expectedMjs);
 	assertMetafileContract(metafile, bundlePath, assets);
 	const report = {
 		packageVersion: assets.packageVersion,
-		wasm,
+		wasm: { ...wasm, compressedLength: compressedWasm.length },
 		mjs,
 		worker,
 		bundle: { length: bundleBytes.length, sha256: sha256(bundleBytes) },
 	};
 	print(`[crosswalker sqlite verify] package @sqlite.org/sqlite-wasm ${report.packageVersion}`);
-	print(`[crosswalker sqlite verify] sqlite3.wasm ${wasm.length} bytes sha256=${wasm.sha256}`);
+	print(`[crosswalker sqlite verify] sqlite3.wasm ${wasm.length} bytes sha256=${wasm.sha256} (gzip ${compressedWasm.length} bytes)`);
 	print(`[crosswalker sqlite verify] dist/index.mjs ${mjs.length} bytes sha256=${mjs.sha256}`);
 	if (worker) print(`[crosswalker sqlite verify] tier2 worker text ${worker.length} bytes sha256=${worker.sha256}`);
 	print(`[crosswalker sqlite verify] main.js ${report.bundle.length} bytes sha256=${report.bundle.sha256}`);
