@@ -142,8 +142,17 @@ function inferVaultArtifactRole(
 	return { role: 'asset' };
 }
 
+export interface PackageInspectorModalOptions {
+	/**
+	 * Opt-in Gate 3 D8 setting governing whether detached Ed25519 signing
+	 * controls are enabled on the Create tab. Defaults to `false`.
+	 */
+	enablePackageSigning?: boolean;
+}
+
 export class PackageInspectorModal extends Modal {
 	private activeTab: PackageModalTab;
+	private readonly signingAllowedBySettings: boolean;
 
 	// Inspect tab state
 	private loadedZipName = '';
@@ -155,6 +164,8 @@ export class PackageInspectorModal extends Modal {
 	private verifyResult: VerifyPackageZipResult | null = null;
 	private inspectError = '';
 	private inspecting = false;
+	private loadRequestSeq = 0;
+	private verifyRequestSeq = 0;
 
 	// Create tab state
 	private packageId = 'vault-package';
@@ -177,9 +188,14 @@ export class PackageInspectorModal extends Modal {
 
 	private readonly store: VaultExecutionStore;
 
-	constructor(app: App, initialTab: PackageModalTab = 'inspect') {
+	constructor(
+		app: App,
+		initialTab: PackageModalTab = 'inspect',
+		options: PackageInspectorModalOptions = {},
+	) {
 		super(app);
 		this.activeTab = initialTab;
+		this.signingAllowedBySettings = options.enablePackageSigning === true;
 		this.store = new VaultExecutionStore(createObsidianVaultExecutionAdapter(app.vault));
 	}
 
@@ -369,31 +385,48 @@ export class PackageInspectorModal extends Modal {
 	}
 
 	private async loadZipFile(file: File): Promise<void> {
+		const loadSeq = ++this.loadRequestSeq;
+		// Invalidate any in-flight verification immediately so stale verdicts never render under the new file.
+		this.verifyRequestSeq += 1;
 		this.loadedZipName = file.name;
+		this.loadedZipBytes = null;
+		this.verifyResult = null;
 		this.inspectError = '';
+		this.inspecting = true;
+		this.render();
 		try {
 			const buf = await file.arrayBuffer();
+			if (loadSeq !== this.loadRequestSeq) return;
 			this.loadedZipBytes = new Uint8Array(buf);
 			await this.runVerification();
 		} catch (error) {
+			if (loadSeq !== this.loadRequestSeq) return;
 			this.inspectError = error instanceof Error ? error.message : String(error);
 			this.verifyResult = null;
+			this.inspecting = false;
 			this.render();
 		}
 	}
 
 	private async runVerification(): Promise<void> {
-		if (!this.loadedZipBytes) return;
+		const zipBytes = this.loadedZipBytes;
+		if (!zipBytes) return;
+		const reqSeq = ++this.verifyRequestSeq;
+		const publicKeyFileBytesSnapshot = this.publicKeyFileBytes ? new Uint8Array(this.publicKeyFileBytes) : null;
+		const publicKeyHexSnapshot = this.publicKeyHexInput;
+		const trustedFingerprintsSnapshot = this.trustedFingerprintsText;
+
 		this.inspecting = true;
 		this.inspectError = '';
+		this.verifyResult = null;
 		this.render();
 		try {
 			let publicKey: PublicKeyDescriptor | undefined;
-			if (this.publicKeyFileBytes) {
-				publicKey = createPublicKeyDescriptor(this.publicKeyFileBytes);
-			} else if (this.publicKeyHexInput.length > 0) {
+			if (publicKeyFileBytesSnapshot) {
+				publicKey = createPublicKeyDescriptor(publicKeyFileBytesSnapshot);
+			} else if (publicKeyHexSnapshot.length > 0) {
 				const bytes = parseHexKeyBytes(
-					this.publicKeyHexInput,
+					publicKeyHexSnapshot,
 					ED25519_PUBLIC_KEY_BYTE_LENGTH,
 					'Ed25519 public key',
 				);
@@ -401,7 +434,7 @@ export class PackageInspectorModal extends Modal {
 			}
 
 			const fingerprints: Sha256Digest[] = [];
-			for (const rawLine of this.trustedFingerprintsText.split(/\r?\n/)) {
+			for (const rawLine of trustedFingerprintsSnapshot.split(/\r?\n/)) {
 				const trimmed = rawLine.trim();
 				if (!trimmed) continue;
 				if (!isValidSha256Digest(trimmed)) {
@@ -411,17 +444,22 @@ export class PackageInspectorModal extends Modal {
 			}
 			const trustAnchor = fingerprints.length > 0 ? new PinnedKeyTrustAnchor(fingerprints) : undefined;
 
-			this.verifyResult = await verifyPackageZip({
-				zipBytes: this.loadedZipBytes,
+			const result = await verifyPackageZip({
+				zipBytes,
 				publicKey,
 				trustAnchor,
 			});
+			if (reqSeq !== this.verifyRequestSeq) return;
+			this.verifyResult = result;
 		} catch (error) {
+			if (reqSeq !== this.verifyRequestSeq) return;
 			this.inspectError = error instanceof Error ? error.message : String(error);
 			this.verifyResult = null;
 		} finally {
-			this.inspecting = false;
-			this.render();
+			if (reqSeq === this.verifyRequestSeq) {
+				this.inspecting = false;
+				this.render();
+			}
 		}
 	}
 
@@ -699,20 +737,29 @@ export class PackageInspectorModal extends Modal {
 		}
 
 		new Setting(root).setName('Optional detached Ed25519 signature').setHeading();
-		new Setting(root)
-			.setName('Sign manifest with an ephemeral key')
-			.setDesc('Off by default. Private keys are used for this single operation only, zeroed immediately afterward, and never saved to vault files, settings, browser storage, or logs.')
-			.addToggle((toggle) =>
-				toggle.setValue(this.enableSigning).onChange((val) => {
-					this.enableSigning = val;
-					if (!val) {
-						this.ephemeralKeyFile = null;
-					}
-					this.render();
-				}),
-			);
+		if (!this.signingAllowedBySettings) {
+			this.enableSigning = false;
+			this.ephemeralKeyFile = null;
+			root.createEl('p', {
+				cls: 'crosswalker-audit-subtitle',
+				text: 'Detached signing is disabled in Settings > Advanced > Audit and attestation. Packages created here are unsigned (run history and SHA-256 integrity manifest only). Enable package signing with per-operation key input in Settings to sign packages.',
+			});
+		} else {
+			new Setting(root)
+				.setName('Sign manifest with an ephemeral key')
+				.setDesc('Off by default. Private keys are used for this single operation only, zeroed immediately afterward, and never saved to vault files, settings, browser storage, or logs.')
+				.addToggle((toggle) =>
+					toggle.setValue(this.enableSigning).onChange((val) => {
+						this.enableSigning = val;
+						if (!val) {
+							this.ephemeralKeyFile = null;
+						}
+						this.render();
+					}),
+				);
+		}
 
-		if (this.enableSigning) {
+		if (this.signingAllowedBySettings && this.enableSigning) {
 			const keyFileInput = root.createEl('input', { type: 'file' });
 			keyFileInput.hidden = true;
 			keyFileInput.addEventListener('change', () => {

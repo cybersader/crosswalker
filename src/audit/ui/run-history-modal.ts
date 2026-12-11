@@ -26,8 +26,14 @@ import { formatExecutionGitCommitMessage } from '../attestation';
 import { copyTextWithFallback } from '../../utils/clipboard';
 import { downloadBlob } from '../../import/stack/stack-build-file-modals';
 
+export interface RunHistoryModalOptions {
+	/** Opt-in Gate 3 D8 setting governing Git commit summary actions. Defaults to `false`. */
+	enableGitAuditSummary?: boolean;
+}
+
 export class RunHistoryModal extends Modal {
 	private readonly store: VaultExecutionStore;
+	private readonly enableGitAuditSummary: boolean;
 	private summaries: readonly ExecutionRecordSummary[] = [];
 	private selectedId: ExecutionId | null = null;
 	private selectedRecord: ExecutionRecord | null = null;
@@ -36,9 +42,10 @@ export class RunHistoryModal extends Modal {
 	private loading = false;
 	private loadError = '';
 
-	constructor(app: App, store?: VaultExecutionStore) {
+	constructor(app: App, store?: VaultExecutionStore, options: RunHistoryModalOptions = {}) {
 		super(app);
 		this.store = store ?? new VaultExecutionStore(createObsidianVaultExecutionAdapter(app.vault));
+		this.enableGitAuditSummary = options.enableGitAuditSummary === true;
 	}
 
 	onOpen(): void {
@@ -272,7 +279,11 @@ export class RunHistoryModal extends Modal {
 		new Setting(container).setName('Actions').setHeading();
 		const actions = new Setting(container)
 			.setName('Export or copy record')
-			.setDesc('Copy canonical JSON, download the receipt file, or copy a deterministic Git commit summary.');
+			.setDesc(
+				this.enableGitAuditSummary
+					? 'Copy canonical JSON, download the receipt file, or copy a deterministic Git commit summary.'
+					: 'Copy canonical JSON or download the receipt file. Enable Git commit summaries under Settings > Advanced > Audit and attestation to copy commit summaries.',
+			);
 
 		actions.addButton((btn) =>
 			btn.setButtonText('Copy JSON').onClick(() => {
@@ -295,29 +306,31 @@ export class RunHistoryModal extends Modal {
 			}),
 		);
 
-		actions.addButton((btn) =>
-			btn
-				.setButtonText(record.status === 'succeeded' ? 'Copy Git commit summary' : 'Copy non-succeeded Git summary')
-				.onClick(() => {
-					void (async () => {
-						try {
-							const msg = formatExecutionGitCommitMessage(record, {
-								allowNonSucceeded: record.status !== 'succeeded',
-							});
-							const outcome = await copyTextWithFallback(
-								this.app,
-								msg,
-								`Git commit summary for ${record.execution_id}`,
-							);
-							if (outcome === 'copied') {
-								new Notice(`Copied Git commit summary for ${record.execution_id}.`);
+		if (this.enableGitAuditSummary) {
+			actions.addButton((btn) =>
+				btn
+					.setButtonText(record.status === 'succeeded' ? 'Copy Git commit summary' : 'Copy non-succeeded Git summary')
+					.onClick(() => {
+						void (async () => {
+							try {
+								const msg = formatExecutionGitCommitMessage(record, {
+									allowNonSucceeded: record.status !== 'succeeded',
+								});
+								const outcome = await copyTextWithFallback(
+									this.app,
+									msg,
+									`Git commit summary for ${record.execution_id}`,
+								);
+								if (outcome === 'copied') {
+									new Notice(`Copied Git commit summary for ${record.execution_id}.`);
+								}
+							} catch (error) {
+								new Notice(error instanceof Error ? error.message : String(error), 8000);
 							}
-						} catch (error) {
-							new Notice(error instanceof Error ? error.message : String(error), 8000);
-						}
-					})();
-				}),
-		);
+						})();
+					}),
+			);
+		}
 	}
 
 	private addKv(parent: HTMLElement, label: string, value: string, mono = false): void {

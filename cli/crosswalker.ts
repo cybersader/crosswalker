@@ -223,8 +223,7 @@ function booleanFlag(flags: Flags, name: string): boolean {
 	return flags[name] === true;
 }
 
-function cliVaultRecording(vaultDir: string, deterministic: boolean) {
-	if (deterministic) return undefined;
+function cliVaultRecording(vaultDir: string) {
 	const store = FsExecutionStore.forVault(vaultDir);
 	const auditEvents = new AuditEventEmitter({
 		sink: new FsAuditEventSink(nodePath.join(nodePath.resolve(vaultDir), ...DEFAULT_AUDIT_EVENTS_PATH.split('/'))),
@@ -500,7 +499,7 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 	const source = readSource(flags);
 	const qualifiedMappingSet = stringFlag(flags, 'set') === 'new-set-qualified';
 	const refreshSetId = qualifiedMappingSet ? undefined : setFlag(flags);
-	const recording = cliVaultRecording(vaultDir, flags.deterministic === true);
+	const recording = cliVaultRecording(vaultDir);
 
 	if (/\.sssom\.tsv$/i.test(source.name)) {
 		const destinationFlag = folderFlag(flags, 'destination', false);
@@ -607,7 +606,7 @@ async function runImport(
 	}
 
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
-	const recording = cliVaultRecording(vaultDir, flags.deterministic === true);
+	const recording = cliVaultRecording(vaultDir);
 	const outcome = await runRecognizedImport(app as never, pluginStub(app, debug) as never, {
 		...baseRequest,
 		entry,

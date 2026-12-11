@@ -1188,17 +1188,27 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			.setDesc('Open the run history viewer or inspect, verify, and create packages.')
 			.addButton((btn) =>
 				btn.setButtonText('Browse run history').onClick(() => {
-					new RunHistoryModal(this.app).open();
+					new RunHistoryModal(this.app, undefined, {
+						enableGitAuditSummary: this.plugin.settings.enableGitAuditSummary === true,
+					}).open();
 				}),
 			)
 			.addButton((btn) =>
 				btn.setButtonText('Inspect package').onClick(() => {
-					new PackageInspectorModal(this.app, 'inspect').open();
+					new PackageInspectorModal(this.app, 'inspect', {
+						enablePackageSigning:
+							this.plugin.settings.enablePackageSigning === true
+							&& this.plugin.settings.auditSigningKeySource === 'per-operation',
+					}).open();
 				}),
 			)
 			.addButton((btn) =>
 				btn.setButtonText('Create package').onClick(() => {
-					new PackageInspectorModal(this.app, 'create').open();
+					new PackageInspectorModal(this.app, 'create', {
+						enablePackageSigning:
+							this.plugin.settings.enablePackageSigning === true
+							&& this.plugin.settings.auditSigningKeySource === 'per-operation',
+					}).open();
 				}),
 			);
 	}
@@ -1241,18 +1251,29 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			this.renderPathChip(el, 'scroll-text', debugLogPathDisplay());
 		});
 
+		const isDebugBuild = typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true;
+		const configuredLevel = this.plugin.settings.logLevel ?? this.plugin.settings.debugLogLevel;
+		const displayedLevel: DebugLevel = !isDebugBuild && configuredLevel === 'trace' ? 'info' : configuredLevel;
+
 		new Setting(root)
 			.setName('Log level')
-			.setDesc('Minimum severity written to the log file. Standard is right for most bug reports; verbose adds a lot of volume, so leave it off unless you are chasing a specific issue. Only affects the file. The copy-diagnostics button above always has the recent events on hand regardless of level.')
-			.addDropdown((dropdown) =>
+			.setDesc(
+				isDebugBuild
+					? 'Minimum severity written to the log file. Standard is right for most bug reports; verbose adds a lot of volume, so leave it off unless you are chasing a specific issue. Only affects the file. The copy-diagnostics button above always has the recent events on hand regardless of level.'
+					: 'Minimum severity written to the log file. Standard is right for most bug reports. Verbose trace events are stripped from production builds. Only affects the file. The copy-diagnostics button above always has the recent events on hand regardless of level.',
+			)
+			.addDropdown((dropdown) => {
 				dropdown
 					.addOption('error', LOG_LEVEL_LABEL.error)
 					.addOption('warn', LOG_LEVEL_LABEL.warn)
-					.addOption('info', LOG_LEVEL_LABEL.info)
-					.addOption('trace', LOG_LEVEL_LABEL.trace)
-					.setValue(this.plugin.settings.logLevel ?? this.plugin.settings.debugLogLevel)
+					.addOption('info', LOG_LEVEL_LABEL.info);
+				if (isDebugBuild) {
+					dropdown.addOption('trace', LOG_LEVEL_LABEL.trace);
+				}
+				dropdown
+					.setValue(displayedLevel)
 					.onChange(async (value) => {
-						const level = value as DebugLevel;
+						const level = (!isDebugBuild && value === 'trace' ? 'info' : value) as DebugLevel;
 						this.plugin.settings.logLevel = level;
 						this.plugin.settings.debugLogLevel = level;
 						// Kept in sync for back-compat with the older verbose flag; the
@@ -1261,8 +1282,8 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 						this.plugin.debug.setMinLevel(level);
 						this.plugin.debug.setVerbose(level === 'trace');
 						await this.plugin.saveSettings();
-					}),
-			);
+					});
+			});
 
 		// Category filters — suppress events from specific subsystems.
 		const catDetails = root.createEl('details', { cls: 'crosswalker-settings-advanced' });

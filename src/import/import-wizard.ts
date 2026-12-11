@@ -88,6 +88,8 @@ import {
 	type RecipeRunRecord,
 } from './recipe-runs';
 import { computeRecipeHash, computeSourceByteDigest } from '../generation/hash';
+import { ExecutionRecorder } from '../audit/execution';
+import type { ExecutionStatus, ImportSetId } from '../audit/contracts';
 
 /**
  * Curated per-import root for a recognized recipe (spec §7m), or `null` when the
@@ -4901,7 +4903,48 @@ export class ImportFlow {
 		this.generationProgress = { current: 0, total: this.parsedData.rowCount, message: 'Starting...' };
 		this.renderStep();
 
+		// Gate 3: every bound import/refresh run records one terminal Execution Record.
+		const selectedSet = this.selectedImportSet();
+		const isRefreshRun = typeof selectedSet === 'object' && selectedSet !== null && 'id' in selectedSet;
+		const recordingCfg = typeof this.plugin.createVaultExecutionRecording === 'function'
+			? this.plugin.createVaultExecutionRecording(this.plugin.debug.currentTraceId())
+			: null;
+		const wizardRecorder = recordingCfg
+			? new ExecutionRecorder({
+				operation: isRefreshRun ? 'replay' : 'import',
+				store: recordingCfg.store,
+				auditEvents: recordingCfg.auditEvents,
+				producer: recordingCfg.producer,
+				traceId: recordingCfg.traceId,
+				destination: outputPath || undefined,
+				writePolicy: {
+					overwrite_mode: this.overwriteMode,
+					target_kind: 'active-vault',
+					receipt_destination: 'vault-executions',
+					source_copy: 'none',
+				},
+			})
+			: null;
+
 		try {
+			if (wizardRecorder) {
+				if (this.sourceFile && typeof this.sourceFile.arrayBuffer === 'function') {
+					try {
+						const rawBuf = await this.sourceFile.arrayBuffer();
+						wizardRecorder.addInputBytes({
+							role: 'source',
+							label: this.sourceFile.name,
+							bytes: new Uint8Array(rawBuf),
+							...(this.sourceFile.type ? { mediaType: this.sourceFile.type } : {}),
+						});
+					} catch {
+						// Best-effort source digest capture; generation proceeds.
+					}
+				}
+				options.executionId = wizardRecorder.executionId;
+				options.executionRecorder = wizardRecorder;
+			}
+
 			// B2: build the workbench recipe here, inside the try, so the
 			// single-structural-mapping guard's throw (already a user-quality
 			// message) is caught by the catch block below like any other
@@ -4926,7 +4969,7 @@ export class ImportFlow {
 				const inputs = this.identityRecipeInputs();
 				if (inputs) this.preparedIdentityRows = await candidateSourceRows(this.parsedData, inputs.recipe);
 			}
-			options.importSet = this.selectedImportSet();
+			options.importSet = selectedSet;
 			// The scheme is settled. Neither review field may retain shaped rows
 			// while generation opens the source again and builds its own state.
 			this.preparedIdentityRows = null;
@@ -4941,6 +4984,40 @@ export class ImportFlow {
 				options,
 				this.plugin.debug
 			);
+
+			if (wizardRecorder && !wizardRecorder.isFinalized) {
+				if (result.importSetId && /^iset-[a-z0-9]{6}$/.test(result.importSetId)) {
+					wizardRecorder.setImportSetId(result.importSetId as ImportSetId);
+				}
+				if (options.recipeOverride) {
+					wizardRecorder.setRecipeDocument(
+						options.recipeOverride.recipe,
+						options.recipeOverride,
+						'inline',
+					);
+				} else if (this.appliedConfig) {
+					wizardRecorder.setRecipeDocument(this.appliedConfig.id, this.appliedConfig, 'vault');
+				}
+				for (const rowErr of result.errors) {
+					wizardRecorder.addError({
+						code: 'wizard.row_error',
+						message: rowErr.message,
+						row: rowErr.row,
+					});
+				}
+				wizardRecorder.markOutputsReached();
+				const wroteAny = result.created.length + result.updated.length > 0;
+				const status: ExecutionStatus = result.success
+					? (result.errors.length > 0 ? 'partial' : 'succeeded')
+					: (wroteAny ? 'partial' : 'failed');
+				try {
+					await wizardRecorder.finalize(status);
+				} catch (recErr) {
+					this.plugin.debug.warn('wizard', 'execution-receipt-failed', 'Could not persist wizard execution receipt', {
+						error: recErr instanceof Error ? recErr.message : String(recErr),
+					});
+				}
+			}
 
 			this.isGenerating = false;
 			this.progressEls = null;
@@ -5066,6 +5143,16 @@ export class ImportFlow {
 		} catch (error) {
 			this.isGenerating = false;
 			const errorMessage = error instanceof Error ? error.message : String(error);
+
+			if (wizardRecorder && !wizardRecorder.isFinalized) {
+				wizardRecorder.addError({ code: 'wizard.generate_error', message: errorMessage });
+				wizardRecorder.markOutputsNotReached(errorMessage);
+				try {
+					await wizardRecorder.finalize('failed');
+				} catch {
+					// Never mask the primary generation error.
+				}
+			}
 
 			this.plugin.debug.error('wizard', 'generate-error', 'Wizard generation error', { error: errorMessage });
 			new Notice(`❌ Generation failed: ${errorMessage}`, 10000);

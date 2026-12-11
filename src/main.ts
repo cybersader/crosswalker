@@ -33,6 +33,7 @@ import { utf8EncodeBytes } from './audit/contracts';
 import {
 	AuditEventEmitter,
 	createObsidianVaultExecutionAdapter,
+	ExecutionRecorder,
 	VaultAuditEventSink,
 	VaultExecutionStore,
 	type ExecutionRecordingOptions,
@@ -244,6 +245,43 @@ export default class CrosswalkerPlugin extends Plugin {
 			...(traceId ? { traceId } : {}),
 			receiptDestination: 'vault-executions',
 		};
+	}
+
+	/**
+	 * Persist a terminal `failed` (`outputs: not_reached`) Execution Record
+	 * when an export command rejects or throws before writing an output file.
+	 */
+	async recordFailedVaultExport(
+		sourceFolder: string,
+		destinationPath: string,
+		code: string,
+		error: unknown,
+	): Promise<void> {
+		const message = error instanceof Error ? error.message : String(error);
+		try {
+			const recording = this.createVaultExecutionRecording(this.debug.currentTraceId());
+			const recorder = new ExecutionRecorder({
+				operation: 'export',
+				store: recording.store,
+				auditEvents: recording.auditEvents,
+				producer: recording.producer,
+				traceId: recording.traceId,
+				destination: destinationPath || sourceFolder || undefined,
+				writePolicy: {
+					overwrite_mode: 'replace',
+					target_kind: 'active-vault',
+					receipt_destination: 'vault-executions',
+					source_copy: 'none',
+				},
+			});
+			recorder.addError({ code, message, stage: 'export' });
+			recorder.markOutputsNotReached(message);
+			await recorder.finalize('failed');
+		} catch (recErr) {
+			this.debug.warn('export', 'failed-export-receipt-error', 'Could not persist failed export receipt', {
+				error: recErr instanceof Error ? recErr.message : String(recErr),
+			});
+		}
 	}
 
 	/**
@@ -1168,7 +1206,9 @@ export default class CrosswalkerPlugin extends Plugin {
 			id: 'browse-run-history',
 			name: 'Browse run history',
 			callback: () => {
-				new RunHistoryModal(this.app).open();
+				new RunHistoryModal(this.app, undefined, {
+					enableGitAuditSummary: this.settings.enableGitAuditSummary === true,
+				}).open();
 			},
 		});
 
@@ -1176,7 +1216,11 @@ export default class CrosswalkerPlugin extends Plugin {
 			id: 'inspect-verify-package',
 			name: 'Inspect and verify package',
 			callback: () => {
-				new PackageInspectorModal(this.app, 'inspect').open();
+				new PackageInspectorModal(this.app, 'inspect', {
+					enablePackageSigning:
+						this.settings.enablePackageSigning === true
+						&& this.settings.auditSigningKeySource === 'per-operation',
+				}).open();
 			},
 		});
 
@@ -1184,7 +1228,11 @@ export default class CrosswalkerPlugin extends Plugin {
 			id: 'create-package-snapshot',
 			name: 'Create package or audit snapshot',
 			callback: () => {
-				new PackageInspectorModal(this.app, 'create').open();
+				new PackageInspectorModal(this.app, 'create', {
+					enablePackageSigning:
+						this.settings.enablePackageSigning === true
+						&& this.settings.auditSigningKeySource === 'per-operation',
+				}).open();
 			},
 		});
 
@@ -1241,10 +1289,12 @@ export default class CrosswalkerPlugin extends Plugin {
 				if (checking) return true;
 				new ExportFolderPickerModal(this.app, (folder) => {
 					void (async () => {
+						const destPath = exportSiblingPath(folder, 'tsv');
 						let result: Awaited<ReturnType<typeof exportFolderAsSssomTsv>>;
 						try {
 							result = await exportFolderAsSssomTsv(this.app, folder.path);
 						} catch (error) {
+							await this.recordFailedVaultExport(folder.path, destPath, 'export.sssom.failed', error);
 							// The exporter's refusals (coexisting releases, an unreadable
 							// release record) already name the cause and the action.
 							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`, 10000);
@@ -1254,7 +1304,6 @@ export default class CrosswalkerPlugin extends Plugin {
 							new Notice(`No crosswalk mappings found under "${folder.path}". Nothing exported.`, 6000);
 							return;
 						}
-						const destPath = exportSiblingPath(folder, 'tsv');
 						await writeExportFileWithExecutionRecord({
 							app: this.app,
 							destinationPath: destPath,
@@ -1287,20 +1336,24 @@ export default class CrosswalkerPlugin extends Plugin {
 				new ExportFolderPickerModal(this.app, folder => {
 					new VaultImportFilePicker(this.app, file => {
 						const destination = exportSiblingPath(folder, 'oscal.json');
-						void exportFolderAsOscal(this.app, folder.path, file.path).then(async result => {
-							await writeExportFileWithExecutionRecord({
-								app: this.app,
-								destinationPath: destination,
-								content: result.json,
-								sourceFolder: folder.path,
-								overwriteExisting: false,
-								outputKind: 'mapping-set',
-								recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
-							});
-							new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
-						}).catch((error: unknown) => {
-							new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
-						});
+						void (async () => {
+							try {
+								const result = await exportFolderAsOscal(this.app, folder.path, file.path);
+								await writeExportFileWithExecutionRecord({
+									app: this.app,
+									destinationPath: destination,
+									content: result.json,
+									sourceFolder: folder.path,
+									overwriteExisting: false,
+									outputKind: 'mapping-set',
+									recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
+								});
+								new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
+							} catch (error: unknown) {
+								await this.recordFailedVaultExport(folder.path, destination, 'export.oscal.failed', error);
+								new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
+							}
+						})();
 					}, 'export-bindings').open();
 				}).open();
 			},
@@ -1335,9 +1388,17 @@ export default class CrosswalkerPlugin extends Plugin {
 			callback: () => {
 				new ExportFolderPickerModal(this.app, (folder) => {
 					void (async () => {
-						const result = await exportFolderAsCsv(this.app, folder.path, {
-							library: obsidianRecipeLibraryFiles(this.app),
-						});
+						const destPath = exportSiblingPath(folder, 'csv');
+						let result: Awaited<ReturnType<typeof exportFolderAsCsv>>;
+						try {
+							result = await exportFolderAsCsv(this.app, folder.path, {
+								library: obsidianRecipeLibraryFiles(this.app),
+							});
+						} catch (error) {
+							await this.recordFailedVaultExport(folder.path, destPath, 'export.csv.failed', error);
+							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}" as CSV.`, 10000);
+							return;
+						}
 						if (result.rowCount === 0 && result.mappingCount) {
 							new Notice(`"${folder.path}" holds ${result.mappingCount} mapping${result.mappingCount === 1 ? '' : 's'} and no framework notes, so there is nothing to export as CSV. To export mappings, run Export folder as a crosswalk mapping file.`, 10000);
 							return;
@@ -1346,7 +1407,6 @@ export default class CrosswalkerPlugin extends Plugin {
 							new Notice(`No notes found under "${folder.path}". Nothing exported.`, 6000);
 							return;
 						}
-						const destPath = exportSiblingPath(folder, 'csv');
 						await writeExportFileWithExecutionRecord({
 							app: this.app,
 							destinationPath: destPath,

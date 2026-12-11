@@ -224,4 +224,96 @@ describe('cw runs and cw package CLI subcommands', () => {
 		expect(summaries[0].operation).toBe('stack-build');
 		expect(summaries[0].status).toBe('succeeded');
 	});
+
+	it('refuses in-vault --sign-key paths and symlink --include escapes during cw package create', async () => {
+		const work = tempDir('pkg-security');
+		const vault = path.join(work, 'vault');
+		const outside = path.join(work, 'outside');
+		fs.mkdirSync(path.join(vault, 'Notes'), { recursive: true });
+		fs.mkdirSync(outside, { recursive: true });
+		fs.writeFileSync(path.join(vault, 'Notes', 'AC-1.md'), '# AC-1\n', 'utf8');
+		const secretFile = path.join(outside, 'secret.txt');
+		fs.writeFileSync(secretFile, 'top-secret-outside-vault\n', 'utf8');
+
+		// 1. In-vault signing key must be rejected before collecting payloads (Gate 3 D8).
+		const inVaultKey = path.join(vault, 'signing-key.bin');
+		fs.writeFileSync(inVaultKey, Buffer.alloc(32, 0x42));
+		const outKeyZip = path.join(work, 'must-not-exist-key.zip');
+		const keyIo = captureIo();
+		const keyCode = await runCli(
+			[
+				'package', 'create',
+				'--vault', vault,
+				'--out', outKeyZip,
+				'--id', 'bad-key-pkg',
+				'--version', '1.0.0',
+				'--title', 'Bad Key Pkg',
+				'--sign-key', inVaultKey,
+			],
+			keyIo.io,
+		);
+		expect(keyCode).not.toBe(0);
+		expect(keyIo.err.join('\n')).toMatch(/outside the vault directory/i);
+		expect(fs.existsSync(outKeyZip)).toBe(false);
+		fs.rmSync(inVaultKey);
+
+		// 2. Explicit --include symlinked file escaping the vault must be rejected.
+		const fileLink = path.join(vault, 'Notes', 'leak.md');
+		fs.symlinkSync(secretFile, fileLink);
+		const outLinkZip = path.join(work, 'must-not-exist-symlink.zip');
+		const linkIo = captureIo();
+		const linkCode = await runCli(
+			[
+				'package', 'create',
+				'--vault', vault,
+				'--out', outLinkZip,
+				'--id', 'bad-link-pkg',
+				'--version', '1.0.0',
+				'--title', 'Bad Link Pkg',
+				'--include', 'Notes/leak.md',
+			],
+			linkIo.io,
+		);
+		expect(linkCode).not.toBe(0);
+		expect(linkIo.err.join('\n')).toMatch(/symbolic link/i);
+		expect(fs.existsSync(outLinkZip)).toBe(false);
+
+		// 3. Explicit --include directory containing a symlink must also be rejected.
+		const dirLinkIo = captureIo();
+		const dirLinkCode = await runCli(
+			[
+				'package', 'create',
+				'--vault', vault,
+				'--out', outLinkZip,
+				'--id', 'bad-dir-link-pkg',
+				'--version', '1.0.0',
+				'--title', 'Bad Dir Link Pkg',
+				'--include', 'Notes',
+			],
+			dirLinkIo.io,
+		);
+		expect(dirLinkCode).not.toBe(0);
+		expect(dirLinkIo.err.join('\n')).toMatch(/symbolic link/i);
+		expect(fs.existsSync(outLinkZip)).toBe(false);
+
+		// 4. Symlinked ancestor directory in --include must be rejected.
+		const dirSymlink = path.join(vault, 'EscapedDir');
+		fs.symlinkSync(outside, dirSymlink);
+		const ancIo = captureIo();
+		const ancCode = await runCli(
+			[
+				'package', 'create',
+				'--vault', vault,
+				'--out', outLinkZip,
+				'--id', 'bad-anc-pkg',
+				'--version', '1.0.0',
+				'--title', 'Bad Anc Pkg',
+				'--include', 'EscapedDir/secret.txt',
+			],
+			ancIo.io,
+		);
+		expect(ancCode).not.toBe(0);
+		expect(ancIo.err.join('\n')).toMatch(/symbolic link/i);
+		expect(fs.existsSync(outLinkZip)).toBe(false);
+	});
 });

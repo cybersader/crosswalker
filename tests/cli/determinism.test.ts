@@ -28,15 +28,43 @@ async function build(label: string): Promise<{ tree: Map<string, Buffer>; out: s
 	return { tree: readTree(vault), out: all };
 }
 
+function isExecutionTrailPath(p: string): boolean {
+	return p.startsWith('_crosswalker/executions/') || p === '_crosswalker/audit-events.ndjson';
+}
+
+function stripExecutionIdLine(buf: Buffer): string {
+	return buf.toString('utf8').replace(/^\s*execution_id:\s*["']?exec-[^"'\r\n]+["']?\r?\n/gm, '');
+}
+
 describe('cw import --deterministic', () => {
-	it('writes byte-identical trees on two runs', async () => {
+	it('writes byte-identical content trees modulo execution_id while recording distinct receipts per run', async () => {
 		const first = await build('det-a');
 		const second = await build('det-b');
-		expect([...second.tree.keys()].sort()).toEqual([...first.tree.keys()].sort());
-		for (const [p, bytes] of first.tree) {
-			expect({ p, same: second.tree.get(p)?.equals(bytes) }).toEqual({ p, same: true });
+
+		const firstContentKeys = [...first.tree.keys()].filter((p) => !isExecutionTrailPath(p)).sort();
+		const secondContentKeys = [...second.tree.keys()].filter((p) => !isExecutionTrailPath(p)).sort();
+		expect(secondContentKeys).toEqual(firstContentKeys);
+		for (const p of firstContentKeys) {
+			const a = first.tree.get(p)!;
+			const b = second.tree.get(p)!;
+			if (p.endsWith('.md') || p.endsWith('.tsv')) {
+				expect({ p, same: stripExecutionIdLine(b) === stripExecutionIdLine(a) }).toEqual({ p, same: true });
+			} else {
+				expect({ p, same: b.equals(a) }).toEqual({ p, same: true });
+			}
 		}
 		expect(second.out).toEqual(first.out);
+
+		// Gate 3: deterministic mode still records one independently minted Execution Record per run.
+		const firstReceipts = [...first.tree.keys()].filter((p) => p.startsWith('_crosswalker/executions/exec-') && p.endsWith('.json'));
+		const secondReceipts = [...second.tree.keys()].filter((p) => p.startsWith('_crosswalker/executions/exec-') && p.endsWith('.json'));
+		expect(firstReceipts.length).toBeGreaterThanOrEqual(STEPS.length);
+		expect(secondReceipts.length).toBe(firstReceipts.length);
+		for (const receiptPath of firstReceipts) {
+			expect(secondReceipts).not.toContain(receiptPath);
+		}
+		expect(first.tree.has('_crosswalker/executions/audit-events.ndjson')).toBe(true);
+		expect(second.tree.has('_crosswalker/executions/audit-events.ndjson')).toBe(true);
 
 		// The pinned values the spec names.
 		expect(first.out[0]).toContain(`Set id: ${DETERMINISTIC_FIRST_SET_ID}.`);

@@ -342,6 +342,67 @@ function inferArtifactMetadata(
 	return { role: 'asset' };
 }
 
+function isPathInsideDir(candidateReal: string, dirReal: string): boolean {
+	if (candidateReal === dirReal) return true;
+	const prefix = dirReal.endsWith(nodePath.sep) ? dirReal : `${dirReal}${nodePath.sep}`;
+	return candidateReal.startsWith(prefix);
+}
+
+/**
+ * Gate 3 D8: CLI signing keys must live strictly outside the vault being
+ * packaged so private key material can never be staged into a package ZIP.
+ */
+function assertExternalSigningKeyPath(signKeyFile: string, vaultDir: string): void {
+	const resolvedVault = nodePath.resolve(vaultDir);
+	if (!fs.existsSync(resolvedVault) || !fs.statSync(resolvedVault).isDirectory()) {
+		throw new CliAuditError(`Vault directory not found: ${vaultDir}.`);
+	}
+	const canonicalVault = fs.realpathSync(resolvedVault);
+
+	const resolvedKey = nodePath.resolve(signKeyFile);
+	if (isPathInsideDir(resolvedKey, resolvedVault) || isPathInsideDir(resolvedKey, canonicalVault)) {
+		throw new CliAuditError(
+			`Refusing --sign-key "${signKeyFile}": signing key must be stored outside the vault directory (Gate 3 D8).`,
+		);
+	}
+	if (fs.existsSync(resolvedKey)) {
+		const canonicalKey = fs.realpathSync(resolvedKey);
+		if (isPathInsideDir(canonicalKey, canonicalVault)) {
+			throw new CliAuditError(
+				`Refusing --sign-key "${signKeyFile}": signing key resolves inside the vault directory (Gate 3 D8).`,
+			);
+		}
+	}
+}
+
+function assertNoSymlinkEscape(
+	resolvedRoot: string,
+	canonicalRoot: string,
+	relNormalized: string,
+	displayLabel: string,
+): string {
+	let current = resolvedRoot;
+	for (const segment of relNormalized.split('/')) {
+		current = nodePath.join(current, segment);
+		let lst: fs.Stats;
+		try {
+			lst = fs.lstatSync(current);
+		} catch {
+			throw new CliAuditError(`Included path not found in vault: "${displayLabel}".`);
+		}
+		if (lst.isSymbolicLink()) {
+			throw new CliAuditError(
+				`Refusing symbolic link in package path "${displayLabel}" (segment "${segment}").`,
+			);
+		}
+	}
+	const canonicalTarget = fs.realpathSync(current);
+	if (!isPathInsideDir(canonicalTarget, canonicalRoot)) {
+		throw new CliAuditError(`--include path "${displayLabel}" resolves outside the vault directory.`);
+	}
+	return current;
+}
+
 function collectVaultFiles(
 	vaultRoot: string,
 	includes: readonly string[],
@@ -351,6 +412,7 @@ function collectVaultFiles(
 	if (!fs.existsSync(resolvedRoot) || !fs.statSync(resolvedRoot).isDirectory()) {
 		throw new CliAuditError(`Vault directory not found: ${vaultRoot}.`);
 	}
+	const canonicalRoot = fs.realpathSync(resolvedRoot);
 
 	const addFile = (absFile: string): void => {
 		const rel = nodePath.relative(resolvedRoot, absFile).split(nodePath.sep).join('/');
@@ -358,24 +420,35 @@ function collectVaultFiles(
 		if (!check.valid) {
 			throw new CliAuditError(`Unsafe vault path "${rel}": ${check.reason}`);
 		}
+		const canonicalFile = fs.realpathSync(absFile);
+		if (!isPathInsideDir(canonicalFile, canonicalRoot)) {
+			throw new CliAuditError(`Vault path "${rel}" resolves outside the vault directory.`);
+		}
 		if (isReservedManifestPath(rel)) return;
 		const buf = fs.readFileSync(absFile);
 		files.set(rel, new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength));
 	};
 
-	const walkDir = (absDir: string): void => {
+	const walkDir = (absDir: string, rejectSymlinks: boolean): void => {
 		const entries = fs.readdirSync(absDir, { withFileTypes: true })
 			.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 		for (const entry of entries) {
 			if (entry.name.startsWith('.')) continue;
 			const full = nodePath.join(absDir, entry.name);
-			if (entry.isDirectory()) walkDir(full);
+			if (entry.isSymbolicLink()) {
+				if (rejectSymlinks) {
+					const rel = nodePath.relative(resolvedRoot, full).split(nodePath.sep).join('/');
+					throw new CliAuditError(`Refusing symbolic link inside included directory: "${rel}".`);
+				}
+				continue;
+			}
+			if (entry.isDirectory()) walkDir(full, rejectSymlinks);
 			else if (entry.isFile()) addFile(full);
 		}
 	};
 
 	if (includes.length === 0) {
-		walkDir(resolvedRoot);
+		walkDir(resolvedRoot, false);
 		return files;
 	}
 
@@ -385,17 +458,10 @@ function collectVaultFiles(
 		if (!check.valid) {
 			throw new CliAuditError(`Invalid --include path "${rawInc}": ${check.reason}`);
 		}
-		const targetAbs = nodePath.resolve(resolvedRoot, ...normalized.split('/'));
-		const relToRoot = nodePath.relative(resolvedRoot, targetAbs);
-		if (nodePath.isAbsolute(relToRoot) || relToRoot.startsWith('..')) {
-			throw new CliAuditError(`--include path "${rawInc}" escapes the vault directory.`);
-		}
-		if (!fs.existsSync(targetAbs)) {
-			throw new CliAuditError(`Included path not found in vault: "${normalized}".`);
-		}
-		const stat = fs.statSync(targetAbs);
+		const targetAbs = assertNoSymlinkEscape(resolvedRoot, canonicalRoot, normalized, normalized);
+		const stat = fs.lstatSync(targetAbs);
 		if (stat.isDirectory()) {
-			walkDir(targetAbs);
+			walkDir(targetAbs, true);
 		} else if (stat.isFile()) {
 			addFile(targetAbs);
 		} else {
@@ -431,6 +497,10 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 		);
 	}
 	const packageKind = rawKind as PackageKind;
+
+	if (options.signKeyFile) {
+		assertExternalSigningKeyPath(options.signKeyFile, options.vaultDir);
+	}
 
 	const stagedFiles = options.includes.length > 0 || options.executions.length === 0
 		? collectVaultFiles(options.vaultDir, options.includes)
