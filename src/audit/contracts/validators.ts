@@ -20,7 +20,11 @@ import {
 	validateSafeRelativePath,
 	type ManifestReservedPathOptions,
 } from './paths';
-import type { ExecutionRecord, PackageManifest } from './types';
+import {
+	PACKAGE_MANIFEST_FILENAME,
+	type ExecutionRecord,
+	type PackageManifest,
+} from './types';
 
 export interface AuditValidationResult {
 	valid: boolean;
@@ -219,6 +223,7 @@ export function validatePackageManifest(
 
 	if (input && typeof input === 'object' && !Array.isArray(input)) {
 		const manifest = input as Record<string, unknown>;
+		const effectiveManifestPath = options.manifestPath ?? PACKAGE_MANIFEST_FILENAME;
 
 		let declaredSigPath: string | undefined;
 		if (manifest.signature && typeof manifest.signature === 'object' && !Array.isArray(manifest.signature)) {
@@ -227,12 +232,17 @@ export function validatePackageManifest(
 				checkRelativePathField(sig.signature_path, '/signature/signature_path', errors);
 				if (typeof sig.signature_path === 'string') {
 					declaredSigPath = sig.signature_path;
+					if (declaredSigPath.toLowerCase() === effectiveManifestPath.toLowerCase()) {
+						errors.push(
+							`/signature/signature_path: detached signature path must not collide with the manifest path ("${effectiveManifestPath}")`,
+						);
+					}
 				}
 			}
 		}
 
 		const reservedOptions: ManifestReservedPathOptions = {
-			manifestPath: options.manifestPath,
+			manifestPath: effectiveManifestPath,
 			signaturePath: options.signaturePath ?? declaredSigPath,
 		};
 

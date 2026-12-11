@@ -15,6 +15,8 @@ import {
 
 export const SHA256_DIGEST_RE = /^sha256-[a-f0-9]{64}$/;
 export const EXECUTION_ID_RE = /^exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122}$/;
+const WINDOWS_FORBIDDEN_CHAR_RE = /[<>:"|?*]/;
+const WINDOWS_RESERVED_DEVICE_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 function hasControlChar(value: string): boolean {
 	for (let i = 0; i < value.length; i++) {
@@ -56,6 +58,9 @@ export function validateSafeRelativePath(value: unknown): PathValidationResult {
 	if (value.includes(':')) {
 		return { valid: false, reason: 'path must not contain ":" or drive specifiers' };
 	}
+	if (WINDOWS_FORBIDDEN_CHAR_RE.test(value)) {
+		return { valid: false, reason: 'path must not contain cross-platform forbidden characters (<, >, :, ", |, ?, *)' };
+	}
 	if (value.endsWith('/')) {
 		return { valid: false, reason: 'path must not end with a trailing "/"' };
 	}
@@ -70,6 +75,10 @@ export function validateSafeRelativePath(value: unknown): PathValidationResult {
 		}
 		if (segment.endsWith('.') || segment.endsWith(' ')) {
 			return { valid: false, reason: `path segment "${segment}" must not end with a dot or space` };
+		}
+		const baseName = segment.split('.', 1)[0].replace(/ +$/, '');
+		if (WINDOWS_RESERVED_DEVICE_RE.test(baseName)) {
+			return { valid: false, reason: `path segment "${segment}" uses a Windows reserved device name` };
 		}
 	}
 
@@ -132,12 +141,13 @@ export function isReservedManifestPath(
 	candidatePath: string,
 	options: ManifestReservedPathOptions = {},
 ): boolean {
+	const candidateLower = candidatePath.toLowerCase();
 	const manifestPath = options.manifestPath ?? PACKAGE_MANIFEST_FILENAME;
 	const defaultSigPath = PACKAGE_MANIFEST_SIGNATURE_FILENAME;
-	if (candidatePath === manifestPath) return true;
-	if (candidatePath === PACKAGE_MANIFEST_FILENAME) return true;
-	if (candidatePath === defaultSigPath) return true;
-	if (options.signaturePath && candidatePath === options.signaturePath) return true;
-	if (candidatePath === `${manifestPath}.sig`) return true;
+	if (candidateLower === manifestPath.toLowerCase()) return true;
+	if (candidateLower === PACKAGE_MANIFEST_FILENAME.toLowerCase()) return true;
+	if (candidateLower === defaultSigPath.toLowerCase()) return true;
+	if (options.signaturePath && candidateLower === options.signaturePath.toLowerCase()) return true;
+	if (candidateLower === `${manifestPath}.sig`.toLowerCase()) return true;
 	return false;
 }

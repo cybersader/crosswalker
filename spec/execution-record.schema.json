@@ -152,8 +152,11 @@
     "safe_relative_path": {
       "type": "string",
       "minLength": 1,
-      "pattern": "^(?:[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:\\u0000-\\u001f\\u007f]+)(?:/(?:[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:\\u0000-\\u001f\\u007f][^/\\\\:\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:\\u0000-\\u001f\\u007f]+))*$",
-      "description": "Canonical forward-slash relative path rejecting absolute paths, drive letters, backslashes, control characters, empty segments, and '.' or '..' traversal segments."
+      "pattern": "^(?:[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+)(?:/(?:[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.[^./\\\\:<>\"|?*\\u0000-\\u001f\\u007f][^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]*|\\.\\.[^/\\\\:<>\"|?*\\u0000-\\u001f\\u007f]+))*$",
+      "not": {
+        "pattern": "(?:^|/)(?:[Cc][Oo][Nn]|[Pp][Rr][Nn]|[Aa][Uu][Xx]|[Nn][Uu][Ll]|[Cc][Oo][Mm][1-9]|[Ll][Pp][Tt][1-9]) *(?:\\.|/|$)|[. ](?:/|$)"
+      },
+      "description": "Canonical forward-slash cross-platform safe relative path rejecting absolute paths, drive letters, backslashes, Windows-forbidden characters (<, >, :, \", |, ?, *), control characters, empty segments, trailing dots/spaces, Windows reserved device names, and '.' or '..' traversal segments."
     },
     "producer_info": {
       "type": "object",

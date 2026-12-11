@@ -249,6 +249,19 @@ describe('Package Manifest contract', () => {
 			'Frameworks/NIST//AC-2.md',
 			'Frameworks/NIST/',
 			'Frameworks/NIST./AC-2.md',
+			'Frameworks/NIST /AC-2.md',
+			'CON',
+			'NUL.md',
+			'Frameworks/aux.txt',
+			'Frameworks/COM1/AC-2.md',
+			'Frameworks/lpt9.json',
+			'Frameworks/NUL .md',
+			'Frameworks/a?.md',
+			'Frameworks/a*b.md',
+			'Frameworks/a<b.md',
+			'Frameworks/a>b.md',
+			'Frameworks/a|b.md',
+			'Frameworks/a"b.md',
 		];
 
 		for (const badPath of badPaths) {
@@ -256,6 +269,17 @@ describe('Package Manifest contract', () => {
 			manifest.artifacts[0].path = badPath;
 			expect(validatePackageManifest(manifest).valid).toBe(false);
 			expect(validateSafeRelativePath(badPath).valid).toBe(false);
+		}
+
+		// Legitimate filenames that share prefixes with Windows device names remain valid.
+		for (const goodPath of [
+			'Frameworks/controls.md',
+			'Frameworks/con-1.md',
+			'Frameworks/com10.md',
+			'Frameworks/nullable/AC-2.md',
+			'Frameworks/.hidden/v1.0/AC-2 (1).md',
+		]) {
+			expect(validateSafeRelativePath(goodPath).valid).toBe(true);
 		}
 
 		const duplicateArtifacts = clone(releaseManifestFixture);
@@ -307,6 +331,30 @@ describe('Package Manifest contract', () => {
 			manifestPath: 'bundle/manifest.json',
 		});
 		expect(customManifestResult.valid).toBe(false);
+	});
+
+	it('rejects detached signature_path colliding with the default or custom manifest path', () => {
+		const sameAsDefault = clone(auditSnapshotManifestFixture);
+		sameAsDefault.signature.signature_path = PACKAGE_MANIFEST_FILENAME;
+		const defaultCollision = validatePackageManifest(sameAsDefault);
+		expect(defaultCollision.valid).toBe(false);
+		expect(defaultCollision.errors.some((e) => e.includes('must not collide with the manifest path'))).toBe(true);
+
+		const sameAsDefaultCaseInsensitive = clone(auditSnapshotManifestFixture);
+		sameAsDefaultCaseInsensitive.signature.signature_path = 'Package-Manifest.json';
+		expect(validatePackageManifest(sameAsDefaultCaseInsensitive).valid).toBe(false);
+
+		const sameAsCustom = clone(auditSnapshotManifestFixture);
+		sameAsCustom.signature.signature_path = 'bundle/manifest.json';
+		const customCollision = validatePackageManifest(sameAsCustom, {
+			manifestPath: 'bundle/manifest.json',
+		});
+		expect(customCollision.valid).toBe(false);
+		expect(customCollision.errors.some((e) => e.includes('bundle/manifest.json'))).toBe(true);
+
+		// A distinct custom manifest path with the default signature_path remains valid.
+		const distinctCustom = clone(auditSnapshotManifestFixture);
+		expect(validatePackageManifest(distinctCustom, { manifestPath: 'bundle/manifest.json' }).valid).toBe(true);
 	});
 
 	it('rejects missing required fields, invalid SHA-256 hex, and unknown enum values', () => {
