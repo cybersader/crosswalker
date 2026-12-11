@@ -287,9 +287,6 @@
     "@typescript-eslint/no-unsafe-argument": {
       "count": 6
     },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 1
-    },
     "obsidianmd/no-static-styles-assignment": {
       "count": 2
     },

@@ -147,9 +147,9 @@ function extractEmbeddedAssetLiterals(bundlePath, sourceText) {
 				if (key !== null) values.set(key, property.initializer);
 			}
 			const discriminator = values.get('cwSqliteAsset');
-			if (discriminator && ts.isStringLiteral(discriminator) && ASSET_KINDS.includes(discriminator.text)) {
+			if (discriminator && ts.isStringLiteralLike(discriminator) && ASSET_KINDS.includes(discriminator.text)) {
 				const payload = values.get('payload');
-				if (!shapeIsLiteral || node.properties.length !== 2 || !payload || !ts.isStringLiteral(payload)) {
+				if (!shapeIsLiteral || node.properties.length !== 2 || !payload || !ts.isStringLiteralLike(payload)) {
 					fail(`embedded ${discriminator.text} object must contain exactly literal string cwSqliteAsset and payload properties`);
 				}
 				found.get(discriminator.text).push(payload.text);
@@ -243,9 +243,9 @@ function verifyEmbeddedWorkerText(bundlePath, sourceText) {
 				if (key !== null) values.set(key, property.initializer);
 			}
 			const discriminator = values.get('cwTier2Worker');
-			if (discriminator && ts.isStringLiteral(discriminator) && discriminator.text === 'worker-text') {
+			if (discriminator && ts.isStringLiteralLike(discriminator) && discriminator.text === 'worker-text') {
 				const payload = values.get('payload');
-				if (node.properties.length !== 2 || !payload || !ts.isStringLiteral(payload)) {
+				if (node.properties.length !== 2 || !payload || !ts.isStringLiteralLike(payload)) {
 					fail('embedded tier2 worker object must contain exactly literal string cwTier2Worker and payload properties');
 				}
 				found.push(payload.text);

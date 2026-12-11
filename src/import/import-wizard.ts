@@ -2432,7 +2432,9 @@ export class ImportFlow {
 			// draft resume both outrank vault defaults in the precedence chain).
 			vaultDefaults: this.plugin.settings.defaultEnrichment,
 			onChange: () => {
-				this.plugin.debug.trace('wizard', 'workbench-change', 'Workbench model changed');
+				if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+					this.plugin.debug.trace('wizard', 'workbench-change', 'Workbench model changed');
+				}
 				// A user edit to a recipe-seeded workbench downgrades the fast-path
 				// provenance from "Built-in vetted" to "Custom (based on <recipe>)".
 				if (this.recognizedFastPath) this.recognizedEdited = true;
@@ -4998,7 +5000,9 @@ export class ImportFlow {
 
 				// Ask to save config if enabled and not using existing config
 				if (this.plugin.settings.promptToSaveConfig && !this.appliedConfig) {
-					this.plugin.debug.trace('wizard', 'config-save-prompt-deferred', 'Consider saving config for future use');
+					if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+						this.plugin.debug.trace('wizard', 'config-save-prompt-deferred', 'Consider saving config for future use');
+					}
 				}
 
 				// Delete the in-progress draft — generation succeeded, user is

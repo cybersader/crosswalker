@@ -206,8 +206,20 @@ export async function importMappingSlots(
 
 export function stackMappingDependencies(app: App, plugin: CrosswalkerPlugin): MappingRunDependencies {
 	return {
-		importRows: (tsv, options) => importSssom(app, tsv, plugin.runProjection, plugin.precomputeClosure,
-			{ ...options }, plugin.debug),
+		importRows: (tsv, options) => {
+			const recordingBase = typeof plugin.createVaultExecutionRecording === 'function'
+				? plugin.createVaultExecutionRecording(plugin.debug?.currentTraceId?.())
+				: undefined;
+			return importSssom(app, tsv, plugin.runProjection, plugin.precomputeClosure, {
+				...options,
+				...(recordingBase ? {
+					executionRecording: {
+						...recordingBase,
+						sourceFormat: 'sssom-tsv',
+					},
+				} : {}),
+			}, plugin.debug);
+		},
 		listSets: async (root) => {
 			if (root !== undefined) return discoverImportSets(app, root);
 			if (await settleVaultIndex(app) > 0) throw new Error('Vault index is still loading. Wait a moment, then try again.');

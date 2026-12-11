@@ -1,4 +1,6 @@
 import { App, Modal, Notice, Setting, TFile } from 'obsidian';
+import { createCallbackReceiptStore } from '../../audit/execution';
+import type { ExecutionId, ExecutionStatus } from '../../audit/contracts';
 import { ExportFolderPickerModal } from '../../export/folder-picker-modal';
 import { VaultImportFilePicker } from '../../ui/vault-file-picker';
 import { buildStackDownload, needsCli, resolveStackInputs, type InputChoices, type StackInputFile } from './stack-browser-build';
@@ -12,6 +14,8 @@ export class StackDownloadModal extends Modal {
 	private readonly abort = new AbortController();
 	private busy = false;
 	private error = '';
+	private lastReceipt: { executionId: ExecutionId; status: ExecutionStatus; canonicalJson: string } | null = null;
+	private lastCompletedZipName = '';
 
 	constructor(app: App, private readonly plan: StackBuildPlan) { super(app); }
 
@@ -98,23 +102,72 @@ export class StackDownloadModal extends Modal {
 		const blocked = this.plan.steps.some(needsCli);
 		if (blocked) root.createEl('p', { cls: 'crosswalker-stack-warning', text: 'This build needs the command line. Use cw stack build for the whole file; no steps will be skipped.' });
 		if (this.error) root.createEl('p', { cls: 'crosswalker-stack-warning', text: this.error });
-		new Setting(root).addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
-			.addButton((b) => b.setButtonText('Build and download').setCta().setDisabled(blocked || rows.some((r) => r.problem)).onClick(() => this.build()));
+		if (this.lastCompletedZipName && !this.error) {
+			root.createEl('p', { text: `Downloaded ${this.lastCompletedZipName}. Nothing was written to your active vault.` });
+		}
+		if (this.lastReceipt) {
+			const receipt = this.lastReceipt;
+			new Setting(root)
+				.setName('Isolated execution receipt')
+				.setDesc(`Recorded ${receipt.executionId} (${receipt.status}) in memory without writing to the active vault.`)
+				.addButton((b) =>
+					b.setButtonText(receipt.status === 'succeeded' ? 'Download receipt JSON' : 'Download failure receipt JSON').onClick(() => {
+						const blob = new Blob([`${receipt.canonicalJson}\n`], { type: 'application/json' });
+						downloadBlob(this.contentEl, blob, `${receipt.executionId}.json`);
+						new Notice(`Downloaded ${receipt.executionId}.json.`);
+					}),
+				);
+		}
+		new Setting(root).addButton((b) => b.setButtonText(this.lastCompletedZipName ? 'Close' : 'Cancel').onClick(() => this.close()))
+			.addButton((b) => b.setButtonText('Build and download').setCta().setDisabled(blocked || rows.some((r) => r.problem)).onClick(() => { void this.build(); }));
 	}
 
 	private async build(): Promise<void> {
 		if (this.busy) return;
 		this.busy = true;
+		this.error = '';
+		this.lastReceipt = null;
+		this.lastCompletedZipName = '';
 		this.render();
+		let capturedReceipt: { executionId: ExecutionId; canonicalJson: string } | null = null;
+		const receiptStore = createCallbackReceiptStore('browser-download', (executionId, canonicalJson) => {
+			capturedReceipt = { executionId, canonicalJson };
+			return `${executionId}.json`;
+		});
+		let finalizedStatus: ExecutionStatus = 'failed';
 		try {
-			const blob = await buildStackDownload(this.plan, this.choices, this.lookup, this.abort.signal);
+			const blob = await buildStackDownload(
+				this.plan,
+				this.choices,
+				this.lookup,
+				this.abort.signal,
+				undefined,
+				{
+					store: receiptStore,
+					receiptDestination: 'separate-file',
+					onFinalized: (finalized) => {
+						finalizedStatus = finalized.record.status;
+					},
+				},
+			);
 			if (this.abort.signal.aborted) return;
-			downloadBlob(this.contentEl, blob, `${this.plan.stack.id}-vault.zip`);
+			const zipName = `${this.plan.stack.id}-vault.zip`;
+			downloadBlob(this.contentEl, blob, zipName);
+			this.lastCompletedZipName = zipName;
+			if (capturedReceipt) {
+				const rec: { executionId: ExecutionId; canonicalJson: string } = capturedReceipt;
+				this.lastReceipt = { ...rec, status: finalizedStatus };
+			}
+			this.busy = false;
 			new Notice('Vault download started. Extract it into a new folder.');
-			this.close();
+			this.render();
 		} catch (error) {
 			if (this.abort.signal.aborted) return;
 			this.busy = false;
+			if (capturedReceipt) {
+				const rec: { executionId: ExecutionId; canonicalJson: string } = capturedReceipt;
+				this.lastReceipt = { ...rec, status: finalizedStatus };
+			}
 			this.error = error instanceof StackFileError ? error.message : 'Could not prepare the download. Check the selected files and download permissions, then try again.';
 			this.render();
 		}

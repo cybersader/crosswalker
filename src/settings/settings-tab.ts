@@ -16,6 +16,8 @@ import { renderPresetGuide } from '../import/import-preset-guide';
 import { VaultSourceScanModal } from '../import/vault-source-scan-modal';
 import { StackSetupModal } from '../import/stack/stack-modal';
 import { openImportStack, renderInstalledStacks } from '../import/stack/installed-stacks';
+import { PackageInspectorModal, RunHistoryModal } from '../audit/ui';
+import type { AuditSigningKeySource } from './settings-data';
 import { SavedConfig } from '../types/config';
 import CrosswalkerPlugin from '../main';
 import {
@@ -276,7 +278,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 				title: 'Diagnostics',
 				icon: 'stethoscope',
 				summary: () =>
-					s.enableDebugLog ? `Log on, ${LOG_LEVEL_LABEL[s.debugLogLevel].toLowerCase()}` : 'Log off',
+					s.enableDebugLog ? `Log on, ${LOG_LEVEL_LABEL[s.logLevel ?? s.debugLogLevel].toLowerCase()}` : 'Log off',
 				render: (root) => this.renderDiagnostics(root),
 			},
 			{
@@ -1132,6 +1134,73 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 					this.plugin.settings.enableSssomExport = value;
 					await this.plugin.saveSettings();
 				}));
+
+		new Setting(details).setName('Audit and attestation').setHeading();
+
+		details.createDiv({
+			cls: 'crosswalker-settings-advanced-hint',
+			text: 'Bound runs write unsigned execution receipts to _crosswalker/executions/. Unsigned receipts provide run history and version history only, never authenticated audit evidence. Git commit summaries and Ed25519 package signing are strictly opt-in.',
+		});
+
+		new Setting(details)
+			.setName('Enable Git commit summaries')
+			.setDesc('Opt-in: enable Git commit summary workflows derived from succeeded execution records. Off by default; unsigned runs remain version history only.')
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.enableGitAuditSummary === true)
+				.onChange(async (value) => {
+					this.plugin.settings.enableGitAuditSummary = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(details)
+			.setName('Enable package signing')
+			.setDesc('Opt-in: enable detached Ed25519 signing controls when creating packages or audit snapshots. Off by default.')
+			.addToggle((toggle) => toggle
+				.setValue(this.plugin.settings.enablePackageSigning === true)
+				.onChange(async (value) => {
+					this.plugin.settings.enablePackageSigning = value;
+					if (!value) {
+						this.plugin.settings.auditSigningKeySource = 'disabled';
+					} else if (this.plugin.settings.auditSigningKeySource === 'disabled') {
+						this.plugin.settings.auditSigningKeySource = 'per-operation';
+					}
+					await this.plugin.saveSettings();
+					this.display();
+				}));
+
+		new Setting(details)
+			.setName('Signing key source')
+			.setDesc('Private keys are strictly per-operation in Obsidian and OpenClast and are never saved in vault files, plugin settings, browser storage, or logs.')
+			.addDropdown((dropdown) => dropdown
+				.addOption('disabled', 'Disabled (unsigned run history only)')
+				.addOption('per-operation', 'Per-operation key input (never saved)')
+				.setValue(this.plugin.settings.auditSigningKeySource ?? 'disabled')
+				.onChange(async (value) => {
+					const source: AuditSigningKeySource = value === 'per-operation' ? 'per-operation' : 'disabled';
+					this.plugin.settings.auditSigningKeySource = source;
+					this.plugin.settings.enablePackageSigning = source === 'per-operation';
+					await this.plugin.saveSettings();
+					this.display();
+				}));
+
+		new Setting(details)
+			.setName('Run history and packages')
+			.setDesc('Open the run history viewer or inspect, verify, and create packages.')
+			.addButton((btn) =>
+				btn.setButtonText('Browse run history').onClick(() => {
+					new RunHistoryModal(this.app).open();
+				}),
+			)
+			.addButton((btn) =>
+				btn.setButtonText('Inspect package').onClick(() => {
+					new PackageInspectorModal(this.app, 'inspect').open();
+				}),
+			)
+			.addButton((btn) =>
+				btn.setButtonText('Create package').onClick(() => {
+					new PackageInspectorModal(this.app, 'create').open();
+				}),
+			);
 	}
 
 	// =========================================================================
@@ -1181,9 +1250,10 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 					.addOption('warn', LOG_LEVEL_LABEL.warn)
 					.addOption('info', LOG_LEVEL_LABEL.info)
 					.addOption('trace', LOG_LEVEL_LABEL.trace)
-					.setValue(this.plugin.settings.debugLogLevel)
+					.setValue(this.plugin.settings.logLevel ?? this.plugin.settings.debugLogLevel)
 					.onChange(async (value) => {
 						const level = value as DebugLevel;
+						this.plugin.settings.logLevel = level;
 						this.plugin.settings.debugLogLevel = level;
 						// Kept in sync for back-compat with the older verbose flag; the
 						// underlying engine's trace gate still checks verbose directly.
@@ -1254,6 +1324,11 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			);
 		}
 		logActions
+			.addButton((btn) =>
+				btn.setButtonText('Copy redacted log slice').onClick(() => {
+					(this.plugin.app as unknown as { commands: { executeCommandById: (id: string) => void } }).commands.executeCommandById('crosswalker:copy-redacted-log-slice');
+				}),
+			)
 			.addButton((btn) =>
 				btn.setButtonText('Export log to clipboard').onClick(() => {
 					(this.plugin.app as unknown as { commands: { executeCommandById: (id: string) => void } }).commands.executeCommandById('crosswalker:export-debug-log');

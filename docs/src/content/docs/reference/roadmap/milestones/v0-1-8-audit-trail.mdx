@@ -13,9 +13,9 @@ Make every run inspectable before adding stronger attestation around it. The pri
 
 ## Status
 
-🚧 In progress (PR 1 of 4: contracts frozen; runtime, signing, and UI/CLI unbuilt)
+🚧 In progress (PRs 1 through 4 implemented; unit, CLI, acceptance, and static gates verified; full real-Obsidian WDIO E2E for the new audit modals remains for final release verification)
 
-**Status last verified:** 2026-12-10 — Gate 3 (D7, D8, default receipt path and isolated stack rule, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) was ratified in the [Gate 3 ratification log](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/). PR 1 froze `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, the additive optional `_crosswalker.execution_id` field on `spec/tier1.schema.json`, and browser-safe codecs, validators, fixtures, and DI ports in `src/audit/contracts/`. Execution producers (PR 2), package builders and signing/verification crypto (PR 3), and UI/CLI commands or logging hardening (PR 4) are not yet implemented.
+**Status last verified:** 2026-12-11 — Gate 3 (D7, D8, default receipt path and isolated stack rule, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) was ratified in the [Gate 3 ratification log](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/). PR 1 (#138) froze `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, optional `_crosswalker.execution_id` on `spec/tier1.schema.json`, and browser-safe contracts/ports in `src/audit/contracts/`. PR 2 (#140) shipped execution recording (`src/audit/execution/`, `tools/lib/audit-execution-store.ts`) across all five operation families and additive `_crosswalker.execution_id` provenance. PR 3 (#139) shipped package manifest assembly/verification (`src/audit/package/`), WebCrypto plus `@noble/ed25519` strict RFC 8032 signing/verification, deterministic Git commit message formatting, and FRE 902(13) Markdown/plain-text draft builders (`src/audit/attestation/`). PR 4 added the Obsidian run-history and package-inspector/creator UI (`src/audit/ui/`), opt-in audit settings, CLI `cw runs` / `cw package` / `cw stack build --receipt-out`, and production logging hardening (`__DEBUG__` stripping, `MAX_LOG_LINES` rotation, `logLevel`, and redacted bug-report log slice copy).
 
 ## Dependencies
 
@@ -44,48 +44,48 @@ Make every run inspectable before adding stronger attestation around it. The pri
 ### Execution Record first
 
 - [x] Define and validate the versioned Execution Record contract (`spec/execution-record.schema.json`, `src/audit/contracts/`); keep it distinct from per-note `_crosswalker` provenance, debug logs, and Package Manifests
-- [ ] Write exactly one terminal record for success, failure, or cancellation through both UI and programmatic run paths
-- [ ] Correlate output notes, validation results, warnings, and durable log events by execution ID
-- [ ] Add run-history browse/filter/inspect/export UI
-- [ ] Test deterministic record serialization, terminal-status coverage, source/recipe hash capture, and output inventory integrity
+- [x] Write exactly one terminal record for success, failure, or cancellation through both UI and programmatic run paths
+- [x] Correlate output notes, validation results, warnings, and durable log events by execution ID
+- [x] Add run-history browse/filter/inspect/export UI (`src/audit/ui/run-history-modal.ts`, `cw runs`)
+- [x] Test deterministic record serialization, terminal-status coverage, source/recipe hash capture, and output inventory integrity
 
 ### Audit and attestation consumers
 
-- [ ] Git integration — consume a successful Execution Record and produce one deterministic commit message with recipe/run identity, concept count, and summary diff
-- [ ] Ed25519 sign/verify helper — use a configured key reference; signatures attest the Package Manifest bytes
-- [ ] FRE 902(13) PDF template — derive the certification fields from the verified Package Manifest plus referenced Execution Records
-- [ ] Settings UI — explicit commit/sign controls and key-source selector; signing remains opt-in
-- [ ] Tests — commit message determinism, sign/verify round-trip, tamper detection, and FRE 902(13) rendering
+- [x] Git integration — consume a successful Execution Record and produce one deterministic commit message with recipe/run identity, concept count, and summary diff (`formatExecutionGitCommitMessage`, Run History UI copy, `cw runs commit-message`)
+- [x] Ed25519 sign/verify helper — use a per-operation ephemeral key handle (browser/Obsidian/OpenClast) or external key file (`cw`); signatures attest the canonical UTF-8 Package Manifest bytes
+- [x] FRE 902(13) certification draft template — derive deterministic Markdown, plain-text, and JSON certification drafts from the verified Package Manifest plus referenced Execution Records without adding a PDF library dependency (`buildFre90213CertificationDraftFromReader`, Package Inspector UI, `cw package fre-902-13`)
+- [x] Settings UI — explicit opt-in Git/signing controls and per-operation key-source selector under Advanced settings; signing remains off by default
+- [x] Tests — commit message determinism, sign/verify round-trip, 1-byte tamper detection, and FRE 902(13) draft rendering and tamper refusal
 
 ### Package Manifest separately
 
 - [x] Define the versioned Package Manifest contract (`spec/package-manifest.schema.json`, `package_kind: "release" | "audit-snapshot"`) independently from the Execution Record contract
-- [ ] Inventory every distributed artifact with role, identity/version, path, byte hash, dependencies, provenance/license, and optional execution-record reference
-- [ ] Verify inventory completeness and hashes before signing, exporting, or installing a package
-- [ ] Add package inspect/verify/export UI and equivalent programmatic APIs
+- [x] Inventory every distributed artifact with role, identity/version, path, byte hash, dependencies, provenance/license, and optional execution-record reference
+- [x] Verify inventory completeness and hashes before signing, exporting, or installing a package
+- [x] Add package inspect/verify/export/create UI (`src/audit/ui/package-inspector-modal.ts`) and equivalent CLI/programmatic APIs (`cw package`, `src/audit/package/`)
 
 ### Logging-infrastructure production-hardening sub-phase
 
 **Rationale**: the debug logger and execution/audit event streams can share plumbing without becoming the same artifact. Phase 3.5a/b/c shipped the NDJSON wide-event logger (`src/utils/debug.ts`, trace correlation via `withTrace`, categories, levels). v0.1.8 closes the production gaps while preserving the Execution Record as the aggregate run receipt:
 
-- [ ] **Bundle stripping** — add esbuild `define` flag (`__DEBUG__`); strip trace/info debug emit sites from production while retaining execution/audit and error/warn paths
-- [ ] **Log rotation** — cap rotating debug output at `MAX_LOG_LINES`; durable execution/audit records are governed separately
-- [ ] **Settings surface** — expose `logLevel: 'error' | 'warn' | 'info' | 'trace'`; default `info`
-- [ ] **"Copy redacted log slice for bug report" command** — scrub absolute paths, usernames, email-shaped strings, and secrets before copying
-- [ ] **Execution/audit event stream** — emit non-stripped NDJSON events keyed by execution ID for record-written, commit-written, package-verified, signed, and manifest-published outcomes
+- [x] **Bundle stripping** — add esbuild `define` flag (`__DEBUG__`) with syntax dead-code elimination; strip debug-only trace/info emit sites from production while retaining execution/audit and error/warn paths
+- [x] **Log rotation** — cap rotating debug output at `MAX_LOG_LINES` alongside `MAX_LOG_BYTES`; durable execution/audit records are governed separately
+- [x] **Settings surface** — expose `logLevel: 'error' | 'warn' | 'info' | 'trace'`; default `info`
+- [x] **"Copy redacted log slice for bug report" command** — scrub absolute POSIX/Windows paths, usernames, email-shaped strings, and secrets before copying (`redactLogSlice`)
+- [x] **Execution/audit event stream** — emit non-stripped NDJSON events keyed by execution ID for record-written, commit-written, package-verified, signed, and manifest-published outcomes (`src/audit/execution/audit-events.ts`)
 
 ## Success criteria
 
-- [ ] Every terminal UI or programmatic run produces exactly one schema-valid Execution Record, including failed and cancelled runs
-- [ ] Execution Record recipe/source hashes and output inventory verify against the bound reusable configuration, exact source bytes, and generated files
-- [ ] Per-note provenance and durable log events resolve to the same execution ID without duplicating the aggregate contract
-- [ ] Run-history UI can inspect/export records and clearly surface failures, warnings, validation outcomes, and source drift
-- [ ] Successful-run git commits are deterministic consumers of Execution Records; disabling commit/sign controls causes no hidden audit side effects
-- [ ] Package Manifest inventory is complete, byte hashes verify, tampering fails verification, and Ed25519 signatures attest the manifest bytes
-- [ ] Package-inspection UI and programmatic verification report the same result
-- [ ] FRE 902(13) PDF derives from verified package/run evidence and contains the required certification fields
-- [ ] No Tier 2/Tier 3 audit dependencies in v0.1.8
-- [ ] **Logging sub-phase**: production debug code shrinks measurably; rotation bounds debug logs; log-level controls work; redacted slices contain no absolute paths, usernames, email addresses, or secrets
+- [x] Every terminal UI or programmatic run produces exactly one schema-valid Execution Record, including failed and cancelled runs
+- [x] Execution Record recipe/source hashes and output inventory verify against the bound reusable configuration, exact source bytes, and generated files
+- [x] Per-note provenance and durable log events resolve to the same execution ID without duplicating the aggregate contract
+- [x] Run-history UI can inspect/export records and clearly surface failures, warnings, validation outcomes, and source drift
+- [x] Successful-run git commit summaries are deterministic consumers of Execution Records; disabling commit/sign controls causes no hidden audit side effects
+- [x] Package Manifest inventory is complete, byte hashes verify, tampering fails verification, and Ed25519 signatures attest the manifest bytes
+- [x] Package-inspection UI and programmatic/CLI verification report the same three-axis result (`inventory_intact`, `signature_valid`, `signer_trusted`)
+- [x] FRE 902(13) certification draft derives from verified package/run evidence, segregates blank human-attested fields, and refuses tampered packages (Markdown/plain-text/JSON drafts shipped; standalone binary PDF export deferred without adding `pdf-lib`)
+- [x] No Tier 2/Tier 3 audit dependencies in v0.1.8
+- [x] **Logging sub-phase**: production debug code shrinks measurably; rotation bounds debug logs; log-level controls work; redacted slices contain no absolute paths, usernames, email addresses, or secrets
 
 ## Files to touch
 
@@ -99,9 +99,9 @@ Make every run inspectable before adding stronger attestation around it. The pri
 ## Open questions
 
 - [x] Canonical vault paths and retention policy for Execution Records — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): default bound runs write `_crosswalker/executions/<execution-id>.json` (kept after set deletion, no automatic expiry, no source-file copies); isolated stack builds select a separate receipt destination before execution
-- [ ] Do we shell out to system git, or use a JS library? `simple-git` exists but adds a dependency
+- [x] Do we shell out to system git, or use a JS library? `simple-git` exists but adds a dependency — Resolved: neither. Per Gate 3 D8 and browser/OpenClast parity, v0.1.8 emits deterministic Git commit messages directly from validated Execution Records (`formatExecutionGitCommitMessage`, Run History UI copy, `cw runs commit-message`) with zero `simple-git` dependency and no automatic background `git` shelling.
 - [x] Key management policy floor — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): opt-in only; `cw` may read an external key file; Obsidian and OpenClast use per-operation explicitly selected keys only and never persist private keys in vault files, settings, or logs
-- [ ] FRE 902(13) PDF — fully programmatic via `pdf-lib`, or a templated approach?
+- [x] FRE 902(13) PDF — fully programmatic via `pdf-lib`, or a templated approach? — Resolved: deterministic templated Markdown, plain-text, and JSON certification drafts (`buildFre90213CertificationDraftFromReader`, Package Inspector UI, `cw package fre-902-13`) with zero `pdf-lib` dependency, keeping machine-verified fields strictly separate from blank human-attested fields so users can review, complete, and print/export to PDF through standard tools.
 
 ## Related
 

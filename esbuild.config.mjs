@@ -78,6 +78,10 @@ const context = await esbuild.context({
 	// (Obsidian's renderer is Chromium-based; ES2020 is safe everywhere
 	// Obsidian runs — desktop Electron + mobile Capacitor WebView)
 	target: "es2020",
+	define: {
+		__DEBUG__: JSON.stringify(!prod),
+	},
+	minifySyntax: prod,
 	logLevel: "info",
 	sourcemap: prod ? false : "inline",
 	treeShaking: true,

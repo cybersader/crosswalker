@@ -380,6 +380,9 @@ export class VaultSourceScanModal extends Modal {
 					break;
 				}
 				control.result.setText('Importing selected source');
+				const recordingBase = typeof this.plugin.createVaultExecutionRecording === 'function'
+					? this.plugin.createVaultExecutionRecording(this.plugin.debug?.currentTraceId?.())
+					: undefined;
 				const outcome = await runRecognizedImport(this.app, this.plugin, {
 					file,
 					entry: control.entry,
@@ -388,6 +391,7 @@ export class VaultSourceScanModal extends Modal {
 					onProgress: (current, total, message) => {
 						control.result.setText(`Importing: ${message} (${current}/${total})`);
 					},
+					...(recordingBase ? { executionRecording: { ...recordingBase, operation: 'import', recipeSource: 'built-in' } } : {}),
 				});
 				if (!outcome.ok) {
 					control.result.setText(outcome.errors[0] ?? `Import failed for ${control.row.name}. Fix the source or configuration, then run Import selected again for the rest.`);
