@@ -14,10 +14,10 @@ import { App, FuzzySuggestModal, TFolder } from 'obsidian';
 export class ExportFolderPickerModal extends FuzzySuggestModal<TFolder> {
 	private onChoose: (folder: TFolder) => void;
 
-	constructor(app: App, onChoose: (folder: TFolder) => void) {
+	constructor(app: App, onChoose: (folder: TFolder) => void, placeholder = 'Choose a folder to export') {
 		super(app);
 		this.onChoose = onChoose;
-		this.setPlaceholder('Choose a folder to export');
+		this.setPlaceholder(placeholder);
 	}
 
 	getItems(): TFolder[] {

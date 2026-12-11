@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: preview a stack build and download a separate vault (2026-12-10)
+
+- In **Set up a framework stack**, open a `.stack.json` file and choose **Preview build**. Match full input paths under folders you choose, or select or drop a file for one named input. The checklist includes recipe and license files.
+- **Build and download** writes supported steps into a new vault zip, never the active vault. Plans containing imports, derived mappings, or reports must run as a whole with `cw stack build`; the preview names those steps rather than downloading a partial result.
+
 ### Added: export one control mapping release as OSCAL JSON (2026-12-10)
 
 - Choose **Export a control mapping collection** or use `cw export --format oscal --bindings <vault-file>`. Both write a NIST OSCAL 1.2.3 Mapping Collection from the same complete release. Export bindings supply the catalog references and mapping provenance, not guesses from a note title or file name.

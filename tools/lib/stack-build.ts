@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as yaml from 'js-yaml';
+import { setStackFields, stackNoteText } from '../../src/import/stack/stack-note-text';
 import { parseSssomTsv } from '../../src/import/sssom-parser';
 import {
 	checkPublicFolder,
@@ -230,16 +231,12 @@ export function buildStack(options: BuildOptions, io: Io): number {
 					runDerived(unit.steps);
 					break;
 				case 'note':
-					write(unit.step.path, `---\n${dump(unit.step.frontmatter)}---\n\n${unit.step.body}\n`);
+					write(unit.step.path, stackNoteText(unit.step, dump));
 					break;
 				case 'set-fields':
 					for (const target of unit.targetPaths) {
-						if (!fs.existsSync(path.join(out, target))) throw new StackFileError(`Could not set fields on "${target}": the note is missing. Check the path and that an earlier step creates the note.`);
-						const text = fs.readFileSync(path.join(out, target), 'utf8');
-						if (!/^---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/.test(text)) {
-							throw new StackFileError(`Could not set fields on "${target}": it has no frontmatter. Add frontmatter or correct the path, then run the build again.`);
-						}
-						write(target, text.replace(/^---\r?\n/, `---\n${dump(unit.step.fields)}`));
+						const file = path.join(out, target);
+						write(target, setStackFields(target, fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined, unit.step.fields, dump));
 					}
 					break;
 				case 'license':

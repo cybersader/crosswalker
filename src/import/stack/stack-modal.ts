@@ -49,6 +49,8 @@ import {
 	type StackBuildFileSession,
 } from './stack-file-session';
 import { OpenBuildFileModal, SaveBuildFileModal } from './stack-build-file-modals';
+import { planStackBuild, StackFileError } from './stack-file-contract';
+import { StackDownloadModal } from './stack-download-modal';
 
 export class StackSetupModal extends Modal {
 	private stackSelection: StackSelection = {
@@ -318,8 +320,16 @@ export class StackSetupModal extends Modal {
 			.addButton((button) => button.setButtonText('Open build file').onClick(() => {
 				this.openBuildFileDialog();
 			}))
-			.addButton((button) => button.setButtonText('Save build file').setCta().onClick(() => {
+			.addButton((button) => button.setButtonText('Save build file').onClick(() => {
 				this.saveBuildFileDialog();
+			}))
+			.addButton((button) => button.setButtonText('Preview build').setCta().onClick(() => {
+				try {
+					if (this.buildFileSession) new StackDownloadModal(this.app, planStackBuild(this.buildFileSession.document)).open();
+				} catch (error) {
+					this.error = error instanceof StackFileError ? error.message : 'Could not preview this build. Check the build file and try again.';
+					this.render();
+				}
 			}));
 	}
 

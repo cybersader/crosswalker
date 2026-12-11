@@ -107,4 +107,8 @@ The step kinds below come from [`spec/stack.schema.json`](https://github.com/cyb
 | `graph` | Writes the initial graph view settings. |
 | `report` | Prints the source and link counts collected so far. |
 
-Submit a public stack by adding `stacks/<slug>.stack.json` in a pull request. Never commit licensed framework content. For a private stack (`public: false`), name the file in the stack and have each person supply their own licensed copy. `public: true` checks source paths and generated folder names for restricted content; it does not replace checking the source license yourself. Saving and loading stack files in the plugin is a [tracked gap](/crosswalker/reference/ui-cli-parity/).
+Submit a public stack by adding `stacks/<slug>.stack.json` in a pull request. Never commit licensed framework content. For a private stack (`public: false`), name the file in the stack and have each person supply their own licensed copy. `public: true` checks source paths and generated folder names for restricted content; it does not replace checking the source license yourself.
+
+In **Set up a framework stack**, choose **Open build file**, then **Preview build**. Choose the vault folder containing `Frameworks` and the repository folder for other inputs, or choose or drop a file on its named row. Two inputs with the same filename stay separate. Optional terms files can be left out; the license note then links to the publisher’s terms.
+
+**Build and download** produces a zip to extract into a new folder. The active vault and its graph settings are never targets. Note, field update, license, saved query, welcome note and graph steps can run in the download. If the preview marks a step **command line only** (imports, derived mappings or reports), run the whole file with `cw stack build` instead. Full [UI and CLI parity](/crosswalker/reference/ui-cli-parity/) remains open.
