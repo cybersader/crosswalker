@@ -169,6 +169,9 @@ export function importStackDefinition(json: string, existing: readonly StackDefi
 	try { decoded = JSON.parse(json); }
 	catch { throw new Error('Stack JSON is not valid. Fix its JSON syntax and try again.'); }
 	if (!object(decoded)) throw new Error('Stack JSON must contain one stack definition. Export a stack and try that file again.');
+	if (decoded.stack === 'v0' || (typeof decoded.stack === 'string' && Array.isArray(decoded.steps))) {
+		throw new Error('This file is a portable v0 .stack.json build file, not a legacy stack preset definition. Open it from "Set up a framework stack" using "Open build file".');
+	}
 	// Validate the exported structure, but never adopt its identity or any run state.
 	const parsed = normalizeStackDefinition(decoded);
 	if (!parsed) throw new Error('Stack JSON has missing or invalid slots, mappings, detail, or label. Export a valid stack and try again.');

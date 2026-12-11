@@ -89,7 +89,7 @@ If any are yes → sequence the migration into the next milestone. If all are no
 
 This checkpoint is **calendar-anchored**, not just trigger-anchored, so it can't be silently postponed indefinitely. Anchored in:
 - This milestone page ("Revisit checkpoint" section above)
-- [Ch 24 synthesis log §5 Q4](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#q4-sqlite-vec-wasm-packaging---added-2026-05-05-during-v015-planning---re-open-if-any-occurs)
+- [Ch 24 synthesis log §5 Q4](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit)
 - Project memory (`project_wasm_vendoring_migration_trigger.md`)
 - v0.1.5 delivery log (when written) — must include the checkpoint in its Related section
 
@@ -138,7 +138,7 @@ This rollback property is what makes vendoring acceptable. We're not betting v0.
 
 **In:**
 - Vendor `sqlite-vec-wasm-demo` artifact (WASM-B path) into `src/tier2/vendor/sqlite-vec.wasm` — substrate is sqlite-wasm + sqlite-vec statically linked from day 1 of v0.1.5
-- Project Tier 1 frontmatter on vault load — populate `ontologies`, `controls`, `mappings`, `junction_notes` tables (DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#§7-tier-2-sidecar-sql-schema-sqlite-wasm-projection))
+- Project Tier 1 frontmatter on vault load — populate `ontologies`, `controls`, `mappings`, `junction_notes` tables (DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection))
 - `closure_cache` table created (empty until first transitive query)
 - `control_embeddings` virtual table via `vec0` — DDL present but unused until vector-embedding feature lands (UI/embedding-generation deferred to a later milestone)
 - Recovery on missing/stale sidecar — reproject from Tier 1; abort + warn if Tier 1 itself is malformed
@@ -167,7 +167,7 @@ Six phases, each commit-able independently. Streaming foundation from [v0.1.4.5]
 - [ ] `bun add sqlite-vec-wasm-demo@0.1.9` — pin to a specific version
 - [ ] Update `esbuild.config.mjs` to copy `node_modules/sqlite-vec-wasm-demo/sqlite3.wasm` into the plugin distribution at build time
 - [ ] New `src/tier2/sidecar.ts` — `openSidecar(app)` — initializes sqlite-wasm with `opfs-sahpool` VFS via the npm package; opens `.crosswalker.sqlite` at vault root; returns handle with `db` + `close()`
-- [ ] New `src/tier2/schema.sql` — DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#§7-tier-2-sidecar-sql-schema-sqlite-wasm-projection): `schema_meta`, `ontologies`, `controls`, `mappings`, `junction_notes`, `closure_cache` + indexes + `junction_notes_with_freshness` view + (deferred-until-feature) `control_embeddings` virtual table commented out
+- [ ] New `src/tier2/schema.sql` — DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection): `schema_meta`, `ontologies`, `controls`, `mappings`, `junction_notes`, `closure_cache` + indexes + `junction_notes_with_freshness` view + (deferred-until-feature) `control_embeddings` virtual table commented out
 - [ ] New `src/tier2/migrations.ts` — `applyMigrations(db, schemaVersion)`; if version mismatch or missing, drop tables + recreate
 - [ ] Smoke test: open sidecar in test-vault, run `SELECT 1`, run `SELECT vec_version()` to confirm sqlite-vec is loaded, verify success
 - [ ] Bundle-size measurement (before/after — record actual size; documented as ~2 MB compressed in v0.1.5; flag for the 6th migration trigger when reduction becomes priority)

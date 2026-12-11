@@ -54,6 +54,8 @@ cw export --vault ./vault --folder Maps --format oscal --bindings releases/bindi
 
 `prefix` matches local ids verbatim: `demo-a:s` must resolve to `s` in that catalog. Use an explicit `ids` entry for exceptions. The catalog itself determines whether the id belongs to a control or a statement. Recorded title, version and description can supply missing metadata. Approximate matches, release-lineage assertions and `NOT` cannot be exported as control relationships. `no_relationship` means the requirements do not overlap; it does not negate some other relationship.
 
+OSCAL is also a model for Crosswalker's own [versioning approach](/crosswalker/concepts/ontology-evolution/#schemaver--versioning-for-data). The [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) considers OSCAL the `forbidden` breaking changes model.
+
 ## Links
 
 - [pages.nist.gov/OSCAL](https://pages.nist.gov/OSCAL/)

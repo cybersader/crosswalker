@@ -255,11 +255,12 @@ CREATE TABLE IF NOT EXISTS closure_cache_state (
 );
 
 -- ----------------------------------------------------------------
--- Vector embeddings (sqlite-vec, deferred until vector-feature lands)
+-- Vector embeddings (sqlite-vec, deferred / under evaluation)
 -- ----------------------------------------------------------------
--- v0.1.5 ships sqlite-vec via sqlite-vec-wasm-demo (substrate present)
--- but does NOT yet activate vector tables. The DDL below is reserved;
--- enabled by a future milestone when the vector-search feature ships.
+-- Plain `@sqlite.org/sqlite-wasm` ships today without `sqlite-vec`
+-- bundled; vector search remains deferred and open to evaluation.
+-- The DDL below is reserved for a future milestone if vector search
+-- is adopted.
 --
 -- CREATE VIRTUAL TABLE IF NOT EXISTS concept_embeddings
 --   USING vec0(embedding FLOAT[384]);
