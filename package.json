@@ -87,6 +87,7 @@
 	},
 	"dependencies": {
 		"@sqlite.org/sqlite-wasm": "^3.53.0-build1",
+		"fflate": "^0.8.3",
 		"jsonata": "^2.2.2",
 		"papaparse": "^5.4.1",
 		"xlsx": "^0.18.5"

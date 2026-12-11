@@ -55,7 +55,11 @@ export async function writeBuildFileToVault(app: App, rawVaultPath: string, json
 
 /** Trigger a browser download for a `.stack.json` build file without touching Node fs. */
 export function downloadBuildFile(container: HTMLElement, json: string, fileName: string): void {
-	const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+	downloadBlob(container, new Blob([json], { type: 'application/json' }), fileName);
+}
+
+export function downloadBlob(container: HTMLElement, blob: Blob, fileName: string): void {
+	const url = URL.createObjectURL(blob);
 	const link = container.createEl('a', { attr: { href: url, download: fileName } });
 	link.click();
 	link.remove();

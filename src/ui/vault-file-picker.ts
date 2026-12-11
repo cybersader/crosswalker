@@ -14,16 +14,16 @@ import { isImportableExtension } from './entry-points';
 export class VaultImportFilePicker extends FuzzySuggestModal<TFile> {
 	private onChoose: (file: TFile) => void;
 
-	constructor(app: App, onChoose: (file: TFile) => void, private readonly purpose: 'import' | 'export-bindings' = 'import') {
+	constructor(app: App, onChoose: (file: TFile) => void, private readonly purpose: 'import' | 'export-bindings' | 'stack-input' = 'import') {
 		super(app);
 		this.onChoose = onChoose;
-		this.setPlaceholder(purpose === 'export-bindings' ? 'Choose the JSON export bindings for this mapping release' : 'Search importable files in this vault (CSV, XLSX, JSON)');
+		this.setPlaceholder(purpose === 'stack-input' ? 'Choose a file for this input' : purpose === 'export-bindings' ? 'Choose the JSON export bindings for this mapping release' : 'Search importable files in this vault (CSV, XLSX, JSON)');
 	}
 
 	getItems(): TFile[] {
 		return this.app.vault
 			.getFiles()
-			.filter((f) => this.purpose === 'export-bindings' ? f.extension.toLowerCase() === 'json' : isImportableExtension(f.extension))
+			.filter((f) => this.purpose === 'stack-input' || (this.purpose === 'export-bindings' ? f.extension.toLowerCase() === 'json' : isImportableExtension(f.extension)))
 			.sort((a, b) => a.path.localeCompare(b.path));
 	}
 

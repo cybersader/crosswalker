@@ -1,0 +1,15 @@
+[
+  { "command": "crosswalker:set-up-framework-stack" },
+  { "clickText": "Open build file" },
+  { "setFiles": "input[aria-label='Choose build file']", "files": ["sample.stack.json"] },
+  { "clickText": "Preview build" },
+  { "assert": "() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Build and download' && b.disabled)" },
+  { "chooseFiles": ["terms.txt"], "trigger": { "clickText": "Choose file", "within": "[data-stack-input='source/terms.txt']" } },
+  { "assert": "app => !app.vault.getFiles().some(f => f.name === 'terms.txt')" },
+  { "screenshot": "checklist", "selector": ".modal:has([data-stack-input])" },
+  { "assert": "async app => { const path = '.obsidian/graph.json'; window.graphBeforeBuild = (await app.vault.adapter.exists(path)) ? await app.vault.adapter.read(path) : null; document.addEventListener('click', e => { if (e.target instanceof HTMLAnchorElement && e.target.download === 'sample-vault.zip') window.observedVaultZip = fetch(e.target.href).then(r => r.arrayBuffer()); }, true); return true; }" },
+  { "clickText": "Build and download" },
+  { "waitForText": "Vault download started. Extract it into a new folder." },
+  { "assert": "async () => { const bytes = new Uint8Array(await window.observedVaultZip); const zip = new TextDecoder().decode(bytes); return bytes[0] === 0x50 && bytes[1] === 0x4b && ['Vault-sample/Start.md', 'Vault-sample/Sources/LICENSE.txt', 'Vault-sample/.obsidian/graph.json', 'Synthetic terms for this download test.'].every(s => zip.includes(s)); }" },
+  { "assert": "async app => { const path = '.obsidian/graph.json'; const graph = (await app.vault.adapter.exists(path)) ? await app.vault.adapter.read(path) : null; return graph === window.graphBeforeBuild && (await app.vault.adapter.read('Start.md')) === 'Keep this original marker note.\\n' && !(await app.vault.adapter.exists('Sources/LICENSE.md')) && !app.vault.getFiles().some(f => f.name === 'terms.txt'); }" }
+]

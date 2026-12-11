@@ -1,0 +1,9 @@
+{
+  "stack": "v0", "id": "sample", "label": "Synthetic controls", "description": "Build a separate sample vault.", "public": true,
+  "requires": ["source/terms.txt"], "guard": { "emptyOrMarker": "Start.md" },
+  "steps": [
+    { "id": "welcome", "kind": "note", "path": "Start.md", "frontmatter": { "title": "Downloaded vault" }, "body": "Synthetic introduction." },
+    { "id": "terms", "kind": "license", "folder": "Sources", "publisher": "Example", "url": "https://example.org/terms", "file": "source/terms.txt", "style": "terms" },
+    { "id": "graph", "kind": "graph", "path": ".obsidian/graph.json" }
+  ]
+}
