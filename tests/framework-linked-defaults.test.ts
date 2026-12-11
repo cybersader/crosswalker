@@ -88,6 +88,19 @@ async function importMappings(vault: string, subjectIds: string[]): Promise<Arra
 	return [...notes(vault)].filter(([, note]) => note.kind === 'crosswalk-edge');
 }
 
+function contentTree(vault: string): Map<string, Buffer> {
+	const out = new Map<string, Buffer>();
+	for (const [file, bytes] of readTree(vault)) {
+		if (file.startsWith('_crosswalker/executions/')) continue;
+		out.set(file, bytes);
+	}
+	return out;
+}
+
+function receiptCount(vault: string): number {
+	return [...readTree(vault).keys()].filter((file) => file.startsWith('_crosswalker/executions/exec-') && file.endsWith('.json')).length;
+}
+
 // Prevents: a default silently changing the schema, row identities or replay bytes.
 describe.each(IDS)('%s', (id) => {
 	it('validates and preserves previous row CURIEs and import-set identity fields', async () => {
@@ -113,29 +126,33 @@ describe.each(IDS)('%s', (id) => {
 	it('replays through cw without changing a byte', async () => {
 		const input = source(id);
 		const vault = await imported(id, input);
-		const before = readTree(vault);
+		const before = contentTree(vault);
+		const receiptsBefore = receiptCount(vault);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
 		expect(io.err).toEqual([]);
-		const after = readTree(vault);
+		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
+		expect(receiptCount(vault)).toBe(receiptsBefore + 1);
 	});
 
 	it('keeps the previous recipe unchanged on Run again, with no changed flag', async () => {
 		const previous = entry(PREVIOUS[id]);
 		const input = source(id);
 		const vault = await imported(previous.id, input);
-		const before = readTree(vault);
+		const before = contentTree(vault);
+		const receiptsBefore = receiptCount(vault);
 		const kept = [...before].find(([file]) => /recipe-sha256-.*\.json$/.test(file))!;
 		const keptRecipe = JSON.parse(kept[1].toString());
 		expect(recipeChangedSinceRun({ recipeDocumentDigest: recipeRunDigest(keptRecipe)! }, recipeRunDigest(previous.recipe))).toBe(false);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
 		expect(io.err).toEqual([]);
-		const after = readTree(vault);
+		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
+		expect(receiptCount(vault)).toBe(receiptsBefore + 1);
 	});
 });
 
@@ -146,15 +163,17 @@ describe.each(IDS)('historical normalized kept copy: %s', (id) => {
 		const kept = [...readTree(vault).keys()].find((file) => /recipe-sha256-.*\.json$/.test(file))!;
 		const oldBytes = serializeCanonicalRecipe(entry(id).recipe);
 		fs.writeFileSync(path.join(vault, kept), oldBytes);
-		const before = readTree(vault);
+		const before = contentTree(vault);
+		const receiptsBefore = receiptCount(vault);
 		expect(recipeChangedSinceRun({ recipeDocumentDigest: recipeRunDigest(entry(id).recipe)! }, recipeRunDigest(JSON.parse(oldBytes)))).toBe(false);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
 		expect(io.err).toEqual([]);
-		const after = readTree(vault);
+		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
 		expect(fs.readFileSync(path.join(vault, kept), 'utf8')).toBe(oldBytes);
+		expect(receiptCount(vault)).toBe(receiptsBefore + 1);
 	});
 });
 

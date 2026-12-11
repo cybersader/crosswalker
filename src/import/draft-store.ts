@@ -238,11 +238,13 @@ export class DraftStore {
 			await this.app.vault.create(path, payload);
 		}
 
-		this.debug.info('drafts', 'saved', `Draft ${draft.id} saved at step ${draft.currentStep}`, {
-			id: draft.id,
-			step: draft.currentStep,
-			source: draft.sourceFile?.name,
-		});
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.debug.info('drafts', 'saved', `Draft ${draft.id} saved at step ${draft.currentStep}`, {
+				id: draft.id,
+				step: draft.currentStep,
+				source: draft.sourceFile?.name,
+			});
+		}
 
 		await this.enforceMaxDrafts();
 	}
@@ -252,7 +254,9 @@ export class DraftStore {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (file instanceof TFile) {
 			await this.app.vault.delete(file);
-			this.debug.info('drafts', 'deleted', `Draft ${id} deleted`, { id });
+			if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+				this.debug.info('drafts', 'deleted', `Draft ${id} deleted`, { id });
+			}
 		}
 	}
 
@@ -261,7 +265,9 @@ export class DraftStore {
 		for (const d of drafts) {
 			await this.delete(d.id);
 		}
-		this.debug.info('drafts', 'cleared-all', `Cleared ${drafts.length} drafts`, { count: drafts.length });
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.debug.info('drafts', 'cleared-all', `Cleared ${drafts.length} drafts`, { count: drafts.length });
+		}
 		return drafts.length;
 	}
 
@@ -293,7 +299,9 @@ export class DraftStore {
 			}
 		}
 
-		this.debug.info('drafts', 'purged-expired', `Purged ${purged} expired drafts`, { count: purged });
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.debug.info('drafts', 'purged-expired', `Purged ${purged} expired drafts`, { count: purged });
+		}
 		return purged;
 	}
 
@@ -325,10 +333,12 @@ export class DraftStore {
 		for (const d of toDelete) {
 			await this.delete(d.id);
 		}
-		this.debug.info('drafts', 'cap-enforced', `Enforced maxDrafts cap, deleted ${toDelete.length} oldest`, {
-			cap: this.config.maxDrafts,
-			deleted: toDelete.length,
-		});
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.debug.info('drafts', 'cap-enforced', `Enforced maxDrafts cap, deleted ${toDelete.length} oldest`, {
+				cap: this.config.maxDrafts,
+				deleted: toDelete.length,
+			});
+		}
 	}
 }
 

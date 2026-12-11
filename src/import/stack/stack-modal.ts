@@ -1023,12 +1023,22 @@ export class StackSetupModal extends Modal {
 					this.error = `${slot.entry.label} import choice is no longer available. Review the stack again before importing.`; break;
 				}
 				const target = mode === 'refresh' ? set : undefined;
+				const recordingBase = typeof this.plugin.createVaultExecutionRecording === 'function'
+					? this.plugin.createVaultExecutionRecording(this.plugin.debug?.currentTraceId?.())
+					: undefined;
 				const outcome = await runRecognizedImport(this.app, this.plugin, {
 					file, entry: slot.entry, table: fill.table, headerRow: fill.headerRow,
 					destination: mode === 'refresh' ? target!.root! : this.destinationFor(fill),
 					...(target && fact ? { refreshSetId: fact.importSetId, overwriteMode: 'replace' as const } : {}),
 					sourceWhere: stackSourceWhere(slot.ontology, this.stackSelection.detail),
 					parsedData: this.parsedFrameworks.get(slot.entry.id),
+					...(recordingBase ? {
+						executionRecording: {
+							...recordingBase,
+							operation: target && fact ? 'replay' : 'import',
+							recipeSource: 'built-in',
+						},
+					} : {}),
 				});
 				if (!outcome.ok) {
 					this.error = frameworkImportError(slot.entry.label, outcome.errors);
@@ -1069,11 +1079,21 @@ export class StackSetupModal extends Modal {
 		// publisher file, or label. This also leaves all-skip Run again untouched.
 		while (!this.error && this.pendingFrameworkLinks.length) {
 			const pending = this.pendingFrameworkLinks[0];
+			const recordingBase = typeof this.plugin.createVaultExecutionRecording === 'function'
+				? this.plugin.createVaultExecutionRecording(this.plugin.debug?.currentTraceId?.())
+				: undefined;
 			const outcome = await runRecognizedImport(this.app, this.plugin, {
 				file: pending.file, entry: pending.slot.entry, table: pending.fill.table, headerRow: pending.fill.headerRow,
 				destination: pending.folder, refreshSetId: pending.setId, overwriteMode: 'replace',
 				sourceWhere: stackSourceWhere(pending.slot.ontology, this.stackSelection.detail),
 				parsedData: this.parsedFrameworks.get(pending.slot.entry.id),
+				...(recordingBase ? {
+					executionRecording: {
+						...recordingBase,
+						operation: 'replay',
+						recipeSource: 'built-in',
+					},
+				} : {}),
 			});
 			if (!outcome.ok) {
 				this.error = frameworkImportError(`${pending.slot.entry.label} crosswalk links`, outcome.errors);

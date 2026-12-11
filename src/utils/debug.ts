@@ -31,6 +31,11 @@
 
 import { App, TFile } from 'obsidian';
 
+/** Runtime helper reflecting the build-time `__DEBUG__` flag. */
+export function isDebugBuild(): boolean {
+	return typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true;
+}
+
 // ---------------------------------------------------------------------------
 // Event schema
 // ---------------------------------------------------------------------------
@@ -63,14 +68,20 @@ export interface SpanContext {
 // Rotation tuning
 // ---------------------------------------------------------------------------
 
-// Size-based rotation: crosswalker-debug.log is checked before every append
-// (maybeRotate, cheap TFile.stat read). Once it crosses MAX_LOG_BYTES, the
+// Size- and line-based rotation: crosswalker-debug.log is checked before every
+// append (maybeRotate). Once it crosses MAX_LOG_BYTES or MAX_LOG_LINES, the
 // chain shifts down (.log→.1, .1→.2, .2→.3) and the oldest rotation
-// (.MAX_ROTATIONS) is deleted (see rotate()). Total on-disk cap is
-// MAX_LOG_BYTES * (MAX_ROTATIONS + 1) — 20 MB at current settings — bounded
-// regardless of how long debug logging stays on.
-const MAX_LOG_BYTES = 5 * 1024 * 1024; // 5 MB per file
-const MAX_ROTATIONS = 3;                // .log + .1 + .2 + .3 = 20 MB max
+// (.MAX_ROTATIONS) is deleted (see rotate()). Total on-disk cap is bounded
+// regardless of how long debug logging stays on. Durable execution/audit
+// records (`src/audit/execution/audit-events.ts`) are governed separately.
+export const MAX_LOG_BYTES = 5 * 1024 * 1024; // 5 MB per file
+export const MAX_LOG_LINES = 5000;            // 5,000 NDJSON lines per file
+export const MAX_ROTATIONS = 3;               // .log + .1 + .2 + .3 = 20 MB / 20k lines max
+
+export interface DebugLogOptions {
+	maxLogLines?: number;
+	maxLogBytes?: number;
+}
 
 // ---------------------------------------------------------------------------
 // In-memory ring buffer
@@ -86,6 +97,10 @@ const RING_BUFFER_CAP = 500;
 // ---------------------------------------------------------------------------
 
 const SECRET_PATTERNS: RegExp[] = [
+	// PEM private key blocks (multiline)
+	/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
+	// Authorization / bearer / basic headers
+	/\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi,
 	// Recognized prefixes can be embedded in filenames, including after underscores.
 	// A leading word boundary would miss those credentials in local diagnostics.
 	/(sk-|ghp_|ghs_|gho_|github_pat_|pat-|xox[abps]-|AKIA|AIza)[A-Za-z0-9_/+-]{10,}\b/g,
@@ -142,6 +157,9 @@ export class DebugLog {
 	private categoryFilters: Record<string, boolean>;
 	private minLevel: DebugLevel;
 	private logPath = 'crosswalker-debug.log';
+	private readonly maxLogLines: number;
+	private readonly maxLogBytes: number;
+	private currentLineCount: number | null = null;
 
 	// One id per plugin load, so every event in a session (file-logged or
 	// ring-buffer-only) can be correlated back to a single Obsidian session
@@ -167,12 +185,15 @@ export class DebugLog {
 		verbose = false,
 		categoryFilters: Record<string, boolean> = {},
 		minLevel: DebugLevel = 'trace',
+		options?: DebugLogOptions,
 	) {
 		this.app = app;
 		this.enabled = enabled;
 		this.verbose = verbose;
 		this.categoryFilters = categoryFilters;
 		this.minLevel = minLevel;
+		this.maxLogLines = options?.maxLogLines && options.maxLogLines > 0 ? Math.floor(options.maxLogLines) : MAX_LOG_LINES;
+		this.maxLogBytes = options?.maxLogBytes && options.maxLogBytes > 0 ? Math.floor(options.maxLogBytes) : MAX_LOG_BYTES;
 		this.sessionId = randHex(4);
 	}
 
@@ -370,6 +391,19 @@ export class DebugLog {
 		this.emit('info', category, op, msg, data);
 	}
 
+	/**
+	 * Verbose debug-only info event stripped from production bundles when
+	 * `__DEBUG__` is defined as `false` by esbuild. Use for high-volume
+	 * development diagnostics; use `info` for summary events or `warn`/`error`
+	 * for production-retained diagnostics. Durable audit events live separately
+	 * in `src/audit/execution/audit-events.ts`.
+	 */
+	debugInfo(category: string, op: string, msg: string, data?: Record<string, unknown>): void {
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.emit('info', category, op, msg, data);
+		}
+	}
+
 	warn(category: string, op: string, msg: string, data?: Record<string, unknown>): void {
 		this.emit('warn', category, op, msg, data);
 	}
@@ -379,7 +413,9 @@ export class DebugLog {
 	}
 
 	trace(category: string, op: string, msg: string, data?: Record<string, unknown>): void {
-		this.emit('trace', category, op, msg, data);
+		if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
+			this.emit('trace', category, op, msg, data);
+		}
 	}
 
 	// -----------------------------------------------------------------------
@@ -392,6 +428,7 @@ export class DebugLog {
 			if (file instanceof TFile) {
 				await this.app.vault.modify(file, '');
 			}
+			this.currentLineCount = 0;
 		} catch (err) {
 			console.error('[Crosswalker] Failed to clear debug log:', err);
 		}
@@ -403,6 +440,7 @@ export class DebugLog {
 			if (file instanceof TFile) {
 				await this.app.vault.delete(file);
 			}
+			this.currentLineCount = 0;
 		} catch (err) {
 			console.error('[Crosswalker] Failed to delete debug log:', err);
 		}
@@ -443,6 +481,42 @@ export class DebugLog {
 			console.error('[Crosswalker] Failed to read debug log:', err);
 			return '';
 		}
+	}
+
+	/**
+	 * Read a recent NDJSON slice for bug reports, falling back to the in-memory
+	 * ring buffer when file logging is off or empty, and scrub absolute paths,
+	 * vault filenames, OS usernames, email addresses, and secret tokens.
+	 */
+	async readRedactedSlice(
+		maxLines = 200,
+		maxBytes = 256 * 1024,
+		options?: RedactLogSliceOptions,
+	): Promise<string> {
+		let raw = '';
+		try {
+			const file = this.app.vault.getAbstractFileByPath(this.logPath);
+			if (file instanceof TFile) {
+				const content = await this.app.vault.read(file);
+				if (content.trim().length > 0) {
+					const tail = content.length > maxBytes
+						? content.slice(content.length - maxBytes)
+						: content;
+					const nonEmpty = tail.split('\n').filter((line) => line.trim().length > 0);
+					raw = nonEmpty.slice(-maxLines).join('\n');
+				}
+			}
+		} catch (err) {
+			console.error('[Crosswalker] Failed to read debug log slice:', err);
+		}
+		if (!raw && this.ringBuffer.length > 0) {
+			raw = this.ringBuffer
+				.slice(-maxLines)
+				.map((event) => JSON.stringify(event))
+				.join('\n');
+		}
+		if (!raw) return '';
+		return redactLogSlice(raw, options);
 	}
 
 	// -----------------------------------------------------------------------
@@ -528,18 +602,33 @@ export class DebugLog {
 	}
 
 	private async appendLine(line: string): Promise<void> {
-		// Rotate first if needed (cheap stat check)
+		// Rotate first if needed (checks both MAX_LOG_BYTES and MAX_LOG_LINES)
 		await this.maybeRotate();
 		// Use adapter.append for O(1) appends (vs vault.read + vault.modify O(n)).
 		await this.app.vault.adapter.append(this.logPath, line);
+		this.currentLineCount = (this.currentLineCount ?? 0) + 1;
 	}
 
 	private async maybeRotate(): Promise<void> {
 		try {
 			const file = this.app.vault.getAbstractFileByPath(this.logPath);
-			if (!(file instanceof TFile)) return;
-			if (file.stat.size < MAX_LOG_BYTES) return;
-			await this.rotate();
+			if (!(file instanceof TFile)) {
+				this.currentLineCount = 0;
+				return;
+			}
+			if (file.stat.size >= this.maxLogBytes) {
+				await this.rotate();
+				return;
+			}
+			if (this.currentLineCount === null) {
+				const content = await this.app.vault.read(file);
+				this.currentLineCount = content.length === 0
+					? 0
+					: content.split('\n').filter((line) => line.length > 0).length;
+			}
+			if (this.currentLineCount >= this.maxLogLines) {
+				await this.rotate();
+			}
 		} catch (err) {
 			console.error('[Crosswalker] Failed to check log rotation:', err);
 		}
@@ -563,6 +652,7 @@ export class DebugLog {
 		if (current instanceof TFile) {
 			await this.app.vault.rename(current, `${this.logPath}.1`);
 		}
+		this.currentLineCount = 0;
 	}
 
 	// -----------------------------------------------------------------------
@@ -605,10 +695,17 @@ export class DebugLog {
 //      fields, which sometimes interpolate a file name inline) is scrubbed
 //      of path- and filename-shaped substrings as defense in depth.
 
-const WINPATH_RE = /[A-Za-z]:\\(?:[^\s"'<>|*?]+\\)*[^\s"'<>|*?]*/g;
+const WINPATH_RE = /[A-Za-z]:(?:\\{1,2}|\/)(?:[^\s"'<>|*?]+(?:\\{1,2}|\/))*[^\s"'<>|*?]*/g;
+const UNC_PATH_RE = /\\\\[^\s"'<>|*?\\]+\\[^\s"'<>|*?]+/g;
+const HOME_TILDE_PATH_RE = /~\/[^\s"'<>]+/g;
+const POSIX_ABS_ROOT_RE = /(?:^|[\s"'(=:,])(\/(?:home|Users|var|tmp|private|etc|opt|mnt|Volumes|root|srv|media|run)(?:\/[^\s"'<>]*)?)/g;
 const UNIXPATH_RE = /(?:\/[^\s"'<>]+){2,}/g;
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const USERNAME_ASSIGN_RE = /\b(username|user|logname|owner|whoami)(\s*[:=]\s*)(["']?)([A-Za-z0-9._-]{2,64})\3/gi;
+const DOMAIN_USER_RE = /\b[A-Za-z0-9_-]{2,32}\\[A-Za-z0-9._-]{2,64}\b/g;
 const FILENAME_RE = /\b[\w][\w\-. ]{0,80}\.(csv|xlsx|xls|json|md|markdown|txt|sqlite|db|log|yaml|yml)\b/gi;
-const REDACT_KEY_RE = /(path|file|folder|dir)/i;
+const REDACT_KEY_RE = /(path|file|folder|dir|user(name)?|email)/i;
+const REDACT_SECRET_KEY_RE = /(token|secret|password|passwd|private_?key|credential)/i;
 const MAX_REDACT_DEPTH = 3;
 const MAX_ARRAY_ITEMS = 20;
 
@@ -616,14 +713,72 @@ const MAX_ARRAY_ITEMS = 20;
 export function redactPathsAndFilenames(input: string): string {
 	return input
 		.replace(WINPATH_RE, '[path]')
+		.replace(UNC_PATH_RE, '[path]')
+		.replace(HOME_TILDE_PATH_RE, '[path]')
+		.replace(POSIX_ABS_ROOT_RE, (full, p: string) => full.slice(0, full.length - p.length) + '[path]')
 		.replace(UNIXPATH_RE, '[path]')
 		.replace(FILENAME_RE, '[file]');
+}
+
+export interface RedactLogSliceOptions {
+	/** Optional explicit OS usernames to scrub anywhere in the slice. */
+	usernames?: readonly string[];
+}
+
+function escapeRegExp(literal: string): string {
+	return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function redactTextForBugReport(input: string, options?: RedactLogSliceOptions): string {
+	let out = redactSecrets(input);
+	out = out.replace(EMAIL_RE, '[email]');
+	out = redactPathsAndFilenames(out);
+	out = out.replace(USERNAME_ASSIGN_RE, '$1$2$3[user]$3');
+	out = out.replace(DOMAIN_USER_RE, '[user]');
+	for (const rawUser of options?.usernames ?? []) {
+		const user = rawUser.trim();
+		if (user.length < 2) continue;
+		const re = new RegExp(`\\b${escapeRegExp(user)}\\b`, 'gi');
+		out = out.replace(re, '[user]');
+	}
+	return redactSecrets(out);
+}
+
+/**
+ * Redact a raw NDJSON log slice (or plain log text) for bug reports.
+ *
+ * Scrubs:
+ * - Absolute POSIX paths (home, Users, var, tmp, and tilde home directories)
+ * - Windows drive-letter paths (backslash or slash separators) and UNC paths
+ * - Vault paths and bare filenames
+ * - OS usernames (from path segments, key/value pairs, `DOMAIN\user`, and optional `options.usernames`)
+ * - Email-shaped strings
+ * - Secret/token patterns (API keys, Bearer/Basic tokens, PEM private keys, long opaque tokens)
+ */
+export function redactLogSlice(text: string, options?: RedactLogSliceOptions): string {
+	if (!text) return '';
+	const lines = text.split('\n').map((line) => {
+		if (line.trim() === '') return line;
+		try {
+			const parsed = JSON.parse(line) as unknown;
+			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+				const redactedObj = redactEvent(parsed as DebugEvent);
+				return redactTextForBugReport(JSON.stringify(redactedObj), options);
+			}
+		} catch {
+			// Fall through to raw text scrubbing for partial/non-JSON lines.
+		}
+		return redactTextForBugReport(line, options);
+	});
+	return lines.join('\n');
 }
 
 function redactValue(key: string, value: unknown, depth: number): unknown {
 	if (value === null || value === undefined) return value;
 	if (typeof value === 'string') {
-		return REDACT_KEY_RE.test(key) ? '[redacted]' : redactPathsAndFilenames(value);
+		if (REDACT_SECRET_KEY_RE.test(key)) return '[REDACTED]';
+		if (REDACT_KEY_RE.test(key)) return '[redacted]';
+		return redactPathsAndFilenames(value);
 	}
 	if (typeof value === 'number' || typeof value === 'boolean') return value;
 	if (Array.isArray(value)) {

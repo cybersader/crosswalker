@@ -101,7 +101,15 @@ describe('private demo add-on safety', () => {
 				expect(fs.readFileSync(path.join(vault, 'Start here.md'), 'utf8')).toContain('Private room only');
 				expect(fs.readFileSync(path.join(vault, '.obsidian/graph.json'), 'utf8')).toContain('cis-v8:');
 			}
-			expect(readTree(path.join(root, 'a'))).toEqual(readTree(path.join(root, 'b')));
+			const stripTrail = (dir: string): Map<string, string> => {
+				const out = new Map<string, string>();
+				for (const [p, bytes] of readTree(dir)) {
+					if (p.startsWith('_crosswalker/executions/') || p === '_crosswalker/audit-events.ndjson') continue;
+					out.set(p, bytes.toString('utf8').replace(/^\s*execution_id:\s*["']?exec-[^"'\r\n]+["']?\r?\n/gm, ''));
+				}
+				return out;
+			};
+			expect(stripTrail(path.join(root, 'a'))).toEqual(stripTrail(path.join(root, 'b')));
 		} finally { fs.rmSync(root, { recursive: true, force: true }); }
 	}, 120_000);
 });

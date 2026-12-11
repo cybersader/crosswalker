@@ -93,9 +93,24 @@ export interface CrosswalkerSettings {
 	// Debug (Phase 3.5 — wide-event NDJSON logger)
 	// ==========================================================================
 	enableDebugLog: boolean;                    // Master toggle; writes NDJSON events to crosswalker-debug.log
-	verboseLogging: boolean;                    // When true, trace-level events are emitted; otherwise only error/warn/info. Kept for back-compat; debugLogLevel is the preferred control.
+	verboseLogging: boolean;                    // When true, trace-level events are emitted; otherwise only error/warn/info. Kept for back-compat; logLevel is the preferred control.
 	debugLogCategoryFilters: Record<string, boolean>;  // Per-category opt-out. Key = category name (e.g. "generation", "wizard"); value=false suppresses. Default empty (all categories emit).
-	debugLogLevel: DebugLevel;                  // Minimum severity written to the log file when enabled (file-write filter only; the in-memory ring buffer always keeps every level for diagnostics).
+	debugLogLevel: DebugLevel;                  // Back-compat alias kept in sync with logLevel.
+	logLevel: DebugLevel;                       // Minimum severity written to the rotating log file ('error' | 'warn' | 'info' | 'trace'); default 'info'.
+
+	// ==========================================================================
+	// Audit & Attestation (v0.1.8 — strictly opt-in, Gate 3 D8)
+	// ==========================================================================
+	/** Opt-in: surface Git commit summary workflow hints for succeeded runs. Off by default. */
+	enableGitAuditSummary: boolean;
+	/** Opt-in: enable detached Ed25519 package signing workflow. Off by default. */
+	enablePackageSigning: boolean;
+	/**
+	 * Key-source selector for Obsidian and OpenClast. Gate 3 D8: private keys
+	 * are per-operation only and NEVER persisted in vault files, settings,
+	 * localStorage, or logs.
+	 */
+	auditSigningKeySource: AuditSigningKeySource;
 
 	// ==========================================================================
 	// Draft sessions (Phase 3.6 — wizard auto-save / resume)
@@ -142,6 +157,7 @@ export type ArrayHandling = 'as_array' | 'stringify' | 'first' | 'last' | 'join'
 export type EmptyHandling = 'omit' | 'empty_string' | 'null' | 'default';
 export type FrontmatterStyle = 'flat' | 'dot_to_nest' | 'group_by_prefix';
 export type LinkSyntaxPreset = 'simple' | 'standard' | 'full' | 'custom';
+export type AuditSigningKeySource = 'disabled' | 'per-operation';
 
 export const DEFAULT_SETTINGS: CrosswalkerSettings = {
 	// General / Output
@@ -190,6 +206,12 @@ export const DEFAULT_SETTINGS: CrosswalkerSettings = {
 	verboseLogging: false,
 	debugLogCategoryFilters: {},
 	debugLogLevel: 'info',
+	logLevel: 'info',
+
+	// Audit & Attestation (v0.1.8 — strictly opt-in, Gate 3 D8)
+	enableGitAuditSummary: false,
+	enablePackageSigning: false,
+	auditSigningKeySource: 'disabled',
 
 	// Draft sessions (Phase 3.6)
 	enableDraftSessions: true,

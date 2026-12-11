@@ -26,9 +26,19 @@ import {
 	exportFolderAsCsv,
 	csvExportNotice,
 	exportSiblingPath,
-	writeExportFile,
 	runFolderTypedTableExport,
 } from './export';
+import { writeExportFileWithExecutionRecord } from './export/execution-recording';
+import { utf8EncodeBytes } from './audit/contracts';
+import {
+	AuditEventEmitter,
+	createObsidianVaultExecutionAdapter,
+	ExecutionRecorder,
+	VaultAuditEventSink,
+	VaultExecutionStore,
+	type ExecutionRecordingOptions,
+} from './audit/execution';
+import { PackageInspectorModal, RunHistoryModal } from './audit/ui';
 import { ConfigBrowserModal } from './config/config-browser-modal';
 import { RecipeLibraryModal, obsidianRecipeLibraryFiles } from './import/recipe-library-modal';
 import { exportFolderAsOscal } from './export/oscal-mapping-collection';
@@ -48,7 +58,7 @@ import { GraphConfigModal } from './graph/graph-config-modal';
 import { ConnectionsModal } from './graph/connections-modal';
 import { MappingReviewView, VIEW_TYPE_MAPPING_REVIEW } from './views/mapping-review-view';
 import { MappingTablePickerModal } from './views/mapping-table-picker';
-import { DebugLog } from './utils/debug';
+import { DebugLog, type DebugLevel } from './utils/debug';
 import { DraftStore } from './import/draft-store';
 import { RecipePickerModal } from './views/recipe-picker-modal';
 import { applyQueryToNote } from './views/apply-query-to-note';
@@ -212,6 +222,67 @@ export default class CrosswalkerPlugin extends Plugin {
 	/** E2E handle for the actual SSSOM importer, without duplicating its TSV parser or recipe in tests. */
 	runSssomImportForE2E = async (tsv: string, options: SssomImportOptions) =>
 		importSssom(this.app, tsv, this.runProjection, this.precomputeClosure, options, this.debug);
+
+	/**
+	 * Build the default bound-vault `ExecutionRecordingOptions` persisting
+	 * create-once terminal receipts under `_crosswalker/executions/<id>.json`
+	 * plus durable non-stripped NDJSON audit events.
+	 */
+	createVaultExecutionRecording(traceId?: string): ExecutionRecordingOptions {
+		const store = new VaultExecutionStore(createObsidianVaultExecutionAdapter(this.app.vault));
+		const auditEvents = new AuditEventEmitter({
+			sink: new VaultAuditEventSink(this.app.vault.adapter),
+			...(traceId ? { defaultTraceId: traceId } : {}),
+		});
+		return {
+			store,
+			auditEvents,
+			producer: {
+				kind: 'plugin-engine',
+				name: 'crosswalker-plugin',
+				version: this.manifest?.version ?? '0.1.6',
+			},
+			...(traceId ? { traceId } : {}),
+			receiptDestination: 'vault-executions',
+		};
+	}
+
+	/**
+	 * Persist a terminal `failed` (`outputs: not_reached`) Execution Record
+	 * when an export command rejects or throws before writing an output file.
+	 */
+	async recordFailedVaultExport(
+		sourceFolder: string,
+		destinationPath: string,
+		code: string,
+		error: unknown,
+	): Promise<void> {
+		const message = error instanceof Error ? error.message : String(error);
+		try {
+			const recording = this.createVaultExecutionRecording(this.debug.currentTraceId());
+			const recorder = new ExecutionRecorder({
+				operation: 'export',
+				store: recording.store,
+				auditEvents: recording.auditEvents,
+				producer: recording.producer,
+				traceId: recording.traceId,
+				destination: destinationPath || sourceFolder || undefined,
+				writePolicy: {
+					overwrite_mode: 'replace',
+					target_kind: 'active-vault',
+					receipt_destination: 'vault-executions',
+					source_copy: 'none',
+				},
+			});
+			recorder.addError({ code, message, stage: 'export' });
+			recorder.markOutputsNotReached(message);
+			await recorder.finalize('failed');
+		} catch (recErr) {
+			this.debug.warn('export', 'failed-export-receipt-error', 'Could not persist failed export receipt', {
+				error: recErr instanceof Error ? recErr.message : String(recErr),
+			});
+		}
+	}
 
 	/**
 	 * Tier 2 sidecar handle. Lazily opened on first access (or via
@@ -440,7 +511,7 @@ export default class CrosswalkerPlugin extends Plugin {
 			this.settings.enableDebugLog,
 			this.settings.verboseLogging,
 			this.settings.debugLogCategoryFilters,
-			this.settings.debugLogLevel,
+			this.settings.logLevel ?? this.settings.debugLogLevel,
 		);
 
 		// Initialize draft store (Phase 3.6 — wizard auto-save / resume).
@@ -778,6 +849,12 @@ export default class CrosswalkerPlugin extends Plugin {
 							// Nothing exists under a freshly minted set, so this only rules
 							// out rewriting a note the run does not own.
 							overwriteMode: 'skip',
+							executionRecording: {
+								...this.createVaultExecutionRecording(traceId),
+								sourceLabel: fx.id,
+								sourceBytes: utf8EncodeBytes(fx.tsv),
+								sourceFormat: 'sssom-tsv',
+							},
 						},
 						this.debug,
 					);
@@ -1110,6 +1187,56 @@ export default class CrosswalkerPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: 'copy-redacted-log-slice',
+			name: 'Copy redacted log slice for bug report',
+			callback: async () => {
+				const slice = await this.debug.readRedactedSlice();
+				if (!slice) {
+					new Notice('No recent log events are available to copy.');
+					return;
+				}
+				const outcome = await copyTextWithFallback(this.app, slice, 'Redacted log slice');
+				if (outcome === 'copied') {
+					new Notice('Copied redacted log slice to clipboard (paths, usernames, emails, and secrets scrubbed).');
+				}
+			},
+		});
+
+		this.addCommand({
+			id: 'browse-run-history',
+			name: 'Browse run history',
+			callback: () => {
+				new RunHistoryModal(this.app, undefined, {
+					enableGitAuditSummary: this.settings.enableGitAuditSummary === true,
+				}).open();
+			},
+		});
+
+		this.addCommand({
+			id: 'inspect-verify-package',
+			name: 'Inspect and verify package',
+			callback: () => {
+				new PackageInspectorModal(this.app, 'inspect', {
+					enablePackageSigning:
+						this.settings.enablePackageSigning === true
+						&& this.settings.auditSigningKeySource === 'per-operation',
+				}).open();
+			},
+		});
+
+		this.addCommand({
+			id: 'create-package-snapshot',
+			name: 'Create package or audit snapshot',
+			callback: () => {
+				new PackageInspectorModal(this.app, 'create', {
+					enablePackageSigning:
+						this.settings.enablePackageSigning === true
+						&& this.settings.auditSigningKeySource === 'per-operation',
+				}).open();
+			},
+		});
+
+		this.addCommand({
 			id: 'clear-debug-log',
 			name: 'Developer tools: clear troubleshooting log',
 			callback: async () => {
@@ -1162,10 +1289,12 @@ export default class CrosswalkerPlugin extends Plugin {
 				if (checking) return true;
 				new ExportFolderPickerModal(this.app, (folder) => {
 					void (async () => {
+						const destPath = exportSiblingPath(folder, 'tsv');
 						let result: Awaited<ReturnType<typeof exportFolderAsSssomTsv>>;
 						try {
 							result = await exportFolderAsSssomTsv(this.app, folder.path);
 						} catch (error) {
+							await this.recordFailedVaultExport(folder.path, destPath, 'export.sssom.failed', error);
 							// The exporter's refusals (coexisting releases, an unreadable
 							// release record) already name the cause and the action.
 							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`, 10000);
@@ -1175,8 +1304,15 @@ export default class CrosswalkerPlugin extends Plugin {
 							new Notice(`No crosswalk mappings found under "${folder.path}". Nothing exported.`, 6000);
 							return;
 						}
-						const destPath = exportSiblingPath(folder, 'tsv');
-						await writeExportFile(this.app, destPath, result.tsv);
+						await writeExportFileWithExecutionRecord({
+							app: this.app,
+							destinationPath: destPath,
+							content: result.tsv,
+							sourceFolder: folder.path,
+							outputKind: 'mapping-table',
+							recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
+							warnings: result.warnings.map((message) => ({ code: 'export.sssom.warning', message })),
+						});
 						const noticeLines = [
 							`Exported ${result.rowCount} mapping${result.rowCount === 1 ? '' : 's'} to ${destPath}` +
 								(result.skipped.length > 0
@@ -1200,12 +1336,24 @@ export default class CrosswalkerPlugin extends Plugin {
 				new ExportFolderPickerModal(this.app, folder => {
 					new VaultImportFilePicker(this.app, file => {
 						const destination = exportSiblingPath(folder, 'oscal.json');
-						void exportFolderAsOscal(this.app, folder.path, file.path).then(async result => {
-							await writeExportFile(this.app, destination, result.json, { overwriteExisting: false });
-							new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
-						}).catch((error: unknown) => {
-							new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
-						});
+						void (async () => {
+							try {
+								const result = await exportFolderAsOscal(this.app, folder.path, file.path);
+								await writeExportFileWithExecutionRecord({
+									app: this.app,
+									destinationPath: destination,
+									content: result.json,
+									sourceFolder: folder.path,
+									overwriteExisting: false,
+									outputKind: 'mapping-set',
+									recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
+								});
+								new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
+							} catch (error: unknown) {
+								await this.recordFailedVaultExport(folder.path, destination, 'export.oscal.failed', error);
+								new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
+							}
+						})();
 					}, 'export-bindings').open();
 				}).open();
 			},
@@ -1216,7 +1364,11 @@ export default class CrosswalkerPlugin extends Plugin {
 			name: 'Import and export: export folder as a typed mapping table',
 			callback: () => {
 				new ExportFolderPickerModal(this.app, (folder) => {
-					void runFolderTypedTableExport({ app: this.app, folder })
+					void runFolderTypedTableExport({
+						app: this.app,
+						folder,
+						executionRecording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
+					})
 						.then((outcome) => {
 							new Notice(
 								outcome.releaseMessage ? `${outcome.message}\n${outcome.releaseMessage}` : outcome.message,
@@ -1236,9 +1388,17 @@ export default class CrosswalkerPlugin extends Plugin {
 			callback: () => {
 				new ExportFolderPickerModal(this.app, (folder) => {
 					void (async () => {
-						const result = await exportFolderAsCsv(this.app, folder.path, {
-							library: obsidianRecipeLibraryFiles(this.app),
-						});
+						const destPath = exportSiblingPath(folder, 'csv');
+						let result: Awaited<ReturnType<typeof exportFolderAsCsv>>;
+						try {
+							result = await exportFolderAsCsv(this.app, folder.path, {
+								library: obsidianRecipeLibraryFiles(this.app),
+							});
+						} catch (error) {
+							await this.recordFailedVaultExport(folder.path, destPath, 'export.csv.failed', error);
+							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}" as CSV.`, 10000);
+							return;
+						}
 						if (result.rowCount === 0 && result.mappingCount) {
 							new Notice(`"${folder.path}" holds ${result.mappingCount} mapping${result.mappingCount === 1 ? '' : 's'} and no framework notes, so there is nothing to export as CSV. To export mappings, run Export folder as a crosswalk mapping file.`, 10000);
 							return;
@@ -1247,8 +1407,14 @@ export default class CrosswalkerPlugin extends Plugin {
 							new Notice(`No notes found under "${folder.path}". Nothing exported.`, 6000);
 							return;
 						}
-						const destPath = exportSiblingPath(folder, 'csv');
-						await writeExportFile(this.app, destPath, result.csv);
+						await writeExportFileWithExecutionRecord({
+							app: this.app,
+							destinationPath: destPath,
+							content: result.csv,
+							sourceFolder: folder.path,
+							outputKind: 'asset',
+							recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
+						});
 						const notice = csvExportNotice({ ...result, skippedCount: result.skipped.length }, destPath);
 						// A notice that names omitted columns or fallbacks needs time to read.
 						new Notice(notice, notice.includes('\n') ? 15000 : 6000);
@@ -1989,7 +2155,8 @@ export default class CrosswalkerPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const loaded = (await this.loadData()) as Partial<CrosswalkerSettings> | null | undefined;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
 		this.settings.stacks = normalizeStacks(this.settings.stacks);
 		this.settings.stackRuns = normalizeStackRuns(this.settings.stackRuns, this.settings.stacks);
 		this.settings.recipeRuns = normalizeRecipeRuns(this.settings.recipeRuns);
@@ -1997,6 +2164,22 @@ export default class CrosswalkerPlugin extends Plugin {
 		if (!(MAPPING_FORMS as readonly string[]).includes(this.settings.defaultMappingForm)) this.settings.defaultMappingForm = 'notes';
 		// Keep SSSOM export strictly opt-in even if data.json has a non-boolean value.
 		this.settings.enableSssomExport = this.settings.enableSssomExport === true;
+		// Keep audit/signing controls strictly opt-in (Gate 3 D8).
+		this.settings.enableGitAuditSummary = this.settings.enableGitAuditSummary === true;
+		this.settings.enablePackageSigning = this.settings.enablePackageSigning === true;
+		this.settings.auditSigningKeySource = this.settings.auditSigningKeySource === 'per-operation' && this.settings.enablePackageSigning
+			? 'per-operation'
+			: 'disabled';
+		// Synchronize logLevel and legacy debugLogLevel (default 'info').
+		const validLevels: readonly DebugLevel[] = ['error', 'warn', 'info', 'trace'];
+		const resolvedLevel: DebugLevel =
+			loaded?.logLevel && validLevels.includes(loaded.logLevel)
+				? loaded.logLevel
+				: loaded?.debugLogLevel && validLevels.includes(loaded.debugLogLevel)
+					? loaded.debugLogLevel
+					: 'info';
+		this.settings.logLevel = resolvedLevel;
+		this.settings.debugLogLevel = resolvedLevel;
 	}
 
 	async saveSettings() {

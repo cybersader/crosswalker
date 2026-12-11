@@ -40,19 +40,35 @@ function keptCopies(vault: string): string[] {
 	return [...readTree(vault).keys()].filter((p) => /^_crosswalker\/import-sets\/[^/]+\/recipe-/.test(p));
 }
 
+function contentTree(vault: string): Map<string, Buffer> {
+	const out = new Map<string, Buffer>();
+	for (const [p, bytes] of readTree(vault)) {
+		if (p.startsWith('_crosswalker/executions/') || p === '_crosswalker/audit-events.ndjson') continue;
+		out.set(p, bytes);
+	}
+	return out;
+}
+
+function receiptPaths(vault: string): string[] {
+	return [...readTree(vault).keys()].filter((p) => p.startsWith('_crosswalker/executions/exec-') && p.endsWith('.json')).sort();
+}
+
 describe('cw replay', () => {
 	// Prevents: a replay of the unchanged source rewriting notes (a sorted kept copy reordering properties, or notes moving to the recipe's default folder).
 	it('runs the same source again with nothing to change', async () => {
 		const vault = await importFresh('replay-same');
-		const before = readTree(vault);
+		const before = contentTree(vault);
+		const receiptsBefore = receiptPaths(vault);
 		const result = await replay(vault, ['--source', SOURCE]);
 		expect(result.err).toBe('');
 		expect(result.code).toBe(0);
 		expect(result.out).toMatch(/^Running recipe custom-nist-mini \(revision sha256-[0-9a-f]{8}\) again into set iset-a0f1e2\./);
 		expect(counts(result.out)).toEqual([0, 0, 8, 0]);
-		const after = readTree(vault);
+		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect(after.get(file)?.equals(bytes)).toBe(true);
+		// Gate 3: unchanged replay writes zero notes while recording 1 new terminal receipt.
+		expect(receiptPaths(vault).length).toBe(receiptsBefore.length + 1);
 	}, 60000);
 
 	// Prevents: an edited source value never reaching the note on replay.
@@ -94,12 +110,12 @@ describe('cw replay', () => {
 		const copies = keptCopies(vault);
 		expect(copies).toHaveLength(1);
 		fs.rmSync(path.join(vault, copies[0]));
-		const before = readTree(vault);
+		const before = contentTree(vault);
 		const result = await replay(vault, ['--source', SOURCE]);
 		expect(result.code).not.toBe(0);
 		expect(result.err).toContain(`Set ${SET} has no kept copy of the recipe revision`);
 		expect(result.err).toContain(`cw -- import --vault <dir> --source <file> --set ${SET} --recipe <id|path>`);
-		expect(readTree(vault).size).toBe(before.size);
+		expect(contentTree(vault).size).toBe(before.size);
 	}, 60000);
 
 	// Prevents: a set holding two recipe revisions replaying an arbitrary one.

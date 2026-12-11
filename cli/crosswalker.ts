@@ -60,6 +60,24 @@ import { configureGraphFromCli, connectionsFromCli } from './graph';
 import { discoverInstalledFrameworks } from '../src/discovery/installed-frameworks';
 import { frameworkSummaryText, frameworksSummaryText } from '../src/views/workspace-view-helpers';
 import { ConnectionsError } from '../src/graph/connections-query';
+import {
+	AuditEventEmitter,
+	DEFAULT_AUDIT_EVENTS_PATH,
+} from '../src/audit/execution';
+import { FsAuditEventSink, FsExecutionStore } from '../tools/lib/audit-execution-store';
+import {
+	CliAuditError,
+	runCliPackageCreate,
+	runCliPackageExportManifest,
+	runCliPackageFre90213,
+	runCliPackageInspect,
+	runCliPackageSign,
+	runCliPackageVerify,
+	runCliRunsCommitMessage,
+	runCliRunsExport,
+	runCliRunsList,
+	runCliRunsShow,
+} from '../tools/lib/cli-audit';
 
 /** Pinned clock and first set id under --deterministic, as tools/generate-fixtures.ts pins them. */
 export const DETERMINISTIC_PRODUCED_AT = '2026-05-04T00:00:00.000Z';
@@ -78,8 +96,9 @@ const USAGE = [
 	'            --sheet picks a workbook sheet or a JSON collection; --header-row is the',
 	'            spreadsheet row number (1 = first row) that holds the column names.',
 	'  validate  --vault <dir> [--folder <folder>]',
-	'  stack build --file <path> --vault <dir> [--sources-dir <dir>]',
+	'  stack build --file <path> --vault <dir> [--sources-dir <dir>] [--receipt-out <file-or-dir>]',
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
+	'            --receipt-out writes the terminal execution receipt to a separate file or directory.',
 	'  export    --vault <dir> --folder <folder> --format csv|sssom|strm|oscal [--bindings <vault-file>] --out <file>',
 	'  frameworks --vault <dir> [--framework <id prefix>] [--unmapped] [--json]',
 	'            Add --unmapped to report entries without a crosswalk to another installed framework.',
@@ -96,6 +115,21 @@ const USAGE = [
 	'  graph connections --vault <dir> --source-set <id> --target-set <id>',
 	'            [--focus-curie <id>] [--focus-set <id>] [--search <text>] [--limit <1..100>] [--offset <n>]',
 	'            Read recorded connections as JSON. No note or graph settings writes.',
+	'  runs list [--vault <dir>] [--operation <op>] [--status <st>] [--limit <n>] [--json]',
+	'  runs show <execution-id> [--vault <dir>] [--json]',
+	'  runs export <execution-id> --out <file> [--vault <dir>]',
+	'  runs commit-message <execution-id> [--vault <dir>] [--allow-non-succeeded]',
+	'            Inspect, export, or format deterministic Git commit summaries from Execution Records.',
+	'  package create --vault <dir> --out <zip> --id <pkg-id> --version <ver> --title <title>',
+	'            [--kind release|audit-snapshot] [--include <path>...] [--execution <id>...]',
+	'            [--sign-key <key-file>] [--key-id <id>]',
+	'  package inspect <zip> [--json]',
+	'  package verify <zip> [--public-key <file>] [--trust-fingerprint <sha256-...>...] [--json]',
+	'  package export-manifest <zip> --out <file>',
+	'  package sign <zip> --out <signed-zip> --sign-key <key-file> [--key-id <id>]',
+	'  package fre-902-13 <zip> --out <file> [--format md|txt|json] [--public-key <file>]',
+	'            [--trust-fingerprint <sha256-...>...]',
+	'            Create, inspect, verify, sign, and derive FRE 902(13) drafts from Package Manifest ZIPs.',
 	'  recipes   list the built-in recipe ids',
 	'',
 	'Exit codes: 0 ok, 1 usage or runtime error, 2 validation failures.',
@@ -107,39 +141,101 @@ interface Io {
 }
 
 type Flags = Record<string, string | true>;
+type MultiFlags = Record<string, string[]>;
 
-function parseFlags(argv: string[]): { command: string | undefined; flags: Flags; action?: string } {
+const RUNS_ACTIONS = ['list', 'show', 'export', 'commit-message'] as const;
+const PACKAGE_ACTIONS = ['create', 'inspect', 'verify', 'export-manifest', 'sign', 'fre-902-13'] as const;
+
+function parseFlags(argv: string[]): {
+	command: string | undefined;
+	flags: Flags;
+	multiFlags: MultiFlags;
+	positional: string[];
+	action?: string;
+} {
 	const args = argv[0] === '--' ? argv.slice(1) : argv;
 	const [command, ...rest] = args;
 	let action: string | undefined;
+	let allowsPositional = false;
 	if (command === 'graph') {
 		if (!['configure', 'connections'].includes(rest[0])) throw new CliError('Choose "cw graph configure" or "cw graph connections". Run help for their required options.');
 		action = rest.shift();
 	} else if (command === 'stack' && !['--help', ''].includes(rest[0] ?? '')) {
 		if (rest[0] !== 'build') throw new CliError('Choose "cw stack build". Run "bun run cw -- help" for the required options.');
 		action = rest.shift();
+	} else if (command === 'runs' && !['--help', ''].includes(rest[0] ?? '')) {
+		if (!(RUNS_ACTIONS as readonly string[]).includes(rest[0])) {
+			throw new CliError(`Choose one of: ${RUNS_ACTIONS.map((a) => `cw runs ${a}`).join(', ')}.`);
+		}
+		action = rest.shift();
+		allowsPositional = action === 'show' || action === 'export' || action === 'commit-message';
+	} else if (command === 'package' && !['--help', ''].includes(rest[0] ?? '')) {
+		if (!(PACKAGE_ACTIONS as readonly string[]).includes(rest[0])) {
+			throw new CliError(`Choose one of: ${PACKAGE_ACTIONS.map((a) => `cw package ${a}`).join(', ')}.`);
+		}
+		action = rest.shift();
+		allowsPositional = action !== 'create';
 	}
 	const flags: Flags = {};
+	const multiFlags: MultiFlags = {};
+	const positional: string[] = [];
+	const pushFlag = (name: string, value: string | true): void => {
+		flags[name] = value;
+		if (typeof value === 'string') {
+			(multiFlags[name] ??= []).push(value);
+		}
+	};
 	for (let i = 0; i < rest.length; i++) {
 		const token = rest[i];
 		if (token === '--') continue;
 		if (!token.startsWith('--')) {
+			if (allowsPositional) {
+				positional.push(token);
+				continue;
+			}
 			throw new CliError(`Unexpected argument "${token}". Options start with --; run "bun run cw -- help" for the list.`);
 		}
 		const eq = token.indexOf('=');
 		if (eq > 0) {
-			flags[token.slice(2, eq)] = token.slice(eq + 1);
+			pushFlag(token.slice(2, eq), token.slice(eq + 1));
 			continue;
 		}
 		const name = token.slice(2);
 		const next = rest[i + 1];
-		if (next === undefined || next.startsWith('--')) flags[name] = true;
+		if (next === undefined || next.startsWith('--')) pushFlag(name, true);
 		else {
-			flags[name] = next;
+			pushFlag(name, next);
 			i++;
 		}
 	}
-	return { command, flags, action };
+	return { command, flags, multiFlags, positional, action };
+}
+
+function repeatedStringFlag(flags: Flags, multiFlags: MultiFlags, name: string): string[] {
+	if (flags[name] === true) throw new CliError(`--${name} needs a value.`);
+	return multiFlags[name] ?? [];
+}
+
+function booleanFlag(flags: Flags, name: string): boolean {
+	if (flags[name] !== undefined && flags[name] !== true) {
+		throw new CliError(`--${name} takes no value. Write it on its own.`);
+	}
+	return flags[name] === true;
+}
+
+function cliVaultRecording(vaultDir: string) {
+	const store = FsExecutionStore.forVault(vaultDir);
+	const auditEvents = new AuditEventEmitter({
+		sink: new FsAuditEventSink(nodePath.join(nodePath.resolve(vaultDir), ...DEFAULT_AUDIT_EVENTS_PATH.split('/'))),
+	});
+	return {
+		store,
+		auditEvents,
+		producer: {
+			kind: 'cli' as const,
+			name: 'crosswalker-cli',
+		},
+	};
 }
 
 function stringFlag(flags: Flags, name: string, required: true, hint: string): string;
@@ -399,9 +495,11 @@ async function workbookHint(file: File, entry: RecipeRegistryEntry): Promise<str
 async function commandImport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'deterministic'], 'import');
 	const app = openVault(flags);
+	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const source = readSource(flags);
 	const qualifiedMappingSet = stringFlag(flags, 'set') === 'new-set-qualified';
 	const refreshSetId = qualifiedMappingSet ? undefined : setFlag(flags);
+	const recording = cliVaultRecording(vaultDir);
 
 	if (/\.sssom\.tsv$/i.test(source.name)) {
 		const destinationFlag = folderFlag(flags, 'destination', false);
@@ -418,6 +516,14 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 			importSet: refreshSetId ? { id: refreshSetId } : qualifiedMappingSet ? 'new-set-qualified'
 				: await newSetSchemeFor(app as never, SSSOM_CURIE_PREFIX, candidateCrosswalkCuries(parseSssomTsv(source.bytes.toString('utf8')).rows)),
 			runTier2Projection: false,
+			...(recording ? {
+				executionRecording: {
+					...recording,
+					sourceLabel: source.name,
+					sourceBytes: new Uint8Array(source.bytes.buffer, source.bytes.byteOffset, source.bytes.byteLength),
+					sourceFormat: 'sssom-tsv',
+				},
+			} : {}),
 		}, quietDebug(app));
 		const parseErrors = result.parse.errors.map((e) => (typeof e === 'string' ? e : JSON.stringify(e)));
 		const genErrors = (result.generation?.errors ?? []).map((e) => `Row ${e.row}: ${e.message}`);
@@ -499,6 +605,8 @@ async function runImport(
 		}
 	}
 
+	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
+	const recording = cliVaultRecording(vaultDir);
 	const outcome = await runRecognizedImport(app as never, pluginStub(app, debug) as never, {
 		...baseRequest,
 		entry,
@@ -507,6 +615,14 @@ async function runImport(
 		// recipe whose file template already names its folder lands there as written.
 		...(destination !== undefined ? { destination } : {}),
 		...(refreshSetId ? { refreshSetId, overwriteMode: 'replace' as const } : {}),
+		...(recording ? {
+			executionRecording: {
+				...recording,
+				sourceBytes: new Uint8Array(source.bytes.buffer, source.bytes.byteOffset, source.bytes.byteLength),
+				operation: refreshSetId ? 'replay' : 'import',
+				recipeSource: explicit ? (RECIPE_REGISTRY.some((r) => r.id === explicit.id) ? 'built-in' : 'file') : 'inline',
+			},
+		} : {}),
 	});
 	for (const warning of outcome.warnings) io.err(`warning: ${warning}`);
 	if (!outcome.ok) {
@@ -857,21 +973,154 @@ async function commandFrameworks(flags: Flags, io: Io): Promise<number> {
 
 async function commandStack(flags: Flags, io: Io, action?: string): Promise<number> {
 	if (action !== 'build') throw new CliError('Choose "cw stack build". Run "bun run cw -- help" for the required options.');
-	allowOnly(flags, ['file', 'vault', 'sources-dir'], 'stack build');
+	allowOnly(flags, ['file', 'vault', 'sources-dir', 'receipt-out'], 'stack build');
 	const file = stringFlag(flags, 'file', true, 'Pass a stack file, for example --file stacks/public-grc-demo.stack.json.');
 	const vault = stringFlag(flags, 'vault', true, 'Pass a separate empty output folder with --vault.');
 	const sourcesDir = stringFlag(flags, 'sources-dir', false, 'Pass the checkout containing Frameworks/.');
-	if (!file || !vault || sourcesDir === '') throw new CliError('A stack build needs a stack file and output folder. Supply a path for each option you pass.');
+	const receiptOut = stringFlag(flags, 'receipt-out', false, 'Pass a separate file path (.json) or directory for the execution receipt.');
+	if (!file || !vault || sourcesDir === '' || receiptOut === '') throw new CliError('A stack build needs a stack file and output folder. Supply a path for each option you pass.');
 	// Only the stack command loads the schema and mapping readers. Its imports
 	// invoke the same CLI entry point but must not pay that startup cost.
 	const { buildStack } = await import('../tools/lib/stack-build');
 	const { StackFileError } = await import('../tools/lib/stack-file');
+	let receiptOptions: { receiptFile?: string; receiptDir?: string } = {};
+	if (receiptOut !== undefined) {
+		const absReceipt = nodePath.resolve(receiptOut);
+		const exists = fs.existsSync(absReceipt);
+		const isDir = exists ? fs.statSync(absReceipt).isDirectory() : !receiptOut.toLowerCase().endsWith('.json');
+		receiptOptions = isDir ? { receiptDir: receiptOut } : { receiptFile: receiptOut };
+	}
 	try {
-		return buildStack({ file, vault, sourcesDir }, io);
+		return buildStack({
+			file,
+			vault,
+			sourcesDir,
+			...receiptOptions,
+			...(receiptOut !== undefined ? {
+				onExecutionFinalized: (finalized) => {
+					io.out(`Execution receipt: ${finalized.record.execution_id} (${finalized.record.status}) -> ${finalized.location.path}`);
+				},
+			} : {}),
+		}, io);
 	} catch (error) {
 		if (error instanceof StackFileError) throw new CliError(error.message);
 		throw error;
 	}
+}
+
+async function commandRuns(flags: Flags, positional: string[], io: Io, action?: string): Promise<number> {
+	if (!action) throw new CliError(`Choose one of: ${RUNS_ACTIONS.map((a) => `cw runs ${a}`).join(', ')}.`);
+	const vaultDir = stringFlag(flags, 'vault') ?? '.';
+	if (action === 'list') {
+		allowOnly(flags, ['vault', 'operation', 'status', 'limit', 'json'], 'runs list');
+		return runCliRunsList({
+			vaultDir,
+			operation: stringFlag(flags, 'operation'),
+			status: stringFlag(flags, 'status'),
+			limit: stringFlag(flags, 'limit'),
+			json: booleanFlag(flags, 'json'),
+		}, io);
+	}
+	const executionId = positional[0];
+	if (!executionId || positional.length > 1) {
+		throw new CliError(`"cw runs ${action}" requires a single <execution-id> argument.`);
+	}
+	if (action === 'show') {
+		allowOnly(flags, ['vault', 'json'], 'runs show');
+		return runCliRunsShow({ vaultDir, executionId, json: booleanFlag(flags, 'json') }, io);
+	}
+	if (action === 'export') {
+		allowOnly(flags, ['vault', 'out'], 'runs export');
+		const outFile = stringFlag(flags, 'out', true, 'Pass the output JSON path with --out.');
+		return runCliRunsExport({ vaultDir, executionId, outFile }, io);
+	}
+	allowOnly(flags, ['vault', 'allow-non-succeeded'], 'runs commit-message');
+	return runCliRunsCommitMessage({
+		vaultDir,
+		executionId,
+		allowNonSucceeded: booleanFlag(flags, 'allow-non-succeeded'),
+	}, io);
+}
+
+async function commandPackage(
+	flags: Flags,
+	multiFlags: MultiFlags,
+	positional: string[],
+	io: Io,
+	action?: string,
+): Promise<number> {
+	if (!action) throw new CliError(`Choose one of: ${PACKAGE_ACTIONS.map((a) => `cw package ${a}`).join(', ')}.`);
+	if (action === 'create') {
+		allowOnly(
+			flags,
+			['vault', 'out', 'id', 'version', 'title', 'kind', 'description', 'publisher', 'license', 'attribution', 'include', 'execution', 'sign-key', 'key-id'],
+			'package create',
+		);
+		const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder with --vault.');
+		const outZip = stringFlag(flags, 'out', true, 'Pass the output .zip path with --out.');
+		const packageId = stringFlag(flags, 'id', true, 'Pass the package id with --id.');
+		const packageVersion = stringFlag(flags, 'version', true, 'Pass the package version with --version.');
+		const title = stringFlag(flags, 'title', true, 'Pass the package title with --title.');
+		return runCliPackageCreate({
+			vaultDir,
+			outZip,
+			packageId,
+			packageVersion,
+			title,
+			kind: stringFlag(flags, 'kind'),
+			description: stringFlag(flags, 'description'),
+			publisher: stringFlag(flags, 'publisher'),
+			license: stringFlag(flags, 'license'),
+			attribution: stringFlag(flags, 'attribution'),
+			includes: repeatedStringFlag(flags, multiFlags, 'include'),
+			executions: repeatedStringFlag(flags, multiFlags, 'execution'),
+			signKeyFile: stringFlag(flags, 'sign-key'),
+			keyId: stringFlag(flags, 'key-id'),
+		}, io);
+	}
+
+	const zipPath = positional[0];
+	if (!zipPath || positional.length > 1) {
+		throw new CliError(`"cw package ${action}" requires a single <zip> file argument.`);
+	}
+	if (action === 'inspect') {
+		allowOnly(flags, ['json'], 'package inspect');
+		return runCliPackageInspect({ zipPath, json: booleanFlag(flags, 'json') }, io);
+	}
+	if (action === 'verify') {
+		allowOnly(flags, ['public-key', 'trust-fingerprint', 'json'], 'package verify');
+		return runCliPackageVerify({
+			zipPath,
+			publicKeyFile: stringFlag(flags, 'public-key'),
+			trustFingerprints: repeatedStringFlag(flags, multiFlags, 'trust-fingerprint'),
+			json: booleanFlag(flags, 'json'),
+		}, io);
+	}
+	if (action === 'export-manifest') {
+		allowOnly(flags, ['out'], 'package export-manifest');
+		const outFile = stringFlag(flags, 'out', true, 'Pass the output manifest JSON path with --out.');
+		return runCliPackageExportManifest({ zipPath, outFile }, io);
+	}
+	if (action === 'sign') {
+		allowOnly(flags, ['out', 'sign-key', 'key-id'], 'package sign');
+		const outZip = stringFlag(flags, 'out', true, 'Pass the output signed .zip path with --out.');
+		const signKeyFile = stringFlag(flags, 'sign-key', true, 'Pass the Ed25519 key file with --sign-key.');
+		return runCliPackageSign({
+			zipPath,
+			outZip,
+			signKeyFile,
+			keyId: stringFlag(flags, 'key-id'),
+		}, io);
+	}
+	allowOnly(flags, ['out', 'format', 'public-key', 'trust-fingerprint'], 'package fre-902-13');
+	const outFile = stringFlag(flags, 'out', true, 'Pass the output draft file path with --out.');
+	return runCliPackageFre90213({
+		zipPath,
+		outFile,
+		format: stringFlag(flags, 'format'),
+		publicKeyFile: stringFlag(flags, 'public-key'),
+		trustFingerprints: repeatedStringFlag(flags, multiFlags, 'trust-fingerprint'),
+	}, io);
 }
 
 // ----------------------------------------------------------------------- main
@@ -880,7 +1129,7 @@ async function commandStack(flags: Flags, io: Io, action?: string): Promise<numb
 export async function runCli(argv: string[], io: Io = { out: (l) => console.log(l), err: (l) => console.error(l) }): Promise<number> {
 	let restore: (() => void) | null = null;
 	try {
-		const { command, flags, action } = parseFlags(argv);
+		const { command, flags, multiFlags, positional, action } = parseFlags(argv);
 		if (!command || command === 'help' || command === '--help' || flags.help) {
 			io.out(USAGE);
 			return command ? 0 : 1;
@@ -904,6 +1153,10 @@ export async function runCli(argv: string[], io: Io = { out: (l) => console.log(
 				return await commandGraph(flags, io, action);
 			case 'frameworks':
 				return await commandFrameworks(flags, io);
+			case 'runs':
+				return await commandRuns(flags, positional, io, action);
+			case 'package':
+				return await commandPackage(flags, multiFlags, positional, io, action);
 			case 'recipes':
 				for (const entry of RECIPE_REGISTRY) io.out(`${entry.id}  ${entry.label}`);
 				return 0;
@@ -911,7 +1164,7 @@ export async function runCli(argv: string[], io: Io = { out: (l) => console.log(
 				throw new CliError(`Unknown command "${command}". Run "bun run cw -- help" for the list.`);
 		}
 	} catch (error) {
-		if (error instanceof CliError) io.err(error.message);
+		if (error instanceof CliError || error instanceof CliAuditError) io.err(error.message);
 		else if (error instanceof ConnectionsError) {
 			io.err(error.message);
 			if (error.details) io.err(JSON.stringify({ errorDetails: error.details }));

@@ -656,6 +656,9 @@ export class SssomImportModal extends Modal {
 		const label = this.runLabel;
 		const progressNotice = new Notice(`${label}: starting…`, 0);
 		try {
+			const recordingBase = typeof this.plugin.createVaultExecutionRecording === 'function'
+				? this.plugin.createVaultExecutionRecording(this.plugin.debug?.currentTraceId?.())
+				: undefined;
 			const importOptions = {
 				importSet,
 				overwriteMode: refreshing ? 'replace' as const : 'skip' as const,
@@ -663,6 +666,16 @@ export class SssomImportModal extends Modal {
 				onProgress: (current: number, total: number, msg: string) => {
 					progressNotice.setMessage(`${label}: ${this.say(msg)} (${current}/${total})`);
 				},
+				...(recordingBase ? {
+					executionRecording: {
+						...recordingBase,
+						sourceLabel: this.source.kind === 'vault-file'
+							? (this.source.path.split('/').pop() ?? this.source.path)
+							: (this.typed ? 'mappings.typed-mappings.tsv' : 'mappings.sssom.tsv'),
+						...(this.source.kind === 'vault-file' ? { sourcePath: this.source.path } : {}),
+						sourceFormat: this.typed ? 'strm-tsv' : 'sssom-tsv',
+					},
+				} : {}),
 			};
 			const result: SssomImportResult = this.typed
 				? await runImportStrm(

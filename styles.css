@@ -3886,3 +3886,256 @@
 	width: 100%;
 	font-family: var(--font-monospace);
 }
+
+
+/* ==========================================================================
+   v0.1.8 Run history and package inspector modals
+   ========================================================================== */
+
+.crosswalker-audit-modal {
+	width: min(880px, 92vw);
+}
+
+.crosswalker-audit-subtitle {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	margin-top: 0;
+}
+
+.crosswalker-audit-tabs {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding-bottom: 8px;
+}
+
+.crosswalker-audit-tab {
+	cursor: pointer;
+	padding: 6px 12px;
+	border-radius: var(--radius-s);
+}
+
+.crosswalker-audit-tab.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.crosswalker-audit-filters {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.crosswalker-audit-split {
+	display: grid;
+	grid-template-columns: minmax(220px, 280px) 1fr;
+	gap: 16px;
+	align-items: start;
+}
+
+.crosswalker-audit-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 460px;
+	overflow-y: auto;
+	padding-right: 4px;
+}
+
+.crosswalker-audit-row {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	width: 100%;
+	padding: 8px 10px;
+	text-align: left;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	cursor: pointer;
+}
+
+.crosswalker-audit-row.is-selected {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-hover);
+}
+
+.crosswalker-audit-row-head {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+}
+
+.crosswalker-audit-badge {
+	padding: 1px 6px;
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+}
+
+.crosswalker-audit-badge.status-succeeded {
+	color: var(--text-success);
+}
+
+.crosswalker-audit-badge.status-failed,
+.crosswalker-audit-badge.status-partial {
+	color: var(--text-error);
+}
+
+.crosswalker-audit-badge.status-cancelled {
+	color: var(--text-muted);
+}
+
+.crosswalker-audit-id,
+.crosswalker-audit-time {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	word-break: break-all;
+}
+
+.crosswalker-audit-detail {
+	max-height: 460px;
+	overflow-y: auto;
+	padding-left: 8px;
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.crosswalker-audit-kv-grid {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-bottom: 10px;
+}
+
+.crosswalker-audit-kv-row {
+	display: grid;
+	grid-template-columns: 160px 1fr;
+	gap: 8px;
+	font-size: var(--font-ui-small);
+}
+
+.crosswalker-audit-kv-label {
+	color: var(--text-muted);
+	font-weight: 500;
+}
+
+.crosswalker-audit-kv-val {
+	word-break: break-all;
+}
+
+.crosswalker-audit-items,
+.crosswalker-audit-warnings,
+.crosswalker-audit-errors {
+	font-size: var(--font-ui-smaller);
+	padding-left: 18px;
+	margin: 4px 0 10px;
+	word-break: break-all;
+}
+
+.crosswalker-audit-warnings {
+	color: var(--text-warning);
+}
+
+.crosswalker-audit-errors,
+.crosswalker-audit-error {
+	color: var(--text-error);
+}
+
+.crosswalker-audit-error {
+	padding: 8px 10px;
+	margin: 8px 0;
+	border-left: 3px solid var(--text-error);
+	background: var(--background-secondary);
+}
+
+.crosswalker-audit-dropzone {
+	padding: 12px 14px;
+	border: 1px dashed var(--background-modifier-border-hover);
+	border-radius: var(--radius-m);
+	margin-bottom: 12px;
+}
+
+.crosswalker-audit-dropzone.is-dragover {
+	border-color: var(--interactive-accent);
+	background: var(--background-modifier-hover);
+}
+
+.crosswalker-audit-dropzone-label {
+	font-weight: 500;
+	margin-bottom: 6px;
+}
+
+.crosswalker-audit-axes {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.crosswalker-audit-axis {
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.crosswalker-audit-axis-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.crosswalker-audit-axis-val {
+	font-weight: 600;
+	font-size: var(--font-ui-small);
+}
+
+.crosswalker-audit-axis-val.is-ok {
+	color: var(--text-success);
+}
+
+.crosswalker-audit-axis-val.is-not-ok {
+	color: var(--text-warning);
+}
+
+.crosswalker-audit-posture {
+	padding: 8px 10px;
+	border-radius: var(--radius-s);
+	margin-bottom: 10px;
+	font-size: var(--font-ui-small);
+	border-left: 3px solid var(--background-modifier-border);
+	background: var(--background-secondary);
+}
+
+.crosswalker-audit-posture.is-ok {
+	border-left-color: var(--text-success);
+}
+
+.crosswalker-audit-posture.is-warn {
+	border-left-color: var(--text-warning);
+}
+
+.crosswalker-audit-posture.is-error {
+	border-left-color: var(--text-error);
+}
+
+.crosswalker-audit-exec-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: 160px;
+	overflow-y: auto;
+	margin-bottom: 12px;
+}
+
+.crosswalker-audit-checkbox-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--font-ui-smaller);
+}
