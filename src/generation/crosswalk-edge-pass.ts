@@ -1,4 +1,6 @@
 import type { App } from 'obsidian';
+import type { ExecutionId } from '../audit/contracts';
+import type { ExecutionRecorder } from '../audit/execution';
 import type { CrosswalkColumnEntry } from '../types/generated/recipe';
 import type { GenerationError, ParsedData } from '../types/config';
 import type { Recipe } from '../render';
@@ -83,6 +85,10 @@ export interface CrosswalkEdgePassArgs {
 	sourceFileName?: string;
 	inputs: CrosswalkEdgeInput[];
 	overwriteMode: 'skip' | 'replace' | 'error';
+	/** Optional terminal execution ID stamped ONLY on notes actually written. */
+	executionId?: ExecutionId;
+	/** Optional execution recorder collecting written outputs and diagnostics. */
+	executionRecorder?: ExecutionRecorder;
 	runProjection?: (() => Promise<unknown>) | null;
 	precomputeClosure?: ((source: string, target: string) => Promise<number>) | null;
 	onProgress?: (current: number, total: number, message: string) => void;
@@ -545,6 +551,8 @@ export async function runCrosswalkEdgePass(
 				producerSetId: args.producerSetId,
 				sourceFileName: args.sourceFileName,
 				strictValidation: true,
+				...(args.executionId ? { executionId: args.executionId } : {}),
+				...(args.executionRecorder ? { executionRecorder: args.executionRecorder } : {}),
 				curieLocalPart: (row, _rowNumber, set) => sssomEdgeCurie(row, set),
 				curiePrefix: SSSOM_CURIE_PREFIX,
 				onProgress: args.onProgress,
@@ -569,6 +577,22 @@ export async function runCrosswalkEdgePass(
 				if (outcome.state === 'no-mapping-note') {
 					recordWarnings.push(`The release record for crosswalk links from ${entry.column} was not written because none of its links could be read yet. Run the import again once indexing finishes to record it.`);
 				} else {
+					if (outcome.state === 'written' && args.executionRecorder) {
+						const recordFile = app.vault.getAbstractFileByPath(outcome.path);
+						if (recordFile instanceof TFile) {
+							try {
+								const content = await app.vault.read(recordFile);
+								args.executionRecorder.recordWrittenOutput({
+									path: outcome.path,
+									action: 'updated',
+									bytes: content,
+									kind: 'mapping-set',
+								});
+							} catch {
+								// Best effort read-back; receipt remains valid.
+							}
+						}
+					}
 					debug?.info('crosswalk-edge-pass', 'release-record', `Crosswalk release record ${outcome.state} ${outcome.path}`, { path: outcome.path, state: outcome.state });
 				}
 			} catch (error) {

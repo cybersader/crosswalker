@@ -62,6 +62,9 @@ import {
 } from '../mappings/mapping-set';
 import { extractTier1Curie } from '../validation/validator';
 import { plural } from '../utils/plural';
+import { utf8EncodeBytes } from '../audit/contracts';
+import { ExecutionRecorder } from '../audit/execution';
+import manifest from '../../manifest.json';
 
 /** Whether the release file beside the table was read. */
 export type StrmReleaseFileState = 'read' | 'missing';
@@ -322,6 +325,53 @@ export async function runImportStrm(
 	const conversion = strmToSssomDocument(tsvContent, releaseFile);
 	if (!conversion.ok) {
 		debug?.warn('strm-import', 'refused', 'Typed mapping table import refused', { message: conversion.message });
+		let executionRecord: StrmImportResult['executionRecord'];
+		let executionLocation: StrmImportResult['executionLocation'];
+		if (options.executionRecording) {
+			const recording = options.executionRecording;
+			const recorder = new ExecutionRecorder({
+				operation: 'crosswalk-import',
+				store: recording.store,
+				writePolicy: {
+					overwrite_mode: options.overwriteMode ?? 'replace',
+					target_kind: 'active-vault',
+					receipt_destination: recording.receiptDestination ?? 'vault-executions',
+					source_copy: 'none',
+				},
+				...(recording.executionId ?? options.executionId ? { executionId: recording.executionId ?? options.executionId } : {}),
+				...(recording.parentExecutionId ? { parentExecutionId: recording.parentExecutionId } : {}),
+				...(recording.idGenerator ? { idGenerator: recording.idGenerator } : {}),
+				...(recording.clock ? { clock: recording.clock } : {}),
+				producer: recording.producer ?? {
+					kind: 'plugin-engine',
+					name: 'crosswalker-plugin',
+					version: manifest.version,
+				},
+				...(recording.traceId ?? debug?.currentTraceId() ? { traceId: recording.traceId ?? debug?.currentTraceId() } : {}),
+				...(recording.auditEvents ? { auditEvents: recording.auditEvents } : {}),
+			});
+			recorder.addInputBytes({
+				role: 'mappings',
+				label: recording.sourceLabel ?? 'mappings.typed-mappings.tsv',
+				...(recording.sourcePath ? { path: recording.sourcePath } : {}),
+				bytes: recording.sourceBytes ?? utf8EncodeBytes(tsvContent),
+				mediaType: 'text/tab-separated-values',
+				selectors: { format: recording.sourceFormat ?? 'strm-tsv' },
+			});
+			if (companionJson !== undefined) {
+				recorder.addInputBytes({
+					role: 'other',
+					label: releaseFileName ?? 'release.json',
+					bytes: utf8EncodeBytes(companionJson),
+					mediaType: 'application/json',
+					selectors: { format: 'strm-release-json' },
+				});
+			}
+			recorder.addError({ code: 'strm.refused', message: conversion.message, stage: 'parse' });
+			const finalized = await recorder.finalize('failed', { notReachedReason: 'Typed mapping table refused before write stage.' });
+			executionRecord = finalized.record;
+			executionLocation = finalized.location;
+		}
 		return {
 			parse: { header: {}, rows: [], warnings: [], errors: [] },
 			generation: refusedGeneration(conversion.message),
@@ -332,9 +382,34 @@ export async function runImportStrm(
 			summary: [],
 			mappingForm: options.mappingForm ?? 'notes',
 			release_file: conversion.release_file,
+			...(executionRecord ? { executionRecord } : {}),
+			...(executionLocation ? { executionLocation } : {}),
 		};
 	}
-	const result = await importSssom(app, conversion.sssomTsv, runProjection, precomputeClosure, sssomOptions, debug);
+	const forwardedOptions: SssomImportOptions = options.executionRecording
+		? {
+			...sssomOptions,
+			executionRecording: {
+				...options.executionRecording,
+				sourceLabel: options.executionRecording.sourceLabel ?? 'mappings.typed-mappings.tsv',
+				sourceBytes: options.executionRecording.sourceBytes ?? utf8EncodeBytes(tsvContent),
+				sourceFormat: options.executionRecording.sourceFormat ?? 'strm-tsv',
+				extraInputs: [
+					...(options.executionRecording.extraInputs ?? []),
+					...(companionJson !== undefined
+						? [{
+							role: 'other' as const,
+							label: releaseFileName ?? 'release.json',
+							bytes: utf8EncodeBytes(companionJson),
+							mediaType: 'application/json',
+							selectors: { format: 'strm-release-json' },
+						}]
+						: []),
+				],
+			},
+		}
+		: sssomOptions;
+	const result = await importSssom(app, conversion.sssomTsv, runProjection, precomputeClosure, forwardedOptions, debug);
 	if (conversion.release_warning && result.generation?.success) result.summary.push(conversion.release_warning);
 	return {
 		...result,

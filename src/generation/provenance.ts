@@ -20,6 +20,7 @@
 import type { ImportSetReference } from './import-set';
 import type { ReviewGroupCids } from './hash';
 import type { LayoutValue } from '../render/types';
+import type { ExecutionId } from '../audit/contracts';
 
 const SPEC_VERSION = 'https://crosswalker.dev/spec/tier1.schema.json';
 
@@ -65,6 +66,12 @@ export interface ProvenanceInput {
 	 * parsing a path the user may have renamed. Omitted when empty.
 	 */
 	layoutValues?: LayoutValue[];
+	/**
+	 * Optional (SchemaVer 1.10.0): terminal Execution Record identifier linking
+	 * this note to the run that created or last updated it. Omitted when absent
+	 * and never mutated on untouched files.
+	 */
+	executionId?: ExecutionId;
 }
 
 const PRODUCER_NAME = 'crosswalker-plugin';
@@ -147,6 +154,10 @@ export function buildProvenance(input: ProvenanceInput, pluginVersion: string): 
 			value: v.value,
 			...(v.identity !== undefined ? { identity: v.identity } : {}),
 		}));
+	}
+
+	if (input.executionId) {
+		block.execution_id = input.executionId;
 	}
 
 	return block;

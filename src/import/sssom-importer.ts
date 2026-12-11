@@ -27,7 +27,7 @@
  * already SSSOM-shaped per v0.1.5 P3.
  */
 
-import type { App } from 'obsidian';
+import { TFile, type App } from 'obsidian';
 import type { ParsedData, GenerationResult } from '../types/config';
 import { generateFromRecipe } from '../generation/generation-engine';
 import { edgeEndpointIndex, resolveEdgeEndpoints, summarizeUnresolvedEndpoints, type UnresolvedEndpoint } from '../generation/edge-endpoints';
@@ -89,6 +89,33 @@ import {
 	normalizeMappingSetId,
 	normalizePredicateModifierInput,
 } from '../utils/mapping-provenance';
+import {
+	isValidSha256Digest,
+	utf8EncodeBytes,
+	validateSafeRelativePath,
+	type ExecutionId,
+	type ExecutionReceiptLocation,
+	type ExecutionRecord,
+	type ImportSetId,
+} from '../audit/contracts';
+import {
+	ExecutionRecorder,
+	type AddInputBytesParams,
+	type ExecutionRecordingOptions,
+} from '../audit/execution';
+
+export interface CrosswalkImportExecutionRecording extends ExecutionRecordingOptions {
+	/** Human-readable source label (e.g. filename). Defaults to `mappings.sssom.tsv`. */
+	sourceLabel?: string;
+	/** Optional vault-relative path of the source file. */
+	sourcePath?: string;
+	/** Exact pre-parse source bytes; defaults to UTF-8 bytes of `tsvContent`. */
+	sourceBytes?: Uint8Array;
+	/** Input format selector (e.g. `sssom-tsv` or `strm-tsv`). */
+	sourceFormat?: string;
+	/** Additional bound inputs (e.g. companion STRM release JSON file). */
+	extraInputs?: readonly AddInputBytesParams[];
+}
 
 /** Options accepted by importSssom(). */
 export interface SssomImportOptions {
@@ -115,6 +142,10 @@ export interface SssomImportOptions {
 	runTier2Projection?: boolean;
 	/** Optional progress callback. */
 	onProgress?: (current: number, total: number, message: string) => void;
+	/** Optional terminal execution ID stamped ONLY on written notes/tables. */
+	executionId?: ExecutionId;
+	/** Optional execution recording config producing one terminal Execution Record. */
+	executionRecording?: CrosswalkImportExecutionRecording;
 }
 
 /** Composite result of an SSSOM import: parse result + generation result. */
@@ -137,6 +168,10 @@ export interface SssomImportResult {
 	reviewCarried?: number;
 	/** Table refresh only: rows in the old file the new source no longer produces. */
 	rowsDropped?: number;
+	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
+	executionRecord?: ExecutionRecord;
+	/** Persisted receipt location when `executionRecording` was enabled. */
+	executionLocation?: ExecutionReceiptLocation;
 }
 
 /**
@@ -190,18 +225,95 @@ async function runImportSssom(
 		mappingForm: options.mappingForm ?? 'notes',
 	};
 
+	const recording = options.executionRecording;
+	const recorder = recording
+		? new ExecutionRecorder({
+			operation: 'crosswalk-import',
+			store: recording.store,
+			writePolicy: {
+				overwrite_mode: options.overwriteMode ?? 'replace',
+				target_kind: 'active-vault',
+				receipt_destination: recording.receiptDestination ?? 'vault-executions',
+				source_copy: 'none',
+			},
+			...(recording.executionId ?? options.executionId ? { executionId: recording.executionId ?? options.executionId } : {}),
+			...(recording.parentExecutionId ? { parentExecutionId: recording.parentExecutionId } : {}),
+			...(recording.idGenerator ? { idGenerator: recording.idGenerator } : {}),
+			...(recording.clock ? { clock: recording.clock } : {}),
+			producer: recording.producer ?? {
+				kind: 'plugin-engine',
+				name: 'crosswalker-plugin',
+				version: manifest.version,
+			},
+			...(recording.traceId ?? debug?.currentTraceId() ? { traceId: recording.traceId ?? debug?.currentTraceId() } : {}),
+			...(recording.auditEvents ? { auditEvents: recording.auditEvents } : {}),
+		})
+		: undefined;
+	const effectiveExecutionId = options.executionId ?? recorder?.executionId;
+
+	if (recorder) {
+		const rawBytes = recording?.sourceBytes ?? utf8EncodeBytes(tsvContent);
+		recorder.addInputBytes({
+			role: 'mappings',
+			label: recording?.sourceLabel ?? 'mappings.sssom.tsv',
+			...(recording?.sourcePath ? { path: recording.sourcePath } : {}),
+			bytes: rawBytes,
+			mediaType: 'text/tab-separated-values',
+			selectors: {
+				format: recording?.sourceFormat ?? 'sssom-tsv',
+			},
+		});
+		for (const extra of recording?.extraInputs ?? []) {
+			recorder.addInputBytes(extra);
+		}
+	}
+
+	const attachMappingSet = (record: MappingSetRecord): void => {
+		if (!recorder) return;
+		recorder.setMappingSet({
+			mapping_set_id: record.mapping_set_id,
+			...(record.id_origin ? { id_origin: record.id_origin } : {}),
+			...(record.mapping_set_version ? { mapping_set_version: record.mapping_set_version } : {}),
+			...(/^iset-[a-z0-9]{6}$/.test(record.importSetId) ? { import_set_id: record.importSetId as ImportSetId } : {}),
+			assertion_count: record.assertion_count,
+			...(isValidSha256Digest(record.membership_digest) ? { membership_digest: record.membership_digest } : {}),
+			...(isValidSha256Digest(record.content_digest) ? { content_digest: record.content_digest } : {}),
+		});
+		if (/^iset-[a-z0-9]{6}$/.test(record.importSetId)) {
+			recorder.setImportSetId(record.importSetId as ImportSetId);
+		}
+	};
+
+	const finalizeResult = async (
+		status: 'succeeded' | 'failed' | 'partial',
+		notReachedReason?: string,
+	): Promise<SssomImportResult> => {
+		if (!recorder) return result;
+		for (const warn of result.parse.warnings) {
+			recorder.addWarning({ code: 'sssom.parse_warning', message: warn, stage: 'parse' });
+		}
+		for (const err of result.parse.errors) {
+			recorder.addError({ code: 'sssom.parse_error', message: err, stage: 'parse' });
+		}
+		const finalized = await recorder.finalize(status, notReachedReason ? { notReachedReason } : undefined);
+		result.executionRecord = finalized.record;
+		result.executionLocation = finalized.location;
+		return result;
+	};
+
 	// ----- Phase 1: Parse -----
 	const parsed = parseSssomTsv(tsvContent);
 	result.parse = parsed;
 	if (parsed.errors.length > 0) {
 		result.skipped = 'parse-error';
 		debug?.error('sssom-import', 'parse-aborted', 'SSSOM import aborted: parse errors', { errors: parsed.errors });
-		return result;
+		return finalizeResult('failed', 'SSSOM parse failed before write stage.');
 	}
 	if (parsed.rows.length === 0) {
 		result.skipped = 'no-rows';
 		debug?.warn('sssom-import', 'no-rows', 'SSSOM import aborted: no rows');
-		return result;
+		recorder?.addError({ code: 'sssom.no_rows', message: 'SSSOM input contains no mapping rows.', stage: 'parse' });
+		return finalizeResult('failed', 'No mapping rows found before write stage.');
 	}
 
 	// ----- Phase 2: Detect ontology pair -----
@@ -213,7 +325,7 @@ async function runImportSssom(
 			'Could not detect SSSOM ontology pair. Add subject_source/object_source to the header or use CURIE prefixes.',
 		);
 		result.skipped = 'parse-error';
-		return result;
+		return finalizeResult('failed', 'Ontology pair could not be detected before write stage.');
 	}
 	result.source = source;
 	result.target = target;
@@ -222,6 +334,9 @@ async function runImportSssom(
 	const pairRoot = `_crosswalker/mappings/${source}-to-${target}`;
 	const folder = options.outputFolder ?? pairRoot;
 	result.folder = folder;
+	if (recorder && folder && validateSafeRelativePath(folder).valid) {
+		recorder.setDestination(folder);
+	}
 	// The release this file is (M2, M6, M6b). A refresh reads the identity its set
 	// already holds (its record, else the id a legacy set stamped): a file declaring a different release is refused before
 	// anything is written, and a file declaring nothing keeps the set's id. With
@@ -234,15 +349,18 @@ async function runImportSssom(
 			try {
 				pinnedIdentity = await readPinnedMappingSetIdentity(app, existingSet);
 			} catch (error) {
-				result.generation = failedGeneration(refreshId, error instanceof Error ? error.message : String(error));
-				return result;
+				const msg = error instanceof Error ? error.message : String(error);
+				result.generation = failedGeneration(refreshId, msg);
+				recorder?.addError({ code: 'sssom.pinned_identity_error', message: msg, stage: 'preflight' });
+				return finalizeResult('failed', 'Could not read pinned mapping set identity before write stage.');
 			}
 		}
 		const refusal = mappingSetRefreshRefusal(pinnedIdentity, parsed.header);
 		if (refusal) {
 			result.generation = failedGeneration(refreshId, refusal);
 			debug?.warn('sssom-import', 'release-refused', 'SSSOM refresh refused: the file declares a different release', { refusal });
-			return result;
+			recorder?.addError({ code: 'sssom.release_refused', message: refusal, stage: 'preflight' });
+			return finalizeResult('failed', 'Refresh refused because input declares a different mapping release.');
 		}
 	}
 	const identity = resolveMappingSetIdentity(parsed.header, pinnedIdentity);
@@ -342,7 +460,7 @@ async function runImportSssom(
 	}
 	if (parsed.errors.length > 0) {
 		result.skipped = 'parse-error';
-		return result;
+		return finalizeResult('failed', 'SSSOM validation failed before write stage.');
 	}
 
 	debug?.info('sssom-import', 'pair-detected', `SSSOM ontology pair: ${source} → ${target}`, {
@@ -379,15 +497,23 @@ async function runImportSssom(
 			assertionFacts,
 			importSet: options.importSet,
 			result,
+			...(effectiveExecutionId ? { executionId: effectiveExecutionId } : {}),
+			...(recorder ? { executionRecorder: recorder } : {}),
 		}, debug);
 		result.generation = gen;
 		if (!gen.success) {
+			for (const err of gen.errors) {
+				recorder?.addError({ code: 'sssom.table_error', message: err.message, stage: 'generation' });
+			}
 			debug?.error('sssom-import', 'table-write-failed', 'SSSOM import: mapping table write failed', { errors: gen.errors });
-			return result;
+			return finalizeResult(recorder?.hasRetainedWrites ? 'partial' : 'failed');
+		}
+		if (gen.importSetId) {
+			attachMappingSet(buildMappingSetRecord(parsed.header, assertionFacts, gen.importSetId, identity));
 		}
 		await projectAndPrecompute(app, result, gen, source, target, pluginRunProjection, pluginPrecomputeClosure, options, debug);
 		options.onProgress?.(parsed.rows.length, parsed.rows.length, 'SSSOM import complete');
-		return result;
+		return finalizeResult('succeeded');
 	}
 
 	// The mirror guard of the table branch: a table-form set refreshed as notes
@@ -395,15 +521,19 @@ async function runImportSssom(
 	if (options.importSet && typeof options.importSet === 'object') {
 		const existing = await resolveImportSet(app, folder, options.importSet, SSSOM_CURIE_PREFIX, undefined);
 		if (mappingFormOf(existing) === 'table') {
-			result.generation = failedGeneration(existing.id, `Import set ${existing.id} stores its mappings as a table. Convert the set instead of refreshing it as notes.`);
-			return result;
+			const msg = `Import set ${existing.id} stores its mappings as a table. Convert the set instead of refreshing it as notes.`;
+			result.generation = failedGeneration(existing.id, msg);
+			recorder?.addError({ code: 'sssom.form_mismatch', message: msg, stage: 'preflight' });
+			return finalizeResult('failed', 'Mapping form mismatch before write stage.');
 		}
 		try {
 			selected = await selectMappingRecipe(app, { setId: existing.id, operation: 'refresh-notes' });
 			recipe = selected.original as unknown as Recipe;
 		} catch (error) {
-			result.generation = failedGeneration(existing.id, error instanceof Error ? error.message : 'The original mapping recipe could not be read. Restore it from backup, or import into a new set.');
-			return result;
+			const msg = error instanceof Error ? error.message : 'The original mapping recipe could not be read. Restore it from backup, or import into a new set.';
+			result.generation = failedGeneration(existing.id, msg);
+			recorder?.addError({ code: 'sssom.recipe_unreadable', message: msg, stage: 'preflight' });
+			return finalizeResult('failed', 'Mapping recipe could not be verified before write stage.');
 		}
 	}
 	const generatedColumns = [
@@ -431,6 +561,8 @@ async function runImportSssom(
 			...(selected ? { provenanceRecipe: mappingRecipeForGeneration(selected) } : {}),
 			sourceFileName: setMappingSetId,
 			strictValidation: true,
+			...(effectiveExecutionId ? { executionId: effectiveExecutionId } : {}),
+			...(recorder ? { executionRecorder: recorder } : {}),
 			curieLocalPart: (row, _rowNum, importSet) => sssomEdgeCurie(row, importSet),
 			curiePrefix: SSSOM_CURIE_PREFIX,
 			onProgress: options.onProgress,
@@ -443,17 +575,19 @@ async function runImportSssom(
 		debug?.error('sssom-import', 'generation-failed', 'SSSOM import: generation failed', {
 			errors: gen.errors,
 		});
-		return result;
+		return finalizeResult(recorder?.hasRetainedWrites ? 'partial' : 'failed');
 	}
 
 	if (gen.importSetId) {
-		await writeReleaseRecordNote(app, folder, buildMappingSetRecord(parsed.header, assertionFacts, gen.importSetId, identity), result, debug);
+		const releaseRecord = buildMappingSetRecord(parsed.header, assertionFacts, gen.importSetId, identity);
+		attachMappingSet(releaseRecord);
+		await writeReleaseRecordNote(app, folder, releaseRecord, result, debug, recorder);
 	}
 
 	await projectAndPrecompute(app, result, gen, source, target, pluginRunProjection, pluginPrecomputeClosure, options, debug);
 
 	options.onProgress?.(parsed.rows.length, parsed.rows.length, 'SSSOM import complete');
-	return result;
+	return finalizeResult('succeeded');
 }
 
 /**
@@ -573,6 +707,7 @@ async function writeReleaseRecordNote(
 	record: MappingSetRecord,
 	result: SssomImportResult,
 	debug?: DebugLog,
+	recorder?: ExecutionRecorder,
 ): Promise<void> {
 	try {
 		const outcome = await writeReleaseRecordForNoteSet(app, folder, record);
@@ -580,10 +715,27 @@ async function writeReleaseRecordNote(
 			result.summary.push('The release record for this mapping set was not written because none of its mapping notes could be read yet. Import the file again once indexing finishes to record it.');
 			return;
 		}
+		if (outcome.state === 'written' && recorder) {
+			const recordFile = app.vault.getAbstractFileByPath(outcome.path);
+			if (recordFile instanceof TFile) {
+				try {
+					const content = await app.vault.read(recordFile);
+					recorder.recordWrittenOutput({
+						path: outcome.path,
+						action: 'updated',
+						bytes: content,
+						kind: 'mapping-set',
+					});
+				} catch {
+					// Best-effort read-back.
+				}
+			}
+		}
 		debug?.info('sssom-import', 'release-record-written', `SSSOM import: release record ${outcome.state} ${outcome.path}`, { path: outcome.path, state: outcome.state });
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		result.summary.push(`The release record for this mapping set could not be written: ${message} Import the file again to record it.`);
+		recorder?.addWarning({ code: 'sssom.release_record_failed', message, stage: 'release-record' });
 		debug?.warn('sssom-import', 'release-record-failed', 'SSSOM import: release record write failed', { error: message });
 	}
 }
@@ -601,6 +753,8 @@ interface TableSetInput {
 	assertionFacts: MappingSetAssertionFacts[];
 	importSet?: ImportSetOption;
 	result: SssomImportResult;
+	executionId?: ExecutionId;
+	executionRecorder?: ExecutionRecorder;
 }
 
 function optionalCell(value: unknown): string | undefined {
@@ -663,6 +817,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			recipeHash: computeRecipeHash(effectiveRecipe.target, effectiveRecipe.source),
 			recipeDocumentDigest: documentDigest,
 			importSet,
+			executionId: input.executionId ?? input.executionRecorder?.executionId,
 		},
 		PLUGIN_VERSION,
 	) as CrosswalkerProvenance;
@@ -768,7 +923,34 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		retainedPath = kept.path;
 	}
 	try {
+		const existingBefore = app.vault.getAbstractFileByPath(path);
+		let previousContent: string | undefined;
+		if (input.executionRecorder && existingBefore instanceof TFile) {
+			try {
+				previousContent = await app.vault.read(existingBefore);
+			} catch {
+				previousContent = undefined;
+			}
+		}
+		input.executionRecorder?.markOutputsReached();
 		const written = await writeMappingTable(app, { path, header, rows });
+		if (input.executionRecorder) {
+			const tableFile = app.vault.getAbstractFileByPath(path);
+			if (tableFile instanceof TFile) {
+				try {
+					const postContent = await app.vault.read(tableFile);
+					input.executionRecorder.recordWrittenOutput({
+						path,
+						action: written.created ? 'created' : 'updated',
+						bytes: postContent,
+						...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
+						kind: 'mapping-table',
+					});
+				} catch {
+					// Best-effort read-back.
+				}
+			}
+		}
 		debug?.info('sssom-import', 'table-written', `SSSOM import: wrote mapping table ${path}`, {
 			path, rows: rows.length, bytes: written.bytes, created: written.created,
 		});
