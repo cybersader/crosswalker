@@ -142,13 +142,15 @@ describe('curiePrefix', () => {
 });
 
 describe('parseSssomTsv — explicit predicate modifier', () => {
-	it('preserves exact NOT after outer trimming and omits empty positive cells', () => {
+	it('accepts SSSOM 1.0 Not and legacy NOT after outer trimming and omits empty positive cells', () => {
 		const result = parseSssomTsv(`subject_id\tpredicate_id\tobject_id\tpredicate_modifier
 x:A\tskos:exactMatch\tx:B\t${' NOT '}
-x:C\tskos:exactMatch\tx:D\t`);
+x:C\tskos:exactMatch\tx:D\t
+x:E\tskos:exactMatch\tx:F\t${' Not '}`);
 		expect(result.errors).toEqual([]);
 		expect(result.rows[0].predicate_modifier).toBe('NOT');
 		expect(result.rows[1].predicate_modifier).toBeUndefined();
+		expect(result.rows[2].predicate_modifier).toBe('NOT');
 	});
 
 	it.each(['not', 'candidate', '   '])('rejects invalid explicit modifier %p', (modifier) => {

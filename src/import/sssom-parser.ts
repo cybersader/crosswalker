@@ -187,7 +187,10 @@ export function parseSssomTsv(content: string): SssomParseResult {
 			if (key === 'predicate_modifier') {
 				if (value === undefined || value === null || value === '') continue;
 				try {
-					row.predicate_modifier = normalizePredicateModifierInput(value) || undefined;
+					// SSSOM 1.0 PredicateModifierEnum uses PascalCase "Not"; accept both "Not" and legacy uppercase "NOT"
+					// and normalize to Crosswalker's internal Tier 1 representation ("NOT").
+					const canonical = typeof value === 'string' && value.trim() === 'Not' ? 'NOT' : value;
+					row.predicate_modifier = normalizePredicateModifierInput(canonical) || undefined;
 				} catch (error) {
 					result.errors.push(
 						`Row ${i + 1}: invalid predicate_modifier "${String(value)}": ${(error as Error).message}`,
