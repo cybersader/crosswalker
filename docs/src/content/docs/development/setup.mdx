@@ -84,7 +84,7 @@ The render middleware normalizes old website URLs in actual link, image and SVG 
 
 Search and sitemap exclude compatibility copies; the graph's URL slots are normalized after its Markdown/HTML merge. Historical GitHub Pages origin redirects, DNS, certificate issuance and remote hosting behavior require separate post-deployment verification; a local preview cannot prove them.
 
-Build once with `cd docs && bun run build`, then run `cd docs && bun run test:local` against that same output. The dedicated test preview uses port **14325**, at most **2 workers** (source: `docs/playwright.config.ts`), and refuses to reuse an unrelated server. Deterministic URL/alias tests run from the repository root with `node --test docs/tests/site-urls.unit.mjs`. See [docs testing](/development/testing/#docs-site-e2e-tests-playwright) for the full harness.
+Build once with `cd docs && bun run build`, then run `cd docs && bun run test:local` against that same output. The dedicated test preview uses port **14325**, at most **2 workers** (source: `docs/playwright.config.ts`), and refuses to reuse an unrelated server. Deterministic URL/alias tests run from the repository root with `node --test docs/tests/site-urls.unit.mjs`. See [docs testing](/development/testing/#3-docs-e2e-tests-playwright) for the full harness.
 
 ```bash
 bun run serve:docs
