@@ -1,5 +1,6 @@
 import 'wdio-obsidian-service';
 import type { Options } from '@wdio/types';
+import { mkdirSync } from 'node:fs';
 import path from 'path';
 import { killOrphanedTestProcesses } from './tests/e2e/helpers/process-hygiene';
 
@@ -76,13 +77,14 @@ export const config: Options.Testrunner = {
 
   specs: ['./tests/e2e/**/*.spec.ts'],
 
-  // first-run.spec.ts owns its own vault fixture and its own config
-  // (wdio.first-run.conf.mts, vault tests/e2e/first-run-vault/). Its entire
-  // purpose is to observe what someone sees with NOTHING set up, so running it
-  // against this seeded vault tests the opposite of what it is for -- and it
-  // fails, because the seed already contains frameworks it asserts are absent.
-  // Run it with: bun x wdio run wdio.first-run.conf.mts
-  exclude: ['./tests/e2e/first-run.spec.ts'],
+  // first-run.spec.ts and first-run-stack.spec.ts own their own vault fixture
+  // and their own config (wdio.first-run.conf.mts, vault tests/e2e/first-run-vault/).
+  // Their entire purpose is to observe what someone sees with NOTHING set up,
+  // so running them against this seeded vault tests the opposite of what they
+  // are for -- and they fail, because the seed already contains frameworks
+  // they assert are absent.
+  // Run them with: bun run e2e:first-run
+  exclude: ['./tests/e2e/first-run.spec.ts', './tests/e2e/first-run-stack.spec.ts'],
 
   // One Obsidian instance at a time keeps the test vault deterministic
   maxInstances: 1,
@@ -162,6 +164,7 @@ export const config: Options.Testrunner = {
 
   afterTest: async function (_test: any, _context: any, { error }: any) {
     if (error) {
+      mkdirSync('./test-results', { recursive: true });
       const ts = Date.now();
       await browser.saveScreenshot(`./test-results/failure-${ts}.png`);
     }
