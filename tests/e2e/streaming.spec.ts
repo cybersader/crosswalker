@@ -71,7 +71,7 @@ describe('Crosswalker plugin — v0.1.4.5 streaming refactor', function () {
 		const result = await browser.executeObsidian(
 			async ({ app }, args) => {
 				// Build an AsyncIterable<Row> in the renderer-side eval context.
-				// This mimics what an external producer (ChunkyCSV pipe, etc.)
+				// This mimics what an external producer (the CSV cleanup tool pipe, etc.)
 				// would hand to plugin.runImportFromRecipe — never an array.
 				const rowCount = args.rowCount;
 				const asyncRows: AsyncIterable<Record<string, any>> = {

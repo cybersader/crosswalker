@@ -1,6 +1,6 @@
 ---
 title: "Challenge 21: Should Crosswalker build its own import/ETL engine, adopt an existing one, or compose them? — long-term build-vs-buy with critical and adversarial thinking"
-description: "Ch 20 confirmed that Crosswalker's import primitive IS an ETL engine (specifically: graph-aware, semantically-constrained, format-diverse). That answered 'what shape should the primitive take.' This challenge asks the strictly upstream question: should Crosswalker BUILD its own ETL engine, ADOPT an existing one wholesale, or COMPOSE — wrap an existing engine and add a thin Tier-1-specific layer? Critical, long-term, opportunity-cost-aware. Evaluate against dbt, dlt, Singer/Meltano, Airbyte, Apache Hop, Kettle/PDI, RMLMapper, Morph-KGC, Apache Beam, Pandas, Arquero, JSONata, Jolt, the user's own ChunkyCSV + JSONaut, and others. Surface the maintenance/governance/single-vendor risks. Recommend a path that's durable for 5–10 years."
+description: "Ch 20 confirmed that Crosswalker's import primitive IS an ETL engine (specifically: graph-aware, semantically-constrained, format-diverse). That answered 'what shape should the primitive take.' This challenge asks the strictly upstream question: should Crosswalker BUILD its own ETL engine, ADOPT an existing one wholesale, or COMPOSE — wrap an existing engine and add a thin Tier-1-specific layer? Critical, long-term, opportunity-cost-aware. Evaluate against dbt, dlt, Singer/Meltano, Airbyte, Apache Hop, Kettle/PDI, RMLMapper, Morph-KGC, Apache Beam, Pandas, Arquero, JSONata, Jolt, the user's own CSV cleanup tool + JSONaut, and others. Surface the maintenance/governance/single-vendor risks. Recommend a path that's durable for 5–10 years."
 tags: [research, foundation, import, etl, build-vs-buy, governance, sustainability, opportunity-cost, critical-thinking]
 date: 2026-05-03
 sidebar:
@@ -18,7 +18,7 @@ This brief is unresolved and awaiting a fresh-agent research pass. Findings land
 
 But Ch 20 left a much bigger meta-question implicit. The user surfaced it directly:
 
-> *"Technically this is ETL and my JSONaut or ChunkyCSV tools were ways to do that. I think I may have to port that logic into this codebase and/or do more research on that."*
+> *"Technically this is ETL and my JSONaut or CSV cleanup tools were ways to do that. I think I may have to port that logic into this codebase and/or do more research on that."*
 
 > *"Let's maybe create a challenge for what we're talking about here. Needs to have critical and long-term thinking, should we be building an ETL engine essentially, should we use an external existing one (doesn't seem tenable), etc."*
 
@@ -41,7 +41,7 @@ This is fundamentally a **build-vs-buy with first-principles + governance + sust
 
 - Crosswalker is a small open-source project with no business model funding maintenance (yet). Anything we build is on the contributor pool to maintain.
 - Existing ETL ecosystems have well-known failure modes: vendor pivots (AGE/Bitnine), abandonment (CozoDB), license changes (HashiCorp BSL), foundation governance vs single-vendor risk.
-- The user's prior tools ([ChunkyCSV](https://github.com/cybersader), [JSONaut](https://github.com/cybersader)) are concrete precedents — they exist, they work, they're already authored. Whether to *port logic from them* into Crosswalker, *embed them as dependencies*, or *treat them as separate concerns* is itself part of the question.
+- The user's prior tools (the CSV cleanup tool, [JSONaut](https://github.com/cybersader)) are concrete precedents — they exist, they work, they're already authored. Whether to *port logic from them* into Crosswalker, *embed them as dependencies*, or *treat them as separate concerns* is itself part of the question.
 - The Ch 20 deliverables *implicitly* recommend Path C (thin layer over JSONata + CSVW + papaparse + a small ~150 KB recipe runtime) but don't *justify* the build-side of that mix against full Path B alternatives.
 
 ## What to investigate
@@ -78,7 +78,7 @@ For each candidate, score on dimensions that matter for Crosswalker's *durable* 
 - Bundle size + JS maturity
 - Are they appropriate for the recipe layer or only the implementation layer?
 
-**The user's own tools** ([ChunkyCSV](https://github.com/cybersader), [JSONaut](https://github.com/cybersader)):
+**The user's own tools** (the CSV cleanup tool, [JSONaut](https://github.com/cybersader)):
 - What's *actually* in them? (Read the code; don't take the descriptions on faith.)
 - What's the right disposition: port logic into Crosswalker, embed as dependencies, leave separate, retire?
 - Crucially: are they *generic* ETL primitives or *specific* tools that happen to share an ETL flavor?
@@ -244,7 +244,7 @@ The deliverable should produce:
 
 4. **Concrete migration / start path.** If the recommendation is Path C, which components are bought (papaparse, JSONata, …) and which are built? Sketch the buy-vs-build decisions per module.
 
-5. **Disposition for ChunkyCSV + JSONaut.** Port logic in? Embed as deps? Leave separate? Retire? Justify against the build-vs-buy frame.
+5. **Disposition for the CSV cleanup tool + JSONaut.** Port logic in? Embed as deps? Leave separate? Retire? Justify against the build-vs-buy frame.
 
 6. **The protocol-surface answer.** Is Path D realistic for v0.1 / v1.0 / v2.0? If realistic, what's the protocol skeleton?
 
@@ -279,5 +279,5 @@ The deliverable should produce:
 - [Ch 19 deliverable: Over-engineering stress test](/crosswalker/agent-context/zz-research/2026-05-02-challenge-19-overengineering-stress-test/) — adversarial framing this challenge inherits
 - [v0.1 stack-pivot log](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) — the "DURABLE / built from the ground up" directive comes from here
 - [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — opportunity-cost framing depends on what's actually unique
-- [User's prior tools: ChunkyCSV + JSONaut](https://github.com/cybersader) — practical-precedent touchstones
+- User's prior tools: the CSV cleanup tool + JSONaut — practical-precedent touchstones
 - [Ch 11 / 14 / 16 archives](/crosswalker/agent-context/zz-challenges/archive/) — governance-and-sustainability lens precedents

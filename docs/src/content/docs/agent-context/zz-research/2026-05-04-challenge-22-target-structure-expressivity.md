@@ -287,13 +287,13 @@ This is a clean, low-coupling integration: Crosswalker writes recipes that *gene
 
 ---
 
-## 5. Prior art — JSONaut and ChunkyCSV
+## 5. Prior art — JSONaut and the CSV cleanup tool
 
 These tools are not visible on the public web in a form recoverable through search (no GitHub repository under `cybersader` for either tool surfaced), so the analysis here is structural rather than document-grounded. Conceptually, both are "depth-crossing" transformers: they take rows that have hierarchy *encoded in some columns or paths* and decide which level of nesting becomes which output construct.
 
-The primitive these tools must carry is exactly Crosswalker's `level → mechanism` map, even if it is implicit in their config. Where JSONaut/ChunkyCSV decide "this nesting depth becomes a path segment vs. an object key", Crosswalker decides "this source level becomes a folder vs. a heading vs. a tag vs. a wikilink edge". The address-rendering function is the same idea, generalised over four target mechanisms instead of two.
+The primitive these tools must carry is exactly Crosswalker's `level → mechanism` map, even if it is implicit in their config. Where JSONaut/the CSV cleanup tool decide "this nesting depth becomes a path segment vs. an object key", Crosswalker decides "this source level becomes a folder vs. a heading vs. a tag vs. a wikilink edge". The address-rendering function is the same idea, generalised over four target mechanisms instead of two.
 
-The practical recommendation: **the `template` filter set should be designed as a strict subset of whatever expressivity JSONaut/ChunkyCSV already give the user**, so that authors who already think in those tools can transfer their mental model. If JSONaut uses `$.field` JSONPath, Crosswalker's `{var}` should align (or explicitly translate) rather than introducing a third syntax. If the user's prior tools do not in fact share a syntax, Crosswalker should pick R2RML's `{var}` because of (3) below.
+The practical recommendation: **the `template` filter set should be designed as a strict subset of whatever expressivity JSONaut/the CSV cleanup tool already give the user**, so that authors who already think in those tools can transfer their mental model. If JSONaut uses `$.field` JSONPath, Crosswalker's `{var}` should align (or explicitly translate) rather than introducing a third syntax. If the user's prior tools do not in fact share a syntax, Crosswalker should pick R2RML's `{var}` because of (3) below.
 
 ---
 

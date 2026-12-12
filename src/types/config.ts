@@ -195,7 +195,7 @@ export function isEagerRows(
  * `rows` may be either:
  *  - An eager array (small/medium data — wizard preview, in-memory imports)
  *  - An AsyncIterable (true streaming — large files via PapaParse step callback,
- *    external pipes from ChunkyCSV/JSONaut, etc.)
+ *    external pipes from the CSV cleanup tool/JSONaut, etc.)
  *
  * The generation engine consumes either form via `for await ... of`.
  *

@@ -29,11 +29,11 @@ Crosswalker has invested heavily in **first-principles representations on the ed
 - **[Ontology diff primitives](/crosswalker/agent-context/zz-log/2026-04-09-atomic-operations-research/)** — 9 atomic graph-edit operations (provably complete per graph edit distance literature). Crosswalker's *change primitive*.
 - **[SSSOM](/crosswalker/reference/registry/sssom/)** — the canonical row-schema envelope for crosswalk edges. Crosswalker's *metadata-envelope primitive*.
 
-But the **import side** has nothing equivalent. The current [ImportRecipe schema](/crosswalker/agent-context/v0-1-schema-spec/#4-recipe-schema-contract-and-importrecipe-specification) is a practical, ad-hoc shape: identity fields, source-file patterns, sheet selection, column-role assignments (`id` / `label` / `body` / `hierarchy` / `property` / `edge_target` / `metadata` / `ignore`), transforms (24 types, ChunkyCSV-style operations + JSONata escape hatch), output configuration. It's *workable*, but it isn't *primitive* in the same way STRM and the diff atoms are.
+But the **import side** has nothing equivalent. The current [ImportRecipe schema](/crosswalker/agent-context/v0-1-schema-spec/#4-recipe-schema-contract-and-importrecipe-specification) is a practical, ad-hoc shape: identity fields, source-file patterns, sheet selection, column-role assignments (`id` / `label` / `body` / `hierarchy` / `property` / `edge_target` / `metadata` / `ignore`), transforms (24 types, CSV-cleanup-style operations + JSONata escape hatch), output configuration. It's *workable*, but it isn't *primitive* in the same way STRM and the diff atoms are.
 
 The user's intuition (verbatim 2026-05-03):
 
-> "In the same way that we've defined a first principles representation using STRM and our primitives, the import one needs to probably be just as primitive unless I'm misunderstanding how it operates. I think the schema and everything should ultimately represent the fundamentals of what's needed. My (maybe foolish) hunch would be that it will somehow relate to describing the actual data formats and structure and translation. Maybe in the same way that I made a tool in my GitHub called ChunkyCSV that translates nested JSON to tabular CSV-type data."
+> "In the same way that we've defined a first principles representation using STRM and our primitives, the import one needs to probably be just as primitive unless I'm misunderstanding how it operates. I think the schema and everything should ultimately represent the fundamentals of what's needed. My (maybe foolish) hunch would be that it will somehow relate to describing the actual data formats and structure and translation. Maybe in the same way that I made a CSV preprocessing tool that translates nested JSON to tabular CSV-type data."
 
 The user is gesturing at something real. **The primitive layer for "import" is well-studied in CS** — it has multiple competing formalisms, each with different tradeoffs. Crosswalker hasn't picked one. The current ImportRecipe is at the *application* layer (column roles, transform types) without an explicit grounding in any formal foundation.
 
@@ -87,8 +87,8 @@ The fresh agent should walk this list, note maturity / tooling / fit, and pick (
 | **dbt** | SQL-based transformation tool. Recipe-like; jinja templates. | Production-mature. Recipe-as-data. | SQL-only output; not a fit for markdown vault generation. |
 | **Singer / Meltano** | EL framework with taps (sources) and targets (sinks). JSON-spec-defined taps. | Composable source plugins. | Heavy infrastructure. Tap-and-target model is overkill for a plugin. |
 | **Apache NiFi / StreamSets** | Visual data pipelines. | Mature, declarative. | GUI tools, not recipe-as-data. |
-| **ChunkyCSV** (user's tool, github.com/cybersader) | Translates nested JSON ↔ tabular CSV. | Direct precedent. Simple, focused. User's intuition for what the import primitive looks like. | Not a formalism per se; a specific transformation. Could be one *instance* of a more general primitive. |
-| **JSONaut** (user's tool, github.com/cybersader) | Companion to ChunkyCSV — JSON manipulation / transformation utility. | Same precedent class — practical, hands-on ETL the user already authored. May contain logic that ports into Crosswalker's transform engine directly. | Same caveat: tool, not formalism. Worth mining for primitives. |
+| **CSV cleanup tool** (user's tool) | Translates nested JSON ↔ tabular CSV. | Direct precedent. Simple, focused. User's intuition for what the import primitive looks like. | Not a formalism per se; a specific transformation. Could be one *instance* of a more general primitive. |
+| **JSONaut** (user's tool, github.com/cybersader) | Companion to the CSV cleanup tool — JSON manipulation / transformation utility. | Same precedent class — practical, hands-on ETL the user already authored. May contain logic that ports into Crosswalker's transform engine directly. | Same caveat: tool, not formalism. Worth mining for primitives. |
 
 ### Reference architecture: how OxO2 + SSSOM-Transform handle this
 
@@ -151,5 +151,5 @@ In other words: v0.1 may end up being expressed in a primitive-grounded form *re
 - [JSONata documentation](https://docs.jsonata.org/) — declarative JSON transformation language
 - [Boomerang lenses paper (Foster et al.)](https://www.cs.cornell.edu/~jnfoster/papers/boomerang-tlcc.pdf) — bidirectional-transformation foundations
 - [Spivak — Categorical Query Language (CQL)](https://categoricaldata.net/) — functorial data migration
-- **ChunkyCSV** + **JSONaut** (user's tools at github.com/cybersader) — practical-precedent touchstones the user has already authored. Worth mining for primitives during the deliverable. Per user 2026-05-03: "I think I may have to port that logic into this codebase and/or do more research on that."
+- **CSV cleanup tool** + **JSONaut** (user's tools) — practical-precedent touchstones the user has already authored. Worth mining for primitives during the deliverable. Per user 2026-05-03: "I think I may have to port that logic into this codebase and/or do more research on that."
 - [Roadmap: Transform engine](/crosswalker/reference/roadmap/) — the Foundation item this might subsume

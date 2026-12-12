@@ -29,7 +29,7 @@ This layer is publishable as a standalone specification. A GRC tool that has not
 Language-specific implementations of the spec. Could be TypeScript, Python, or both.
 
 - **Config parser** — read/write/validate FrameworkConfig v2 files
-- **Transform engine** — execute the 20+ transform types (string, array, type conversion, conditional). ChunkyCSV or similar engines plug in here as transform providers
+- **Transform engine** — execute the 20+ transform types (string, array, type conversion, conditional). The CSV cleanup tool or similar engines plug in here as transform providers
 - **Crosswalk resolver** — given two imported frameworks + a crosswalk config, compute the link set
 - **Migration planner** — given old version + new version + evolution profile, produce a migration plan
 - **Fingerprint matcher** — detect which framework a file contains from its structure
@@ -56,7 +56,7 @@ Each driver implements the spec for one framework's specific quirks. The hard, p
 
 **Transform providers:**
 - Built-in transforms (string, array, type conversion)
-- ChunkyCSV integration (structured-to-tabular conversion)
+- The CSV cleanup tool integration (structured-to-tabular conversion)
 - Custom user transforms (as-code functions)
 
 ## Why this matters
