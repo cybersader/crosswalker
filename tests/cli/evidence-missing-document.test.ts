@@ -118,3 +118,34 @@ describe('evidence documents on the command line host', () => {
 		db.close();
 	});
 });
+
+/**
+ * Round 1 (2026-12-12): the command line host must resolve a link the way
+ * Obsidian does, or a `cw` report and an Obsidian report could disagree about
+ * the same vault. The expected answers are Obsidian's.
+ */
+describe('command line link resolution matches Obsidian', () => {
+	const resolve = (files: string[], linkpath: string, source = 'Evidence/j.md') =>
+		createFsApp(vaultWithFiles(files)).metadataCache.getFirstLinkpathDest(linkpath, source)?.path ?? null;
+
+	it('does not match a link with the wrong folder by file name alone', () => {
+		expect(resolve(['Policies/Policy.md'], 'Wrong/Policy')).toBeNull();
+	});
+
+	it('ignores letter case, as Obsidian does', () => {
+		expect(resolve(['Policies/MFA Policy.md'], 'policies/mfa policy')).toBe('Policies/MFA Policy.md');
+	});
+
+	it('finds a non-Markdown file by its bare name', () => {
+		expect(resolve(['Policies/2026/MFA.pdf'], 'MFA.pdf')).toBe('Policies/2026/MFA.pdf');
+	});
+
+	it('resolves a ./ link from the folder of the note it is written in', () => {
+		expect(resolve(['Evidence/files/MFA.pdf', 'Other/files/MFA.pdf'], './files/MFA.pdf', 'Evidence/j.md')).toBe('Evidence/files/MFA.pdf');
+		expect(resolve(['Other/files/MFA.pdf'], './files/MFA.pdf', 'Evidence/j.md')).toBeNull();
+	});
+
+	it('still finds a note by a partial path that ends at its folder', () => {
+		expect(resolve(['Frameworks/NIST/AC-1.md'], 'NIST/AC-1')).toBe('Frameworks/NIST/AC-1.md');
+	});
+});

@@ -266,3 +266,151 @@ describe('reading the evidence end of a link', () => {
 		expect(parseEvidenceTarget(object)).toEqual(expected);
 	});
 });
+
+// ---------------------------------------------------------------------------
+// Review round 1 (2026-12-12). Each block pins one confirmed finding.
+// ---------------------------------------------------------------------------
+
+describe('round 1: an alias outside double brackets', () => {
+	let db: TestDb;
+	beforeEach(async () => { db = createTestDb(); await applyMigrations(db as any); addConcept(db, AC1); });
+	afterEach(() => db.close());
+
+	it.each([
+		['a bare path with an alias', 'Evidence files/X.pdf|X'],
+		// Unquoted `object: [[Evidence files/X.pdf|X]]` is a nested YAML list, and
+		// the index stores it as the plain string below.
+		['an unquoted wikilink as the index stores it', String([['Evidence files/X.pdf|X']])],
+	])('counts %s whose document exists', async (_label, object) => {
+		addLink(db, 'Evidence/j.md', AC1, object);
+		const text = await report(db, vaultWith(['Evidence files/X.pdf']));
+		expect(text).toContain('| Fully covered | 1 |');
+	});
+});
+
+describe('round 1: a report built while nothing could be confirmed', () => {
+	let db: TestDb;
+	beforeEach(async () => { db = createTestDb(); await applyMigrations(db as any); addConcept(db, AC1); addConcept(db, `${ONTOLOGY}:AC-2`); });
+	afterEach(() => db.close());
+
+	it('opens with a warning that the totals may be understated when some links could not be checked', async () => {
+		addLink(db, 'Evidence/a.md', AC1, '[[Policies/A.pdf]]');
+		addLink(db, 'Evidence/b.md', `${ONTOLOGY}:AC-2`, '[[Policies/B.pdf]]');
+		const app = vaultWith(['Policies/A.pdf', 'Policies/B.pdf']);
+		const resolve = app.metadataCache.getFirstLinkpathDest;
+		app.metadataCache.getFirstLinkpathDest = (linkpath: string) => {
+			if (linkpath === 'Policies/B.pdf') throw new Error('busy');
+			return resolve(linkpath);
+		};
+		const text = await report(db, app);
+		const warning = text.indexOf('[!warning] Some evidence could not be checked');
+		expect(warning).toBeGreaterThan(-1);
+		expect(warning).toBeLessThan(text.indexOf('## Summary'));
+		expect(warning).toBeLessThan(text.indexOf('[!caution]'));
+		expect(text).toContain('for 1 link exists');
+		expect(text).toContain('The totals below may understate your coverage');
+	});
+
+	it('keeps the previous report and refuses when every link came back unconfirmed', async () => {
+		addLink(db, 'Evidence/a.md', AC1, '[[Policies/A.pdf]]');
+		const app = vaultWith(['Policies/A.pdf'], { layoutReady: false });
+		const previous = '---\ncrosswalker_generated: true\n---\nprevious report\n';
+		app.files.set('Reports/Evidence coverage - nist-800-53.md', previous);
+		await expect(report(db, app)).rejects.toThrow(/could not confirm that any evidence document exists[\s\S]*previous report was kept[\s\S]*run the report again/);
+		expect(app.files.get('Reports/Evidence coverage - nist-800-53.md')).toBe(previous);
+	});
+
+	it('still writes the report when the only unconfirmable evidence is a web address', async () => {
+		addLink(db, 'Evidence/a.md', AC1, 'https://intranet.example/mfa');
+		const text = await report(db, vaultWith([]));
+		expect(text).toContain('`evidence-outside-vault`');
+		expect(text).not.toContain('Some evidence could not be checked');
+	});
+});
+
+describe('round 1: the index has not caught up with an edited link', () => {
+	let db: TestDb;
+	beforeEach(async () => { db = createTestDb(); await applyMigrations(db as any); addConcept(db, AC1); });
+	afterEach(() => db.close());
+
+	const note = (object: string) => `---\nkind: junction-note\npredicate: has_evidence\nobject: "${object}"\n---\n`;
+
+	it('reads the link note from disk before calling a renamed document missing', async () => {
+		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA v1.pdf]]');
+		const app = vaultWith(['Policies/MFA v2.pdf']);
+		app.files.set('Evidence/j.md', note('[[Policies/MFA v2.pdf|MFA v2.pdf]]'));
+		const text = await report(db, app);
+		expect(text).toContain('| Fully covered | 1 |');
+		expect(text).not.toContain('evidence-missing');
+	});
+
+	it('answers unconfirmed, not missing, when the link note cannot be read', async () => {
+		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA v1.pdf]]');
+		addConcept(db, `${ONTOLOGY}:AC-2`);
+		addLink(db, 'Evidence/ok.md', `${ONTOLOGY}:AC-2`, '[[Policies/Other.pdf]]');
+		const app = vaultWith(['Policies/Other.pdf']);
+		const text = await report(db, app);
+		expect(text).toMatch(/\[\[Evidence\/j\.md\]\] \| `evidence-unchecked`/);
+	});
+
+	it('still says missing when the note on disk names the same absent document', async () => {
+		addLink(db, 'Evidence/j.md', AC1, '[[Policies/Gone.pdf]]');
+		const app = vaultWith([]);
+		app.files.set('Evidence/j.md', note('[[Policies/Gone.pdf]]'));
+		const text = await report(db, app);
+		expect(text).toContain('`evidence-missing`');
+		expect(text).toContain('Expected: `Policies/Gone.pdf`.');
+	});
+});
+
+describe('round 1: the link note and the editor agree with the report', () => {
+	const { buildEvidenceLink } = require('../src/views/evidence-link');
+	const base = {
+		controlPath: 'Frameworks/NIST/AC-2.md',
+		controlCurie: 'nist-800-53:AC-2',
+		evidencePath: 'Policies/MFA.pdf',
+		coverage: 'full',
+		status: 'approved',
+		folder: 'Evidence/Junctions',
+	};
+
+	it('does not tell the reader a link counts when its document was not found', () => {
+		const md = buildEvidenceLink({ ...base, evidenceDocument: 'missing' }).markdown;
+		expect(md).not.toContain('[!note] Counted');
+		expect(md).toContain('[!warning] Evidence document not found');
+		expect(md).toContain('will not count this link until that document is in the vault');
+	});
+
+	it('says the document could not be confirmed, rather than not found, when it could not tell', () => {
+		const md = buildEvidenceLink({ ...base, evidenceDocument: 'unknown' }).markdown;
+		expect(md).not.toContain('[!note] Counted');
+		expect(md).toContain('[!warning] Evidence document not confirmed');
+	});
+
+	it('keeps the counted note when the document is there', () => {
+		expect(buildEvidenceLink({ ...base, evidenceDocument: 'present' }).markdown).toContain('[!note] Counted');
+	});
+
+	it.each([
+		['a path typed without .md', 'Policies/MFA policy', ['Policies/MFA policy.md']],
+		['a bare note name', 'MFA policy', ['Policies/MFA policy.md']],
+		['a PDF that exists', 'Policies/MFA.pdf', ['Policies/MFA.pdf']],
+		['a PDF that does not', 'Policies/MFA.pdf', []],
+	])('the editor and the report give the same answer for %s', async (_label, typed, present) => {
+		const { evidenceStateForEditor } = require('../src/tier2/evidence-documents');
+		const { checkEvidenceDocuments } = require('../src/tier2/evidence-coverage');
+		const { vaultEvidenceResolver } = require('../src/tier2/evidence-documents');
+		const app = vaultWith(present as string[]);
+		const editor = await evidenceStateForEditor(app, typed, 'Evidence/j.md');
+
+		const db = createTestDb();
+		await applyMigrations(db as any);
+		addConcept(db, AC1);
+		addLink(db, 'Evidence/j.md', AC1, `[[${typed}|x]]`);
+		const check = await checkEvidenceDocuments(db, vaultEvidenceResolver(app));
+		const reported = check.setAside.get('Evidence/j.md')?.reason;
+		db.close();
+
+		expect(editor === 'present' ? undefined : editor === 'missing' ? 'evidence-missing' : 'evidence-unchecked').toBe(reported);
+	});
+});
