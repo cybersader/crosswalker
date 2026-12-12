@@ -30,15 +30,15 @@ The wizard can **offer** a refresh when identifiers overlap with a single eligib
 | Question | Recorded fact |
 | --- | --- |
 | Which import owns it? | A new import mints an ID and stamps it in each generated note's **provenance** (record of origin), at `_crosswalker.import_set.id` in the [frontmatter](/concepts/terminology/#core-terms). Refresh reuses that ID. Neither a folder, filename, recipe nor identifier prefix establishes ownership. |
-| Which control is it? | Its [CURIE](/concepts/terminology/#curie), a compact identifier such as `policy:AC-1`. Moving or renaming the file does not change that property. |
+| Which control is it? | Its [CURIE](/concepts/terminology/#curie), a compact identifier such as `policy:AC-1`. Moving or renaming the file does not change that property, unless the new name is the path another control's note would have. A **Replace existing** refresh then merges that control into it (see the first row of the table below and [Known limits](#known-limits)). |
 | Where should it go? | The recipe [renders](/concepts/terminology/#render) an [address](/concepts/terminology/#data-flow-and-implementation-terms), the desired location. A new address does not require a new identity. |
 
 [Ownership rules](/agent-context/zz-log/2026-08-21-import-set-ownership/): `src/generation/import-set.ts` and `src/generation/provenance.ts`. [Identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/) means comparing what the source produces with the identities the set already owns. For **Replace existing**, `resolveWriteTarget` in `src/generation/generation-engine.ts` works as follows:
 
 | What Crosswalker finds | Result |
 | --- | --- |
-| The destination already holds a note owned by this set | Merge there. The engine checks ownership at that address before looking elsewhere by CURIE, so avoid swapping filenames between controls. |
-| You renamed `policy:AC-1` and its intended path is free | Find it by CURIE, move it back, then merge. A recognized folder note can stay in its alternate location. |
+| The destination already holds a note owned by this set | Merge there. The engine accepts a note at that path if this set owns it, without comparing its recorded CURIE. If two controls' filenames were swapped, a **Replace existing** refresh gives each note the other control's CURIE and generated content, keeps the old properties and prose, and reports no error. |
+| You renamed `policy:AC-1` and its intended path is free | Find it by CURIE, move it back, then merge. When the recipe generates folder indexes, a recognized folder note can stay in its alternate location. |
 | Neither a matching note nor an occupied destination | Create the note. |
 | An owned identity no longer produced, perhaps because of a filter | Report an **orphan** (a retained note missing from this import's output). Refresh does not delete it. |
 
@@ -62,11 +62,12 @@ A set's **identity scheme** (how it keeps identifiers distinct) is fixed at crea
 ## Older notes and related imports
 
 - Older sets without a recorded derivation keep the legacy ID rule (`filename-stem-v1`). Crosswalker also recognizes older aliases and recorded hierarchy values on owned [hub notes](/concepts/terminology/#hub-note) (folder indexes). Sources: `derivationOf` in `src/generation/import-set.ts`, `resolveHubTarget` in `src/generation/generation-engine.ts`.
-- [Crosswalks](/concepts/terminology/#crosswalk) link controls across frameworks. New link notes normally use `sssom:`. A unique [legacy `xwalk:` note](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) with the same directed [endpoints](/concepts/terminology/#endpoint) can be updated in place even if unstamped, keeping its CURIE. Duplicate matches or a different owner block adoption (`legacyCrosswalkAdoption` in `src/generation/generation-engine.ts`).
+- [Crosswalks](/concepts/terminology/#crosswalk) link controls across frameworks. New link notes normally use `sssom:`. With **Replace existing**, a unique unstamped [legacy `xwalk:` note](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) with the same directed [endpoints](/concepts/terminology/#endpoint) is updated in place, keeps its CURIE and is stamped into the set this run writes, even a newly minted one. This goes further than that ruling, which keeps ownership for an explicit refresh. Duplicate matches, a different owner, or an existing note already holding the new `sssom:` CURIE at another path block adoption (`legacyCrosswalkAdoption` in `src/generation/generation-engine.ts`).
 - A [crosswalk column](/concepts/terminology/#crosswalk-column-role) reuses a link set by recorded producer (`parent_set`) and column recipe. No match starts a new set; ambiguity blocks that column. Changing the detail level of a [stack](/concepts/terminology/#stack-file) (a grouped import) requires a new set for the affected entry. [Rationale](/agent-context/zz-log/2026-09-24-edge-set-producer-and-detail-refresh/). Sources: `src/generation/crosswalk-edge-pass.ts`, `src/import/stack/stack-persistence.ts`.
 
 ## Known limits
 
+- **Swapped filenames are not detected.** If two notes in the same set have exchanged file names, a **Replace existing** refresh writes each control's identifier and generated content into the other's note while keeping the existing properties and prose, and reports success. Do not rename one control's note to another control's file name; **Skip existing (safe)** writes nothing in this case (`resolveWriteTarget` in `src/generation/generation-engine.ts`).
 - A mapping table added **after planning** can escape the final ownership check. The write-time index scans Markdown notes, not table rows (`src/generation/identity-index.ts`). Avoid concurrent imports into the same vault.
 - Planning holds the prepared rows in memory even for streamed input (`candidateSourceRows` in `src/generation/generation-engine.ts`).
 
