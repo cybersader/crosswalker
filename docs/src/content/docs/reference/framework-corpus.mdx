@@ -165,10 +165,10 @@ Raw framework sources split three ways for handling:
 
 The raw corpus lives at repo-root `Frameworks/` — **local-by-default** (fail-closed gitignore); copyrighted source files go in `Frameworks/_licensed/` and are never committed.
 
-The part that matters for *using* them: Crosswalker stores the **transform logic** (the import recipes + crosswalk mappings) and your **derived output** (paraphrased concept notes + crosswalk junction notes) — not the raw copyrighted text. So the mapping *logic* stays shareable even when the source standard isn't, which is how copyrighted inputs (CRI, ISO, PCI) can feed a crosswalk graph you can still publish. That's the [schema-as-primitive](/crosswalker/concepts/etl-and-import/) idea.
+The part that matters for *using* them: Crosswalker's **transform logic** (the import recipes) is distinct from the **generated output** (concept notes and crosswalk junction notes). Generated notes can reproduce licensed source text directly; for example, `recipes/import/scf-2026-flat.json` copies the control description with only whitespace trimming. Importing a source does not make its output safe to publish. The [schema-as-primitive](/crosswalker/concepts/etl-and-import/) idea makes the format reusable, not the publisher's content freely redistributable.
 
-<Aside type="caution" title="Open question — being worked out">
-Exactly how much of each source can be stored and shared (full IDs + titles? structure only? transform recipe only?) depends on the source's license and is still being worked out. The safe default today: keep copyrighted raw files in `_licensed/`, share only derived/paraphrased output + mapping logic. Flagged for deeper review before publishing crosswalks built on 🔴 sources.
+<Aside type="caution" title="Review before sharing">
+Obtaining a source, redistributing it, and sharing generated notes are different acts. Keep restricted raw files in `_licensed/` and generated output private until you have reviewed the publisher's terms for the exact version, fields, audience, and use. Recipes and mapping data also need their own redistribution review; see the [licence posture reference](/crosswalker/reference/framework-data-sources/#licence-posture) before publishing.
 </Aside>
 
 ## Related

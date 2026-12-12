@@ -53,7 +53,7 @@ Yes. Embedded DBs exist across every major data model. Here's the landscape, gro
 | Engine | File shape | Notes |
 |---|---|---|
 | **[SQLite](https://sqlite.org/wasm/doc/trunk/index.md)** (`@sqlite.org/sqlite-wasm`) | Single-file `.sqlite` / `.db` | Canonical. Foundation-governed. ✅ **Tier 2 v0.1 commitment.** Per [Ch 18](/crosswalker/agent-context/zz-research/2026-05-02-challenge-18-tier-2-lite-rule-subset/), comfortably to ~100K mappings |
-| **libSQL** (Turso) | Single-file (claims SQLite compat) | SQLite soft-fork; native vector + replication. **Under evaluation** — see [Ch 24](/crosswalker/agent-context/zz-challenges/archive/24-turso-libsql-evaluation/) |
+| **libSQL** (Turso) | Single-file (claims SQLite compat) | SQLite soft-fork; native vector + replication. **Migration rejected for v0.1**; see [Ch 24 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) |
 | **DuckDB(-WASM)** | Single-file `.duckdb` | Analytical/columnar instead of OLTP. Was in the [third-wave Tier 2 stack](/crosswalker/agent-context/zz-research/2026-05-02-challenge-11-deliverable-a-engine-survey/); deferred from v0.1 per the [stack pivot](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) (kept as researched back-pocket) |
 | **Stoolap** | Single-file | Modern Go-based embedded SQL DB; column-store + row-store hybrid; HTAP (transactional + analytical in one engine); built for embedded use via Go API. Long-horizon track via [Ch 12b](/crosswalker/agent-context/zz-research/2026-05-02-challenge-12-deliverable-b-beyond-engine-landscape/) — interesting if Crosswalker outgrows recursive-CTE patterns on `sqlite-wasm` and wants single-file analytical performance without DuckDB's bundle weight |
 | **Turso Database / Limbo** | Single-file (Rust rewrite of SQLite) | Pre-1.0; experimental. Long-horizon track via [Ch 24 Q3](/crosswalker/agent-context/zz-challenges/archive/24-turso-libsql-evaluation/) |
@@ -182,7 +182,7 @@ Substrates and adjacent file-based tools that Crosswalker has *evaluated and cho
 
 ### Adjacent file-based tools — version control
 
-Crosswalker's audit trail commitment ([Ch 08 + Ch 13 + Ch 15](/crosswalker/agent-context/zz-research/2026-05-02-challenge-15-non-git-audit-trail/)) is **git** as the v0.1 default — signed commits over Tier 1 markdown, with optional layered attestation primitives (RFC 3161, Sigstore Rekor v2 + in-toto, eIDAS QTSA + W3C VC) for higher compliance tiers. This is a settled commitment; the watch register tracks emerging alternatives.
+Crosswalker's [v0.1.8 audit trail](/crosswalker/reference/roadmap/milestones/v0-1-8-audit-trail/) writes **unsigned immutable run receipts** by default for bound runs. These provide run and version history, not cryptographic authentication. Git commit summaries and detached package signing are opt-in and disabled by default (source: `src/settings/settings-data.ts` and `src/audit/execution/store.ts`). The watch register tracks version-control alternatives, not prerequisites for recording a run.
 
 | Entry | Category | Status | Why it matters for Crosswalker |
 |---|---|---|---|
@@ -190,7 +190,7 @@ Crosswalker's audit trail commitment ([Ch 08 + Ch 13 + Ch 15](/crosswalker/agent
 | **Pijul** | Patch-theoretic VCS (Darcs descendant); content-addressed | Watch | More radical than jj; not git-compatible; theoretical model is elegant but adoption is small |
 | **Sapling (sl)** | Meta's Mercurial-derived VCS; git-compatible | Watch | Heavyweight; designed for monorepo workflows; less obviously relevant to Crosswalker's vault-scale use case |
 
-These are *not* blockers for v0.1. Git remains the v0.1 audit-trail substrate. The watch register exists so a future reader can see what alternatives have been considered and on what grounds they remain unadopted.
+These are *not* blockers for v0.1. Run receipts do not require Git. The watch register exists so a future reader can see what alternatives have been considered and on what grounds they remain unadopted.
 
 ### Adjacent file-based tools — content-addressed storage
 
@@ -203,7 +203,7 @@ These are *not* blockers for v0.1. Git remains the v0.1 audit-trail substrate. T
 
 > **Database semantics don't have to come at the cost of file-system simplicity.**
 
-The ChunkyCSV / JSONaut / SEACOW / folder-tag-sync portfolio (the project owner's prior tools — see [ETL and import § broader portfolio context](/crosswalker/concepts/etl-and-import/#where-this-came-from--broader-portfolio-context)) is essentially the same observation applied to ETL, knowledge organization, and tag/folder semantics. Crosswalker's Tier 1 is the same observation applied to ontology storage: human-readable files with structured metadata, no server, no lock-in.
+The JSONaut / SEACOW / folder-tag-sync portfolio (the project owner's prior tools; see [ETL and import § broader portfolio context](/crosswalker/concepts/etl-and-import/#where-this-came-from--broader-portfolio-context)) is essentially the same observation applied to ETL, knowledge organization, and tag/folder semantics. Crosswalker's Tier 1 is the same observation applied to ontology storage: human-readable files with structured metadata, no server, no lock-in.
 
 This is why the libSQL question ([Ch 24](/crosswalker/agent-context/zz-challenges/archive/24-turso-libsql-evaluation/)) is high-stakes despite the substrate being "another single-file SQLite-shaped thing" — single-vendor governance is exactly the dimension SQLite optimized away.
 

@@ -1,7 +1,7 @@
 ---
 title: "Extraction & ETL tooling — getting your data to the input floor"
 description: "Recommended tools for turning messy or unstructured sources (huge CSVs, nested JSON, PDFs, scanned docs, web pages) into the structured records Crosswalker can ingest. Recommendations, not requirements — anything that emits structured column-value records (tabular or nested) clears the floor."
-tags: [example, etl, extraction, tooling, ingestion, input-floor, chunkycsv, jsonaut]
+tags: [example, etl, extraction, tooling, ingestion, input-floor, jsonaut]
 sidebar:
   label: "Extraction & ETL tooling"
   order: 6
@@ -21,8 +21,8 @@ NIST 800-53, CIS, CRI, OSCAL profiles, and NIST OLIR crosswalks ship as **XLSX /
 
 | You have… | Reach for | Gets you to | Notes |
 |---|---|---|---|
-| **Huge / messy CSV or XLSX** | [ChunkyCSV](https://github.com/cybersader) | clean, streaming CSV | Author's own tool — streams multi-GB sources, cleans headers, handles merged-cell/banner-row mess. Composes with Crosswalker's Mode 1 streaming. |
-| **Messy / deeply-nested JSON** | [JSONaut](https://github.com/cybersader) | normalized JSON records | Author's own tool — flatten/reshape nested JSON into record arrays addressable by dotted paths. |
+| **Huge / messy CSV or XLSX** | an external cleanup tool or script | clean CSV | Clean headers and resolve merged cells or banner rows before importing. |
+| **Messy / deeply-nested JSON** | JSONaut | normalized JSON records | Flatten/reshape nested JSON into record arrays addressable by dotted paths. |
 | **SQL-shaped / tabular transforms** | [Polars](https://pola.rs/) · [DuckDB](https://duckdb.org/) · [dbt](https://www.getdbt.com/) | CSV / JSON | When you need joins, dedup, type-coercion, or window logic before the floor. DuckDB reads CSV/Parquet/JSON directly; dbt for warehouse-modeled data. |
 | **PDFs / scanned / HTML docs** | [Docling](https://github.com/DS4SD/docling) · [unstructured.io](https://unstructured.io/) · LLM extraction | tabular records | Layout-aware document → tables/JSON. LLM extraction (structured-output prompting) is the pragmatic path for "pull the control table out of this vendor PDF." |
 | **Spreadsheets you maintain** | Excel / Google Sheets **export to CSV** | CSV | The zero-tooling path. Keep curating in the sheet; export when you import. |
@@ -34,7 +34,7 @@ NIST 800-53, CIS, CRI, OSCAL profiles, and NIST OLIR crosswalks ship as **XLSX /
 
 Once your data is at the floor, Crosswalker takes over via one of [two modes](/crosswalker/concepts/etl-and-import/#the-two-mode-architecture--bundled-projector-or-direct-emission):
 
-- **Mode 1 — bundled projector**: hand the structured rows + a [recipe](/crosswalker/concepts/terminology/#recipe) to Crosswalker; it streams each record through [`render()`](/crosswalker/concepts/terminology/#render) and writes Tier 1. Composes naturally with ChunkyCSV/JSONaut (both stream).
+- **Mode 1 — bundled projector**: hand the structured rows + a [recipe](/crosswalker/concepts/terminology/#recipe) to Crosswalker; it streams each record through [`render()`](/crosswalker/concepts/terminology/#render) and writes Tier 1. Accepts structured records prepared by an external cleanup tool or script.
 - **Mode 2 — direct emission**: your tool (or an AI agent) writes [Tier 1](/crosswalker/concepts/terminology/#tiers) Markdown directly, bypassing the engine.
 
 ## Related
