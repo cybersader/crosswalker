@@ -68,8 +68,8 @@ test.describe('Content pages', () => {
     await expect(page.locator('main a[href*="/blog/changelog/"]').first()).toBeVisible();
   });
 
-  test('design architecture page loads', async ({ page }) => {
-    await page.goto(`${BASE}/design/architecture/`);
-    await expect(page.locator('h1')).toContainText('Architecture');
+  test('system architecture page loads', async ({ page }) => {
+    await page.goto(`${BASE}/concepts/system-architecture/`);
+    await expect(page.locator('h1')).toContainText('System architecture');
   });
 });

@@ -110,7 +110,7 @@ XLSX and JSON parsers shipped 2026-06-12; nested JSON and framework stacks follo
 - [ ] **Remote acquisition**, kept separate from recipe transformation and layout policy
 - [ ] **Content-hash pinning, verified source cache and offline replay**. Run again (2026-10-02) already detects a changed file by content; retained source copies are ratified but unimplemented ([Run again synthesis](https://crosswalker.io/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/))
 - [ ] **`mechanism: tag` and `mechanism: wikilink` layout levels, and `graph_edges`**: schema-reserved at v0.1
-- [ ] **[Transform system](https://crosswalker.io/design/transformation/) breadth** ([research](https://crosswalker.io/agent-context/zz-log/2026-04-03-transform-engine-research/))
+- [ ] **[Transform system](https://crosswalker.io/features/generation-engine/#column-roles) breadth** ([research](https://crosswalker.io/agent-context/zz-log/2026-04-03-transform-engine-research/))
 
 ### Recipe authoring with AI assistance
 

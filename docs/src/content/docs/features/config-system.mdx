@@ -1,47 +1,55 @@
 ---
-title: Config system
-description: Save, load, match, and share your import configurations.
-tags: [import-config, architecture]
+title: Recipes and saved configurations
+description: Save an import layout, share it as a recipe file, run it again for an existing framework or reuse an older saved configuration.
+tags: [import-config, import]
 ---
 
-Crosswalker remembers your [saved configurations](/crosswalker/agent-context/ui-lexicon/) so you don't have to reconfigure columns every time you import a similar file. A saved configuration is a snapshot of the decisions you made in the [import wizard](/crosswalker/features/import-wizard/): which column is what, where notes land, and how they're named.
+A [Recipe](/concepts/terminology/#recipe) is a reusable set of instructions for turning a framework export into folders, notes, properties and links. Save the layout once, then use it for the next edition of the framework or share it with a teammate. **The recipe does not include the source file.**
 
-## Saving a configuration
+## Save a recipe
 
-Save the current configuration from the config browser (see below) any time during or after mapping a source. Each saved configuration stores:
-- Column-to-role mappings
-- Output path and naming settings
-- A fingerprint of the source data structure, used for [matching](#config-matching) against future files
+In the [import wizard](/features/import-wizard/#map-the-shapes), use the live mapping workbench or adjust a recognized recipe. At **Review and confirm**, select **Save as recipe**. Enter a **Name**, optionally add a **Description**, then select **Save**. You can also save from the workbench results screen if it appears.
 
-## Config matching
+Saving a variation of an existing recipe creates a **fork**, a separate recipe that records which recipe it came from. The library shows that ancestry as **Based on**. To update a recipe you saved rather than make a copy, use the **Replace** action naming that recipe and confirm. You cannot replace a built-in recipe.
 
-When you select a new file, Crosswalker generates a fingerprint and scores it against your saved configurations. If a match is found above the threshold (default: 50%), the wizard suggests applying it.
+## Browse, use or share recipes
 
-Matching considers:
-- Column name overlap
-- Column count similarity
-- Data pattern similarity (when pattern detection is enabled)
+Run [Crosswalker: Browse import recipes](/reference/commands/#import-and-reuse-an-import-setup). Search **Your recipes** or **Built in** and expand a card to see how columns are used and where notes go.
 
-## Config browser
+- **Use for import** opens a vault file picker for a new import. If the card also offers **Run again**, the new-import button reads **Import as a new set**. To start from the wizard instead, choose **Use a saved recipe**, then **Use this recipe**.
+- **Export** downloads a recipe as JSON. In another vault, choose **Import recipe file** in the recipe library, then select that JSON file. Importing a recipe adds it to the library without generating control notes.
+- **Duplicate** makes a copy with its own identity and a reference to its parent. Expand one of your own recipes to **Rename** or **Delete** it.
 
-Open it from the workspace tab's launchpad ("Manage saved configs"), the settings hub, or the wizard's suggestion banner. You can:
-- Browse all saved configurations, with search and sort
-- Expand a card to preview its column mappings, fingerprint, output path, and last-used date
-- **Duplicate** a configuration (a starting point for a close variant)
-- **Delete** outdated configurations
-- **Export** any configuration to a downloadable JSON file, and **Import** one from a JSON file — the shareable unit for handing a teammate "here's how to import this framework's spreadsheet," or carrying a configuration between vaults
+## Run again
 
-## Settings
+An [import set](/concepts/terminology/#import-set) is the group of notes an import owns. For example, you might use the same recipe for both a baseline and a working copy. To update the working copy without touching the baseline:
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Enable config suggestions | On | Show "Use this config" prompts |
-| Match threshold | 50 | Minimum score (0-100) to suggest a config |
-| Pattern detection | On | Detect data patterns for smarter matching |
-| Auto-apply exact match | Off | Skip confirmation on 100% match |
+1. Find the recipe in the library. **Run again** on the card targets the most recent recorded set still in the vault. If the recipe has several sets, expand the card and choose **Run again** beside the one you want under **Runs**.
+2. Supply the source file again. The wizard brings back the recipe, chosen set and previous **If files exist** choice. It tries to reuse the recorded worksheet and header row or JSON record path when available.
+3. Check the set and write options before **Generate**. If the earlier run used **Skip existing (safe)**, choose **Replace existing** to update existing controls. See [what a refresh preserves](/features/generation-engine/#what-a-refresh-preserves).
+
+Run history belongs to this vault. Sharing the recipe does not transfer the choice of which notes to refresh.
+
+## Recognized recipes
+
+The [wizard](/features/import-wizard/#recognized-sources-the-fast-path) compares source columns with the columns a recipe expects. It normally offers a match for you to review, adjust or decline.
+
+[Skip the recognized-source card on exact matches](/reference/settings/#suggestions) is off by default. If you turn it on, only an exact match to a built-in recipe that has not been superseded goes straight to review. Your own saved recipes are only offered. **Skipping the card never skips review, picks a refresh target or writes notes.**
+
+## Legacy: Saved configurations
+
+**Saved configurations** are older import settings kept in the plugin's settings, separate from the recipe library. They can include column roles, naming rules and an output path. They are not automatically migrated to Recipes.
+
+Use [Crosswalker: Import setup: browse saved configurations](/reference/commands/#import-and-reuse-an-import-setup) to search, sort or inspect them. Expand an entry to **Duplicate**, **Delete** or **Export** it. Use **Import** in this browser for a configuration JSON file, not **Import recipe file** in the recipe library. The browser does not save your current wizard layout. For a new reusable setup, [save a recipe](#save-a-recipe).
+
+### Config matching
+
+A **fingerprint** describes the source's structure. Crosswalker scores exact and normalized column names, column count and file type. Sample patterns such as control IDs, similar filename parts and recent use can raise the score. A similar filename alone does not establish ownership.
+
+With [Suggest a saved config](/reference/settings/#suggestions) enabled, the wizard offers qualifying matches, best first. The matcher discards scores of 30 or less before the wizard applies **Match confidence**, which defaults to 50 (sources: `src/config/config-manager.ts`, `src/import/import-wizard.ts`, `src/settings/settings-data.ts`). Choose **Use this config** to prefill the mapping or **Start fresh** to map the file yourself. This score is separate from [built-in recipe recognition](#recognized-recipes).
 
 ## Related
 
-- [Import wizard](/crosswalker/features/import-wizard/) — where configurations are applied and the recognized-source fast path that sits alongside them
-- [Generation engine](/crosswalker/features/generation-engine/) — what a configuration ultimately produces
-- [UI lexicon](/crosswalker/agent-context/ui-lexicon/) — why this page says "saved configuration" rather than "recipe"
+- [Import wizard](/features/import-wizard/): choose a source, preview notes or resume a draft.
+- [Generation engine](/features/generation-engine/): check which fields and sections a refresh can change.
+- [Settings](/reference/settings/#import-recipes): open the library from settings.

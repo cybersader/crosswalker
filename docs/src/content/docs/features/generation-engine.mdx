@@ -1,34 +1,35 @@
 ---
 title: Generation engine
-description: How Crosswalker creates folders and notes from your data.
+description: See how a framework export becomes control notes, where to write your assessments and what happens when an import fails or a control disappears.
 tags: [import, architecture]
 ---
 
-The generation engine converts the decisions you made in the [import wizard](/crosswalker/features/import-wizard/) into real vault structure: folders, notes, frontmatter, links, and (where the shapes call for it) parent-child links and hub notes.
+**Generate** writes the folders, Markdown notes, properties and links you chose in the [import wizard](/features/import-wizard/). To keep your assessment through a refresh, put it in a property the import does not manage or write it below the last generated section's end marker.
 
-## Folder creation
+**Status last verified:** 2026-12-12 against `src/generation/generation-engine.ts`, `src/generation/frontmatter-merge.ts`, `src/generation/existing-note.ts` and `src/generation/managed-body.ts`.
 
-Hierarchy columns define the folder tree. For a file with columns mapped as:
-- Level 1: `Control Family`
-- Level 2: `Control ID`
+## Column roles
 
-The engine creates:
-```
-Ontologies/
-├── Access Control (AC)/
-│   ├── AC-1.md
-│   ├── AC-2.md
-│   └── ...
-├── Audit (AU)/
-│   └── ...
-```
+For example, if **Control Family** contains `Access Control` and **Control ID** contains `AC-2`, use the family for a folder and the ID for the note title. Under `Ontologies` that gives you `Ontologies/Access Control/AC-2.md`.
 
-## Note generation
+In the classic column table, **Use as** determines what each value becomes (sources: `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `buildConfigFromWizardState`):
 
-Each leaf in the hierarchy becomes a markdown note with:
+| Role | Result |
+| --- | --- |
+| **Hierarchy level** | A folder in the sequence of levels you mapped. |
+| **Folder tree (from id)** | Folders from parts of an identifier, such as `AC` from `AC-2`. |
+| **Note title** | The file name for the note. |
+| **Frontmatter** | A [frontmatter](/concepts/terminology/) property in the YAML block at the top of the note. |
+| **Body content** | Markdown text below the properties. |
+| **Crosswalk link** | A wikilink, an internal link to another note. |
+| **Skip** | No output for that column. |
 
-### YAML frontmatter
-Columns mapped to frontmatter become properties alongside the [CURIE](/crosswalker/concepts/terminology/#curie) (the concept's stable identifier) and `_crosswalker` [provenance](/crosswalker/development/emit-tier-1/) (where the note came from). For example:
+A missing optional property is omitted. `false` and `0` are kept. Set the output key in the wizard or [Recipe](/features/config-system/), the reusable import instructions. The [naming](/reference/settings/#naming) and [cell value](/reference/settings/#cell-values) defaults currently change settings previews, not generated notes.
+
+## Example note
+
+The [CURIE](/concepts/terminology/#curie) is the control's stable identifier. The `_crosswalker` block records [provenance](/development/emit-tier-1/), including where the note came from and which import owns it. For example:
+
 ```yaml
 ---
 curie: "nist:AC-2"
@@ -53,42 +54,34 @@ _crosswalker:
 
 The optional `execution_id` identifies the run that wrote or last updated the note.
 
-### Body content
-Body-mapped columns are inserted as markdown text below the frontmatter.
-
-### Links
-Link-mapped columns generate WikiLinks. Multiple values (comma-separated) create multiple links.
-
 ## Connected output
 
-Beyond the note-by-note conversion above, an import built through the [live mapping workbench](/crosswalker/features/import-wizard/#map-the-shapes) or a [built-in configuration](/crosswalker/agent-context/ui-lexicon/) can also come out already connected:
+Depending on the recipe, the [workbench](/features/import-wizard/#map-the-shapes) can add a `children` list to parent notes, create [hub notes](/concepts/terminology/#hub-note) listing a folder's contents or group controls sharing a value in a [facet note](/concepts/terminology/#facet-note). Its **Crosswalks** card writes separate relationship notes, unlike the classic **Crosswalk link** role.
 
-- **Children lists** — when your data has a clear parent/child id relationship, a parent note gets a managed `children` property listing its child notes. Re-importing keeps this list current without touching anything else you've written on the note.
-- **Hub notes** — a column with a handful of shared values (a category, a tactic, a domain) gets its own note per value, listing every note that carries it. Content you write below the hub note's heading survives a re-import; only the list itself is managed.
+## What a refresh preserves
 
-This is currently limited to the live mapping workbench and built-in-configuration paths — the classic Step 2 column table doesn't produce children lists or hub notes yet. The [review screen](/crosswalker/features/import-wizard/#review-and-confirm) shows a link count before you generate, so a disconnected import is visible up front either way.
+An [import set](/concepts/terminology/#import-set) is the collection of notes one import owns. **Import as a new set** is the default for a fresh import. To update existing controls, choose their set explicitly or use [Run again](/features/config-system/#run-again). The folder alone does not prove ownership. Crosswalker can find a control by its recorded identity within that set and move the existing note if the layout changes.
 
-## Key naming
+Under **If files exist**, **Skip existing (safe)** keeps existing control content and adds new notes. Managed folder indexes can still update their lists of children. **Stop on conflict** marks the run as failed if it encounters an existing file. Other rows can still be written. **Replace existing** updates the parts Crosswalker manages:
 
-Frontmatter keys are transformed based on your naming style setting:
+| Part of the note | What happens on replacement |
+| --- | --- |
+| [Managed properties](/concepts/terminology/#managed-user-preserve) | The recipe updates its fields, including `curie` and `_crosswalker`. A declared managed field that no longer yields a value loses its old value. |
+| Your properties | Fields outside the recipe's control, including those it marks `user_preserve`, keep their values. For example, add `assessment_owner` if the recipe does not manage it. |
+| `tags` and `aliases` | When the recipe supplies a list, its values come first, followed by existing extras without duplicates. An old tag may therefore remain. |
+| Note body | Crosswalker rebuilds marked regions for generated text, including [nested sections](/features/import-wizard/#put-child-records-inside-a-control-note), and managed child lists. Text outside the regions survives. |
 
-| Style | Input | Output |
-|-------|-------|--------|
-| As-is | `Control Name` | `Control Name` |
-| Lowercase | `Control Name` | `control name` |
-| Snake case | `Control Name` | `control_name` |
-| Camel case | `Control Name` | `controlName` |
-| Kebab case | `Control Name` | `control-name` |
+In Markdown source, look for comments such as `<!-- crosswalker:body:end -->`. Leave the markers intact. If Crosswalker cannot safely separate generated text from your writing, it reports a conflict rather than replacing the note's body or properties.
 
-## Metadata tracking
+## If a control disappears or an import fails
 
-Every generated note includes `_crosswalker` metadata so you can:
-- Identify which import created the note
-- Re-import without duplicating
-- Track import history
+- **Missing from the source:** A complete refresh reports [orphaned notes](/concepts/terminology/#import-set), notes the set owns but the import no longer produces. It does not delete them. Check your filters before deciding whether to remove them.
+- **Duplicate or conflicting identity:** Crosswalker reports ambiguous identities. It refuses a later row that repeats an identity or output path, and refuses to take over a control owned by another set. Check the IDs and naming rules, then confirm the intended set.
+- **Blocked destination:** Crosswalker refuses to overwrite an unrelated note or one whose properties it cannot read. Choose a different destination for a new import, or fix the reported note's properties before retrying.
+- **Partial run:** Files already created, moved or updated stay in the vault. A failed row does not roll them back. Review the errors, fix the cause and refresh the intended set. If the orphan check could not run, no list does **not** mean every control is still present.
 
 ## Related
 
-- [Import wizard](/crosswalker/features/import-wizard/) — the mapping decisions that drive everything on this page, including the shape workbench that unlocks connected output
-- [Config system](/crosswalker/features/config-system/) — saving and reapplying the mappings that feed generation
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) — the underlying vault shapes (folders, headings, tags, links, properties) generation writes into
+- [Review and confirm](/features/import-wizard/#review-and-confirm): check the destination and set before writing.
+- [Recipes and saved configurations](/features/config-system/): reuse or share an import layout.
+- [Connections](/reference/settings/#connections): choose how generated notes link to one another.
