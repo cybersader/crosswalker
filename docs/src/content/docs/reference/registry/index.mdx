@@ -20,10 +20,24 @@ This registry holds both **organizations** *and* **technical specs, methodologie
 Rather than fighting this by forcing every entry into a single hierarchy slot, we put related things next to each other under descriptive prose headings and let entries cross-link freely. This is the same lesson the [Ranganathan / faceted classification section](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#file-first-is-valid-at-current-scale) of the 04-10 synthesis calls out: **facets over rigid trees is the resilient pattern**, and we're applying it to our own KB structure here.
 :::
 
-> This registry will grow into the **community marketplace** for framework configs — each entity page will eventually link to available [FrameworkConfig](/crosswalker/agent-context/config-schema-design/) presets and [evolution profiles](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/).
+## What ships versus what is background
+
+An entry here is not a claim of a dedicated importer or an automatic integration. The proposed community marketplace remains a [historical direction](/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item); today's bundled [recipes](/concepts/terminology/#recipe) and supported exchange paths are below.
+
+**Product support last verified:** 2026-12-12 against `src/import/recipe-registry.ts`, `src/main.ts`, `cli/crosswalker.ts` and `stacks/public-grc-demo.stack.json`. Publisher versions, licences and organizational claims in the directory were not revalidated online.
+
+| Entries | Shipped support |
+|---|---|
+| NIST | Bundled SP 800-53 and CSF recipes, bundled CSF-to-800-53 mappings and a CSF withdrawal-lineage recipe |
+| MITRE | Bundled ATT&CK Excel technique, F3 Excel technique and D3FEND CSV recipes; the public demo separately imports ATT&CK mitigations. ENGAGE is background, not a bundled recognized recipe |
+| CIS, CRI, SCF | Bundled Controls v8, Profile v2.2 and SCF 2026 control-catalog recipes; publisher workbooks are not bundled |
+| OLIR, CTID | Source adapters convert supported mapping workbooks or JSON bundles to the shared mapping import path |
+| SSSOM, SKOS, STRM | SSSOM mapping import/export, SKOS predicate normalization, typed-table import/export and mapping-set release records |
+| OSCAL | Control mapping collection export, not a bundled framework-catalog import recipe |
+| ISO, OWASP, FFIEC, SEC | Domain references; no dedicated recognized-source recipes in `BUNDLED_RECIPES` |
 
 :::tip[Have the actual data files?]
-The **[security & GRC framework corpus](/crosswalker/reference/framework-corpus/)** catalog classifies every downloaded file across the cybersecurity / GRC / risk / internal-audit / regulatory-compliance domains — what it is, its format door (structured vs PDF), whether it's **commit-safe or local-only** (copyright), keep/cut, and gaps still to fill. Start there to build realistic crosswalks toward the [unified risk model](/crosswalker/examples/unified-risk-model/).
+The **[security & GRC framework corpus](/crosswalker/reference/framework-corpus/)** catalog classifies every downloaded file across the cybersecurity / GRC / risk / internal-audit / regulatory-compliance domains — what it is, its format door (structured vs PDF), its **licence-handling tier and redistribution cautions**, keep/cut, and gaps still to fill. Start there to build realistic crosswalks toward the [unified risk model](/crosswalker/examples/unified-risk-model/).
 :::
 
 ## Standard bodies
@@ -59,16 +73,16 @@ Machine-readable formats and data models that serialize framework content.
 
 Named methodologies and vocabularies for describing *how things map to each other* — the "edge semantics" layer that sits above any particular framework. This is where the 04-10 synthesis found most of its cornerstones.
 
-- [SKOS](/crosswalker/reference/registry/skos/) — Simple Knowledge Organization System. The W3C mapping relations (exactMatch, closeMatch, broadMatch, narrowMatch, relatedMatch) that the research found *insufficient* for compliance — but that every later mapping standard builds from.
-- [SSSOM](/crosswalker/reference/registry/sssom/) — Simple Standard for Sharing Ontological Mappings. The mature metadata model for mapping provenance, confidence, authorship, and negation. *(Candidate edge metadata model for Crosswalker crosswalks.)*
-- [STRM](/crosswalker/reference/registry/strm/) — Set Theory Relationship Mapping. SCF's methodology, formalized independently in NIST IR 8477 and adopted by OSCAL's Control Mapping Model. The 5-relationship vocabulary (equivalent, subset, superset, intersects, no-relationship) that the [04-10 synthesis](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish) identifies as the convergence point for crosswalk edge types.
+- [SKOS](/reference/registry/skos/): Simple Knowledge Organization System. Mapping predicates are accepted through SSSOM and normalized into stored relationships, with the original predicate preserved (source: `src/import/sssom-importer.ts`).
+- [SSSOM](/reference/registry/sssom/): Simple Standard for Sharing Ontological Mappings. Shipped mapping import, release records and supported SSSOM 1.0 export. Palette export is opt-in; CLI export is available independently (source: `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/settings/settings-data.ts`, `cli/crosswalker.ts`).
+- [STRM](/reference/registry/strm/): Set Theory Relationship Mapping. Typed mapping tables import and export today. The stored vocabulary extends the five standard relations with approximate match and release lineage; the table cannot carry every stored assertion without loss (source: `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`).
 
 ## Foundational publications
 
 Specific documents that lock in methodologies or definitions the problem domain has converged on.
 
-- **NIST IR 8477** *(coming)* — *Mapping Relationships Between Documentary Standards* (February 2024). The formal NIST publication that defines the 5 set-theory relationships used in STRM, SCF, and OSCAL's Control Mapping Model.
+- **NIST IR 8477**, *Mapping Relationships Between Documentary Standards* (February 2024): the set-theory vocabulary behind [STRM](/reference/registry/strm/). Crosswalker's schema distinguishes those five relations from its approximate-match and lineage extensions (source: `spec/tier1.schema.json`).
 
 ---
 
-See also: [Institutional landscape](/crosswalker/concepts/institutional-landscape/) · [Operational landscape](/crosswalker/concepts/operational-landscape/) · [Framework standards & tools](/crosswalker/concepts/framework-standards/) · [Terminology](/crosswalker/concepts/terminology/)
+See also: [Institutional landscape](/crosswalker/concepts/institutional-landscape/), [Operational landscape](/crosswalker/concepts/operational-landscape/), [Framework standards & tools](/crosswalker/concepts/framework-standards/), [Terminology](/crosswalker/concepts/terminology/)

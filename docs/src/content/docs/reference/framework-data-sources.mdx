@@ -23,15 +23,21 @@ The bundled recipes live in the [Crosswalker plugin repository](https://github.c
 > 4. **Row selection:** the CSF workbook has 46 banner rows; the two CIS recipes share one sheet containing two row kinds; and the two CPRT recipes encounter 227 non-concept elements. Pointing a recipe at a collection that mixes row kinds is what silently collapses rows onto empty or duplicate paths. Each of those five bundled recipes now declares its own row predicate, so you can point it at the full source collection and skip the manual prefilter that used to be required. A recipe you write yourself still needs one: a source that mixes row kinds and a recipe that does not say which kind it wants is the failure.
 > 5. **SCF width and volume:** the SCF workbook is 369 columns wide. Naive automation can throw `RangeError` while enumerating a row. Its practical scale pressure is about 9 MB of generated body text, not its 1,468-row count.
 
+## Recipe choice today
+
+**Recipe guidance last verified:** 2026-12-12 against `BUNDLED_RECIPES`, `DEFAULTS.supersededBy` and `isGenericRecipe` in `src/import/recipe-registry.ts`, stack choices in `src/import/stack/stack-model.ts`, and `stacks/public-grc-demo.stack.json`, selected by `scripts/demo-build.mjs`. This checks recipe choice only, not historical real-file counts, acquisition details or current publisher terms.
+
+Each framework section below distinguishes the recommendation for a new import, the named previous default where the registry declares one, and the public demo's pinned choice. A flat alternative is not automatically a “previous default”: CIS, CRI and SCF have no declared supersession. Saved imports keep their recorded recipe. The public demo is also not the same thing as the interactive framework stack.
+
 ## Verified source bindings
 
 | Framework | Source collection | Exact sheet | Header row index | Parsed rows | Bundled recipe |
 |---|---|---|---:|---:|---|
 | NIST SP 800-53 Rev. 5 | CSV lineage | CSV header | 0 | **1,189 records** | `nist-800-53-r5-flat` |
-| NIST CSF 2.0 | Core workbook | `CSF 2.0` | **1** | 231 total: **185 subcategory rows** + 46 banner rows | `nist-csf-2-flat` |
+| NIST CSF 2.0 | Core workbook | `CSF 2.0` | **1** | 231 total: **185 subcategory rows** + 46 banner rows | `nist-csf-2-linked` (recommended), `nist-csf-2-flat` (previous default) |
 | NIST CSF 2.0 | CPRT JSON | element collection | n/a | **906 total: 679 concept elements** + 227 non-concept (excluded by the recipe) | `nist-csf-2-cprt-linked` (default), `nist-csf-2-cprt-hierarchical` (previous default), `nist-csf-2-cprt` |
 | NIST CSF 2.0 withdrawal lineage | Derived edge list (`recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv`) | CSV header | 0 | 279 total: **127 successor references** + 152 pass-through rows | `nist-csf-2-withdrawal-lineage` |
-| MITRE ATT&CK Enterprise | Excel export | `techniques` | 0 | **656** | `mitre-attack-technique-flat` |
+| MITRE ATT&CK Enterprise | Excel export | `techniques` | 0 | **656** | `mitre-attack-technique-linked` (recommended), `mitre-attack-technique-flat` (previous default) |
 | MITRE Fight Fraud Framework (F3) | Excel export (`f3-excel-v1.2.xlsx`) | `Techniques` | 0 | **138** | `mitre-f3-technique-linked` (default), `mitre-f3-technique-flat` (previous default) |
 | CIS Controls v8.1.2 | Controls workbook | `Controls v8.1.2` | 0 | **171**: 153 safeguards + 18 controls | `cis-controls-v8-flat`, `cis-controls-v8-controls` |
 | CRI Profile v2.2 | Profile workbook | `CRI Profile v2.2 Structure` | **2** | **472**: F 7 / C 28 / S 119 / DS 318 | `cri-profile-v2-2-flat` |
@@ -215,7 +221,15 @@ This is a practical pointer, not legal advice and not a replacement for the publ
 
 **Obtain it:** [NIST SP 800-53 Rev. 5, Update 1](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final). NIST publishes spreadsheet/CSV material alongside the publication. Machine-readable OSCAL is also available from [usnistgov/oscal-content](https://github.com/usnistgov/oscal-content/tree/v1.4.0/nist.gov/SP800-53/rev5/json), but it is a different lineage and can produce different counts and hashes.
 
-**Bundled recipe:** `nist-800-53-r5-flat`, from the [bundled import recipes](https://github.com/cybersader/crosswalker/tree/main/recipes/import). It reads the CSV lineage and produces one flat note per control or enhancement.
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `nist-800-53-linked` for the framework stack's linked hierarchy; ordinary file recognition still proposes `nist-800-53-r5-flat` |
+| Previous default | `nist-800-53-r5-nested` is superseded by `nist-800-53-linked`; the flat recipe is an unsuperseded alternative |
+| Used by the public demo stack | `nist-800-53-linked` |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts` and `stacks/public-grc-demo.stack.json`.
+
+The [bundled recipes](https://github.com/cybersader/crosswalker/tree/main/recipes/import) read the CSV lineage. The flat alternative produces one note per control or enhancement; the linked variant also adds family index notes and hierarchy navigation.
 
 ### Exact binding and result
 
@@ -257,14 +271,23 @@ Pattern: /^([A-Za-z]+)-0?(\d+)/
 
 **Obtain it:** [NIST Cybersecurity Framework](https://www.nist.gov/cyberframework). The core workbook and a [Cybersecurity and Privacy Reference Tool (CPRT)](https://csrc.nist.gov/projects/cprt) export have different shapes and are not interchangeable.
 
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `nist-csf-2-linked` for the core workbook; `nist-csf-2-cprt-linked` for CPRT JSON and the interactive stack |
+| Previous default | `nist-csf-2-flat` for the workbook; `nist-csf-2-cprt-hierarchical` for CPRT JSON |
+| Used by the public demo stack | `nist-csf-2-linked`, reading the core workbook, not CPRT JSON |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts` and `stacks/public-grc-demo.stack.json`.
+
 **Bundled recipes:**
 
 | Recipe | Reads | Output |
 |---|---|---|
-| `nist-csf-2-flat` | Core workbook, sheet `CSF 2.0` | One note per subcategory |
-| `nist-csf-2-cprt` | CPRT JSON | Flat element notes |
-| `nist-csf-2-cprt-linked` (default) | CPRT JSON | Function and category folders, an index note per folder, and children lists |
+| `nist-csf-2-linked` (recommended) | Core workbook, sheet `CSF 2.0` | Function/category folders with index notes, subcategory notes, parent and children links |
+| `nist-csf-2-flat` (previous default) | Core workbook, sheet `CSF 2.0` | One note per subcategory |
+| `nist-csf-2-cprt-linked` (recommended for CPRT) | CPRT JSON | Function and category folders, an index note per folder, and children lists |
 | `nist-csf-2-cprt-hierarchical` (previous default) | CPRT JSON | Function/category hierarchy |
+| `nist-csf-2-cprt` (flat alternative) | CPRT JSON | Flat element notes |
 | `nist-csf-2-withdrawal-lineage` | Derived edge list from the core workbook | One `superseded_by` crosswalk edge per replacement of a withdrawn subcategory |
 
 ### Exact workbook binding and result
@@ -335,7 +358,15 @@ The tool refuses anything it does not recognise: a marker whose wording is not o
 
 **Obtain it:** [ATT&CK data and tools](https://attack.mitre.org/resources/attack-data-and-tools/). The bundled recipe reads the Excel export, not the STIX bundle.
 
-**Bundled recipe:** `mitre-attack-technique-flat`, which produces one note per technique or sub-technique.
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `mitre-attack-technique-linked` |
+| Previous default | `mitre-attack-technique-flat` |
+| Used by the public demo stack | `mitre-attack-technique-linked`, plus a separate `mitre-attack-mitigation` import |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `stacks/public-grc-demo.stack.json` and `recipes/import/mitre-attack-mitigation.json`. The mitigation recipe is used by the demo but is not in `BUNDLED_RECIPES`.
+
+Both technique recipes produce a note per technique or sub-technique; the linked recipe adds parent/children navigation and tactic hubs.
 
 ### Exact binding and result
 
@@ -375,7 +406,15 @@ Get the pinned workbook through [MITRE's release spreadsheets](https://attack.mi
 
 **Tracked source:** [`Frameworks/f3-excel-v1.2.xlsx`](https://github.com/cybersader/crosswalker/blob/main/Frameworks/f3-excel-v1.2.xlsx), downloaded 2026-10-29 from upstream commit [`281be11eed4670e763a2ed57dd2274948f54a523`](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/commit/281be11eed4670e763a2ed57dd2274948f54a523). The [source record](https://github.com/cybersader/crosswalker/blob/main/Frameworks/mitre-f3-source.json) pins file digests and counts; the [carried Apache licence](https://github.com/cybersader/crosswalker/blob/main/Frameworks/LICENSES/mitre-f3-LICENSE.txt) permits redistribution with attribution. See the [corpus inventory](/crosswalker/reference/framework-corpus/#tracked-f3-source-files).
 
-**Recommended recipe:** `mitre-f3-technique-linked`, which produces one note per technique or sub-technique, links sub-techniques to their parent, and adds a hub note per tactic listing its techniques. `mitre-f3-technique-flat` remains available as the previous default for existing imports and replay.
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `mitre-f3-technique-linked` |
+| Previous default | `mitre-f3-technique-flat` |
+| Used by the public demo stack | `mitre-f3-technique-linked` |
+
+Source: `src/import/recipe-registry.ts` and `stacks/public-grc-demo.stack.json`. F3 is not a choice in the interactive stack picker (`src/import/stack/stack-model.ts`).
+
+The recommended recipe produces one note per technique or sub-technique, links sub-techniques to their parent, and adds a hub note per tactic listing its techniques. The previous flat default remains available for existing imports and replay.
 
 ### Published formats
 
@@ -422,13 +461,21 @@ F3 overlaps ATT&CK **by shared identifiers, not by a published crosswalk**. A re
 ### Gotchas
 
 - **Several tactics share one cell.** A technique can sit under more than one tactic. The Excel file writes them as one comma-separated list, in parallel in both tactic columns (`TA0001, TA0002, FA0001` beside `Initial Access, Execution, Positioning`). 41 of 138 rows do this (source: tracked `Frameworks/f3-excel-v1.2.xlsx`, `Techniques` sheet). The recipe splits both columns into lists of the same length.
-- **No parent column.** The bundled flat recipe still emits no parent link. The demo-only variant derives it safely from the dotted id using existing filters; it never makes a top-level technique point at itself.
+- **No parent column.** The previous flat recipe emits no parent link. The shipped linked recipe derives it from the dotted id using existing filters; it never makes a top-level technique point at itself (source: `recipes/import/mitre-f3-technique-linked.json`).
 - **Dates are omitted.** Added Date and Modified Date are filled on only a few rows and are not ISO values.
 - **Tactic names follow ATT&CK's newer split.** F3 names `TA0005` Stealth and uses `TA0112` Defense Impairment. Check names against the ATT&CK release you import alongside it.
 
 ## CIS Controls v8.1.2
 
 **Obtain it:** [CIS Controls](https://www.cisecurity.org/controls). Registration is required. Crosswalker does not distribute the workbook.
+
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `cis-controls-v8-controls` for control rows and the interactive stack; `cis-controls-v8-flat` for safeguard rows |
+| Previous default | None declared; `cis-controls-v8-controls` and `cis-controls-v8-flat` select different row kinds, not old/new defaults |
+| Used by the public demo stack | None; CIS is not in the public stack. The private add-on uses `cis-controls-v8-controls` and `cis-controls-v8-1-safeguards` for its held 8.1 workbook |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `stacks/public-grc-demo.stack.json` and `scripts/demo-add-licensed.mjs`.
 
 **Bundled recipes:**
 
@@ -461,7 +508,15 @@ Safeguard identifiers follow `\d+\.\d+`, for example `1.1`, `3.5`, and `4.10`.
 
 **Obtain it:** [Cyber Risk Institute Profile](https://cyberriskinstitute.org/the-profile/). Registration is required. Crosswalker does not distribute the workbook.
 
-**Bundled recipe:** `cri-profile-v2-2-flat`, which produces one note for each function, category, subcategory, and diagnostic statement row.
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `cri-profile-v2-2-flat` for ordinary recognition; `cri-profile-v2-2-nested` for the interactive stack |
+| Previous default | None declared; `cri-profile-v2-2-flat` and `cri-profile-v2-2-nested` remain distinct supported layouts |
+| Used by the public demo stack | None; CRI is not in the public stack. The separate private add-on uses `cri-profile-v2-2-nested` |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `stacks/public-grc-demo.stack.json` and `scripts/demo-add-licensed.mjs`.
+
+The flat recipe produces one note for each function, category, subcategory and diagnostic-statement row; the nested variant arranges those levels into folder notes and diagnostic-statement notes.
 
 ### Exact binding and result
 
@@ -486,7 +541,15 @@ Safeguard identifiers follow `\d+\.\d+`, for example `1.1`, `3.5`, and `4.10`.
 
 **Obtain it:** [SCF download](https://securecontrolsframework.com/scf-download/). Crosswalker does not distribute the workbook.
 
-**Bundled recipe:** `scf-2026-flat`, which produces one note per SCF control.
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `scf-2026-flat`, also used by the interactive stack |
+| Previous default | None declared; `scf-2026-flat` has no superseding recipe |
+| Used by the public demo stack | None; SCF is not in the public stack. The separate private add-on uses `scf-2026-flat` |
+
+Source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `stacks/public-grc-demo.stack.json` and `scripts/demo-add-licensed.mjs`.
+
+The recipe produces one note per SCF control; publisher mapping columns require the separate adapters described above.
 
 ### Exact binding and result
 
@@ -508,7 +571,13 @@ Safeguard identifiers follow `\d+\.\d+`, for example `1.1`, `3.5`, and `4.10`.
 
 **Obtain it:** [D3FEND resources](https://d3fend.mitre.org/resources/), held as `Frameworks/d3fend.csv`. The publisher's [terms of use](https://d3fend.mitre.org/about/terms-of-use/) apply.
 
-**Bundled recipes:** `mitre-d3fend-linked` (default) and `mitre-d3fend-flat` (previous default, file `recipes/import/mitre-d3fend.json`). Both participate in automatic source recognition by matching source columns; neither is excluded from generic file discovery (source: `src/import/recipe-registry.ts`, `BUNDLED_RECIPES` and `isGenericRecipe`).
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | `mitre-d3fend-linked` |
+| Previous default | `mitre-d3fend-flat` (file `recipes/import/mitre-d3fend.json`) |
+| Used by the public demo stack | `mitre-d3fend-flat`, not the linked default |
+
+Source: `src/import/recipe-registry.ts` and `stacks/public-grc-demo.stack.json`. D3FEND is not a choice in the interactive stack picker (`src/import/stack/stack-model.ts`). Both recipes participate in ordinary source recognition by matching source columns; neither is excluded by `isGenericRecipe`.
 
 | Actual column | Role |
 |---|---|
@@ -519,7 +588,7 @@ Safeguard identifiers follow `\d+\.\d+`, for example `1.1`, `3.5`, and `4.10`.
 | `D3FEND Technique Level 1` | Sparse technique name at the deepest held source depth |
 | `Definition` | Optional prose body |
 
-The held file has **183 rows** (source: `Frameworks/d3fend.csv`; regression: `tests/cli/demo-smoke.test.ts`). Each row names one technique in one sparse name column. The recipe combines the nonempty name cells into the title, preserves the sparse source-depth properties, and writes a flat note per ID with a tactic tag. It does **not** forward-fill names or assert parents that the flat source does not state. D3FEND is teal in the demo graph (source: `src/graph/graph-colors.ts`).
+The held file has **183 rows** (source: `Frameworks/d3fend.csv`; regression: `tests/cli/demo-smoke.test.ts`). Each row names one technique in one sparse name column. The public demo's flat recipe combines the nonempty name cells into the title, preserves the sparse source-depth properties, and writes a flat note per ID with a tactic tag; that variant does **not** forward-fill names or assert parents. The recommended linked recipe additionally derives row-ordered outline containment, parent/children navigation and tactic hubs. That containment is not an OWL subclass assertion (source: `recipes/import/mitre-d3fend.json`, `recipes/import/mitre-d3fend-linked.json`). D3FEND is teal in the demo graph (source: `src/graph/graph-colors.ts`).
 
 ## Public demo crosswalk sources
 
@@ -546,6 +615,14 @@ The held CSF concept workbook and the existing demo SSSOM contain the same **740
 
 > [!note] Verification status
 > This section was preserved from the earlier reference. ENGAGE was not part of the 2026-08-27 real-import verification pass, and it is not one of the current bundled recognized-source recipes.
+
+| Recipe role | Recipe id and scope |
+|---|---|
+| Recommended for new imports | No bundled recognized-source recipe; a custom recipe or source preparation is required |
+| Previous default | None declared |
+| Used by the public demo stack | None |
+
+Source: `BUNDLED_RECIPES` in `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts` and `stacks/public-grc-demo.stack.json`.
 
 **Source**: [Engage-Data-V1.0.xlsx](https://engage.mitre.org/)
 

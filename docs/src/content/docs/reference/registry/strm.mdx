@@ -1,6 +1,6 @@
 ---
 title: STRM
-description: Set Theory Relationship Mapping — the 5-relationship vocabulary for compliance crosswalks.
+description: Set Theory Relationship Mapping, Crosswalker's stored predicates, and typed mapping table import/export limits.
 tags: [frameworks-mapping]
 volatility: stable
 sidebar:
@@ -8,14 +8,52 @@ sidebar:
 date: 2026-04-10
 ---
 
-## What it is
+**STRM** (*Set Theory Relationship Mapping*) describes how concepts in different frameworks relate. Crosswalker stores [crosswalk assertions](/concepts/terminology/#crosswalk) using a vocabulary based on these set-theory relations and imports and exports spreadsheet-friendly typed mapping tables today.
 
-:::note[In Crosswalker]
-The typed mapping table (seven columns, source: `STRM_COLUMNS` in `src/export/strm-tsv-exporter.ts`) is both exported and, since 2026-10-03, imported. A set's [release record](/crosswalker/concepts/terminology/#release-record) travels beside the table as `<name>.mapping-set.json`. See the [slice 2 decision log](/crosswalker/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/) for what the table cannot carry.
-:::
+**Status last verified:** 2026-12-12 — product behavior checked against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
 
-STRM (Set Theory Relationship Mapping) is a methodology for describing how controls in one compliance framework relate to controls in another. It uses 5 formal set-theory relationships.
+## Standard relations and stored predicates
 
-## Links
+The standard set-theory vocabulary has five relations; Crosswalker stores eight predicates because it also supports approximate matching and release lineage (source: `spec/tier1.schema.json`, `crosswalk_edge_frontmatter.properties.predicate_id`). Do not call all of the stored predicates standard STRM relations.
+
+| Role | Stored predicate | Typed-table relationship |
+|---|---|---|
+| Standard equivalence | `is_equivalent_to` | `equal` |
+| Standard subset | `is_narrower_than` | `subset of` |
+| Standard superset | `is_broader_than` | `superset of` |
+| Standard intersection | `intersects_with` | `intersects with` |
+| Standard no relationship | `no_relationship` | `not related` |
+| Crosswalker approximate-match extension | `is_approximate_to` | `intersects with` (lossy) |
+| Crosswalker release lineage | `superseded_by` | Not exported |
+| Crosswalker release lineage | `supersedes` | Not exported |
+
+Source: `spec/tier1.schema.json` and `STRM_TO_OLIR` in `src/export/strm-tsv-exporter.ts`. Direction is subject to object: `A is_narrower_than B` means A is a subset of B, not the reverse. See the [SKOS direction table](/reference/registry/skos/).
+
+## Import and export a typed table
+
+Use **Crosswalker: Import and export: import a typed mapping table** or **Crosswalker: Import and export: export folder as a typed mapping table** in the command palette. The importer adapts the table into the shared SSSOM import path rather than implementing a separate note writer. The CLI exports with:
+
+```bash
+bun run cw -- export --vault <vault> --folder <mapping-folder> --format strm --out <output.tsv>
+```
+
+The table has seven columns (source: `STRM_COLUMNS` in `src/export/strm-tsv-exporter.ts`): `Focal Document`, `Focal Document Element`, `Reference Document`, `Reference Document Element`, `Relationship`, `Strength of Relationship (Optional)` and `Rationale`.
+
+When the exported set has a [release record](/concepts/terminology/#release-record), it travels alongside the table as `<same-stem>.mapping-set.json`. Import reads declared identity and version from that companion and recomputes digests over the rows actually read, warning if they differ. Without a companion, a new set gets a minted release identity; a chosen refresh keeps its pinned identity (source: `src/import/strm-importer.ts`). Keep both files together when transferring a release.
+
+## What does not round-trip
+
+- **Approximate match:** `is_approximate_to` exports as `intersects with` and imports as `intersects_with`.
+- **Negation and lineage:** explicit `predicate_modifier: NOT` and release-lineage rows are skipped and counted, not coerced into positive set-theory claims. The release state reports a partial export when rows are omitted.
+- **Confidence precision:** confidence is multiplied by ten and rounded to an integer strength; import divides by ten. Values not already on a tenth boundary lose precision.
+- **Per-row metadata:** labels, review columns and per-row providers are outside the table's column set. `Rationale` carries `mapping_justification`, not a full provenance envelope.
+
+Sources: the importer's “What the table cannot carry” contract in `src/import/strm-importer.ts` and serialization in `src/export/strm-tsv-exporter.ts`. Use [SSSOM export](/reference/registry/sssom/) when its richer supported fields fit the exchange, but check that format's own limits too.
+
+## Related
 
 - [SCF STRM Bundle](https://securecontrolsframework.com/strm-bundle/)
+- [OLIR](/reference/registry/olir/)
+- [Mapping-set release decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/)
+- [Typed-table import and release-file decision](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
+- [SSSOM import and export](/reference/registry/sssom/)

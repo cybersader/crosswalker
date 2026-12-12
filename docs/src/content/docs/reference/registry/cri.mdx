@@ -12,15 +12,17 @@ date: 2026-04-04
 
 **Industry group** (financial sector) — creates the CRI Profile, adopted by major financial institutions.
 
+**Status last verified:** 2026-12-12 — import support checked against `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `scripts/demo-add-licensed.mjs` and `recipes/import/cri-profile-v2-2*.json`; publisher claims were not revalidated online.
+
 ## Key outputs
 
-- [CRI Profile v2.1](/crosswalker/reference/framework-data-sources/#cri-profile-v22) — diagnostic statements, subject tags, multi-sheet crosswalks
+- [CRI Profile v2.2](/crosswalker/reference/framework-data-sources/#cri-profile-v22) — diagnostic statements, subject tags, multi-sheet crosswalks
 - Maps to: NIST CSF, [FFIEC](/crosswalker/reference/registry/ffiec/) CAT, CISA CPG
 
 ## In Crosswalker
 
-CRI is a complex import — multiple sheets, tag aggregation, hierarchical forward-fill. See [framework data sources](/crosswalker/reference/framework-data-sources/#cri-profile-v22).
+The bundled [recipes](/concepts/terminology/#recipe) target Profile v2.2: `cri-profile-v2-2-flat` for ordinary source recognition and `cri-profile-v2-2-nested` for the framework stack. The latter makes function, category and subcategory folder notes, with diagnostic-statement notes beneath them. The primary binding is the `CRI Profile v2.2 Structure` sheet with zero-based header index 2 (source: `recipes/import/cri-profile-v2-2.json`, `recipes/import/cri-profile-v2-2-nested.json`, `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`). Cross-sheet subject-tag enrichment belongs to the separate private add-on workflow, not an automatic join in the row recipe. See [framework data sources](/reference/framework-data-sources/#cri-profile-v22).
 
-## Links
+## Related
 
 - [cyberriskinstitute.org](https://cyberriskinstitute.org/the-profile/)
