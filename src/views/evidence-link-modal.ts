@@ -1013,8 +1013,10 @@ export class EvidenceLinkModal extends Modal {
 		// Warn but do not block: evidence may legitimately be added before the
 		// document lands in the vault, and refusing would push the user back to
 		// hand-writing the note, which is what this command exists to replace.
+		// The coverage report does not count the link until the document exists
+		// (2026-12-12), so the warning says so rather than leaving it a surprise.
 		if (!this.app.vault.getAbstractFileByPath(evidencePath)) {
-			new Notice(`No note found at ${evidencePath}. Creating the link anyway.`);
+			new Notice(`No file found at ${evidencePath}. The link is created, but it will not count toward coverage until that document is in the vault.`);
 		}
 
 		// AM-51. THE LOCK. The control dropdown and the evidence field are the two
