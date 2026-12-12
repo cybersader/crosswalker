@@ -1025,6 +1025,12 @@ export async function generateNotes(
 							return;
 						}
 					}
+					// Identity before path: a different concept at this address is never
+					// merged into, except the implied-concept takeover decided above.
+					if (target.identityMismatch && !takingOverImplied) {
+						result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
+						return;
+					}
 
 					emittedPaths.add(noteData.path);
 
@@ -1840,6 +1846,35 @@ export function crossSetAddressMessage(refusal: AddressRefusal): string {
 }
 
 /**
+ * A note of this set sits at a row's rendered address but records a different
+ * concept. `ownPath` is where the row's own note sits by identity, or null when
+ * the set holds no note for it.
+ */
+export interface IdentityMismatch {
+	path: string;
+	occupantCurie: string;
+	curie: string;
+	ownPath: string | null;
+}
+
+/**
+ * The error a row refused for an identity mismatch reports. Names both notes and
+ * says what the user can do. Nothing is merged, moved or restamped, because no
+ * automatic resolution is provably safe for the user's content: moving the row's
+ * note back would need its address, which the other note holds.
+ */
+export function identityMismatchMessage(mismatch: IdentityMismatch): string {
+	if (mismatch.ownPath) {
+		return `Identity mismatch: ${mismatch.path} records ${mismatch.occupantCurie}, not ${mismatch.curie}, and ${mismatch.curie} is recorded by ${mismatch.ownPath}. `
+			+ 'Nothing was written to either note, so their properties and text are unchanged. '
+			+ 'The notes were probably renamed into each other\'s places. Rename each note to match the identity it records, then refresh.';
+	}
+	return `Identity mismatch: ${mismatch.path} records ${mismatch.occupantCurie}, not ${mismatch.curie}. `
+		+ 'Nothing was written to it, so its properties and text are unchanged. '
+		+ `Rename or move that note, then refresh: ${mismatch.curie} is then created at ${mismatch.path}, and ${mismatch.occupantCurie} is found by its identity wherever it sits.`;
+}
+
+/**
  * AM-12 for hubs. A hub resolves through its own curie OR through an
  * address-derived legacy alias, so BOTH have to be checked: adopting a note via
  * an alias claimed by another set crosses the same boundary as adopting it
@@ -1894,7 +1929,7 @@ export function resolveWriteTarget(
 	vaultWideIndex?: IdentityIndex,
 	ownedSetId?: string,
 	adoptInPlace?: TFile,
-): { existingFile: TFile | null; writePath: string; moveFrom?: string; refusal?: AddressRefusal } {
+): { existingFile: TFile | null; writePath: string; moveFrom?: string; refusal?: AddressRefusal; identityMismatch?: IdentityMismatch } {
 	// The pair lookup has already established that this is the one legacy xwalk
 	// assertion being refreshed. Its recorded address and curie are facts, so keep
 	// both rather than routing it through generic move/address adoption.
@@ -1907,6 +1942,25 @@ export function resolveWriteTarget(
 		// into, moved, or restamped.
 		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null);
 		if (refusal) return { existingFile: null, writePath: siblingPath, refusal };
+		// Identity before path. A note of this set at the rendered address is this
+		// row's note only if it records this row's curie. One that records a
+		// DIFFERENT curie is another concept (renamed, swapped, or left behind by a
+		// concept the source dropped): merging into it would hand this concept that
+		// note's user properties and prose. Reported to the caller rather than
+		// refused here, because the one legitimate cross-curie adoption (a row taking
+		// over an implied concept at its address) is decided from the note's
+		// properties at the call site. A note recording no curie keeps the old
+		// address-only behaviour: there is no identity to contradict.
+		const stamp = vaultWideIndex?.provenanceAt(direct.path);
+		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
+		if (occupantCurie && occupantCurie !== curie) {
+			const own = ownedIndex?.get(curie) ?? null;
+			return {
+				existingFile: direct,
+				writePath: siblingPath,
+				identityMismatch: { path: direct.path, occupantCurie, curie, ownPath: own && own.path !== direct.path ? own.path : null },
+			};
+		}
 		return { existingFile: direct, writePath: siblingPath };
 	}
 
@@ -3826,6 +3880,11 @@ export async function generateFromRecipe(
 					result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
 					return;
 				}
+			}
+			// Identity before path: same rule as generateNotes.
+			if (target.identityMismatch && !takingOverImplied) {
+				result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
+				return;
 			}
 
 			emittedPaths.add(fullPath);

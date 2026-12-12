@@ -52,7 +52,17 @@ export interface IdentityCollision {
  * before import sets existed", a different thing a user does something different
  * about) and NOT as the index's `null` (which means "not Crosswalker's").
  */
-export type AddressStamp = { importSetId: string | null } | 'unreadable';
+export type AddressStamp = {
+	importSetId: string | null;
+	/**
+	 * The `curie` the note at this address records, or null when it records none.
+	 * Read in the same pass as the set stamp, so write resolution can ask whether
+	 * a note of this set at a rendered address is the row's concept or a different
+	 * one, without a second, cache-dependent read. Optional so a hand-built index
+	 * that records only the set keeps its old meaning: no recorded identity.
+	 */
+	curie?: string | null;
+} | 'unreadable';
 
 export interface IdentityIndex {
 	/** The note currently holding this curie, or null if the vault has none. */
@@ -236,7 +246,7 @@ export async function buildIdentityIndex(app: App, options: BuildIdentityIndexOp
 		// AM-14. Recorded for every Crosswalker note, curie or not: a note with no
 		// curie still occupies an address, and adopting it would cross exactly the
 		// same boundary as adopting one that has a curie.
-		stampByPath.set(file.path, { importSetId });
+		stampByPath.set(file.path, { importSetId, curie: readString(fm.curie) });
 
 		if (options.importSetId !== undefined) {
 			if (importSetId !== options.importSetId) continue;

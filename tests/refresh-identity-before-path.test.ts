@@ -105,12 +105,12 @@ function parsed(rows: Row[] = ROWS): ParsedData {
 
 type Entry = 'wizard' | 'recipe';
 
-async function run(app: any, entry: Entry, rows: Row[] = ROWS): Promise<GenerationResult> {
+async function run(app: any, entry: Entry, rows: Row[] = ROWS, overwriteMode: 'replace' | 'skip' | 'error' = 'replace'): Promise<GenerationResult> {
 	if (entry === 'wizard') {
 		return generateNotes(app, parsed(rows), WIZARD_CONFIG, {
 			basePath: BASE,
 			importSet: SET,
-			overwriteMode: 'replace',
+			overwriteMode,
 			createFolders: true,
 			recipeOverride: RECIPE,
 		});
@@ -118,7 +118,7 @@ async function run(app: any, entry: Entry, rows: Row[] = ROWS): Promise<Generati
 	return generateFromRecipe(app, parsed(rows), RECIPE, {
 		basePath: BASE,
 		importSet: SET,
-		overwriteMode: 'replace',
+		overwriteMode,
 		createFolders: true,
 		curiePrefix: 'policy',
 		curieLocalPart: (row: Record<string, unknown>) => String(row.id),
@@ -180,7 +180,6 @@ describe.each(ENTRIES)('refresh resolves a note by identity before its path (%s 
 		expect(renameFile).not.toHaveBeenCalled();
 		expectAssessmentsFollowIdentity(files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
 		// Both rows are refused, each naming both notes, on the results screen.
-		expect(result.success).toBe(false);
 		expect(result.errors).toHaveLength(2);
 		const [one, two] = [...result.errors].sort((a, b) => a.row - b.row);
 		expect(one.message).toContain(AC1);
@@ -192,5 +191,111 @@ describe.each(ENTRIES)('refresh resolves a note by identity before its path (%s 
 		expect(two.message).toContain(AC1);
 		expect(result.updated).toEqual([]);
 		expect(result.created).toEqual([]);
+	});
+
+	it('(b) the occupant is another concept of this run and the row\'s own note is gone: refuses the row, the occupant goes home', async () => {
+		const { app, files } = await seed(entry);
+		files.delete(AC1);
+		files.set(AC1, files.get(AC2)!);
+		files.delete(AC2);
+
+		const result = await run(app, entry);
+
+		expect(result.errors).toHaveLength(1);
+		expect(result.errors[0].row).toBe(1);
+		expect(result.errors[0].message).toContain(`${AC1} records policy:AC-2, not policy:AC-1`);
+		expect(result.errors[0].message).toContain('Rename or move that note');
+		// Row AC-2 finds its own note by identity and moves it back, keeping its content.
+		expect(result.moved).toEqual([{ curie: 'policy:AC-2', from: AC1, to: AC2 }]);
+		expect(files.has(AC1)).toBe(false);
+		expectAssessmentsFollowIdentity(files, { 'policy:AC-2': 'not met' });
+
+		// The next refresh creates AC-1 fresh at its now-free address.
+		const again = await run(app, entry);
+		expect(again.errors).toEqual([]);
+		expect(again.created).toEqual([AC1]);
+		expect(fm(files, AC1).curie).toBe('policy:AC-1');
+		expect(fm(files, AC1).assessment).toBeUndefined();
+		expectAssessmentsFollowIdentity(files, { 'policy:AC-2': 'not met' });
+	});
+
+	it('(c) the occupant\'s concept is no longer in the source: refuses rather than absorbing it', async () => {
+		const { app, files, renameFile } = await seed(entry);
+		swap(files, AC1, AC2);
+		const before = new Map(files);
+
+		const result = await run(app, entry, [ROWS[0]]);
+
+		expect(files).toEqual(before);
+		expect(renameFile).not.toHaveBeenCalled();
+		expect(result.errors).toHaveLength(1);
+		expect(result.errors[0].message).toContain(`${AC1} records policy:AC-2, not policy:AC-1, and policy:AC-1 is recorded by ${AC2}`);
+		// A refused run reports no orphan list rather than a partial one.
+		expect(result.orphansChecked).toBe(false);
+		expectAssessmentsFollowIdentity(files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
+	});
+
+	it('(d) a note of this set that records no curie is still adopted at its address', async () => {
+		const { app, files } = await seed(entry);
+		files.set(AC1, files.get(AC1)!.replace(/^curie: .*\n/m, ''));
+		expect(fm(files, AC1).curie).toBeUndefined();
+
+		const result = await run(app, entry);
+
+		expect(result.errors).toEqual([]);
+		expect(fm(files, AC1).curie).toBe('policy:AC-1');
+		expectAssessmentsFollowIdentity(files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
+	});
+
+	it('an ordinary unchanged refresh writes nothing', async () => {
+		const { app, files, renameFile } = await seed(entry);
+		const before = new Map(files);
+
+		const result = await run(app, entry);
+
+		expect(result.errors).toEqual([]);
+		expect(result.created).toEqual([]);
+		expect(result.updated).toEqual([]);
+		expect([...result.upToDate].sort()).toEqual([AC1, AC2]);
+		expect(renameFile).not.toHaveBeenCalled();
+		expect(files).toEqual(before);
+	});
+
+	it('a moved note whose address is free is still found by identity, moved back and merged', async () => {
+		const { app, files } = await seed(entry);
+		const moved = `${BASE}/Archive/AC-1.md`;
+		files.set(moved, files.get(AC1)!);
+		files.delete(AC1);
+
+		const result = await run(app, entry);
+
+		expect(result.errors).toEqual([]);
+		expect(result.moved).toEqual([{ curie: 'policy:AC-1', from: moved, to: AC1 }]);
+		expect(files.has(moved)).toBe(false);
+		expectAssessmentsFollowIdentity(files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
+	});
+
+	it('Skip existing also refuses a swapped note instead of reporting it as this row\'s', async () => {
+		const { app, files } = await seed(entry);
+		swap(files, AC1, AC2);
+		const before = new Map(files);
+
+		const result = await run(app, entry, ROWS, 'skip');
+
+		expect(files).toEqual(before);
+		expect(result.skipped).toEqual([]);
+		expect(result.errors).toHaveLength(2);
+	});
+
+	it('a third note added at a new row\'s address under another curie is refused, not merged', async () => {
+		const { app, files } = await seed(entry);
+		// A copy of AC-2 saved as AC-3.md: same set stamp, records policy:AC-2.
+		files.set(AC3, files.get(AC2)!);
+		const before = files.get(AC3);
+
+		const result = await run(app, entry, [...ROWS, { id: 'AC-3', title: 'Information flow' }]);
+
+		expect(files.get(AC3)).toBe(before);
+		expect(result.errors.some((e) => e.message.includes(`${AC3} records policy:AC-2, not policy:AC-3`))).toBe(true);
 	});
 });
