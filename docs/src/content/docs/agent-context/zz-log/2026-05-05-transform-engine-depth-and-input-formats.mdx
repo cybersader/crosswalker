@@ -42,7 +42,7 @@ NARROW                                                                 BROAD
   │                                                                       │
   ▼                                                                       ▼
 v0.1 closed     v0.2 wizard     v0.3 inline       v0.5 port jsonaut/    v1.0 full
-filter set      adds basic      JSONata expr     CSV tooling as opt-in    in-plugin
+filter set      adds basic      JSONata expr     CSV tools as opt-in    in-plugin
 (7 filters,     transforms      sub-language     transform engine       transform IDE
 shipped)        (rename,        (already                                 (drift risk —
                 trim,           committed in                             could exceed
@@ -62,7 +62,7 @@ shipped)        (rename,        (already                                 (drift 
 |---|---|
 | **Scope drift** | An in-plugin transform IDE could easily 10× the codebase: UI for transforms, debugging, profiling, output preview, joins UI, conditional logic UI. That's a tool-builder problem, not a knowledge-organization problem. |
 | **Crosswalker's value is downstream** | The Tier 1 schema + Bases queries + crosswalk edges + audit trail are the differentiators. Transforms are upstream; many tools already do them well. |
-| **Ecosystem already exists** | the CSV cleanup tool, [JSONaut](https://github.com/cybersader), dbt, Polars, Power Query, OpenRefine all solve the messy-source-cleanup problem. Crosswalker doesn't have to. |
+| **Ecosystem already exists** | The CSV cleanup tool, [JSONaut](https://github.com/cybersader), dbt, Polars, Power Query, OpenRefine all solve the messy-source-cleanup problem. Crosswalker doesn't have to. |
 | **JSONata covers the inline case** | For transforms that *must* be in the recipe (computed CURIEs, derived columns from other columns), JSONata 2.x is sufficient. Conditionals, aggregations, string ops, regex, joins (limited). |
 | **Schema-as-primitive favors thin** | The architectural commitment is "Tier 1 schema is the load-bearing primitive; the engine is convenience." A heavy transform IDE turns the convenience layer into the primary product, inverting the commitment. |
 
@@ -200,7 +200,7 @@ After this log:
 
 | Role | What | Tool |
 |---|---|---|
-| **Source-side cleanup** (messy → structured) | Streaming + cleaning + flat-to-tree + joins for multi-GB messy sources | the CSV cleanup tool / JSONaut / dbt / Polars / Power Query / OpenRefine — **stays external** |
+| **Source-side cleanup** (messy → structured) | Streaming + cleaning + flat-to-tree + joins for multi-GB messy sources | The CSV cleanup tool / JSONaut / dbt / Polars / Power Query / OpenRefine — **stays external** |
 | **In-recipe inline transforms** (column-level, deterministic) | Closed 7-filter template grammar (v0.1) + JSONata expression sub-language (v0.3) | **Bundled in plugin** |
 | **Wizard GUI transforms** (basic, GUI-driven) | Column rename, trim, regex extract, simple split | **Bundled in plugin v0.2** |
 | **Output format conversion** (Tier 1 → STRM TSV / OSCAL JSON / SSSOM TSV) | Round-trip exporters | **Bundled in plugin v0.1.7** |

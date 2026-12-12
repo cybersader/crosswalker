@@ -57,7 +57,7 @@ Each mode has cases the other handles poorly:
 | Case | Mode 1 (bundled projector) | Mode 2 (direct emission) |
 |---|---|---|
 | User uploads NIST 800-53 r5 catalog CSV in the wizard | ✅ Native; just runs | ❌ Wizard doesn't bypass itself |
-| the CSV cleanup tool streams a multi-GB messy XLSX → cleaned CSV | ✅ Bundled engine consumes the cleaned CSV; recipe does projection | ❌ the CSV cleanup tool doesn't know Markdown |
+| The CSV cleanup tool streams a multi-GB messy XLSX → cleaned CSV | ✅ Bundled engine consumes the cleaned CSV; recipe does projection | ❌ the CSV cleanup tool doesn't know Markdown |
 | dbt project produces a CSV from data warehouse | ✅ Same | ❌ Same |
 | AI agent extracts an ontology from a PDF corpus | ❌ Awkward (agent has to materialize "rows") | ✅ Native; agent emits per-concept .md files |
 | Pre-built NIST CSF 2.0 marketplace bundle (someone did the import once, shared the resulting vault) | ❌ Marketplace publisher has already done Mode 1; users just unzip | ✅ The unzip *is* direct emission |
