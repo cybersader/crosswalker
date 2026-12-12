@@ -4390,6 +4390,14 @@ function resolveHubTarget(
 	producedThisRun?: ReadonlySet<string>,
 	/** AM-33 step 3: this hub's layout values, and the owned hubs that record theirs. */
 	byValues?: { levelValues?: LayoutValue[]; index?: OwnedHubValueIndex },
+	/**
+	 * Refuse a note at the address that records another identity. Set by the
+	 * implied concept writer, which has no later check of its own. The level hub
+	 * and home note writers leave it off: they read the occupant's properties
+	 * after resolution and answer an implied note or a recorded home identity with
+	 * their own messages (AM-77).
+	 */
+	refuseOtherIdentity = false,
 ): { existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; refusal?: AddressRefusal } {
 	// AM-12: the OWNED index. A hub held by another set is refused by the caller
 	// before this runs, so anything found here belongs to the set being written.
@@ -4443,14 +4451,14 @@ function resolveHubTarget(
 	if (direct instanceof TFile) {
 		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null, producedThisRun);
 		if (refusal) return { existingFile: null, writePath: desiredPath, refusal };
-		// Identity before path, as for rows. Every identity route above missed, so a
+		// Identity before path, as for rows, when the caller asks for it. Every identity route above missed, so a
 		// note here that records a curie other than this hub's (or one of its legacy
 		// forms) is a different concept, not this hub. Adopting it would restamp it
 		// as the hub and carry its user content along. A note this run produced is
 		// excluded: the index predates it.
 		const stamp = producedThisRun?.has(direct.path) ? null : vaultWideIndex?.provenanceAt(direct.path);
 		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
-		if (curie && occupantCurie && occupantCurie !== curie && !(legacyCuries ?? []).includes(occupantCurie)) {
+		if (refuseOtherIdentity && curie && occupantCurie && occupantCurie !== curie && !(legacyCuries ?? []).includes(occupantCurie)) {
 			return {
 				existingFile: null,
 				writePath: desiredPath,
@@ -5969,7 +5977,7 @@ async function applyEnrichment(
 		}
 		const target = resolveHubTarget(app, fullPath, curie, note.legacyCuries,
 			indexes?.owned, indexes?.vaultWide, importSet.id, producedThisRun,
-			{ levelValues: note.levelValues, index: hubValueIndex });
+			{ levelValues: note.levelValues, index: hubValueIndex }, true);
 		if (target.refusal) {
 			reportAddressRefusal(result, debug, target.refusal, 0, curie);
 			continue;
@@ -6129,6 +6137,18 @@ async function applyEnrichment(
 					result.warnings.push({ row: 0, message });
 					deviationsSeen.add(message);
 				}
+				continue;
+			}
+			// Identity before path. Every identity route missed and the note at this
+			// address records a different concept: a concept note, not a hub (a hub of
+			// an older form is adopted as before). Taking it over would restamp it as
+			// the hub and keep that concept's user content on it.
+			const recorded = typeof existingFrontmatter.curie === 'string' ? existingFrontmatter.curie.trim() : '';
+			if (hubCurie && recorded && recorded !== hubCurie && !target.moveFrom && !target.adoptedAlias
+				&& existingFrontmatter.kind !== 'hub' && !(hub.legacyCuries ?? []).includes(recorded)) {
+				result.errors.push({ row: 0, message: identityMismatchMessage({
+					path: target.existingFile.path, occupantCurie: recorded, curie: hubCurie, ownPath: null,
+				}) });
 				continue;
 			}
 		}
