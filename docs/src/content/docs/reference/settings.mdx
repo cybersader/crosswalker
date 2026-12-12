@@ -97,7 +97,7 @@ Only **Live mapping workbench** in this section currently changes the wizard. Th
 | Suggest a saved config | On | Offers a saved configuration when a new file resembles a previous import. |
 | Match confidence | 50 | Sets the saved-config suggestion threshold from 0 to 100 in increments of 5. |
 | Detect data patterns | On | Saves a pattern-detection preference, but the current matching path does not read it. |
-| Offer to save a config | On | Offers to save the configuration after a successful import. |
+| Offer to save a config | On | Saves a preference that currently shows no prompt: after a successful import the wizard only writes a debug trace (source: `src/import/import-wizard.ts`, references to `promptToSaveConfig`). To keep an import definition, use **Save as recipe** in the wizard. |
 | Skip the recognized-source card on exact matches | Off | Applies an exactly matched built-in recipe and goes directly to review, without the extra recognized-source card. |
 
 **Skipping the card never skips review or creates files automatically.** It requires an exact match and a built-in recipe that has not been superseded by a newer recommendation; a close match, a saved recipe of your own, or a superseded recipe still shows the card (source: `src/import/import-wizard.ts`, `shouldAutoApplyRecognizedMatch` and `validateCurrentStep`). This is separate from **Match confidence**, which controls saved-config suggestions.
