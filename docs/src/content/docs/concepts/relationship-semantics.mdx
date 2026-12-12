@@ -1,0 +1,126 @@
+---
+title: Relationship semantics
+description: How to read and write hierarchy, mappings, evidence and release lineage without reversing direction or mistaking a derived path for an authored claim.
+tags: [ontology, crosswalk, evidence, skos, strm, data-model]
+sidebar:
+  label: Relationship semantics
+  order: 31
+---
+
+“A is narrower than B” does not mean “evidence for A covers B.” Read each relationship as a sentence: **subject** (what the claim is about), **predicate** (what it says), **object** (the other [endpoint](/concepts/terminology/#endpoint)). The kind of claim determines where to look for it.
+
+**Status last verified:** 2026-12-12, verified against `spec/tier1.schema.json`, `src/import/sssom-importer.ts`, `src/tier2/predicate-characteristics.ts`, `src/tier2/queries.ts` and `src/tier2/evidence-coverage.ts`.
+
+## Choose the record
+
+[Typed link](/concepts/terminology/#core-terms) is an umbrella term, not a single record format. These are the relationship roles in [Tier 1](/concepts/terminology/#tier-1-authority), the files in the vault (source: `spec/tier1.schema.json`, `src/mappings/mapping-table.ts`).
+
+| Relationship | What it means | Where it lives | Schema `kind` for notes |
+| --- | --- | --- | --- |
+| [Hierarchy](/concepts/hierarchy-primitives/) | Where a concept belongs within a [framework](/concepts/terminology/#core-terms) | Properties on the concept itself | Concept note, no `kind` required |
+| [Crosswalk](/concepts/terminology/#crosswalk) | How concepts in different frameworks compare | Mapping note or mapping table row | `crosswalk-edge` |
+| [Evidence link](/concepts/terminology/#evidence-link) | Which document supports a [control](/concepts/terminology/#framework-terms) | Junction note, a separate note for the claim | `junction-note` |
+| [Release lineage](/concepts/terminology/#ontology-evolution-terms) | What replaced a concept in a later release | Crosswalk between releases, not a claim of equal scope | `crosswalk-edge` |
+
+### Read the direction aloud
+
+A [CURIE](/concepts/terminology/#curie) is a stable identifier such as `nist:AC-2`. These examples show the relationship fields, not entire notes (source: `spec/tier1.schema.json`, `src/tier2/evidence-coverage.ts`).
+
+| Read aloud | Subject | Predicate or property | Object |
+| --- | --- | --- | --- |
+| AC-2 belongs to the AC family. | Child's `curie` = `nist:AC-2` | `parent_curie` | `nist:AC` |
+| Privileged accounts are a subset of all accounts. | `subject_id` = `a:PrivilegedAccounts` | `predicate_id` = `is_narrower_than` | `object_id` = `b:Accounts` |
+| AC-2 has the account review report as evidence. | `subject` = `AC-2` | `predicate` = `has_evidence` | `object` = `Account review report` |
+| The old ID.AM-06 was superseded in part by GV.RR-02. | `subject_id` = `nist-csf-1-1:ID.AM-06` | `predicate_id` = `superseded_by` | `object_id` = `nist-csf-2:GV.RR-02` |
+
+**Hierarchy:** `parent` holds a clickable target or list of targets. `parent_curie` identifies the canonical parent. The parent's optional `children` lists targets in the reverse direction. No separate mapping is needed.
+
+**Split:** the NIST CSF withdrawal also names `nist-csf-2:GV.SC-02`. Write another `superseded_by` edge with the same old subject and that new object. A merge instead repeats the new object across old subjects (source: `recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv`, `recipes/import/nist-csf-2-withdrawal-lineage.json`, `spec/tier1.schema.json`).
+
+## Read a mapping from its subject
+
+[STRM](/reference/registry/strm/) (Set Theory Relationship Mapping) compares scope. Crosswalker adds approximation and lineage. **Chain** means the query can follow the same relation repeatedly (source: `spec/tier1.schema.json`, `src/tier2/predicate-characteristics.ts`).
+
+| Vocabulary | `predicate_id` | Read `A predicate_id B` | Chain? |
+| --- | --- | --- | --- |
+| STRM | `is_equivalent_to` | A and B cover exactly the same scope. | Yes |
+| STRM | `is_narrower_than` | B includes all of A and more. | Yes |
+| STRM | `is_broader_than` | A includes all of B and more. | Yes |
+| STRM | `intersects_with` | A and B overlap. | No |
+| STRM | `no_relationship` | A and B have no overlap. Someone explicitly said so. | No |
+| Extension | `is_approximate_to` | A is close to B, without claiming equality. | No |
+| Lineage | `superseded_by` | A is old. B replaces A. | Yes |
+| Lineage | `supersedes` | A is new. A replaces B. | Yes |
+
+`predicate_modifier` set to `NOT` denies only the named predicate. “A is not equivalent to B” still allows overlap. It does not assert `no_relationship`, and a missing row asserts nothing.
+
+### SKOS names the object's role
+
+On [SSSOM](/reference/registry/sssom/) mapping file import, [SKOS](/reference/registry/skos/) mapping terms describe the match **B** provides for **A**. Keep the endpoints in place and translate the verb (source: `src/import/sssom-importer.ts`, `tests/sssom-importer.test.ts`).
+
+| Input | Stored statement |
+| --- | --- |
+| `A skos:broadMatch B` | `A is_narrower_than B` because **B is broader** |
+| `A skos:narrowMatch B` | `A is_broader_than B` because **B is narrower** |
+| `A skos:exactMatch B` | `A is_equivalent_to B` |
+| `A skos:closeMatch B` | `A is_approximate_to B` |
+| `A skos:relatedMatch B` | `A intersects_with B` |
+
+The importer keeps the original SKOS term in `sssom_predicate`. Check warnings: an unknown predicate falls back to `intersects_with`. On export, lineage has no SKOS or STRM equivalent. SSSOM skips those rows and the [OSCAL](/concepts/terminology/#ontology-evolution-terms) mapping collection exporter refuses them (source: `src/export/sssom-exporter.ts`, `src/export/oscal-mapping-collection.ts`).
+
+## What travels with the claim
+
+Here is the complete [frontmatter](/agent-context/v0-1-schema-spec/) for the example mapping. The note's own `curie` identifies the assertion, not either endpoint. `_crosswalker` records provenance, meaning how the note arrived.
+
+```yaml
+---
+kind: crosswalk-edge
+curie: xwalk:privileged-accounts
+subject_id: a:PrivilegedAccounts
+predicate_id: is_narrower_than
+object_id: b:Accounts
+mapping_justification: semapv:ManualMappingCuration
+review_status: proposed
+_crosswalker:
+  spec_version: https://crosswalker.dev/spec/tier1.schema.json
+  source_ref:
+    file: account-mappings.tsv
+  produced_at: '2026-12-12T12:00:00Z'
+---
+```
+
+Optional fields answer different questions (source: `spec/tier1.schema.json`, `src/mappings/mapping-table.ts`).
+
+| Question | Fields |
+| --- | --- |
+| How good is the match? | `match_type` qualifies the match. `match_confidence` scores it from 0 to 1 (`confidence` in a mapping table). Neither changes direction. |
+| Who said so and why? | `mapping_provider`, `creator_id`, `mapping_date` and `mapping_justification`. `review_status` tracks review separately. |
+| Which [mapping set](/concepts/terminology/#mapping-set) (published crosswalk release)? | `mapping_set_id` identifies the release. Its [release record](/concepts/terminology/#release-record) is a `mapping-set` note or the table's `mapping_set` header, not another assertion. |
+| How much does the evidence support? | A junction uses `status` for review and `coverage` for extent. `reviewed_against` records the control state at human approval. |
+
+A junction's `subject` and `object` are link targets. `subject_curie` and `object_curie` identify them independently of their names. For coverage, `subject_curie` must resolve to the control. The report counts only `has_evidence` with `approved` status and `full` or `partial` coverage, excluding expired, stale or changed-subject claims. Partial alone is not full coverage (source: `src/tier2/evidence-coverage.ts`).
+
+**Links are not identities.** On mapping import, a unique CURIE resolves to a [wikilink](/concepts/hierarchy-primitives/) in `subject_note` or `object_note`. Missing or ambiguous endpoints keep their identifiers as text and are reported. Import missing concepts or resolve duplicates, then refresh the mapping import (source: `src/generation/edge-endpoints.ts`, `src/import/sssom-importer.ts`).
+
+## Authored claims versus derived suggestions
+
+A person or publisher's [mapping assertion](/concepts/terminology/#mapping-assertion) is a fact of record about **what they claimed**, not proof of approval. [Pairwise mappings are primary](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/). A [pivot](/concepts/terminology/#ontology-evolution-terms), a shared framework connecting others, is optional.
+
+If A is narrower than B and B is narrower than C, a query can reach C from A. **Never present that path as an authored A-to-C mapping.** Check the direct rows for what was actually asserted.
+
+- `crosswalkBetween` returns stored rows in their written direction, including negations.
+- `closureFromConcept` returns reachable targets and shortest hop counts. It excludes negated rows but does not filter for approval. In reverse, broader and narrower swap, as do the lineage verbs. The other predicates are symmetric: the verb stays the same.
+- Beyond the first hop, the effective predicate must stay the same and be marked transitive (chainable) in the table above. Even without a predicate filter, mixed paths do not qualify (source: `src/tier2/queries.ts`, `src/tier2/predicate-characteristics.ts`).
+
+## Common mistakes
+
+- **Reversing an evidence link.** Put the control first and the supporting document last.
+- **Reading `broadMatch` as “A is broader.”** It is [B that is broader](/agent-context/zz-log/2026-06-12-skos-strm-direction-convention/).
+- **Transferring evidence through a mapping.** [Review the evidence for each control](/getting-started/grc-teams/). A crosswalk alone adds no coverage.
+- **Treating a split as a rename.** An alias cannot say which successors inherited which obligations. Record each replacement and [reassess the evidence](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/).
+
+## Related
+
+- [Producing vaults outside Obsidian](/concepts/producing-vaults-outside-obsidian/)
+- [How import turns crosswalk columns into separate records](/agent-context/zz-log/2026-09-21-deep-reification-and-import-control-synthesis/)
+- [Mapping set release identity and provenance](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/)
