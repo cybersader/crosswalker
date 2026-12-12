@@ -1,52 +1,43 @@
 ---
 title: Installation
-description: How to install Crosswalker in your Obsidian vault.
+description: Choose between the Crosswalker prerelease and the current source build, then install the plugin in an Obsidian vault.
 tags: [getting-started, obsidian-plugins]
 ---
 
+Back up your vault and try Crosswalker in a test vault first.
+
+**Status last verified:** 2026-12-12 against `manifest.json`, `package.json`, the `0.1.6` tag, `src/main.ts` and the [roadmap](/reference/roadmap/).
+
+:::caution[Which version should I install?]
+**The [0.1.6 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.6)** includes single-file imports, guided framework stacks, evidence links and mapping review. You can store mappings as notes or as a table.
+
+**[Build from the current `main` branch](#from-source)** for the newer features described in these docs: recommended linked layouts, saved import recipes, portable `.stack.json` files, **Explore framework connections**, **Unmapped framework entries**, run history and audit packages. This build also adds OSCAL exports (NIST's format for exchanging control mappings) and preserves recorded release details when you export a crosswalk. Both builds currently show `0.1.6` in Obsidian.
+:::
+
 ## Requirements
 
-Crosswalker requires Obsidian 1.10.0 or newer. This minimum is based on the Obsidian APIs the plugin uses; it is not a claim of execution testing on version 1.10.0. The current prerelease candidate was tested on Obsidian 1.13.7 on desktop Linux. Mobile use is not yet verified.
+Use Obsidian **1.10.0 or newer**. This is the minimum declared by the plugin, not a test result for that version. Use desktop Obsidian for your first run; mobile verification is still pending. For the pivot view, enable **Settings > Core plugins > Bases**.
 
-Enable the built-in Bases plugin if you want to use Crosswalker's pivot views.
-
-## From community plugins (coming soon)
-
-Crosswalker is not yet listed in the Obsidian community plugins registry. Once submitted, you'll be able to install it directly from Settings > Community Plugins.
-
-## Prerelease installation through BRAT
-
-Crosswalker ships as GitHub prereleases (`0.1.0` published 2026-09-13, `0.1.1` published 2026-09-14, `0.1.2` published 2026-09-23, `0.1.3` published 2026-09-24, `0.1.4` published 2026-09-24, `0.1.5` published 2026-09-29; `0.1.6` is the current candidate). An actual BRAT installation has not yet been tested by the maintainer; if BRAT reports a problem, the [manual installation](#manual-installation) steps below use the same three release files.
-
-1. Install and enable the BRAT community plugin
-2. In BRAT, choose **Add a beta plugin**
-3. Enter `cybersader/crosswalker`
-4. Choose the latest available release, or select `0.1.6` when BRAT offers version selection
-5. Enable Crosswalker in Settings > Community Plugins
-
-Already added through BRAT? Use BRAT's **Check for updates** to move to a newer prerelease.
-
-Back up your vault first and try the prerelease in a test vault before using it with important data.
+[Community plugin directory submission is on hold](/reference/roadmap/). Use one of the installation methods below.
 
 ## Manual installation
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the selected [Crosswalker release](https://github.com/cybersader/crosswalker/releases)
-2. Create a folder: `your-vault/.obsidian/plugins/crosswalker/`
-3. Copy the three files into that folder
-4. Open Obsidian, go to Settings > Community Plugins
-5. Enable "Crosswalker"
+1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.6 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.6).
+2. Create `.obsidian/plugins/crosswalker/` inside your vault and copy all three files into it.
+3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
-## Get a framework file
+## Prerelease installation through BRAT
 
-Crosswalker does not bundle publisher framework content. Use the [framework data sources guide](/crosswalker/reference/framework-data-sources/) to obtain a supported CSV, XLSX, or JSON source and check its licence posture, matching recipe, worksheet, header row, and known import gotchas. Then follow the [quick start](/crosswalker/getting-started/quick-start/).
+1. Install and enable the BRAT community plugin in Obsidian.
+2. In BRAT, add `cybersader/crosswalker` as a beta plugin. Select `0.1.6` if prompted for a version.
+3. Enable **Crosswalker** under **Settings > Community plugins**.
+
+BRAT installs a published prerelease, not the latest source code. If it can't find the prerelease, use [manual installation](#manual-installation).
 
 ## From source
 
-```bash
-git clone https://github.com/cybersader/Crosswalker.git
-cd Crosswalker
-bun install
-bun run build
-```
+Follow [development setup](/development/setup/#clone-and-install) to clone `main` and install the dependencies. Run `bun run build` in the repository root. Copy `main.js`, `manifest.json` and `styles.css` from that directory into your vault's `.obsidian/plugins/crosswalker/` folder, then reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
-Copy `main.js`, `manifest.json`, and `styles.css` to your vault's plugin folder.
+## Get a framework file
+
+Use the [framework data sources guide](/reference/framework-data-sources/) to find the publisher's download, check the licence and choose the right file or worksheet. Then follow the [quick start](/getting-started/quick-start/).
