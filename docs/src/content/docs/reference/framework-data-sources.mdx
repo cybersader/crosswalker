@@ -27,7 +27,7 @@ The bundled recipes live in the [Crosswalker plugin repository](https://github.c
 
 | Framework | Source collection | Exact sheet | Header row index | Parsed rows | Bundled recipe |
 |---|---|---|---:|---:|---|
-| NIST SP 800-53 Rev. 5 | CSV lineage | CSV header | 0 | **1,189 records** | `nist-800-53-flat` |
+| NIST SP 800-53 Rev. 5 | CSV lineage | CSV header | 0 | **1,189 records** | `nist-800-53-r5-flat` |
 | NIST CSF 2.0 | Core workbook | `CSF 2.0` | **1** | 231 total: **185 subcategory rows** + 46 banner rows | `nist-csf-2-flat` |
 | NIST CSF 2.0 | CPRT JSON | element collection | n/a | **906 total: 679 concept elements** + 227 non-concept (excluded by the recipe) | `nist-csf-2-cprt-linked` (default), `nist-csf-2-cprt-hierarchical` (previous default), `nist-csf-2-cprt` |
 | NIST CSF 2.0 withdrawal lineage | Derived edge list (`recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv`) | CSV header | 0 | 279 total: **127 successor references** + 152 pass-through rows | `nist-csf-2-withdrawal-lineage` |
@@ -39,7 +39,7 @@ The bundled recipes live in the [Crosswalker plugin repository](https://github.c
 
 ## Stack detail variants
 
-The [framework stack](/crosswalker/getting-started/quick-start/) selects `nist-800-53-r5-nested` and `cri-profile-v2-2-nested` for its NIST 800-53 and CRI slots. Ordinary file recognition continues to propose `nist-800-53-r5-flat` and `cri-profile-v2-2-flat`. The nested NIST variant makes family folders, control folder notes, and enhancement notes; family folders have no concept notes, so family-level mapping endpoints remain unresolved pending a separate identity-safe design. The nested CRI variant makes function, category, and subcategory folder notes and diagnostic-statement notes. Both keep their flat counterpart's source binding, frontmatter, and body projections (source: `recipes/import/nist-800-53-nested.json`, `recipes/import/cri-profile-v2-2-nested.json`).
+The [framework stack](/crosswalker/getting-started/quick-start/) selects `nist-800-53-linked` and `cri-profile-v2-2-nested` for its NIST 800-53 and CRI slots (source: `src/import/stack/stack-model.ts`). Ordinary file recognition continues to propose `nist-800-53-r5-flat` and `cri-profile-v2-2-flat`. The linked NIST variant makes family and control folders with index notes, enhancement notes, and parent and children links. The nested CRI variant makes function, category, and subcategory folder notes and diagnostic-statement notes. Both keep their flat counterpart's source binding, frontmatter, and body projections (source: `recipes/import/nist-800-53-linked.json`, `recipes/import/cri-profile-v2-2-nested.json`).
 
 Choose **Top framework levels as notes** to omit NIST enhancements and CRI diagnostic statements for that run; ATT&CK and CSF are unchanged. This is a row filter, not a rewrite of the bundled recipes (source: `src/import/stack/stack-model.ts` and `src/import/run-recognized-import.ts`). Switching detail on an existing import set is not supported yet. Start a new set for a different detail level; refresh an existing set only with its recorded recipe.
 
@@ -215,7 +215,7 @@ This is a practical pointer, not legal advice and not a replacement for the publ
 
 **Obtain it:** [NIST SP 800-53 Rev. 5, Update 1](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final). NIST publishes spreadsheet/CSV material alongside the publication. Machine-readable OSCAL is also available from [usnistgov/oscal-content](https://github.com/usnistgov/oscal-content/tree/v1.4.0/nist.gov/SP800-53/rev5/json), but it is a different lineage and can produce different counts and hashes.
 
-**Bundled recipe:** `nist-800-53-flat`, from the [bundled import recipes](https://github.com/cybersader/crosswalker/tree/main/recipes/import). It reads the CSV lineage and produces one flat note per control or enhancement.
+**Bundled recipe:** `nist-800-53-r5-flat`, from the [bundled import recipes](https://github.com/cybersader/crosswalker/tree/main/recipes/import). It reads the CSV lineage and produces one flat note per control or enhancement.
 
 ### Exact binding and result
 
@@ -508,7 +508,7 @@ Safeguard identifiers follow `\d+\.\d+`, for example `1.1`, `3.5`, and `4.10`.
 
 **Obtain it:** [D3FEND resources](https://d3fend.mitre.org/resources/), held as `Frameworks/d3fend.csv`. The publisher's [terms of use](https://d3fend.mitre.org/about/terms-of-use/) apply.
 
-**Explicit-file recipe:** `recipes/import/mitre-d3fend.json` (`mitre-d3fend-flat`); automatic source recognition is not added by this demo batch.
+**Bundled recipes:** `mitre-d3fend-linked` (default) and `mitre-d3fend-flat` (previous default, file `recipes/import/mitre-d3fend.json`). Both participate in automatic source recognition by matching source columns; neither is excluded from generic file discovery (source: `src/import/recipe-registry.ts`, `BUNDLED_RECIPES` and `isGenericRecipe`).
 
 | Actual column | Role |
 |---|---|

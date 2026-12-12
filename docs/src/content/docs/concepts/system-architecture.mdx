@@ -186,7 +186,7 @@ The import layer supports **two architectural modes** ([decided 2026-05-05](/cro
 - **Mode 1 — bundled projector**: external producer (or wizard) hands the bundled engine structured rows + recipe → engine emits Tier 1
 - **Mode 2 — direct emission**: external producer (AI agent, MCP server, marketplace bundle) writes Tier 1 Markdown directly, bypassing the bundled engine
 
-Both are first-class. ChunkyCSV / JSONaut / dbt are natural Mode 1 feeders. AI agents are natural Mode 2 emitters. See [ETL concept "two-mode architecture"](/crosswalker/concepts/etl-and-import/#the-two-mode-architecture--bundled-projector-or-direct-emission) for the full picture.
+Both are first-class. External cleanup tools or scripts are natural Mode 1 feeders. AI agents are natural Mode 2 emitters. See [ETL concept "two-mode architecture"](/crosswalker/concepts/etl-and-import/#the-two-mode-architecture--bundled-projector-or-direct-emission) for the full picture.
 
 ### Milestones that ship this layer
 
@@ -608,7 +608,7 @@ If you want… | Read this
 **Definitions of every term used here** | [Terminology](/crosswalker/concepts/terminology/)
 **The full implementation roadmap** | [Milestones hub](/crosswalker/reference/roadmap/milestones/)
 **The 6 architectural commitments locked 2026-05-04** | [v0.1 import-engine design log](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/)
-**Why no JSONaut/ChunkyCSV port + GUI scope line** | [Transform-engine-depth log](/crosswalker/agent-context/zz-log/2026-05-05-transform-engine-depth-and-input-formats/)
+**Why external cleanup stays outside the plugin + GUI scope line** | [Transform-engine-depth log](/crosswalker/agent-context/zz-log/2026-05-05-transform-engine-depth-and-input-formats/)
 
 ## How v0.1 implementation maps to this architecture
 
