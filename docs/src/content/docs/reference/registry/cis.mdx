@@ -12,6 +12,8 @@ date: 2026-04-04
 
 **Industry group** — creates practical, prioritized security controls and system hardening benchmarks.
 
+**Status last verified:** 2026-12-12 — import support checked against `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts` and `recipes/import/cis-controls-v8*.json`; publisher claims were not revalidated online.
+
 ## Key outputs
 
 - [CIS Controls v8](/crosswalker/reference/framework-data-sources/#cis-controls-v812) — 18 controls, 153 safeguards, organized by Implementation Group (IG1/IG2/IG3)
@@ -20,9 +22,9 @@ date: 2026-04-04
 
 ## In Crosswalker
 
-CIS represents the "hard" end of [ontology evolution](/crosswalker/concepts/ontology-evolution/) — `unrestricted` breaking changes, `evolving` IDs, `prose_only` changelog, `radical` hierarchy changes. [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) recommends SCD Type 1 (simple re-import).
+Crosswalker bundles the [recipes](/concepts/terminology/#recipe) `cis-controls-v8-controls` for control rows and `cis-controls-v8-flat` for safeguard rows. Each selects its own row kind from the workbook; neither supersedes the other. The stack picker uses the controls recipe (source: `src/import/recipe-registry.ts`, `src/import/stack/stack-model.ts`, `recipes/import/cis-controls-v8-controls.json`, `recipes/import/cis-controls-v8.json`). The workbook is not bundled. See [exact bindings and identifier gotchas](/reference/framework-data-sources/#cis-controls-v812), especially formatted safeguard identifiers such as `4.10`. This is Controls support, not a bundled CIS Benchmarks importer.
 
-## Links
+## Related
 
 - [cisecurity.org](https://www.cisecurity.org/)
 - [Framework data sources: CIS](/crosswalker/reference/framework-data-sources/#cis-controls-v812)

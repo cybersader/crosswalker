@@ -14,7 +14,7 @@ This is the **directory of security & GRC frameworks worth crosswalking** — sc
 **Public mapping binding last verified:** 2026-10-30 against the deterministic public demo and `tests/cli/demo-smoke.test.ts`. This verifies mitigation endpoint resolution only, not other corpus acquisition or licence statuses.
 
 <Aside type="tip" title="Using these in practice">
-Having the frameworks is step one. Turning them into a working crosswalk graph — cleaning inputs, importing concepts, mapping across frameworks, and storing the transform logic — is the real work. See: [unified risk model](/crosswalker/examples/unified-risk-model/) · [for internal audit](/crosswalker/examples/for-internal-audit/) · [for GRC / risk](/crosswalker/examples/for-grc-isrm/) · [for regulatory compliance](/crosswalker/examples/for-regulatory-compliance/) · [ETL & import pipeline](/crosswalker/concepts/etl-and-import/).
+Having the frameworks is step one. Turning them into a working crosswalk graph — cleaning inputs, importing concepts, mapping across frameworks, and storing the transform logic — is the real work. See: [unified risk model](/crosswalker/examples/unified-risk-model/), [for internal audit](/crosswalker/examples/for-internal-audit/), [for GRC / risk](/crosswalker/examples/for-grc-isrm/), [for regulatory compliance](/crosswalker/examples/for-regulatory-compliance/), [ETL & import pipeline](/crosswalker/concepts/etl-and-import/).
 </Aside>
 
 <Aside type="note" title="Scope">
@@ -23,7 +23,7 @@ Not a general framework catalog — every entry sits in the security / GRC / ris
 
 ## The landscape — frameworks worth crosswalking
 
-**Status** = whether usable source data is in hand: ✅ acquired · ⚠️ partial (a crosswalk or subset) · 📥 still to source. *(Whether a framework has been **ingested and tested through Crosswalker** is a separate status that comes online as we run the [ingestion → mapping pipeline](/crosswalker/concepts/etl-and-import/) — see "Using these in practice" above.)* **License**: 🟢 public / free · 🟡 registration / restrictive-CC · 🔴 purchase / copyrighted. **Source** links go to durable landing pages, not download URLs.
+**Status** = whether usable source data is in hand: ✅ acquired; ⚠️ partial (a crosswalk or subset); 📥 still to source. *(Whether a framework has been **ingested and tested through Crosswalker** is a separate status that comes online as we run the [ingestion → mapping pipeline](/crosswalker/concepts/etl-and-import/) — see "Using these in practice" above.)* **License**: 🟢 public / free; 🟡 registration / restrictive-CC; 🔴 purchase / copyrighted. **Source** links go to durable landing pages, not download URLs.
 
 ### Threat-informed & adversary frameworks (MITRE family + friends)
 
@@ -101,7 +101,7 @@ Not a general framework catalog — every entry sits in the security / GRC / ris
 
 | Framework | What it is | Lic | Status | Source |
 |---|---|---|---|---|
-| OWASP Top 10 | Web app risk list (Top 10 ↔ CWE via OSIB YAML export) | 🟢 | ✅ | [owasp.org](https://owasp.org/www-project-top-ten/) · [GitHub](https://github.com/OWASP/Top10) |
+| OWASP Top 10 | Web app risk list (Top 10 ↔ CWE via OSIB YAML export) | 🟢 | ✅ | [owasp.org](https://owasp.org/www-project-top-ten/), [GitHub](https://github.com/OWASP/Top10) |
 | OWASP ASVS v5.0 | App security verification standard | 🟢 | ✅ | [owasp.org](https://owasp.org/www-project-application-security-verification-standard/) |
 | OWASP SAMM v2 | Software assurance maturity | 🟢 | ✅ | [owaspsamm.org](https://owaspsamm.org/) |
 | OWASP MASVS | Mobile app security | 🟢 | ✅ | [mas.owasp.org](https://mas.owasp.org/) |
@@ -119,7 +119,7 @@ Not a general framework catalog — every entry sits in the security / GRC / ris
 | IIA Three Lines Model | Risk governance roles | 🟢 | ✅ | [theiia.org](https://www.theiia.org/) |
 
 <Aside type="tip" title="Pulling the missing ones">
-Most 📥 items have a free machine-readable door (MITRE on GitHub/STIX, NIST via CPRT/OSCAL, OWASP on GitHub, EU law via EUR-Lex ELI permalinks, US regulations via [federalregister.gov](https://www.federalregister.gov/) JSON/XML). The 🔴 purchase-only ones (ISO, COBIT, COSO, HITRUST, SWIFT) usually have a **proxy** — [SCF](/crosswalker/reference/registry/scf/)'s STRM mapping columns already encode the relationships, so you can crosswalk *to* them without their copyrighted text.
+Most 📥 items have a free machine-readable door (MITRE on GitHub/STIX, NIST via CPRT/OSCAL, OWASP on GitHub, EU law via EUR-Lex ELI permalinks, US regulations via [federalregister.gov](https://www.federalregister.gov/) JSON/XML). The 🔴 purchase-only ones (ISO, COBIT, COSO, HITRUST, SWIFT) usually have a **proxy** — [SCF](/crosswalker/reference/registry/scf/)'s STRM mapping columns encode publisher relationships, so identifier-only references can support crosswalking without copying the target's prose. This does not grant permission to redistribute the mapping data itself; review its terms separately.
 </Aside>
 
 ## Public demo coverage
@@ -159,7 +159,7 @@ Raw framework sources split three ways for handling:
 
 | Tier | Frameworks | Handling |
 |---|---|---|
-| 🟢 Public domain / free | NIST, MITRE, FedRAMP, FFIEC, HIPAA, CMMC, CISA, DORA + EU law | commit-safe |
+| 🟢 Public domain / free | NIST, MITRE, FedRAMP, FFIEC, HIPAA, CMMC, CISA, DORA + EU law | review exact terms and notices before committing; this tier is not blanket redistribution permission |
 | 🟡 Registration / restrictive CC | CIS (Controls + Benchmarks), Secure Controls Framework | local only |
 | 🔴 Copyrighted | CRI, ISO, AICPA / SOC 2, PCI, HITRUST, COBIT, COSO, IIA | local only |
 

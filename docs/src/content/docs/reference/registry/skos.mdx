@@ -1,6 +1,6 @@
 ---
 title: SKOS
-description: Simple Knowledge Organization System — the W3C mapping vocabulary that every modern crosswalk standard builds from, but that our research found insufficient for compliance crosswalking on its own.
+description: Simple Knowledge Organization System, and how Crosswalker normalizes its mapping predicates without reversing their direction.
 tags: [frameworks-mapping, evidence-mapping-links]
 volatility: stable
 sidebar:
@@ -8,51 +8,37 @@ sidebar:
 date: 2026-04-10
 ---
 
-## What it is
+**SKOS** (*Simple Knowledge Organization System*) is the W3C vocabulary for controlled vocabularies, taxonomies and thesauri. Crosswalker accepts SKOS mapping predicates through [SSSOM](/reference/registry/sssom/) import and normalizes them into its stored [crosswalk](/concepts/terminology/#crosswalk) relationship vocabulary.
 
-**SKOS** (*Simple Knowledge Organization System*) is a W3C Recommendation for representing controlled vocabularies, taxonomies, and thesauri as Linked Data. It's the foundational vocabulary for expressing *how concepts in one knowledge organization system map to concepts in another* — and every subsequent mapping standard (including [SSSOM](/crosswalker/reference/registry/sssom/)) builds on it.
+**Status last verified:** 2026-12-12 — product behavior checked against `src/import/sssom-importer.ts`, `tests/sssom-importer.test.ts` and `src/export/sssom-exporter.ts`. Publisher specification links below were not revalidated online.
 
-Published by W3C in 2009 as a Recommendation. Still the default vocabulary for ontology mapping in the Semantic Web world.
+## Mapping direction in Crosswalker
 
-## The 5 mapping relations
+The input predicates below are the SKOS mapping entries in `SKOS_TO_STRM` (source: `src/import/sssom-importer.ts`). Each row reads from subject A to object B.
 
-SKOS defines exactly five predicates for expressing correspondence between concepts in different vocabularies:
+| SKOS predicate | Input meaning | Stored `predicate_id` |
+|---|---|---|
+| `skos:exactMatch` | A and B are interchangeable | `is_equivalent_to` |
+| `skos:closeMatch` | A and B are approximately equivalent | `is_approximate_to` |
+| `skos:broadMatch` | B is broader than A; A is narrower than B | `is_narrower_than` |
+| `skos:narrowMatch` | B is narrower than A; A is broader than B | `is_broader_than` |
+| `skos:relatedMatch` | A and B are associated or overlapping | `intersects_with` |
 
-| Predicate | Meaning |
-|---|---|
-| `skos:exactMatch` | The two concepts can be used interchangeably |
-| `skos:closeMatch` | The concepts are similar enough to substitute in some retrieval contexts |
-| `skos:broadMatch` | The target is broader than the source |
-| `skos:narrowMatch` | The target is narrower than the source |
-| `skos:relatedMatch` | The concepts are associated but neither broader nor narrower |
+**Do not read `broadMatch` as “the subject is broader.”** The object is the broader match. The direction regression in `tests/sssom-importer.test.ts` pins both directional cases; the [2026-06-12 decision](/agent-context/zz-log/2026-06-12-skos-strm-direction-convention/) explains the correction.
 
-That's the whole vocabulary. It's deliberately minimal — the W3C chose "lightweight" over "expressive."
+The importer keeps the original SKOS predicate in `sssom_predicate`. Unknown predicates fall back to `intersects_with` with a warning; valid Crosswalker stored predicates pass through unchanged (source: `src/import/sssom-importer.ts`).
 
-## Why the minimalism is a problem for crosswalks
+## Vocabulary versus mapping metadata
 
-The [04-10 foundation synthesis](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish) identified **five specific gaps** that make SKOS insufficient for compliance crosswalking:
+A bare SKOS triple states a relationship; it does not provide a complete audit record for that assertion. [SSSOM](/reference/registry/sssom/) supplies mapping metadata such as justification, confidence and provenance. A table can repeat subjects or objects across rows, so many-to-many mappings do not require a new SKOS predicate.
 
-1. **No confidence scores** — every SKOS mapping is a bare triple with no way to say "we're 60% sure of this match"
-2. **No provenance** — no fields for author, review date, tool, or justification
-3. **Only 1:1 correspondences** — compliance mappings are inherently many-to-many (a NIST control often maps to multiple ISO controls)
-4. **No negation** — you can't explicitly assert that two concepts are *not* equivalent
-5. **Deliberately minimal formal semantics** — Cohen (2013) analyzed this limitation in detail; SKOS trades precision for simplicity
+Crosswalker uses [Set Theory Relationship Mapping](/reference/registry/strm/) as the basis of its stored relationship vocabulary, with explicit approximate-match and release-lineage extensions. These are shipped import/export paths, not “coming” integrations. SSSOM export uses preserved input predicates where present and reverse-maps stored relations otherwise; it is not an RDF export or a lossless transport for every stored predicate (source: `spec/tier1.schema.json`, `src/export/sssom-exporter.ts`).
 
-None of these gaps matter for lightweight thesaurus alignment (the SKOS design target). All of them matter for audit-grade compliance crosswalks.
+## Related
 
-## How later standards fix the gaps
-
-- **[SSSOM](/crosswalker/reference/registry/sssom/)** keeps SKOS predicates as the base vocabulary but wraps them in mandatory `mapping_justification` + optional `confidence`, `author_id`, `mapping_date`, `mapping_tool`, and a `predicate_modifier` that supports negation
-- **STRM / NIST IR 8477** *(coming)* replaces the SKOS predicate set entirely with **5 set-theory relationships** (`equivalent-to`, `subset-of`, `superset-of`, `intersects-with`, `no-relationship`) — keeping SKOS-style simplicity but with precise semantics
-- **OSCAL Control Mapping Model** *(coming)* adopts the STRM predicates and adds machine-readable fields for method, confidence, and coverage
-
-## In Crosswalker
-
-SKOS is the historical baseline Crosswalker's edge semantics have to improve on, not a target to adopt directly. The synthesis identifies the right stack as: **STRM predicates for the relationship type, SSSOM metadata fields for the provenance envelope**. SKOS predicates remain valid as an *export format* — if a vault ever needs to emit RDF for interop with Semantic Web tooling, SKOS is the lowest-common-denominator predicate vocabulary, reachable via the [YAML-LD / LinkML bridge path](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#file-first-is-valid-at-current-scale) discussed in the 04-10 synthesis.
-
-## Links
-
-- [W3C SKOS Reference](https://www.w3.org/TR/skos-reference/) — the 2009 Recommendation
-- [SKOS Primer](https://www.w3.org/TR/skos-primer/) — human-readable introduction
-- [Cohen 2013 — "The Unrealized Promise of SKOS"](https://www.dlib.org/dlib/may13/cohen/05cohen.html) — the gap analysis
-- [SSSOM](/crosswalker/reference/registry/sssom/) — the modern extension
+- [W3C SKOS Reference](https://www.w3.org/TR/skos-reference/)
+- [SKOS Primer](https://www.w3.org/TR/skos-primer/)
+- [Cohen 2013, The Unrealized Promise of SKOS](https://www.dlib.org/dlib/may13/cohen/05cohen.html)
+- [SSSOM import and export](/reference/registry/sssom/)
+- [STRM and typed mapping tables](/reference/registry/strm/)
+- [Foundation research synthesis](/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish)

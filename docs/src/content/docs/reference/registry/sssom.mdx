@@ -1,6 +1,6 @@
 ---
 title: SSSOM
-description: Simple Standard for Sharing Ontological Mappings — the edge metadata model that extends SKOS with mandatory provenance, confidence, and negation support.
+description: Simple Standard for Sharing Ontological Mappings, supported mapping imports, export controls, normalization and release records.
 tags: [frameworks-mapping, evidence-mapping-links]
 volatility: stable
 sidebar:
@@ -8,50 +8,60 @@ sidebar:
 date: 2026-04-10
 ---
 
-## What it is
+**SSSOM** (*Simple Standard for Sharing Ontological Mappings*) is a tabular exchange format for [crosswalks](/concepts/terminology/#crosswalk), the assertions connecting concepts in different ontologies. Crosswalker imports SSSOM TSV and exports a supported SSSOM 1.0 subset today; it is not a candidate awaiting adoption.
 
-**SSSOM** (*Simple Standard for Sharing Ontological Mappings*) is a metadata standard for ontology mappings. It defines how to attach provenance, confidence, authorship, and justification to each mapping — turning a bare "A maps to B" triple into an **auditable crosswalk edge**. Published by Matentzoglu et al. in *Database* (2022).
+**Status last verified:** 2026-12-12 — product behavior checked against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. Publisher specification links below were not revalidated online.
 
-## How it works
+## Import a mapping file
 
-Every SSSOM mapping is a row with three core fields and a set of mandatory + optional metadata:
+Run **Crosswalker: Import and export: import crosswalk mapping file** in the command palette. Choose the file, then choose a new [import set](/concepts/terminology/#import-set) or an explicit refresh. Mapping endpoints use `subject_id` and `object_id` [CURIEs](/concepts/terminology/#curie), not folder names. Import the framework concepts first if you want clickable endpoint links.
 
-| Field | Role |
-|---|---|
-| `subject_id` | The source entity (e.g., a NIST 800-53 control) |
-| `predicate_id` | The relationship (typically a SKOS or OWL predicate — *SSSOM is predicate-agnostic*) |
-| `object_id` | The target entity (e.g., an ISO 27001 control) |
-| `mapping_justification` | **Mandatory** — why this mapping was asserted (manual review, LLM, lexical match, etc.) |
-| `confidence` | Optional — numeric score, 0.0–1.0 |
-| `author_id` | Optional — who authored the mapping |
-| `mapping_date` | Optional — when it was authored or reviewed |
-| `mapping_tool` | Optional — what tool produced it |
-| `predicate_modifier` | Optional — supports **negation** ("A is *not* equivalent to B") |
+The CLI recognizes `.sssom.tsv` without a recipe:
 
-## Why it matters for crosswalks
+```bash
+bun run cw -- import --vault <vault> --source <file.sssom.tsv>
+```
 
-SSSOM fills the five gaps that make bare [SKOS](/crosswalker/reference/registry/) insufficient for compliance crosswalking: **confidence scores, provenance, many-to-many support, negation, and authored-by-whom**. Every mature ontology alignment ecosystem has converged on something SSSOM-shaped — it's not exotic, it's the baseline.
+For a refresh, supply `--set <existing-set-id>`. The importer refuses a refresh whose declared mapping release differs from the recorded release. A [release record](/concepts/terminology/#release-record), stored as `kind: mapping-set` in notes form or in the mapping table header in table form, keeps declared-or-minted release identity, declared metadata, assertion count and membership/content digests (source: `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`). A missing publisher declaration is not inferred from a filename or ontology pair.
 
-## In Crosswalker
+## What import normalizes
 
-SSSOM is the candidate edge metadata model for Crosswalker **ontology-to-ontology crosswalks specifically** — that is, the edges between concepts in two structured ontologies (framework↔framework mappings, framework↔[synthetic spine](/crosswalker/agent-context/zz-challenges/archive/06-synthetic-spine/) mappings, and transitive crosswalks derived through a pivot). The [04-10 foundation synthesis](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish) proposes committing to SSSOM's metadata fields as the required provenance envelope on every such crosswalk edge, paired with the [NIST IR 8477 set-theory relationships](/crosswalker/reference/registry/strm/) as the `predicate_id` vocabulary. The decision is tracked in the [Foundation roadmap](/crosswalker/reference/roadmap/) under edge semantics commitment.
+The stored `predicate_id` uses Crosswalker's [STRM-based vocabulary](/reference/registry/strm/). The importer preserves the input predicate as `sssom_predicate`, except when the input already states a valid stored Crosswalker predicate, which passes through unchanged.
 
-For spine-derived mappings (see [Challenge 06](/crosswalker/agent-context/zz-challenges/archive/06-synthetic-spine/)), SSSOM also supports **chained provenance** — a derived crosswalk can cite its component mappings and composition operator, which matters for audit-grade trust.
+| Input predicate | Stored predicate | Direction from subject to object |
+|---|---|---|
+| `skos:exactMatch` | `is_equivalent_to` | Subject is equivalent to object |
+| `skos:closeMatch` | `is_approximate_to` | Subject approximately matches object |
+| `skos:broadMatch` | `is_narrower_than` | Object is broader, so subject is narrower |
+| `skos:narrowMatch` | `is_broader_than` | Object is narrower, so subject is broader |
+| `skos:relatedMatch` | `intersects_with` | Related or overlapping concepts |
 
-:::caution[SSSOM is *not* the right fit for evidence-framework implementation links]
-Crosswalker has at least two distinct edge categories:
+Source: `SKOS_TO_STRM` and `normalizePredicate` in `src/import/sssom-importer.ts`; direction regression in `tests/sssom-importer.test.ts`.
 
-1. **Ontology↔ontology crosswalks** — `NIST AC-2` ↔ `ISO A.9.2.1` — *semantic correspondence*. SSSOM is the right envelope.
-2. **Evidence→framework implementation links** — `MFA-Policy.md` → `NIST AC-2` with properties like `status: covered`, `sufficient: true`, `reviewer: Alice`, `review_date: 2026-04-10` — *implementation claim*, not correspondence. SSSOM's vocabulary ("these two concepts correspond at confidence X") doesn't semantically fit "this document demonstrates this control at status Y".
+Unknown predicates become `intersects_with` with a warning; they are not silently treated as exact matches. Negation input is normalized to internal `predicate_modifier: NOT`. The parser reads confidence numerically and accepts supported legacy column aliases. This is not a promise that every SSSOM column survives every storage form: the notes-form synthetic recipe does not project arbitrary columns such as `comment` or `source_relation` (source: `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`).
 
-**SSSOM applies only to category #1.** Category #2 needs a different edge model (likely inspired by [OSCAL's Implementation Layer](/crosswalker/reference/registry/oscal/) concepts like `by-component`, `implementation-status`, `satisfied`, or Crosswalker's original `framework_here.applies_to:: [[AC-2]] {JSON}` link metadata syntax). The evidence-link edge model is a **separate open Foundation question** that the 04-10 synthesis did not settle — see the [Foundation roadmap](/crosswalker/reference/roadmap/) for the research item tracking that decision.
+## Export a mapping folder
 
-The short rule: if both ends of the edge are concepts in structured ontologies, use SSSOM. If one end is a user-authored document or piece of evidence, use the (TBD) evidence-link model.
-:::
+The command **Crosswalker: Import and export: export folder as a crosswalk mapping file** is hidden by default. Enable **Crosswalk mapping file export** under **Advanced** in settings (`enableSssomExport: false` by default). This gate does not disable SSSOM import, typed-table export or CLI export.
 
-## Links
+```bash
+bun run cw -- export --vault <vault> --folder <mapping-folder> --format sssom --out <output.sssom.tsv>
+```
 
-- [mapping-commons.github.io/sssom](https://mapping-commons.github.io/sssom/) — specification
-- [Matentzoglu et al. 2022 in *Database*](https://academic.oup.com/database/article/doi/10.1093/database/baac035/6591806) — the original paper
-- [SSSOM on GitHub](https://github.com/mapping-commons/sssom) — reference implementation + schema
-- [Operational landscape: mapping orgs use SSSOM](/crosswalker/concepts/operational-landscape/)
+The exporter writes the supported SSSOM 1.0 columns and standard release-header keys, emits `Not` for stored negation, and reports conformance warnings for missing or invalid required metadata instead of fabricating a licence, URI expansion or justification. It prefers the preserved `sssom_predicate`; otherwise it reverse-maps the stored predicate. The fallback for `no_relationship` is `skos:relatedMatch`, which loses the explicit no-relationship assertion. Release-lineage predicates are skipped, not relabelled as semantic matches. A folder containing coexisting releases cannot be collapsed into one SSSOM release export (source: `src/export/sssom-exporter.ts`). Check skipped rows and warnings before sharing the file.
+
+## Evidence links are a separate shipped model
+
+SSSOM exchanges concept-to-concept mappings, not claims that a document implements a control. Crosswalker stores those as `kind: junction-note`: the control is the subject, the evidence document is the object, and review status belongs to that evidence link (source: `spec/tier1.schema.json`, `junction_note_frontmatter`). The evidence model is not undecided, and importing a crosswalk does not automatically approve evidence for the mapped control.
+
+## Related
+
+- [SKOS direction table](/reference/registry/skos/)
+- [Typed mapping tables and STRM](/reference/registry/strm/)
+- [SSSOM import delivery](/agent-context/zz-log/2026-05-10-v0-1-6-phase-2-sssom-import-shipped/)
+- [SKOS direction convention](/agent-context/zz-log/2026-06-12-skos-strm-direction-convention/)
+- [Mapping-set release decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/)
+- [Evidence-link model decision](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/)
+- [SSSOM specification](https://mapping-commons.github.io/sssom/)
+- [Matentzoglu et al. 2022 in Database](https://academic.oup.com/database/article/doi/10.1093/database/baac035/6591806)
+- [SSSOM on GitHub](https://github.com/mapping-commons/sssom)

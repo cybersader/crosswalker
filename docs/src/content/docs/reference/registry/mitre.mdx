@@ -10,26 +10,30 @@ date: 2026-04-04
 
 ## Role
 
-**Standard body** — creates adversary-focused cybersecurity frameworks. Gold standard for [framework versioning](/crosswalker/concepts/framework-versioning/#mitre-attck--the-gold-standard).
+**Standard body** — creates adversary-focused cybersecurity frameworks. See [framework versioning](/concepts/framework-versioning/#mitre-attck--the-gold-standard) for historical context.
+
+**Status last verified:** 2026-12-12 — product support checked against `src/import/recipe-registry.ts`, `recipes/import/mitre-*.json` and `stacks/public-grc-demo.stack.json`; publisher claims were not revalidated online.
 
 ## Key outputs
 
-| Framework | Description | [Evolution pattern](/crosswalker/concepts/ontology-evolution/) |
-|-----------|-------------|------------------|
-| [ATT&CK](/crosswalker/reference/framework-data-sources/#mitre-attck-enterprise) | Adversary tactics & techniques (200+) | Biannual, STIX changelogs |
-| [D3FEND](/crosswalker/reference/framework-data-sources/#mitre-d3fend) | Defensive countermeasures | Continuous |
-| [ENGAGE](/crosswalker/reference/framework-data-sources/#mitre-engage) | Cyber denial & deception | Ad-hoc |
-| [F3](/crosswalker/reference/framework-data-sources/#mitre-fight-fraud-framework-f3) (Fight Fraud Framework) | Fraud adversary tactics & techniques for financial services; reuses some ATT&CK ids. Published through CTID | Changelog in the repository; no release tags |
+| Framework | Description | Crosswalker support |
+|---|---|---|
+| [ATT&CK](/reference/framework-data-sources/#mitre-attck-enterprise) | Adversary tactics and techniques | Bundled Excel technique recipes; separate mitigation recipe used by the public demo |
+| [D3FEND](/reference/framework-data-sources/#mitre-d3fend) | Defensive countermeasures | Bundled CSV recipes |
+| [ENGAGE](/reference/framework-data-sources/#mitre-engage) | Cyber denial and deception | No bundled recognized-source recipe |
+| [F3](/reference/framework-data-sources/#mitre-fight-fraud-framework-f3) (Fight Fraud Framework) | Fraud adversary tactics and techniques for financial services | Bundled Excel technique recipes |
+
+Source: `BUNDLED_RECIPES` in `src/import/recipe-registry.ts` and `stacks/public-grc-demo.stack.json`.
 
 Funds [CTID](/crosswalker/reference/registry/ctid/) via MITRE Engenuity.
 
 ## In Crosswalker
 
-ATT&CK is the versioning gold standard — STIX 2.1 JSON with `revoked-by` deprecation chains. The [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/): `biannual`, `rare` breaking, `evolving` IDs, `structured_complete` changelog.
+Recommended [recipes](/concepts/terminology/#recipe) for new recognized imports are `mitre-attack-technique-linked`, `mitre-d3fend-linked` and `mitre-f3-technique-linked`. Their flat counterparts remain available as previous defaults, not automatic migrations for existing sets (source: `src/import/recipe-registry.ts`). ATT&CK's bundled technique recipe reads the Excel `techniques` sheet, not STIX JSON; the public demo separately imports `mitre-attack-mitigation` from the `mitigations` sheet (source: `stacks/public-grc-demo.stack.json`, `recipes/import/mitre-attack-mitigation.json`).
 
 F3 recommends the bundled linked recipe (`mitre-f3-technique-linked`), with parent links and tactic hub notes; `mitre-f3-technique-flat` remains available as the previous default. It shares technique ids with ATT&CK, so a vault holding both can contain two notes for one id string; see the [2026-10-27 log](/crosswalker/agent-context/zz-log/2026-10-27-mitre-f3-added/).
 
-## Links
+## Related
 
 - [attack.mitre.org](https://attack.mitre.org/)
 - [d3fend.mitre.org](https://d3fend.mitre.org/)

@@ -12,9 +12,11 @@ date: 2026-04-04
 
 **Mapping organization** (pivot hub) — maintains crosswalks between 175+ frameworks through a single central mapping, enabling the [interlingua approach](/crosswalker/concepts/schema-matching/#the-interlingua--pivot-approach).
 
+**Status last verified:** 2026-12-12 — product support checked against `src/import/recipe-registry.ts`, `src/import/stack/referenced-frameworks.ts`, `src/import/stack/stack-file-contract.ts`, `tools/lib/stack-build.ts` and `tools/lib/stack-mapping-readers.ts`; publisher scope claims were not revalidated online.
+
 ## How it works
 
-When a framework updates, SCF updates ONE mapping (framework ↔ SCF). All other crosswalks through SCF update automatically. This solves the [N² mapping problem](/crosswalker/concepts/ontology-evolution/#the-translation-analogy).
+A pivot-hub approach maintains framework-to-hub mappings rather than a separate mapping for every framework pair. In principle, a consumer can compose paths through that hub to reduce the [pairwise mapping burden](/concepts/ontology-evolution/#the-translation-analogy). That architectural benefit is not a promise that Crosswalker automatically derives or refreshes every crosswalk when one hub mapping changes.
 
 ## Key outputs
 
@@ -23,9 +25,13 @@ When a framework updates, SCF updates ONE mapping (framework ↔ SCF). All other
 
 ## In Crosswalker
 
-SCF is the model for Crosswalker's own [community registry](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item). The [operational landscape](/crosswalker/concepts/operational-landscape/) shows SCF's role in crosswalk maintenance.
+Crosswalker bundles `scf-2026-flat` to import the control catalog. The separate private add-on adapts selected publisher crosswalk columns into explicit SCF-to-target assertions, resolving imported concepts or creating identifier-only referenced notes where configured. It does not infer target-to-target mappings through SCF (source: `src/import/recipe-registry.ts`, `scripts/lib/private-scf-manifest.mjs`, `src/import/stack/referenced-frameworks.ts`). See [the source reference](/reference/framework-data-sources/#referenced-frameworks-identifiers-without-licensed-text) for scope and licensing limits.
 
-## Links
+The stack format's `derived-mappings` step means **convert a declared publisher source into mapping rows**. The shipped readers handle CTID JSON, D3FEND control and mitigation tables, and OLIR workbooks; the build imports the resulting SSSOM rows through the normal importer. It is not a hub-composition engine and does not manufacture transitive assertions (source: `src/import/stack/stack-file-contract.ts`, `tools/lib/stack-build.ts`, `tools/lib/stack-mapping-readers.ts`).
+
+SCF also informed the proposed [community registry](/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item). That history is separate from today's import support.
+
+## Related
 
 - [securecontrolsframework.com](https://securecontrolsframework.com/)
 - [Schema matching: pivot approach](/crosswalker/concepts/schema-matching/#the-interlingua--pivot-approach)
