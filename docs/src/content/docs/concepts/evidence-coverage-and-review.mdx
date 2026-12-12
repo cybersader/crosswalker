@@ -49,7 +49,7 @@ _crosswalker:
 ---
 ```
 
-A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. A junction needs its own `curie`, `kind` set to `junction-note` and nonempty `subject`, `predicate` and `object` (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`).
+A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. A Crosswalker note the index cannot read, such as a junction without its own `curie` or with an empty `subject`, `predicate` or `object`, makes the whole refresh fail, so no report is written until that note is fixed (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`).
 
 | Check | What must be true for the link to count |
 | --- | --- |
@@ -66,7 +66,7 @@ With no other links, AC-2 has **no valid evidence** until a reviewer checks the 
 
 A [review baseline](/agent-context/v0-1-schema-spec/#junction-note-fields) records what the reviewer approved. When possible, the link command saves the control's identity and content fingerprint in `reviewed_against.curie` and `reviewed_against.review_cid`. Saving without changing **Status** does not renew an approval.
 
-On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's identity and normalized source data, ignoring differences such as extra whitespace. If AC-2 keeps its ID but the fingerprints differ, the link stays in the vault but stops counting. Look for `subject-changed`; expiry or a stale review can take precedence (source: `src/generation/hash.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/schema.sql`).
+On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's identity and normalized source data, ignoring differences such as extra whitespace. If AC-2 keeps its ID, the link recorded a review baseline, and the fingerprints differ, the link stays in the vault but stops counting. A link with no baseline keeps counting and appears under **Links with no review baseline**. Look for `subject-changed`; expiry or a stale review can take precedence (source: `src/generation/hash.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/schema.sql`).
 
 - **Wording or scope changed:** review the policy against the new requirement and explicitly approve again if appropriate. Check dates separately.
 - **Housekeeping only:** if the change is immaterial, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline**. This updates fingerprints, not status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`).
@@ -76,7 +76,7 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 
 ## Check the index and report date
 
-The command refreshes the [query index](/concepts/terminology/#tiers) first. If Obsidian has not indexed all notes, the refresh can fail. **Could not refresh the coverage data** means no new report was written. Wait for indexing to finish and try again. An older report may still be open.
+The command refreshes the [query index](/concepts/terminology/#tiers) first. The refresh fails if Obsidian has not finished indexing every note, or if any Crosswalker note cannot be read into the index. **Could not refresh the coverage data** means no new report was written. If the message shows an error count, a note needs fixing; otherwise wait for indexing to finish. Then try again. An older report may still be open.
 
 After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
 
