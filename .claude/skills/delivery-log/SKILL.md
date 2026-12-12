@@ -18,7 +18,7 @@ Per-milestone delivery-log discipline. Write a dated log entry when a v0.X.Y mil
 
 Trigger when ALL of these are true:
 
-1. A milestone (`v0.1.X` per the [milestones hub](https://cybersader.github.io/crosswalker/reference/roadmap/milestones/)) is being flipped from in-progress to ✅ Done
+1. A milestone (`v0.1.X` per the [milestones hub](https://crosswalker.io/reference/roadmap/milestones/)) is being flipped from in-progress to ✅ Done
 2. Concrete tasks are checked off (not just partial work)
 3. Tests are green (unit + E2E + manual where required) — per [`feedback_test_thoroughly.md`](../../../memory/feedback_test_thoroughly.md), milestone is NOT Done until E2E passes
 4. The milestone delivers user-visible or architecture-visible behavior worth documenting
@@ -126,7 +126,7 @@ Show where this milestone plugs into the broader Crosswalker pipeline. Standard 
   └────────────────────────────────────────────────────────────┘
 ```
 
-This diagram is the single most valuable artifact in the delivery log — it makes the milestone's place in the system instantly graspable. Cross-reference the [system architecture](https://cybersader.github.io/crosswalker/concepts/system-architecture/) page (Layer 1-6) where appropriate.
+This diagram is the single most valuable artifact in the delivery log — it makes the milestone's place in the system instantly graspable. Cross-reference the [system architecture](https://crosswalker.io/concepts/system-architecture/) page (Layer 1-6) where appropriate.
 
 ### 5. Interfaces this milestone introduces / changes
 
@@ -171,10 +171,9 @@ A delivery log triggers updates elsewhere. When written:
 | File | What to update |
 |---|---|
 | `reference/roadmap/milestones/vX-Y-Z-name.mdx` | Status flipped from 🚧 / 📋 to ✅ Done with date |
-| `reference/roadmap/milestones/index.mdx` | Status snapshot table row updated |
+| `reference/roadmap/milestones/index.mdx` | Update the status snapshot row here only, not in agent instructions |
 | `CHANGELOG.md` `[Unreleased]` | New entry for the milestone (per the path-keyed reminder in root `CLAUDE.md`) |
 | `ROADMAP.md` (repo root) | Mirror update |
-| `.claude/CLAUDE.md` | "v0.1 implementation status" table updated; "Last Updated" date bumped if substantial |
 
 The PR template + path-keyed `CLAUDE.md` reminders cover this list.
 
@@ -207,7 +206,7 @@ After landing a delivery log:
 
 Read in order to internalize the pattern:
 
-1. [v0.1.2 — render() shipped](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-v0-1-2-render-shipped/) — pure-function delivery; small, focused
-2. [v0.1.3 — Generation engine integration shipped](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-v0-1-3-engine-integration-shipped/) — multi-component integration; system-design diagram bridges multiple layers
-3. [v0.1.4 — Junction notes + crosswalks shipped](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-v0-1-4-junction-and-crosswalks-shipped/) — kind dispatch + STRM enforcement; multi-framework recipe-pattern story
-4. [v0.1.4.5 — Streaming refactor shipped](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-v0-1-4-5-streaming-shipped/) — patch-milestone delivery; demonstrates how a small refactor still benefits from full-form delivery log
+1. [v0.1.2 — render() shipped](https://crosswalker.io/agent-context/zz-log/2026-05-05-v0-1-2-render-shipped/) — pure-function delivery; small, focused
+2. [v0.1.3 — Generation engine integration shipped](https://crosswalker.io/agent-context/zz-log/2026-05-05-v0-1-3-engine-integration-shipped/) — multi-component integration; system-design diagram bridges multiple layers
+3. [v0.1.4 — Junction notes + crosswalks shipped](https://crosswalker.io/agent-context/zz-log/2026-05-05-v0-1-4-junction-and-crosswalks-shipped/) — kind dispatch + STRM enforcement; multi-framework recipe-pattern story
+4. [v0.1.4.5 — Streaming refactor shipped](https://crosswalker.io/agent-context/zz-log/2026-05-05-v0-1-4-5-streaming-shipped/) — patch-milestone delivery; demonstrates how a small refactor still benefits from full-form delivery log
