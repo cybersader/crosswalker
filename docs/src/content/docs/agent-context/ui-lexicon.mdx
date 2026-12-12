@@ -25,24 +25,24 @@ KB word — **recipe** — and the UI word **configuration** turned out to blur 
 
 | # | What it actually is | Authority | Public/UI direction |
 |---|---|---|---|
-| 1 | `ImportRecipe`: a machine-evaluable declarative specification for shaping an import | Portable canonical artifact, preserved by `RecipeDocument.original` | **Reusable configuration** is the current placeholder; the final term still needs UX testing |
-| 2 | `SavedConfig`: legacy source-bound convenience state from a prior import | Fingerprint-bound setup, not an `ImportRecipe` | **Saved setup** |
-| 3 | A bundled, team-vetted `ImportRecipe` for a known source | Built-in portable default | **Built-in configuration** |
-| 4 | `ShapePreset`: a recipe template/default policy instantiated against detected source structure | Defaulting template, not the canonical recipe or saved setup | **Preset** |
+| 1 | [`ImportRecipe`](/concepts/terminology/#import-recipe): portable instructions for shaping an import | Portable canonical artifact, preserved by `RecipeDocument.original` | **Recipe** |
+| 2 | `SavedConfig`: legacy source-bound convenience state from a prior import | Fingerprint-bound setup, not an `ImportRecipe` | **Saved configuration** |
+| 3 | A bundled, team-vetted `ImportRecipe` for a known source | Built-in portable default | **Built-in recipe** |
+| 4 | `ShapePreset`: a recipe template/default policy instantiated against detected source structure | Defaulting template, not the canonical recipe or saved configuration | **Preset** |
 | 5 | A Layer-C query composition that becomes a `.base` file once applied | Reusable query template | **Query template** |
 
-The lexicon below keeps these roles distinct while leaving the final public name for `ImportRecipe` open to evidence from UX testing.
+The [recipe library decision](/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) settled **Recipe** as the public term. Settings keeps **Import recipes** separate from **Saved configurations**.
 
 ## Canonical lexicon
 
 | Internal / KB term | User-facing term | Definition (≤7 words) | Where used |
 |---|---|---|---|
-| `ImportRecipe` | **Reusable configuration** *(placeholder)* | Portable rules for shaping an import | Future recipe library/share surfaces; final term remains subject to UX testing |
-| Bundled `ImportRecipe` (`RecipeRegistryEntry`, recognized-source fast path) | **Built-in configuration** | Ready-made rules for a known source | `recipe-registry.ts`, `import-wizard.ts` recognized-source card |
-| Legacy `SavedConfig` | **Saved setup** | Source-bound settings from a prior import | `config-manager.ts`, `config-browser-modal.ts`, `settings-tab.ts` |
-| User-saved `SavedConfig` provenance | **Yours** (badge) / **your saved setup** (prose) | Your source-bound setup from a prior import | `view-model.ts` provenance, `config-browser-modal.ts` |
+| `ImportRecipe` | **Recipe** | Portable rules for shaping an import | “Save as recipe”, “Import recipes”, “Use this recipe” in `recipe-library-modal.ts` |
+| Bundled `ImportRecipe` (`RecipeRegistryEntry`, recognized-source fast path) | **Built-in recipe** | Ready-made rules for a known source | `recipe-library-modal.ts` and `settings-tab.ts`. The recognition card in `import-wizard.ts` still says “built-in configuration”. |
+| Legacy `SavedConfig` | **Saved configuration** | Source-bound settings from a prior import | “Saved configurations” in `config-browser-modal.ts` and `settings-tab.ts` |
+| User-saved `SavedConfig` provenance | **Yours** (badge) / **your saved config** (prose) | Your settings from a prior import | `mapping/view-model.ts` provenance |
 | `ShapePreset` (`mapping/presets.ts`) | **Preset** | A default policy for choosing note shapes | `workbench.ts` preset bar |
-| Legacy "saved mapping" phrase | **Saved setup** | Older name for `SavedConfig` convenience state | Historical specs/logs only |
+| Legacy "saved mapping" phrase | **Saved configuration** | Older name for `SavedConfig` convenience state | Still appears in the precedence guidance in `settings-tab.ts` |
 | Query recipe / Layer C recipe (pivot/table/list/cards composition) | **Query template** | A starting pattern you fill in and apply | `recipe-picker-modal.ts`, `recipe-loader.ts`, `recipe-templates.ts` |
 | Materialized query instance (frontmatter + generated `.base` file) | **Query** | A saved, filterable view of your vault | `browse-queries-modal.ts`, `embed-existing-query-modal.ts`, command palette |
 | [SSSOM](/crosswalker/reference/registry/sssom/) mapping file | **Crosswalk mapping file** | A file listing how two frameworks' items relate | `sssom-import-modal.ts`, `main.ts` command (fix-list) |
@@ -60,8 +60,7 @@ The lexicon below keeps these roles distinct while leaving the final public name
 - **No em dashes** in plugin UI copy — periods, colons, or commas instead (`feedback_no_em_dashes_in_ui`).
 - **One artifact, one name, everywhere it appears.** If a screen calls it a "configuration," no sibling
   screen may call the same thing a "recipe," "mapping," or "preset."
-- **Preset ≠ reusable configuration ≠ saved setup ≠ built-in configuration.** A preset is a recipe template/default policy; a reusable configuration is a portable `ImportRecipe`; a saved setup is legacy source-bound `SavedConfig` state; a built-in configuration is a vetted default. Badges (`Built-in` / `Yours` / `Custom (based on X)`) and prose must preserve those distinctions.
-- **"Reusable configuration" is provisional.** Keep it as the public placeholder for `ImportRecipe`, but UX-test the final term before locking it across the product.
+- **Call an `ImportRecipe` a recipe**, whether it is built in or saved by the user. A preset suggests defaults; a saved configuration remembers settings for a particular source.
 - **Query template ≠ query.** A template is what you pick and configure; a query is what exists in your
   vault after you apply one. `browse-queries-modal.ts` and `embed-existing-query-modal.ts` already get
   this right — the picker (`recipe-picker-modal.ts`) has been brought into line.

@@ -155,10 +155,11 @@ where:
 
   {/* Edges drawn as SVG */}
   <svg class="fg-edge-svg" viewBox="0 0 720 420" preserveAspectRatio="xMidYMid meet">
-    {/* MFA-Policy → AC-2 (implements) */}
-    <line class="fg-edge-line" x1="240" y1="290" x2="160" y2="130" />
-    <text class="fg-edge-label" x="175" y="218">implements</text>
-    <text class="fg-edge-badge" x="175" y="232">sufficient: true</text>
+    {/* AC-2 → MFA-Policy (junction-note fields) */}
+    <line class="fg-edge-line" x1="160" y1="130" x2="240" y2="290" />
+    <text class="fg-edge-label" x="100" y="195">has_evidence</text>
+    <text class="fg-edge-badge" x="100" y="209">coverage: partial</text>
+    <text class="fg-edge-badge" x="100" y="223">status: approved</text>
 
     {/* MFA-Policy → T1078 (covers) */}
     <line class="fg-edge-line" x1="320" y1="270" x2="510" y2="130" />
@@ -223,7 +224,7 @@ where:
 | **Edge/Relationship** | Relationship store | Manual references | WikiLink |
 | **Properties** | Property store | JSON fields | YAML frontmatter |
 | **Collection/Table** | Labels | Collections | Folders |
-| **Primary key** | Internal ID | `_id` field | File path |
+| **Primary key** | Internal ID | `_id` field | A path locates a file. Crosswalker identifies a concept by its [CURIE](/concepts/terminology/#curie), a stable ID in frontmatter. |
 | **Foreign key** | Relationship | `$ref` / manual | `[[WikiLink]]` |
 | **Query language** | Cypher | MQL | Bases filters, formulas, and views |
 | **Index** | Native indexes | B-tree indexes | Obsidian cache + folder structure |
@@ -234,25 +235,14 @@ where:
 
 **Denormalization** is the deliberate introduction of redundancy into a data model to optimize read performance at the cost of write complexity.
 
-In Crosswalker's output:
-```yaml
-# Source of truth: the crosswalk link in the note
-nist_csf.maps_to:: [[AC-2]]
-
-# Derived: AC-2.md's backlinks show this note links to it
-# (Obsidian computes this automatically from WikiLinks)
-```
-
-When Crosswalker generates both forward links (note A references note B) and frontmatter properties that duplicate relationship data, it creates a **stored denormalized relationship projection** for quick access. Because the projection is persisted in files, re-import must keep every copy in sync with its authoritative relationship data.
-
-This is the denormalization tax: every re-import must update all copies, or the data becomes inconsistent. See [data model resilience](/crosswalker/agent-context/data-model-resilience/) for strategies.
+In Crosswalker, the [mapping assertion](/concepts/terminology/#mapping-assertion) is the source of truth: a `crosswalk-edge` note or a mapping table row records the two concept IDs and the relationship between them. A wikilink makes a matching note clickable; Obsidian computes the backlink automatically. The [denormalization tax](/agent-context/data-model-resilience/) is keeping stored links in sync with the records they represent.
 
 ## Relationship storage patterns
 
 ### Forward and reverse pointers
 
 In graph databases, edges can be traversed in both directions:
-- **Forward pointer**: Source note links to target (`maps_to:: [[AC-2]]`)
+- **Forward pointer**: Source note links to target (`[[AC-2]]`)
 - **Reverse pointer**: Target note's backlinks show incoming references (Obsidian computes this)
 
 ### Adjacency lists

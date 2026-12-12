@@ -114,10 +114,9 @@ import { Aside } from '@astrojs/starlight/components';
     margin-bottom: 0.7rem;
     border: 1px solid var(--sl-color-gray-5);
     overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
-  .sl-markdown-content .tm-edge-fkey { color: var(--tm-cw); }
-  .sl-markdown-content .tm-edge-fval { color: var(--sl-color-white); font-weight: 600; }
-  .sl-markdown-content .tm-edge-fcomment { color: var(--sl-color-gray-2); font-style: italic; }
   .sl-markdown-content .tm-edge-status {
     font-size: 0.7rem;
     color: var(--sl-color-gray-2);
@@ -175,19 +174,19 @@ Everything maps onto these six native Obsidian structures. The first four are th
 
 The **wikilink** row above is the one that needs unpacking, because a link can mean two quite different things and Crosswalker keeps them apart:
 
-- **Concept ↔ concept** — a **[crosswalk](/crosswalker/concepts/terminology/#core-terms)**: *"these two concepts correspond."* `NIST 800-53/AC-2` ↔ `ISO 27001/A.9.2.1`. Both ends are ontology concepts, so this is the link type every import produces whenever you map one framework or taxonomy onto another.
-- **Your document → a concept** — an **[evidence link](/crosswalker/concepts/terminology/#core-terms)**: *"this note demonstrates that concept, at such-and-such status."* This is **one common use, not the assumed one** — it's what GRC teams reach for (a policy note pointing at the control it satisfies), and the same shape serves any "artefact attests to concept" pattern: a paper citing a method, a dataset backing a claim, a service implementing a spec. If your ontology work never involves attesting to anything, you'll only ever use the first kind.
+- **Concept ↔ concept**: a **[crosswalk](/concepts/terminology/#crosswalk)** says how two concepts correspond. A mapping records a subject, a predicate (the relationship) and an object. The order matters for claims such as “is narrower than.”
+- **Concept → document**: an **[evidence link](/concepts/terminology/#evidence-link)**. You might say “this policy supports AC-2.” The junction note (a note for the link itself) stores it as “AC-2 has evidence: this policy.” The control is the subject and the document is the object. Reversing them gives the control no coverage.
 
-Both have committed architectures. Side by side:
+These examples show [Tier 1 frontmatter](/agent-context/v0-1-schema-spec/) for each kind of note (`spec/tier1.schema.json`). They are not official mappings or assessments:
 
-<div class="tm-edge-figure not-content" role="img" aria-label="Side-by-side comparison of Crosswalker's two edge models: concept-to-concept crosswalks using STRM plus SSSOM, versus document-to-concept evidence links using junction notes with a 13-field schema.">
+<div class="tm-edge-figure not-content" role="img" aria-label="A crosswalk says NIST AC-2 overlaps ISO A.9.2.1. A separate junction note says AC-2 has the MFA policy as partial evidence.">
   <div class="tm-edge-title">The two edge models</div>
   <div class="tm-edge-subtitle">Crosswalker has two kinds of edge. Both have committed architectures; they are never merged into one.</div>
   <div class="tm-edge-grid">
     <div class="tm-edge-card tm-edge-card-crosswalk">
       <span class="tm-edge-badge tm-badge-crosswalk">Crosswalk</span>
       <div class="tm-edge-cardtitle">Concept ↔ Concept</div>
-      <div class="tm-edge-semantic">"These two concepts <em>correspond</em> at such-and-such confidence."</div>
+      <div class="tm-edge-semantic">“These controls <em>overlap</em>.”</div>
       <svg class="tm-edge-diagram" viewBox="0 0 260 90" preserveAspectRatio="xMidYMid meet">
         <circle class="tm-svg-node-cw" cx="50" cy="45" r="26" stroke-width="2" />
         <text class="tm-svg-label" x="50" y="42" font-size="9" text-anchor="middle" font-weight="600">NIST</text>
@@ -196,44 +195,52 @@ Both have committed architectures. Side by side:
         <text class="tm-svg-label" x="210" y="42" font-size="9" text-anchor="middle" font-weight="600">ISO</text>
         <text class="tm-svg-label" x="210" y="53" font-size="9" text-anchor="middle">A.9.2.1</text>
         <line class="tm-svg-edge-cw" x1="78" y1="45" x2="182" y2="45" stroke-width="2" stroke-dasharray="4 3" />
-        <text class="tm-svg-cap-cw" x="130" y="36" font-size="8" text-anchor="middle">subset-of</text>
+        <text class="tm-svg-cap-cw" x="130" y="36" font-size="8" text-anchor="middle">intersects_with</text>
       </svg>
-      <div class="tm-edge-fields">
-<span class="tm-edge-fkey">subject_id</span>: <span class="tm-edge-fval">NIST-800-53/AC-2</span>
-<span class="tm-edge-fkey">predicate_id</span>: <span class="tm-edge-fval">strm:subset-of</span>  <span class="tm-edge-fcomment">← STRM</span>
-<span class="tm-edge-fkey">object_id</span>: <span class="tm-edge-fval">ISO-27001/A.9.2.1</span>
-<span class="tm-edge-fkey">confidence</span>: <span class="tm-edge-fval">0.85</span>  <span class="tm-edge-fcomment">← SSSOM</span>
-<span class="tm-edge-fkey">mapping_justification</span>: <span class="tm-edge-fval">…</span>
-      </div>
+      <div class="tm-edge-fields">{`kind: crosswalk-edge
+curie: sssom:demo-1
+subject_id: nist:AC-2
+predicate_id: intersects_with
+object_id: iso27001:A.9.2.1
+match_type: related
+match_confidence: 0.85
+_crosswalker:
+  spec_version: https://crosswalker.dev/spec/tier1.schema.json
+  source_ref: {file: mappings.tsv}
+  produced_at: "2026-12-01T12:00:00Z"`}</div>
       <div class="tm-edge-status">
-        <strong>Committed:</strong> <a href="/crosswalker/reference/registry/strm/">STRM</a>'s 5-relationship vocabulary in the <code>predicate_id</code> slot + the <a href="/crosswalker/reference/registry/sssom/">SSSOM</a> metadata envelope. <a href="/crosswalker/reference/registry/skos/">SKOS</a> rejected as base — <a href="/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish">04-10 synthesis</a>.
+        <strong>Crosswalk edge:</strong> <code>predicate_id</code> names the relationship, here an overlap from <a href="/reference/registry/strm/">STRM</a>. The <a href="/reference/registry/sssom/">match fields</a> describe the mapping, not evidence coverage.
       </div>
     </div>
     <div class="tm-edge-card tm-edge-card-evidence">
       <span class="tm-edge-badge tm-badge-evidence">Evidence link</span>
-      <div class="tm-edge-cardtitle">Document → Concept</div>
-      <div class="tm-edge-semantic">"This document <em>attests to</em> this concept at such-and-such status." (GRC reading: a policy implements a control.)</div>
+      <div class="tm-edge-cardtitle">Concept → Document</div>
+      <div class="tm-edge-semantic">“The MFA policy <em>partly supports</em> AC-2.”</div>
       <svg class="tm-edge-diagram" viewBox="0 0 260 90" preserveAspectRatio="xMidYMid meet">
-        <rect class="tm-svg-node-ev" x="16" y="22" width="68" height="46" rx="4" stroke-width="2" />
-        <text class="tm-svg-label" x="50" y="42" font-size="9" text-anchor="middle" font-weight="600">MFA</text>
-        <text class="tm-svg-label" x="50" y="53" font-size="9" text-anchor="middle">Policy.md</text>
-        <circle class="tm-svg-node-cw" cx="210" cy="45" r="26" stroke-width="2" />
-        <text class="tm-svg-label" x="210" y="42" font-size="9" text-anchor="middle" font-weight="600">NIST</text>
-        <text class="tm-svg-label" x="210" y="53" font-size="9" text-anchor="middle">AC-2</text>
-        <line class="tm-svg-edge-ev" x1="88" y1="45" x2="178" y2="45" stroke-width="2" />
-        <polygon class="tm-svg-cap-ev" points="178,42 184,45 178,48" />
-        <text class="tm-svg-cap-ev" x="133" y="36" font-size="8" text-anchor="middle">implements</text>
+        <circle class="tm-svg-node-cw" cx="50" cy="45" r="26" stroke-width="2" />
+        <text class="tm-svg-label" x="50" y="42" font-size="9" text-anchor="middle" font-weight="600">NIST</text>
+        <text class="tm-svg-label" x="50" y="53" font-size="9" text-anchor="middle">AC-2</text>
+        <rect class="tm-svg-node-ev" x="176" y="22" width="68" height="46" rx="4" stroke-width="2" />
+        <text class="tm-svg-label" x="210" y="42" font-size="9" text-anchor="middle" font-weight="600">MFA</text>
+        <text class="tm-svg-label" x="210" y="53" font-size="9" text-anchor="middle">Policy.md</text>
+        <line class="tm-svg-edge-ev" x1="78" y1="45" x2="168" y2="45" stroke-width="2" />
+        <polygon class="tm-svg-cap-ev" points="168,42 174,45 168,48" />
+        <text class="tm-svg-cap-ev" x="126" y="36" font-size="8" text-anchor="middle">has_evidence</text>
       </svg>
-      <div class="tm-edge-fields">
-<span class="tm-edge-fkey">link_type</span>: <span class="tm-edge-fval">evidence-control</span>
-<span class="tm-edge-fkey">evidence</span>: <span class="tm-edge-fval">"[[MFA-Policy]]"</span>
-<span class="tm-edge-fkey">control</span>: <span class="tm-edge-fval">"[[NIST--AC-2]]"</span>
-<span class="tm-edge-fkey">status</span>: <span class="tm-edge-fval">implemented</span>  <span class="tm-edge-fcomment">← OSCAL</span>
-<span class="tm-edge-fkey">reviewer</span>: <span class="tm-edge-fval">"[[Jane-Auditor]]"</span>
-<span class="tm-edge-fcomment"># + 8 more fields</span>
-      </div>
+      <div class="tm-edge-fields">{`kind: junction-note
+curie: evidence:demo-1
+subject: "[[AC-2]]"
+subject_curie: nist:AC-2
+predicate: has_evidence
+object: "[[MFA Policy]]"
+coverage: partial
+status: approved
+_crosswalker:
+  spec_version: https://crosswalker.dev/spec/tier1.schema.json
+  source_ref: {file: evidence.csv}
+  produced_at: "2026-12-01T12:00:00Z"`}</div>
       <div class="tm-edge-status">
-        <strong>Committed:</strong> <a href="/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/">junction notes</a> — one markdown file per edge, 13-field flat YAML isomorphic to <a href="/crosswalker/reference/registry/oscal/">OSCAL</a>'s <code>by-component</code>. Brief: <a href="/crosswalker/agent-context/zz-challenges/archive/07-link-metadata-edge-model/">Challenge 07</a>.
+        <strong>Junction note:</strong> <code>status</code> records review of the <a href="/concepts/terminology/#evidence-link">link</a>. Here the reviewer approved a claim of <em>partial</em> coverage, not full implementation.
       </div>
     </div>
   </div>
@@ -243,7 +250,7 @@ Both have committed architectures. Side by side:
   </div>
 </div>
 
-Both are **[typed links](/crosswalker/concepts/terminology/#core-terms)** — the umbrella term. Crosswalks land through the reserved `wikilink` / `graph_edges` grammar (see [what's wired vs. reserved](#whats-wired-vs-reserved) below); evidence links are authored by you, in your own notes, and never overwritten by a re-import.
+Both are **[typed links](/concepts/terminology/#core-terms)**, relationships that carry metadata. A [recipe](/concepts/terminology/#import-recipe) can turn a column of references into `crosswalk-edge` notes with `target.crosswalks`. Importing a mapping file can also write these notes, or store the mappings in a table. Neither route depends on `graph_edges`.
 
 ## The conventions — source row to note on disk
 
@@ -267,12 +274,13 @@ The grammar is fully specified; only part is wired in v0.1. The line matters —
 | template filters (source: `src/render/template.ts` `FILTERS`) | ✅ wired | — |
 | `managed` / `user_preserve` frontmatter | ✅ wired | — |
 | `tag` / `wikilink` as layout mechanisms | 📐 schema-reserved | **v0.2** |
-| `graph_edges` (concept ↔ concept links) | 📐 schema-reserved | **v0.2** |
-| body templates (note body recipe-driven) | ⛔ not yet | later |
+| `target.graph_edges` (named relationships in concept frontmatter) | 📐 schema-reserved | **v0.2** |
+| `target.crosswalks` | ✅ wired | Writes separate crosswalk notes from reference columns |
+| Body templates (`target.also_emit.body`) | ✅ wired | Renders recipe content in managed sections of the note |
 | identity normalization (`AC-01` vs `AC-1`, reserved chars) | 🟡 named, undecided | front-end work |
-| front-end ETL (raw xlsx → rows) | 🛠️ hand-wired per source | tooling/doc gap |
+| Workbook parsing (XLSX → rows) | ✅ wired | The wizard’s workbook reader uses the selected sheet and header row |
 
-So the "morph onto wikilinks" you'd expect for crosswalk navigation is the **reserved `wikilink` / `graph_edges`** part of the grammar — designed, not yet built. (It's why crosswalk-edge CURIEs don't yet click through to their concept notes.)
+**Crosswalk navigation works independently of layout.** When writing a crosswalk note, Crosswalker looks up each [endpoint](/concepts/terminology/#endpoint) by its [CURIE](/concepts/terminology/#curie) (stable ID). A unique match gets a clickable wikilink in `subject_note` or `object_note` and in the note body. If the ID is missing from the vault or matches multiple notes, Crosswalker keeps the ID, shows it as text instead of guessing a link, and reports the unresolved endpoint.
 
 ## Readable names are recipe templates
 

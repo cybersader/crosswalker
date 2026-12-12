@@ -122,8 +122,8 @@ The bundled engine doesn't validate the input against a "Tier 0.5 schema" becaus
 // The engine consumes this:
 interface RowSource {
     columns: string[];                              // header — column names referenced by recipe
-    rows: Iterable<Row> | AsyncIterable<Row>;       // the records
-    rowCount?: number;                              // optional; -1 or omitted if streaming
+    rows: Row[] | AsyncIterable<Row>;               // the records
+    rowCount: number;                               // -1 if unknown
 }
 
 interface Row {
