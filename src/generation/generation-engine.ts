@@ -1025,6 +1025,14 @@ export async function generateNotes(
 							return;
 						}
 					}
+					// Identity before path: a different concept at this address is never
+					// merged into. The one exception is the implied-concept takeover decided
+					// above, and only while the row has no note of its own elsewhere in the
+					// set: if it does, the implied note here was moved, not left waiting.
+					if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+						result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
+						return;
+					}
 
 					emittedPaths.add(noteData.path);
 
@@ -1758,13 +1766,15 @@ function duplicateHubCurieMessage(curie: string, hubPath: string, first: Produce
  *                   it is unknown, so nothing may be claimed about it and the
  *                   only honest instruction is "fix this note, then import again".
  */
-export type AddressRefusalReason = 'foreign-set' | 'not-crosswalker' | 'unstamped' | 'unreadable';
+export type AddressRefusalReason = 'foreign-set' | 'not-crosswalker' | 'unstamped' | 'unreadable' | 'identity-mismatch';
 
 export interface AddressRefusal {
 	reason: AddressRefusalReason;
 	path: string;
 	/** The owning set, for `foreign-set` only. Never fabricated for the others. */
 	setId: string | null;
+	/** For `identity-mismatch` only: the note at `path` records another identity of this set. */
+	mismatch?: IdentityMismatch;
 }
 
 /**
@@ -1819,6 +1829,7 @@ export function addressRefusal(
  * "something is in the way" is not something a user can act on.
  */
 export function crossSetAddressMessage(refusal: AddressRefusal): string {
+	if (refusal.reason === 'identity-mismatch' && refusal.mismatch) return identityMismatchMessage(refusal.mismatch);
 	if (refusal.reason === 'unreadable') {
 		// AM-19. Names the ONE thing that is actually known, and asks for the one
 		// action that fixes it. It must never say the note is not Crosswalker's
@@ -1837,6 +1848,36 @@ export function crossSetAddressMessage(refusal: AddressRefusal): string {
 	}
 	return `Address collision: a note that is not Crosswalker's sits at ${refusal.path}. `
 		+ 'Nothing was written for it. Move or rename that note, or choose a different destination folder for this import.';
+}
+
+/**
+ * A note of this set sits at a row's rendered address but records a different
+ * concept. `ownPath` is where the row's own note sits by identity, or null when
+ * the set holds no note for it.
+ */
+export interface IdentityMismatch {
+	path: string;
+	occupantCurie: string;
+	curie: string;
+	ownPath: string | null;
+}
+
+/**
+ * The error a write refused for an identity mismatch reports. States the fact
+ * (both notes, both identities) and the action, without asserting a cause: the
+ * user may have renamed the notes, or the source may have exchanged two titles.
+ * Nothing is merged, moved or restamped, because no automatic resolution is
+ * provably safe for the user's content.
+ */
+export function identityMismatchMessage(mismatch: IdentityMismatch): string {
+	const { path, occupantCurie, curie, ownPath } = mismatch;
+	const fact = `The note at ${path} records ${occupantCurie}, but this import writes ${curie} at that address`;
+	if (ownPath) {
+		return `${fact}, and ${curie} is recorded by the note at ${ownPath}. Nothing was written to either note. `
+			+ `Move the note that records ${occupantCurie} out of the way, move the note that records ${curie} to ${path}, then refresh.`;
+	}
+	return `${fact}. Nothing was written to it. `
+		+ `Move the note that records ${occupantCurie} out of the way, then refresh to create ${curie} at ${path}.`;
 }
 
 /**
@@ -1894,7 +1935,7 @@ export function resolveWriteTarget(
 	vaultWideIndex?: IdentityIndex,
 	ownedSetId?: string,
 	adoptInPlace?: TFile,
-): { existingFile: TFile | null; writePath: string; moveFrom?: string; refusal?: AddressRefusal } {
+): { existingFile: TFile | null; writePath: string; moveFrom?: string; refusal?: AddressRefusal; identityMismatch?: IdentityMismatch } {
 	// The pair lookup has already established that this is the one legacy xwalk
 	// assertion being refreshed. Its recorded address and curie are facts, so keep
 	// both rather than routing it through generic move/address adoption.
@@ -1907,6 +1948,25 @@ export function resolveWriteTarget(
 		// into, moved, or restamped.
 		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null);
 		if (refusal) return { existingFile: null, writePath: siblingPath, refusal };
+		// Identity before path. A note of this set at the rendered address is this
+		// row's note only if it records this row's curie. One that records a
+		// DIFFERENT curie is another concept (renamed, swapped, or left behind by a
+		// concept the source dropped): merging into it would hand this concept that
+		// note's user properties and prose. Reported to the caller rather than
+		// refused here, because the one legitimate cross-curie adoption (a row taking
+		// over an implied concept at its address) is decided from the note's
+		// properties at the call site. A note recording no curie keeps the old
+		// address-only behaviour: there is no identity to contradict.
+		const stamp = vaultWideIndex?.provenanceAt(direct.path);
+		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
+		if (occupantCurie && occupantCurie !== curie) {
+			const own = ownedIndex?.get(curie) ?? null;
+			return {
+				existingFile: direct,
+				writePath: siblingPath,
+				identityMismatch: { path: direct.path, occupantCurie, curie, ownPath: own && own.path !== direct.path ? own.path : null },
+			};
+		}
 		return { existingFile: direct, writePath: siblingPath };
 	}
 
@@ -3827,6 +3887,11 @@ export async function generateFromRecipe(
 					return;
 				}
 			}
+			// Identity before path: same rule as generateNotes.
+			if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+				result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
+				return;
+			}
 
 			emittedPaths.add(fullPath);
 
@@ -4325,6 +4390,14 @@ function resolveHubTarget(
 	producedThisRun?: ReadonlySet<string>,
 	/** AM-33 step 3: this hub's layout values, and the owned hubs that record theirs. */
 	byValues?: { levelValues?: LayoutValue[]; index?: OwnedHubValueIndex },
+	/**
+	 * Refuse a note at the address that records another identity. Set by the
+	 * implied concept writer, which has no later check of its own. The level hub
+	 * and home note writers leave it off: they read the occupant's properties
+	 * after resolution and answer an implied note or a recorded home identity with
+	 * their own messages (AM-77).
+	 */
+	refuseOtherIdentity = false,
 ): { existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; refusal?: AddressRefusal } {
 	// AM-12: the OWNED index. A hub held by another set is refused by the caller
 	// before this runs, so anything found here belongs to the set being written.
@@ -4378,6 +4451,21 @@ function resolveHubTarget(
 	if (direct instanceof TFile) {
 		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null, producedThisRun);
 		if (refusal) return { existingFile: null, writePath: desiredPath, refusal };
+		// Identity before path, as for rows, when the caller asks for it. Every identity route above missed, so a
+		// note here that records a curie other than this hub's (or one of its legacy
+		// forms) is a different concept, not this hub. Adopting it would restamp it
+		// as the hub and carry its user content along. A note this run produced is
+		// excluded: the index predates it.
+		const stamp = producedThisRun?.has(direct.path) ? null : vaultWideIndex?.provenanceAt(direct.path);
+		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
+		if (refuseOtherIdentity && curie && occupantCurie && occupantCurie !== curie && !(legacyCuries ?? []).includes(occupantCurie)) {
+			return {
+				existingFile: null,
+				writePath: desiredPath,
+				refusal: { reason: 'identity-mismatch', path: direct.path, setId: null,
+					mismatch: { path: direct.path, occupantCurie, curie, ownPath: null } },
+			};
+		}
 		return { existingFile: direct, writePath: desiredPath };
 	}
 	return { existingFile: null, writePath: desiredPath };
@@ -5889,7 +5977,7 @@ async function applyEnrichment(
 		}
 		const target = resolveHubTarget(app, fullPath, curie, note.legacyCuries,
 			indexes?.owned, indexes?.vaultWide, importSet.id, producedThisRun,
-			{ levelValues: note.levelValues, index: hubValueIndex });
+			{ levelValues: note.levelValues, index: hubValueIndex }, true);
 		if (target.refusal) {
 			reportAddressRefusal(result, debug, target.refusal, 0, curie);
 			continue;
@@ -6049,6 +6137,20 @@ async function applyEnrichment(
 					result.warnings.push({ row: 0, message });
 					deviationsSeen.add(message);
 				}
+				continue;
+			}
+			// Identity before path. Every identity route missed and the note at this
+			// address records a different concept: a concept note, not a hub (a hub or
+			// facet hub of any form, or a note this run already wrote or relocated here
+			// (AM-20), is adopted as before). Taking it over would restamp it as
+			// the hub and keep that concept's user content on it.
+			const recorded = typeof existingFrontmatter.curie === 'string' ? existingFrontmatter.curie.trim() : '';
+			if (hubCurie && recorded && recorded !== hubCurie && !target.moveFrom && !target.adoptedAlias
+				&& existingFrontmatter.kind !== 'hub' && existingFrontmatter.kind !== 'facet'
+				&& !producedThisRun.has(target.existingFile.path) && !(hub.legacyCuries ?? []).includes(recorded)) {
+				result.errors.push({ row: 0, message: identityMismatchMessage({
+					path: target.existingFile.path, occupantCurie: recorded, curie: hubCurie, ownPath: null,
+				}) });
 				continue;
 			}
 		}

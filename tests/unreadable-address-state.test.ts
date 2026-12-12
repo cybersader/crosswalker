@@ -124,8 +124,8 @@ describe('what the index says about the note at an address', () => {
 		files.set('Notes/Mine.md', note('title: My own note'));
 		files.set('Notes/Plain.md', 'No properties at all.\n');
 		const index = await buildIdentityIndex(app);
-		expect(index.provenanceAt('Frameworks/Owned.md')).toEqual({ importSetId: 'iset-aaaaaa' });
-		expect(index.provenanceAt('Frameworks/Unstamped.md')).toEqual({ importSetId: null });
+		expect(index.provenanceAt('Frameworks/Owned.md')).toEqual({ importSetId: 'iset-aaaaaa', curie: 'nist:AC-4' });
+		expect(index.provenanceAt('Frameworks/Unstamped.md')).toEqual({ importSetId: null, curie: 'nist:AC-5' });
 		// Not Crosswalker's, and a plain note with no properties at all: both null,
 		// which is the answer that legitimately means "not ours".
 		expect(index.provenanceAt('Notes/Mine.md')).toBeNull();
