@@ -1033,6 +1033,18 @@ describe('conversion target preservation and complete preparation', () => {
   expect(vault.written).toEqual(before); expect(vault.trashed.size).toBe(0); expect(markerOn(vault, id)).toBeUndefined();
  });
 
+ it('refuses a swapped target note by naming both identities, before any mutation', async () => {
+  const vault = makeVault(); const id = await interrupted(vault, 'table', 'writing');
+  const [first, second] = vault.notes();
+  const firstCurie = String(vault.frontmatterOf(first)!.curie); const secondCurie = String(vault.frontmatterOf(second)!.curie);
+  const text = vault.written.get(first)!; vault.written.set(first, vault.written.get(second)!); vault.written.set(second, text);
+  const before = new Map(vault.written);
+  const result = await resumeConversion(vault.app, {}, markerOn(vault, id)!);
+  expect(result.ok).toBe(false);
+  expect(result.reason).toContain(`The note at ${first} records ${secondCurie}, but this import writes ${firstCurie} at that address, and ${firstCurie} is recorded by the note at ${second}.`);
+  expect(result.reason).not.toContain('..');
+  expect(vault.written).toEqual(before); expect(vault.trashed.size).toBe(0);
+ });
  it('rechecks targets inside the actual engine before creating a missing note', async () => {
   const vault = makeVault(); const id = await interrupted(vault, 'table', 'writing');
   const removed = vault.notes()[1]; vault.written.delete(removed);

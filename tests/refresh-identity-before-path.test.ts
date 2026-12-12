@@ -20,6 +20,7 @@ import { TFile, TFolder } from 'obsidian';
 import { generateFromRecipe, generateNotes } from '../src/generation/generation-engine';
 import type { GenerationResult } from '../src/generation/generation-engine';
 import type { Recipe } from '../src/render';
+import type { ImportSetOption } from '../src/generation/import-set';
 import type { ImportRecipe, ParsedData } from '../src/types/config';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -105,19 +106,30 @@ function parsed(rows: Row[] = ROWS): ParsedData {
 
 type Entry = 'wizard' | 'recipe';
 
-async function run(app: any, entry: Entry, rows: Row[] = ROWS, overwriteMode: 'replace' | 'skip' | 'error' = 'replace'): Promise<GenerationResult> {
+async function run(
+	app: any,
+	entry: Entry,
+	rows: Row[] = ROWS,
+	overwriteMode: 'replace' | 'skip' | 'error' = 'replace',
+	importSet: ImportSetOption = SET,
+	fileTemplate = '{id}.md',
+): Promise<GenerationResult> {
+	const recipe: Recipe = { ...RECIPE, target: { ...RECIPE.target, layout: [{ ...RECIPE.target.layout[0], template: fileTemplate }] } };
 	if (entry === 'wizard') {
-		return generateNotes(app, parsed(rows), WIZARD_CONFIG, {
+		return generateNotes(app, parsed(rows), {
+			...WIZARD_CONFIG,
+			mapping: { ...WIZARD_CONFIG.mapping!, filename: { template: fileTemplate, sanitize: true } },
+		}, {
 			basePath: BASE,
-			importSet: SET,
+			importSet,
 			overwriteMode,
 			createFolders: true,
-			recipeOverride: RECIPE,
+			recipeOverride: recipe,
 		});
 	}
-	return generateFromRecipe(app, parsed(rows), RECIPE, {
+	return generateFromRecipe(app, parsed(rows), recipe, {
 		basePath: BASE,
-		importSet: SET,
+		importSet,
 		overwriteMode,
 		createFolders: true,
 		curiePrefix: 'policy',
@@ -203,8 +215,7 @@ describe.each(ENTRIES)('refresh resolves a note by identity before its path (%s 
 
 		expect(result.errors).toHaveLength(1);
 		expect(result.errors[0].row).toBe(1);
-		expect(result.errors[0].message).toContain(`${AC1} records policy:AC-2, not policy:AC-1`);
-		expect(result.errors[0].message).toContain('Rename or move that note');
+		expect(result.errors[0].message).toBe(`The note at ${AC1} records policy:AC-2, but this import writes policy:AC-1 at that address. Nothing was written to it. Move the note that records policy:AC-2 out of the way, then refresh to create policy:AC-1 at ${AC1}.`);
 		// Row AC-2 finds its own note by identity and moves it back, keeping its content.
 		expect(result.moved).toEqual([{ curie: 'policy:AC-2', from: AC1, to: AC2 }]);
 		expect(files.has(AC1)).toBe(false);
@@ -229,7 +240,7 @@ describe.each(ENTRIES)('refresh resolves a note by identity before its path (%s 
 		expect(files).toEqual(before);
 		expect(renameFile).not.toHaveBeenCalled();
 		expect(result.errors).toHaveLength(1);
-		expect(result.errors[0].message).toContain(`${AC1} records policy:AC-2, not policy:AC-1, and policy:AC-1 is recorded by ${AC2}`);
+		expect(result.errors[0].message).toContain(`The note at ${AC1} records policy:AC-2, but this import writes policy:AC-1 at that address, and policy:AC-1 is recorded by the note at ${AC2}.`);
 		// A refused run reports no orphan list rather than a partial one.
 		expect(result.orphansChecked).toBe(false);
 		expectAssessmentsFollowIdentity(files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
@@ -296,6 +307,111 @@ describe.each(ENTRIES)('refresh resolves a note by identity before its path (%s 
 		const result = await run(app, entry, [...ROWS, { id: 'AC-3', title: 'Information flow' }]);
 
 		expect(files.get(AC3)).toBe(before);
-		expect(result.errors.some((e) => e.message.includes(`${AC3} records policy:AC-2, not policy:AC-3`))).toBe(true);
+		expect(result.errors.some((e) => e.message.includes(`The note at ${AC3} records policy:AC-2, but this import writes policy:AC-3 at that address`))).toBe(true);
+	});
+
+	it('Stop on conflict reports a swapped row as an identity mismatch (pinned current outcome)', async () => {
+		const { app, files } = await seed(entry);
+		swap(files, AC1, AC2);
+		const before = new Map(files);
+
+		const result = await run(app, entry, ROWS, 'error');
+
+		expect(files).toEqual(before);
+		expect(result.errors).toHaveLength(2);
+		for (const error of result.errors) expect(error.message).toMatch(/^The note at .* records policy:AC-\d, but this import writes policy:AC-\d at that address/);
+		expect(result.errors.some((error) => error.message.startsWith('File already exists'))).toBe(false);
+		// Per-row errors leave the run-level flag as each path already sets it:
+		// the wizard path leaves it true, the recipe path sets it false.
+		expect(result.success).toBe(entry === 'recipe' ? false : true);
+	});
+
+	it('a layout shift chain converges over two refreshes, every assessment staying with its control', async () => {
+		// Titles drive file names. A's new name is B's old name, and B moves too.
+		const vault = makeApp();
+		const original: Row[] = [{ id: 'AC-1', title: 'One' }, { id: 'AC-2', title: 'Two' }];
+		const shifted: Row[] = [{ id: 'AC-1', title: 'Two' }, { id: 'AC-2', title: 'Three' }];
+		// A minted set pins the declared-facts rule, so identity comes from the id
+		// column and not from the title-derived file name (that is the legacy rule).
+		const first = await run(vault.app, entry, original, 'replace', 'new', '{title}.md');
+		expect(first.errors).toEqual([]);
+		const minted: ImportSetOption = { id: first.importSetId! };
+		const [one, two, three] = ['One', 'Two', 'Three'].map((t) => `${BASE}/${t}.md`);
+		expect(fm(vault.files, one).curie).toBe('policy:AC-1');
+		expect(fm(vault.files, two).curie).toBe('policy:AC-2');
+		assess(vault.files, one, 'met');
+		assess(vault.files, two, 'not met');
+
+		const firstRefresh = await run(vault.app, entry, shifted, 'replace', minted, '{title}.md');
+		expect(firstRefresh.errors).toHaveLength(1);
+		expect(firstRefresh.errors[0].message).toContain(`The note at ${two} records policy:AC-2, but this import writes policy:AC-1 at that address, and policy:AC-1 is recorded by the note at ${one}.`);
+		expect(firstRefresh.moved).toEqual([{ curie: 'policy:AC-2', from: two, to: three }]);
+		expectAssessmentsFollowIdentity(vault.files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
+
+		const secondRefresh = await run(vault.app, entry, shifted, 'replace', minted, '{title}.md');
+		expect(secondRefresh.errors).toEqual([]);
+		expect(secondRefresh.moved).toEqual([{ curie: 'policy:AC-1', from: one, to: two }]);
+		expect([...vault.files.keys()].sort()).toEqual([three, two].sort());
+		expect(fm(vault.files, two).curie).toBe('policy:AC-1');
+		expect(fm(vault.files, three).curie).toBe('policy:AC-2');
+		expectAssessmentsFollowIdentity(vault.files, { 'policy:AC-1': 'met', 'policy:AC-2': 'not met' });
+	});
+
+	it('a title swap in the source is refused on every run and changes nothing', async () => {
+		const vault = makeApp();
+		const original: Row[] = [{ id: 'AC-1', title: 'One' }, { id: 'AC-2', title: 'Two' }];
+		const rotated: Row[] = [{ id: 'AC-1', title: 'Two' }, { id: 'AC-2', title: 'One' }];
+		const first = await run(vault.app, entry, original, 'replace', 'new', '{title}.md');
+		expect(first.errors).toEqual([]);
+		const minted: ImportSetOption = { id: first.importSetId! };
+		const [one, two] = ['One', 'Two'].map((t) => `${BASE}/${t}.md`);
+		assess(vault.files, one, 'met');
+		assess(vault.files, two, 'not met');
+		const before = new Map(vault.files);
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const result = await run(vault.app, entry, rotated, 'replace', minted, '{title}.md');
+			expect(vault.files).toEqual(before);
+			expect(result.errors.map((e) => e.message).sort()).toEqual([
+				`The note at ${one} records policy:AC-1, but this import writes policy:AC-2 at that address, and policy:AC-2 is recorded by the note at ${two}. Nothing was written to either note. Move the note that records policy:AC-1 out of the way, move the note that records policy:AC-2 to ${one}, then refresh.`,
+				`The note at ${two} records policy:AC-2, but this import writes policy:AC-1 at that address, and policy:AC-1 is recorded by the note at ${one}. Nothing was written to either note. Move the note that records policy:AC-2 out of the way, move the note that records policy:AC-1 to ${two}, then refresh.`,
+			]);
+		}
+	});
+
+	it('a set-qualified set refreshes with no false mismatch', async () => {
+		const vault = makeApp();
+		const first = await run(vault.app, entry, ROWS, 'replace', 'new-set-qualified');
+		expect(first.errors).toEqual([]);
+		const block = fm(vault.files, AC1)._crosswalker.import_set;
+		expect(block.scheme).toBe('set-qualified-v1');
+		// The recipe path here passes an explicit curie prefix, which wins over the
+		// set qualification; the wizard path shows the qualified prefix.
+		if (entry === 'wizard') expect(fm(vault.files, AC1).curie).toContain(block.id);
+		assess(vault.files, AC1, 'met');
+		const before = new Map(vault.files);
+
+		const again = await run(vault.app, entry, ROWS, 'replace', { id: block.id, scheme: block.scheme });
+
+		expect(again.errors).toEqual([]);
+		expect(again.updated).toEqual([]);
+		expect(vault.files).toEqual(before);
+	});
+
+	it('a legacy filename-stem-v1 set refreshes with no false mismatch', async () => {
+		// An explicit set id on an empty vault carries no derivation pin, which is
+		// the legacy rule (AM-27). The wizard path then derives each curie from the
+		// filename stem.
+		const vault = makeApp();
+		const first = await run(vault.app, entry, ROWS);
+		expect(first.errors).toEqual([]);
+		expect(fm(vault.files, AC1)._crosswalker.import_set.derivation).toBeUndefined();
+		assess(vault.files, AC1, 'met');
+		const before = new Map(vault.files);
+
+		const again = await run(vault.app, entry, ROWS);
+
+		expect(again.errors).toEqual([]);
+		expect(vault.files).toEqual(before);
 	});
 });
