@@ -59,6 +59,14 @@ Read each result under **Verification verdicts** separately:
 | **Signature valid** | The supplied public key verifies the signature on the manifest. This checks the inventory document, not the files themselves. |
 | **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature always shows **No (unknown)** for trust. If the key is not on your list, it shows **No (untrusted)**. |
 
+Each result reads **Yes** or **No** followed by a status word in brackets (source: `src/audit/package/verifier.ts`, `src/audit/ui/package-inspector-modal.ts`):
+
+| Result | Wording you may see | Meaning |
+|---|---|---|
+| **Inventory intact** | **Yes (intact)**, **No (corrupted)** | Corrupted means a listed file is missing or changed, or an unlisted file is present. |
+| **Signature valid** | **Yes (valid)**, **No (unsigned)**, **No (invalid)**, **No (unsupported)** | Unsigned is normal for a package made without signing. It is not a failure, but nothing identifies who made the package. |
+| **Signer trusted** | **Yes (trusted)**, **No (untrusted)**, **No (unknown)**, **No (not_applicable)** | The screen shows `not_applicable` exactly like that for an unsigned package, where there is no signer to trust. |
+
 Changing even one byte in a packaged note without updating the manifest fails **Inventory intact** even if the manifest's signature still verifies. **Do not rely on or redistribute a package that fails the inventory check.** Ask the sender for a fresh copy.
 
 Use **Export manifest JSON** or **Copy manifest JSON** to keep the complete inventory, including files beyond the on-screen list.
