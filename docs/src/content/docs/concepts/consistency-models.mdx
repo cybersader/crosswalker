@@ -270,57 +270,45 @@ The alternative to ACID for distributed systems:
 |----------|-----------|------------------------|
 | **Basically Available** | System is always usable | Vault is always readable/editable, even during imports |
 | **Soft state** | State may change without input | Obsidian cache updates, sync propagates changes asynchronously |
-| **Eventually consistent** | Given enough time, all copies converge | After re-import, all files reflect the new framework version |
+| **Eventually consistent** | Given enough time, all copies converge | A source update does not automatically change the vault |
 
-Crosswalker operates under **manual eventual consistency** — convergence requires explicit action (running the import), not automatic propagation:
+The wizard defaults to a **new [import set](/crosswalker/concepts/terminology/#import-set)** (the notes one import owns). To update existing notes, explicitly choose the set to refresh. Crosswalker matches each note by its [CURIE](/crosswalker/concepts/terminology/#curie), a stable concept identifier, not its file path.
 
-```
-Framework updated → User triggers re-import → Files updated → Consistency achieved
-                          ↑
-                  (Manual trigger, not automatic)
-```
+After a complete, error-free refresh, Crosswalker reports notes whose identities the source no longer produces as **orphans**. It does not delete them. See [how refresh matches notes](/crosswalker/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/).
 
 ## CouchDB MVCC analogy
 
 **Multi-Version Concurrency Control (MVCC)**: Maintaining multiple versions of data to handle concurrent access without locking.
 
-CouchDB's approach maps well to Crosswalker's version-tagged imports:
+The analogy is limited: Crosswalker tracks a note's source, not a chain of document revisions.
 
 | CouchDB | Crosswalker |
 |---------|-------------|
-| Document revision (`_rev: "3-a7b2f9c1"`) | `_crosswalker.source_hash` on each note |
-| Conflict detection (divergent revisions) | Re-import detects changed vs. unchanged notes |
-| Conflict resolution (user picks winner) | User chooses overwrite vs. keep vs. merge |
-| Eventual consistency via replication | Re-import propagates framework changes |
+| Document revision (`_rev: "3-a7b2f9c1"`) | `_crosswalker.source_ref.source_hash` fingerprints the whole source file, not an individual note |
+| Conflict detection (divergent revisions) | Crosswalker checks which set owns an existing identity |
+| Conflict resolution (user picks winner) | Choose **Skip existing**, **Replace existing** or **Stop on conflict** |
+| Eventual consistency via replication | Only an explicit refresh targets an existing set |
 
-The key insight: **version-tagged folders** (importing NIST 800-53 Rev 5 alongside Rev 4) is essentially MVCC at the folder level — multiple versions coexist until the user is ready to migrate.
+To keep one release alongside another, import it as a separate set. The set ID, not a version in a folder name, establishes ownership.
 
 ## Event sourcing pattern
 
 **Event sourcing** stores state changes as an immutable sequence of events, reconstructing current state by replaying them.
 
-Applied to Crosswalker's `_crosswalker` metadata:
+Crosswalker's [provenance block](/crosswalker/development/emit-tier-1/) records where a note came from, not its full change history. The optional `execution_id` links it to the [Execution Record](/crosswalker/concepts/terminology/#execution-record) for the run that wrote or last updated it:
 
 ```yaml
-# Minimal (current): just the latest state
 _crosswalker:
-  source_file: nist-800-53.csv
-  import_date: 2026-04-02
-  framework_version: "Rev 5"
-
-# Event-sourced (future): full change history
-_crosswalker:
-  history:
-    - event: imported
-      date: 2026-04-02
-      source: nist-800-53-rev5.csv
-    - event: re-imported
-      date: 2026-10-15
-      source: nist-800-53-rev5-update1.csv
-      changes: [description_updated, related_controls_added]
+  spec_version: "https://crosswalker.dev/spec/tier1.schema.json"
+  source_ref:
+    file: nist-800-53.csv
+    version: "Rev 5"
+    source_hash: sha256-ab305f410b6db5b87fd4a333b5e66ec00d95225ec2d83f460b7d980698bde03e
+  produced_at: "2026-12-12T12:00:00Z"
+  execution_id: exec-a7b2f9c1
 ```
 
-This enables point-in-time queries ("what did this control look like when we imported it?") and rollback ("revert to the pre-update state"). See [ontology evolution](/crosswalker/concepts/ontology-evolution/) for the temporal modeling foundations.
+This block alone cannot reconstruct a previous version of the note or roll back an update. See [ontology evolution](/crosswalker/concepts/ontology-evolution/) for the temporal modeling foundations.
 
 ## Implications for Crosswalker design
 
@@ -328,7 +316,7 @@ This enables point-in-time queries ("what did this control look like when we imp
 2. **Expect partial failures**: If an import crashes at note 347 of 1000, the next run should detect and resume
 3. **Track provenance**: `_crosswalker` metadata is the compensation for lacking ACID — it tells you what state you're in
 4. **Version, don't overwrite**: [SCD Type 2](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions) (keep history) is safer than Type 1 (overwrite) because it preserves the ability to diff and rollback
-5. **Use Bases for detection**: [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) can surface notes with stale `import_date` or missing `source_hash` — lazy consistency checking via tabular views
+5. **Check for stale imports**: Compare `_crosswalker.produced_at` (when the note was written) and `_crosswalker.source_ref.source_hash` (when present) with the expected run and source file. A timestamp alone does not prove the source changed.
 
 ## The replay promise
 
@@ -336,11 +324,12 @@ Idempotency above is a design goal. For running a saved [recipe](/crosswalker/co
 
 **Running the same recipe on the same source file into the same import set leaves every note's managed content unchanged.**
 
-*Managed content* means what Crosswalker owns in a note: every frontmatter property it writes and the text inside each managed body region (between `<!-- crosswalker:NAME:start -->` and its `:end` marker). The comparison leaves out exactly the things a re-run is allowed to change:
+*Managed content* means what Crosswalker owns in a note: every frontmatter property it writes and the text inside each managed body region (between `<!-- crosswalker:NAME:start -->` and its `:end` marker). The comparison excludes the following run metadata and user-owned content (source: `src/generation/managed-equivalence.ts`):
 
 | Left out | Why |
 |---|---|
 | `_crosswalker.produced_at` | The time of the run |
+| `_crosswalker.execution_id` | The ID of the run that wrote or last updated the note |
 | `_crosswalker.producer.version` | The plugin build that ran |
 | Properties the recipe marks as user-owned (`user_preserve`) | Your edits, never overwritten |
 | Body text outside managed regions | Your prose, never overwritten |

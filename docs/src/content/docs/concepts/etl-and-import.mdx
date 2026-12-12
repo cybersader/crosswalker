@@ -23,7 +23,7 @@ Most ingestion tools start with the engine and treat the output schema as a conf
 
 <div class="not-content" style="display:flex; gap:.8rem; flex-wrap:wrap; align-items:stretch; margin:1.3rem 0;"><div style="flex:1 1 240px; padding:.8rem 1rem; border-radius:12px; border:1px dashed var(--sl-color-gray-3); background:transparent;"><div style="font-size:.62em; letter-spacing:.12em; text-transform:uppercase; color:var(--sl-color-gray-3); margin-bottom:.25rem;">Most ingestion tools</div><div style="font-size:1.05em; font-weight:700; margin-bottom:.3rem; color:var(--sl-color-gray-2);">Engine first</div><div style="font-size:.82em; color:var(--sl-color-gray-2); line-height:1.45;">The engine is load-bearing; the output schema is a config knob you tweak.</div></div><div style="flex:1 1 240px; padding:.8rem 1rem; border-radius:12px; border:1px solid var(--sl-color-text-accent); background:var(--sl-color-accent-low);"><div style="font-size:.62em; letter-spacing:.12em; text-transform:uppercase; color:var(--sl-color-text-accent); margin-bottom:.25rem;">Crosswalker</div><div style="font-size:1.05em; font-weight:700; margin-bottom:.3rem; color:var(--sl-color-text-accent);">Schema first</div><div style="font-size:.82em; color:var(--sl-color-gray-2); line-height:1.45;">The <strong>Tier 1 schema</strong> is the load-bearing contract. The engine is optional convenience — anyone who emits valid Tier 1 is a first-class producer.</div></div></div>
 
-> **The Tier 1 schema is the primitive.** Crosswalker is, before anything else, an *ingestion target* — a precise, machine-readable contract that says what canonical Markdown + frontmatter + folder layout + wikilinks looks like. The engine that produces conforming output is convenience. Anyone can produce conforming output any way they like.
+> **The Tier 1 schema is the primitive.** Crosswalker is an *ingestion target*: any producer can write Markdown notes that meet the same machine-readable contract. The schema checks only [frontmatter](/crosswalker/concepts/terminology/#core-terms), the YAML properties at the top of a note. See [what the schema validates](/crosswalker/development/emit-tier-1/).
 
 You've seen this pattern before. **HTML** and **Markdown** are the clearest examples: the *format* is the shared contract everyone agrees on, and a whole ecosystem of tools grew up producing it — nobody owns an "official" generator. The spec is what's load-bearing; the producers are interchangeable. Tier 1 plays exactly that role for Crosswalker. *(Same pattern: JSON Schema, OpenAPI, SBOM formats like SPDX/CycloneDX, CSVW.)*
 
@@ -49,7 +49,7 @@ Crosswalker's contract is **shape-level, not format-level**: the engine consumes
 Clearing that floor does not guarantee a correct import. Publisher workbooks can contain banner rows, misleading header offsets, numeric identifiers that collapse, embedded newlines, or hundreds of columns. For supported sources, check the [silent-failure checklist](/crosswalker/reference/framework-data-sources/#silent-failure-checklist) before treating a plausible row count as proof.
 
 <Aside type="danger" title="You can't feed it raw documents — it needs to be a structured format">
-<span style="display:inline-flex; align-items:center; gap:.35rem; vertical-align:middle; margin-right:.4rem;"><span style="background:#d23; color:#fff; font-weight:800; font-size:.62em; padding:.16rem .4rem; border-radius:4px; letter-spacing:.06em;">PDF</span><span style="color:#d23; font-weight:900; font-size:1.05em; line-height:1;">✗</span></span> A **PDF** — or a web page, a scanned image, a folder of policy `.docx` files, a raw API blob — has **no record structure yet**: nothing to iterate, no columns to map to recipe templates. It needs a **bridge step** first (see [extraction & ETL tooling](/crosswalker/examples/extraction-tooling/)). Crosswalker is deliberately **not** a document parser or scraper — it's an ingestion *target*. Keeping the floor at "structured records" is what keeps the engine small, streaming, and reproducible.
+<span style="display:inline-flex; align-items:center; gap:.35rem; vertical-align:middle; margin-right:.4rem;"><span style="background:#d23; color:#fff; font-weight:800; font-size:.62em; padding:.16rem .4rem; border-radius:4px; letter-spacing:.06em;">PDF</span><span style="color:#d23; font-weight:900; font-size:1.05em; line-height:1;">✗</span></span> A **PDF**, web page, scanned image or folder of policy `.docx` files has **no record structure yet**: nothing to iterate, no columns to map to recipe templates. It needs a **bridge step** first (see [extraction & ETL tooling](/crosswalker/examples/extraction-tooling/)). Crosswalker is deliberately **not** a document parser or scraper. It's an ingestion *target*.
 </Aside>
 
 Bridging unstructured → structured is **your ETL/extraction tooling's job** — see [recommended extraction & ETL tooling](/crosswalker/examples/extraction-tooling/) for tools by source type. ([Mode 1](#the-two-mode-architecture--bundled-projector-or-direct-emission) composes with them directly.) The picture:
@@ -57,7 +57,7 @@ Bridging unstructured → structured is **your ETL/extraction tooling's job** �
 <div class="not-content" style="margin:1.5rem 0; padding:1rem 1.1rem; border:1px solid var(--sl-color-hairline); border-radius:14px; background:var(--sl-color-bg);">
 <div style="display:flex; align-items:center; gap:.7rem; padding:.5rem .8rem; border:1px dashed var(--sl-color-gray-3); border-radius:10px; background:transparent;"><div style="flex:0 0 130px; font-weight:600; font-size:.8em; color:var(--sl-color-gray-2);">Needs a bridge first</div><div style="display:flex; flex-wrap:wrap; gap:.3rem; align-items:center;"><span style="display:inline-block; background:#d23; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">PDF</span><span style="display:inline-block; background:#2b579a; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">DOCX</span><span style="display:inline-block; background:#e44d26; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">HTML</span><span style="display:inline-block; background:#6b7280; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">IMG</span><span style="display:inline-block; background:#3b3f46; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">API</span><span style="display:inline-block; background:#6a4caf; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">XML</span><span style="display:inline-block; background:#6a4caf; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">RDF</span><span style="display:inline-block; background:#6a4caf; color:#fff; font-weight:700; font-size:.6em; padding:.16rem .42rem; border-radius:4px; letter-spacing:.04em;">OWL</span><span style="font-size:.68em; color:var(--sl-color-gray-3); font-style:italic;">— <span style="color:#d23;">red/grey</span> = no records yet · <span style="color:#6a4caf;">purple</span> = structured but not v0.1-native</span></div></div>
 <div style="text-align:center; margin:.4rem 0;"><div style="font-size:1.6em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.6em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">bridge it — your ETL / extraction tooling</div></div>
-<div style="display:flex; align-items:center; gap:.7rem; padding:.5rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 130px; font-weight:600; font-size:.8em;">Bridge tooling <span style="color:var(--sl-color-gray-3); font-weight:400; font-size:.85em;">your job</span></div><div style="font-size:.74em; color:var(--sl-color-gray-2);">ChunkyCSV · JSONaut · Polars / DuckDB · dbt · Docling / unstructured.io · LLM extraction · Excel / Sheets export</div></div>
+<div style="display:flex; align-items:center; gap:.7rem; padding:.5rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 130px; font-weight:600; font-size:.8em;">Bridge tooling <span style="color:var(--sl-color-gray-3); font-weight:400; font-size:.85em;">your job</span></div><div style="font-size:.74em; color:var(--sl-color-gray-2);">JSONaut, Polars / DuckDB, dbt, Docling / unstructured.io, LLM extraction, Excel / Sheets export</div></div>
 <div style="text-align:center; margin:.4rem 0;"><div style="font-size:1.6em; line-height:.85; color:var(--sl-color-gray-3);">↓</div></div>
 <div style="text-align:center; margin:.5rem 0; padding:.6rem .7rem; border-radius:8px; background:var(--sl-color-accent-low); border:2px solid var(--sl-color-text-accent); color:var(--sl-color-text-accent); font-weight:700; font-size:.78em;">⎯⎯ The minimum input — structured records <code style="background:transparent; color:inherit;">&#123;column: value&#125;</code> · CSV · JSON · XLSX ⎯⎯</div>
 <div style="text-align:center; margin:.4rem 0;"><div style="font-size:1.6em; line-height:.85; color:var(--sl-color-text-accent);">↓</div><div style="font-size:.6em; color:var(--sl-color-text-accent); text-transform:uppercase; letter-spacing:.1em;">Crosswalker takes over</div></div>
@@ -69,27 +69,27 @@ Bridging unstructured → structured is **your ETL/extraction tooling's job** �
 Everything **above** the floor line is *your* job (or a tool you bring); everything **below** is Crosswalker's.
 
 <Aside type="tip" title="Bridge tooling — by what you're starting from">
-**Most GRC frameworks already clear the floor** — NIST / CIS / CRI ship as XLSX / CSV / OLIR, so feed them straight in. For the long tail (messy CSVs, nested JSON, PDFs, scraped sources), see **[recommended extraction & ETL tooling](/crosswalker/examples/extraction-tooling/)** — the right bridge by source type (ChunkyCSV, JSONaut, Polars / DuckDB / dbt, Docling / unstructured.io / LLM extraction).
+**Many GRC frameworks already clear the floor.** For messy CSVs, JSON that needs reshaping, PDFs, or scraped sources, see [recommended extraction & ETL tooling](/crosswalker/examples/extraction-tooling/).
 </Aside>
 
 ## The two-mode architecture — bundled projector or direct emission
 
-Updated 2026-05-05 to clarify how external ETL tools (ChunkyCSV, JSONaut, Polars/DuckDB scripts, dbt, etc.) compose with the bundled engine. See the [2026-05-05 two-mode architecture decision log](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/) for the full rationale.
+For how external ETL tools compose with the bundled engine, see the [2026-05-05 two-mode architecture decision log](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/).
 
-The bundled engine has **one job**: take structured rows + a recipe, and emit Tier 1 Markdown. That's it. Any producer — including users with no external tooling, ChunkyCSV pipelines, dbt projects, AI agents, MCP servers — chooses between two entry points:
+The bundled engine has **one job**: take structured rows and a [recipe](/crosswalker/concepts/terminology/#recipe) (instructions for the import), and emit Tier 1 Markdown. Producers can choose between two entry points:
 
 | Mode | Entry point | What the producer does | Streaming responsibility |
 |---|---|---|---|
-| **Mode 1 — Bundled projector** | Hand structured rows (CSV/JSON/XML/XLSX) + recipe to the bundled engine | Produces a structured input the engine knows how to iterate | Bundled engine streams per-row through `render()` → write → discard. Producer can *also* stream upstream (ChunkyCSV → CSV file) — both layers stream. |
+| **Mode 1: Bundled projector** | Hand structured rows (CSV, JSON or XLSX) and a recipe to the bundled engine | Produces records the engine can iterate | The generation engine accepts a row iterator. The wizard reads the whole file and collects the rows in memory first. |
 | **Mode 2 — Direct emission** | Bypass the bundled engine; write Tier 1 Markdown files into the vault | Produces Tier 1 Markdown end-to-end | Producer's responsibility entirely (typical: per-concept Markdown emission already streams naturally) |
 
 Both modes are **first-class architectural citizens** per the [schema-as-primitive commitment](#the-reframe--schema-is-the-primitive-etl-is-convenience). The schema (Tier 1) is the contract; the engine is convenience.
 
 <div class="not-content" style="margin:1.5rem 0; padding:1rem 1.1rem; border:1px solid var(--sl-color-hairline); border-radius:14px; background:var(--sl-color-bg);">
-<div style="text-align:center; padding:.6rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.85em;">Producer of choice</div><div style="font-size:.7em; color:var(--sl-color-gray-3); margin-top:.15rem;">external or inline · your source data, any shape, any size</div></div>
+<div style="text-align:center; padding:.6rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.85em;">Producer of choice</div><div style="font-size:.7em; color:var(--sl-color-gray-3); margin-top:.15rem;">external or inline, working with your source data</div></div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">chooses an entry point</div></div>
 <div style="display:flex; gap:.7rem; flex-wrap:wrap; align-items:stretch;">
-<div style="flex:1 1 260px; display:flex; flex-direction:column; padding:.7rem .8rem; border:1px solid var(--sl-color-text-accent); border-radius:10px; background:var(--sl-color-accent-low);"><div style="font-weight:700; font-size:.82em; color:var(--sl-color-text-accent);">Mode 1 — Bundled projector</div><div style="font-size:.74em; color:var(--sl-color-gray-2); margin:.3rem 0;">Producer emits <strong>structured rows</strong> · CSV / JSON / XML / XLSX</div><div style="font-size:.68em; color:var(--sl-color-gray-3); line-height:1.5; flex:1;">raw CSV in the wizard · ChunkyCSV streams a huge XLSX → cleaned CSV · JSONaut normalizes messy JSON · dbt projects SQL → CSV</div><div style="font-size:.68em; color:var(--sl-color-text-accent); margin-top:.45rem; padding-top:.4rem; border-top:1px dashed var(--sl-color-text-accent);">↳ engine: parse (streaming) → iterate → render() per row → write → discard</div></div>
+<div style="flex:1 1 260px; display:flex; flex-direction:column; padding:.7rem .8rem; border:1px solid var(--sl-color-text-accent); border-radius:10px; background:var(--sl-color-accent-low);"><div style="font-weight:700; font-size:.82em; color:var(--sl-color-text-accent);">Mode 1: Bundled projector</div><div style="font-size:.74em; color:var(--sl-color-gray-2); margin:.3rem 0;">Producer emits <strong>structured rows</strong>: CSV / JSON / XLSX</div><div style="font-size:.68em; color:var(--sl-color-gray-3); line-height:1.5; flex:1;">raw CSV in the wizard, a cleaned workbook or a JSON export</div><div style="font-size:.68em; color:var(--sl-color-text-accent); margin-top:.45rem; padding-top:.4rem; border-top:1px dashed var(--sl-color-text-accent);">↳ wizard: read file → collect rows → engine: render and write notes</div></div>
 <div style="flex:1 1 260px; display:flex; flex-direction:column; padding:.7rem .8rem; border:1px solid var(--sl-color-gray-3); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.82em; color:var(--sl-color-gray-2);">Mode 2 — Direct emission</div><div style="font-size:.74em; color:var(--sl-color-gray-2); margin:.3rem 0;">Producer emits <strong>Tier 1 Markdown</strong> directly</div><div style="font-size:.68em; color:var(--sl-color-gray-3); line-height:1.5; flex:1;">an AI agent writes per-concept .md · a Python script renders YAML + Markdown end-to-end · a pre-built vault bundle from the marketplace</div><div style="font-size:.68em; color:var(--sl-color-gray-3); margin-top:.45rem; padding-top:.4rem; border-top:1px dashed var(--sl-color-gray-3);">↳ engine: not invoked</div></div>
 </div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-text-accent);">↓</div><div style="font-size:.58em; color:var(--sl-color-text-accent); text-transform:uppercase; letter-spacing:.1em;">both land at</div></div>
@@ -98,15 +98,15 @@ Both modes are **first-class architectural citizens** per the [schema-as-primiti
 
 ### Why both modes matter
 
-**Mode 1 lets ChunkyCSV / JSONaut / dbt / Polars scripts compose naturally.** They already produce CSV/JSON. Crosswalker just consumes that. The user doesn't have to teach their existing ETL tools how to emit Markdown — they keep doing what they're good at, and the bundled engine handles the structured-rows-to-vault projection layer.
+**Mode 1 works with existing cleanup tools and scripts.** If they already produce CSV or JSON, they don't need to learn Markdown. The bundled engine turns their records into vault notes.
 
 **Mode 2 lets AI agents and bundled-marketplace publishers emit Tier 1 end-to-end.** When an agent extracts an ontology from a corpus, it produces concepts directly — there's no natural intermediate "rows" representation. Skipping the bundled engine is the right call.
 
 ### Streaming is at the engine boundary, not before it
 
-The bundled engine is **streaming-by-design** (per [v0.1.4.5 streaming refactor](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/)): it accepts rows as an iterator/async-iterator, calls `render()` per row, writes the file, and discards the row before reading the next one. **The full source dataset never exists in RAM at once.**
+The [generation engine](/crosswalker/features/generation-engine/) accepts an array or an asynchronous iterator, which can supply rows as the engine asks for them. That is the boundary covered by the [streaming refactor](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/), not a limit on total memory use.
 
-This is why Mode 1 + ChunkyCSV / JSONaut composes well: ChunkyCSV streams from a multi-gigabyte source, emits a smaller-but-still-streaming CSV, the bundled engine streams through that without accumulating, and the resulting Tier 1 vault is materialized on disk file-by-file. End-to-end streaming pipeline.
+**The [import wizard](/crosswalker/features/import-wizard/#selecting-a-source) reads the whole file into memory.** Even when it announces streaming for a large CSV, the parser reads all the bytes to hash and decode them, then collects every row before generation. Memory use grows with the input. If the file is too large, reduce it with an external tool first. See [ingestion safety and staged performance](/crosswalker/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
 
 ### What "structured" actually means — the Mode 1 input contract
 
@@ -144,23 +144,22 @@ That's it. No strict schema validation upstream of the engine.
 
 | Format | When to use | What "clean enough" looks like |
 |---|---|---|
-| **CSV** | Tabular, flat, common ETL output, Excel exports, ChunkyCSV pipes | UTF-8; first row is header; consistent delimiter (PapaParse auto-detects `,`, `;`, `\t`, `\|`); RFC 4180 quoting for embedded commas/quotes; one logical record per row; no merged cells |
+| **CSV** | Tabular, flat, common ETL output, Excel exports | UTF-8; first row is header; consistent delimiter (PapaParse auto-detects `,`, `;`, `\t`, `\|`); RFC 4180 quoting for embedded commas/quotes; one logical record per row; no merged cells |
 | **JSON (array of records)** | Structured records, optionally nested, JSONaut output, dbt JSON exports | UTF-8; top-level array of objects; consistent record shape; nested objects addressable via `{a.b.c}` templates |
-| **JSON (single object with array property)** | OSCAL bundles, deeply nested ontologies | UTF-8; recipe declares the iterator path (e.g., `source.iterator: $.catalog.controls[*]` — JSONata syntax in v0.1+) |
-| **XLSX** | Excel-native sources (NIST 800-53 catalog as published) | First row is header; one sheet (recipe specifies which); flat cells — no merged cells, no formula references in cell values, no embedded sub-tables |
-| **XML / RDF / OWL** | RDF/OWL ontologies, ISO XML feeds | **Not v0.1.** Pre-convert to CSV or JSON via external tooling (the user's [SEACOW](https://github.com/cybersader/cyberbase) / [JSONaut](https://github.com/cybersader) handle this). Native XML/RDF parsing deferred to v0.2+. |
+| **JSON (single object with array property)** | OSCAL bundles, deeply nested ontologies | UTF-8; select a record list in the wizard or enter an iterator path such as `$.catalog.groups[*].controls[*]` |
+| **XLSX** | Excel-native sources | Choose a worksheet and the row containing the column names. Skip banner rows above it. The reader uses the displayed cell text. |
+| **XML / RDF / OWL** | RDF/OWL ontologies, ISO XML feeds | Pre-convert to CSV or JSON with [external tooling](/crosswalker/examples/extraction-tooling/). |
 
 #### Is JSON "the way to go" over CSV?
 
 Depends on shape. CSV is fine — and often **better** — when:
 - The source is naturally tabular (compliance frameworks: control_id, family, title, baseline, ... fit a CSV grid perfectly)
-- You're already producing CSV via Excel export, ChunkyCSV pipes, or SQL-warehouse export
-- Streaming matters (CSV streams trivially line-by-line; JSON streaming requires `stream-json` or similar)
+- You're already producing CSV via Excel or SQL-warehouse export
 - File size is moderate-to-large (CSV is denser than JSON for tabular data — no key repetition per record)
 
 JSON is better when:
 - Records have **nested objects** (`{ control: { id, title, subcontrols: [...] } }`)
-- One source contains **multiple record types** (OSCAL bundle = catalog + controls + groups + parameters + back-matter — recipes pick which to iterate)
+- One source contains **multiple record types** (for example, groups and controls in an OSCAL catalog). Choose the record list to import in the wizard.
 - Values are **naturally arrays** (tags, parent CURIEs, related-control lists)
 - The source's authoritative published format is JSON (OSCAL, JSON-LD ontologies, MITRE STIX exports)
 
@@ -176,9 +175,9 @@ Two reasons:
 
 The schema validation that *does* happen is at the **output boundary**: every row's rendered Tier 1 frontmatter is validated against `spec/tier1.schema.json` before being written ([v0.1.4 strict-mode validation](/crosswalker/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/)). Bad rows produce errors; good rows produce files. The contract is enforced where it matters.
 
-#### Why ChunkyCSV / JSONaut are the right partners for messy sources
+#### Why use external tools for messy sources?
 
-The user's existing tools fit this gap precisely. They specialize in **input cleanup** — turning a multi-GB messy XLSX into a streaming UTF-8 CSV with stable columns and proper RFC 4180 quoting. The bundled engine specializes in **vault-shape projection** — turning structured rows into Tier 1 vault notes per a recipe. Each layer does what it's good at; the boundary between them is "an iterable of records with stable columns." That's the entire contract — and it's intentionally narrow so external tools don't need Crosswalker-specific knowledge.
+An external cleanup tool or script can turn a messy workbook into a UTF-8 CSV with stable columns and properly quoted fields. The bundled engine handles **vault-shape projection**: turning those records into notes according to a recipe. The cleanup tool needs no Crosswalker-specific knowledge.
 
 ### Transform engine depth — where the in-plugin work stops
 
@@ -190,7 +189,7 @@ A natural follow-on question once Mode 1's input contract is clear: **how much o
 <div style="flex:1 1 135px; padding:.6rem .7rem; border:1px solid var(--sl-color-text-accent); border-radius:10px; background:var(--sl-color-accent-low);"><div style="font-weight:700; font-size:.78em; color:var(--sl-color-text-accent);">v0.1</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Closed 7-filter set</div><div style="font-size:.55em; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--sl-color-text-accent); margin-top:.35rem;">Shipped · baseline</div></div>
 <div style="flex:1 1 135px; padding:.6rem .7rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.78em; color:var(--sl-color-gray-2);">v0.2</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Wizard adds basic transforms — rename, trim, regex, split</div></div>
 <div style="flex:1 1 135px; padding:.6rem .7rem; border:2px solid var(--sl-color-text-accent); border-radius:10px; background:var(--sl-color-accent-low);"><div style="font-weight:700; font-size:.78em; color:var(--sl-color-text-accent);">v0.3</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Inline JSONata expression sub-language (already committed, Ch 23 §6 — just wires)</div><div style="font-size:.55em; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:var(--sl-color-text-accent); margin-top:.35rem;">Chosen stopping point</div></div>
-<div style="flex:1 1 135px; padding:.6rem .7rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.78em; color:var(--sl-color-gray-2);">v0.5</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Port JSONaut / ChunkyCSV as an opt-in transform engine</div></div>
+<div style="flex:1 1 135px; padding:.6rem .7rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="font-weight:700; font-size:.78em; color:var(--sl-color-gray-2);">v0.5</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Port an external cleanup tool as an opt-in transform engine</div></div>
 <div style="flex:1 1 135px; padding:.6rem .7rem; border:1px dashed #d23; border-radius:10px; background:transparent;"><div style="font-weight:700; font-size:.78em; color:#d23;">v1.0</div><div style="font-size:.66em; color:var(--sl-color-gray-2); margin-top:.25rem; line-height:1.4;">Full in-plugin transform IDE</div><div style="font-size:.55em; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:#d23; margin-top:.35rem;">Rejected — scope drift, could exceed Crosswalker itself</div></div>
 </div>
 </div>
@@ -201,35 +200,35 @@ A natural follow-on question once Mode 1's input contract is clear: **how much o
 | **v0.2** | + Column rename, value trim, regex extract, simple split | Same templates | Conditional logic, joins, lookups, flat-to-tree, fuzzy matching |
 | **v0.3** | + JSONata expression cells for advanced users | + JSONata 2.x expressions inline (`{(baseline = "HIGH") ? "high/" : "mod/"}{control_id}.md`) | Multi-source joins, time-series, complex pipelines |
 
-**Why we don't port JSONaut / ChunkyCSV:** [JSONata 2.x](https://jsonata.org/) is a TS-native, well-maintained library covering ~80% of JSONaut's declarative-transformation feature set. JSONata is the [Ch 23 §6](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) commitment. ChunkyCSV's CSV-streaming + multi-GB-cleanup features stay external — that's literally what ChunkyCSV is for, and forcing it into the plugin would be redundant. Both stay first-class Mode 1 feeders.
+**Why not port a whole cleanup tool?** The [engine design](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) calls for [JSONata](https://jsonata.org/) expressions in recipes. More involved cleanup can stay in external tools that supply structured rows through Mode 1.
 
 **Why we don't build a transform IDE:** an in-plugin transform IDE would try to bundle live preview, debugging, profiling, output diff, joins UI, conditional logic UI into one experience. Each piece has a simpler v0.2/v0.3/external alternative (wizard preview, JSONata playground, generation-engine error reports, git diff, JSONata `lookup{}` syntax). Building the IDE is huge scope drift — could exceed Crosswalker itself.
 
 ### v0.1 → v0.3+ input format roster
 
-The bundled engine's input formats and the rationale per format (decided 2026-05-05):
+The original format plan dates to 2026-05-05. For the shipped readers, see `src/import/parsers/` and the [wizard source picker](/crosswalker/features/import-wizard/#selecting-a-source).
 
 | Format | Phase | Why | Stream? |
 |---|---|---|---|
-| **CSV** | v0.1 (shipped) | Universal; PapaParse handles encoding + delimiter auto-detect; ChunkyCSV's natural output | ✅ via PapaParse step + [v0.1.4.5 streaming refactor](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/) |
+| **CSV** | v0.1 (shipped) | Tabular data with delimiter detection | Not in the wizard. PapaParse can deliver individual rows, but the wizard collects them all. |
 | **JSONL** (newline-delimited JSON) | **v0.2** | Stream-friendly (line-by-line); native types + nesting; produced by BigQuery, Spark, Databricks, dbt, JSONaut natively | ✅ trivial — split on `\n`, JSON.parse per line |
-| **JSON with iterator path** | **v0.2** | OSCAL bundles, deeply-nested ontologies; recipe declares `source.iterator: $.catalog.controls[*]` (JSONata path) | ✅ via [stream-json](https://github.com/uhop/stream-json) |
-| **XLSX** | v0.3+ (already partial) | Excel-native sources (NIST 800-53 r5 catalog ships as XLSX) | ⚠ sheet-by-sheet via xlsx package |
+| **JSON with iterator path** | v0.1 (shipped) | Select a record list inside a nested document | No. The reader parses the whole document first. |
+| **XLSX** | v0.1 (shipped) | Select a worksheet and header row | No. The reader loads the workbook and collects rows from the selected sheet. |
 | **XML / RDF / OWL** | v0.3+ if demand justifies | RDF/OWL ontologies, ISO XML feeds | ⚠ requires sax-style streaming; defer to v0.3+ |
 
 **JSONL is the v0.2 priority** because it's the genuine midway between "raw user CSV" and "fully-cleaned-input-ready-for-the-bundled-engine":
 
 | Format | Streamable | Schema fidelity | ETL ecosystem | Complexity to integrate |
 |---|---|---|---|---|
-| CSV | ✅ Trivial | ❌ Strings only | ✅ Universal | Done |
+| CSV | Possible outside the wizard | ❌ Strings only | ✅ Universal | Done |
 | **JSONL** | ✅ **Trivial** | ✅ **Native types + nesting** | ✅ **Common (modern data warehouses)** | **Low (~50 LOC)** |
-| Plain JSON array | ❌ Whole-array parse | ✅ Native | ✅ Common | Medium |
-| JSON with iterator | ✅ via stream-json | ✅ Native + multi-iterator | Limited | Medium |
-| XLSX | ⚠ Sheet-by-sheet | ⚠ Type-mixed | ✅ Excel-native | Medium |
+| Plain JSON array | Whole-document parse | Nested objects and arrays retained | ✅ Common | Done |
+| JSON with iterator | Whole-document parse | Nested arrays can be flattened into rows | Limited | Done |
+| XLSX | Whole-workbook read | Displayed cell text | ✅ Excel-native | Done |
 
 JSONL is better than CSV for: nested objects, native types, nullable fields. Better than plain JSON for: streaming, no whole-file parse. ETL ecosystem alignment (modern data warehouses emit JSONL natively). ~50 LOC implementation. Big composability win.
 
-For **JSON with iterator path** (single object containing an array, like OSCAL): support via recipe `source.iterator: $.catalog.controls[*]` (JSONata-shaped path expression). Engine uses `stream-json` to navigate lazily.
+A JSON **iterator path** selects records from the parsed document. For example, `$.catalog.groups[*].controls[*]` collects the controls from each group. The reader supports dotted keys and `[*]` to visit array elements, not arbitrary JSONata expressions. The path is a wizard input, not a `source.iterator` field in the portable recipe (see `src/import/parsers/json-source-core.ts` and `spec/recipe.schema.json`).
 
 ### What `ParsedData` is (and isn't)
 
@@ -239,13 +238,13 @@ The bundled engine's TypeScript code uses a small interface called `ParsedData` 
 interface ParsedData {
     columns: string[];
     rows: Row[] | AsyncIterable<Row>;  // streaming-friendly
-    rowCount?: number;
+    rowCount: number;                  // -1 if unknown
 }
 ```
 
 | Concept | What it IS | What it ISN'T |
 |---|---|---|
-| **`ParsedData`** | An in-memory TypeScript interface used by the wizard for preview + by the engine as the "structured rows" input shape. May wrap a complete array (small data) OR an async iterator (large data). | A persisted intermediate file format. NOT a tier. NOT something external producers consume or emit. (External producers emit CSV/JSON/XML/XLSX — formats the engine knows how to parse — or Tier 1 Markdown directly.) |
+| **[`ParsedData`](/crosswalker/concepts/terminology/#data-flow-and-implementation-terms)** | The internal input to generation (`src/types/config.ts`). The wizard supplies an array of rows regardless of file size. Other callers can supply an async iterator. | Not a persisted file format or a tier. External producers can supply CSV, JSON or XLSX, or emit Tier 1 Markdown directly. |
 | **Tier 1** | The canonical Markdown vault format on disk, conforming to [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json). The load-bearing contract. | A serialization-only artifact — it's the shared vocabulary every producer (bundled engine, external CLI, AI agent) must produce. |
 
 `ParsedData` is just how the engine internally represents "the rows to iterate." It's not part of the architectural contract.
@@ -256,9 +255,9 @@ The bundled engine's per-row pipeline (after Ch 22 + Ch 23 + Ch 24 design phase,
 
 <div class="not-content" style="margin:1.5rem 0; padding:1rem 1.1rem; border:1px solid var(--sl-color-hairline); border-radius:14px; background:var(--sl-color-bg);">
 <div style="font-size:.62em; text-transform:uppercase; letter-spacing:.13em; color:var(--sl-color-gray-3); text-align:center; margin-bottom:.5rem;">One row at a time — the engine’s per-row pipeline</div>
-<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">Row iterator</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">streaming source — ChunkyCSV pipe · PapaParse step · AsyncIterator of records</div></div>
+<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">Row iterator</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">an array from the wizard or an async iterator from another caller</div></div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">pull one row</div></div>
-<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">Row n</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">the current record — only this one is resident</div></div>
+<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">Row n</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">the record currently being rendered</div></div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">scope = the row itself</div></div>
 <div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">ConceptIdentity</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">&#123;curie, scope&#125; — the concept this row becomes</div></div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">+ recipe</div></div>
@@ -271,8 +270,8 @@ The bundled engine's per-row pipeline (after Ch 22 + Ch 23 + Ch 24 design phase,
 <div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">mergeFrontmatter(existing, new)</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">user_preserve fields survive (Ch 22 §8.4)</div></div>
 <div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">write</div></div>
 <div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;"><code style="font-size:.95em;">vault.create() / .modify()</code></div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">Tier 1 file written to disk</div></div>
-<div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">discard row → back for row n+1</div></div>
-<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;">Streaming complete</div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">the full dataset never exists in RAM at once</div></div>
+<div style="text-align:center; margin:.35rem 0;"><div style="font-size:1.5em; line-height:.85; color:var(--sl-color-gray-3);">↓</div><div style="font-size:.58em; color:var(--sl-color-gray-3); text-transform:uppercase; letter-spacing:.1em;">continue with row n+1</div></div>
+<div style="display:flex; align-items:center; gap:.7rem; padding:.45rem .8rem; border:1px solid var(--sl-color-hairline); border-radius:10px; background:var(--sl-color-bg-nav);"><div style="flex:0 0 215px; font-weight:600; font-size:.74em;">Iteration complete</div><div style="font-size:.72em; color:var(--sl-color-gray-2); line-height:1.4;">the engine has reached the end of the supplied rows</div></div>
 </div>
 
 `render()` is the **single coupling point** between recipe and vault layout. Pass 1 is vault-independent (deterministic, hashable, replayable). Per [Ch 22 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/), this purity is what makes canonical-state hashing work.
@@ -283,7 +282,7 @@ The workbench does not rebuild an [ImportRecipe](/crosswalker/concepts/terminolo
 
 Unsupported states block portable patching instead of disappearing. Current blockers include table-row body output, legacy body transforms, row filters, lookup naming, materialized level notes, non-default missing policies, and link semantics without a canonical recipe surface. See the [2026-07-21 fidelity synthesis](/crosswalker/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/).
 
-This closes **in-memory workbench fidelity**. It does not yet add durable save/open/share UI for user ImportRecipe files; that remains a named [UI parity gap](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/).
+The [recipe library](/crosswalker/getting-started/quick-start/#save-the-setup-as-a-recipe) lets you save and reopen recipes, export a portable JSON file to share, and import one from someone else. Choose **Run again** to reuse a recipe with a previous import set, or **Import as a new set** for a separate copy.
 
 ## How sources encode hierarchy
 
@@ -330,29 +329,26 @@ Crosswalker's import space breaks into four orthogonal pieces. They compose; use
 
 ### 1. The Tier 1 schema (machine-readable contract)
 
-Single source of truth for what canonical Crosswalker output looks like. Spelled as JSON Schema (or equivalent — CUE, Dhall) so any external tool can validate against it without bespoke parsers. Contains:
+[`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) validates **YAML frontmatter only**. It checks:
 
-- File-naming rules
-- Frontmatter shape (required + optional fields, types, allowed values)
-- Folder layout conventions (when applicable)
-- Wikilink target shape and resolution rules
-- Provenance fields (source ref, ingestion timestamp, recipe used, content hash)
-- Identity rules (CURIE format, sha256 CID computation)
+- Required and optional fields, types and allowed values for each note kind
+- Provenance (where the note came from), including its source reference and production timestamp
+- The format of a [CURIE](/crosswalker/concepts/terminology/#curie) (a compact concept identifier) and, when present, a `concept_cid` (a content fingerprint)
 
-Anything that emits valid Tier 1 — produced however — is a Crosswalker-conformant import. The schema is the entire interface.
+It does not check filenames, folder layout, Markdown bodies or whether wikilinks resolve. It cannot tell whether a producer computed an identity or fingerprint correctly. See [emit valid notes from your own tools](/crosswalker/development/emit-tier-1/) for a complete example and validation instructions.
 
 ### 2. The bundled ETL engine (convenience)
 
 A lightweight recipe runtime built into the plugin (or accessible via CLI) that handles the common 80% of imports without leaving Obsidian:
 
-- Common formats out of the box (CSV, XLSX, JSON, YAML)
+- Built-in readers for CSV, XLSX and JSON (`src/import/import-wizard.ts`)
 - Closed primitive vocabulary for transforms
 - Recipe authoring through the import wizard UI
 - Schema validation on output before write
 
 This is what most users will use most of the time. The engine is *not* the primitive — it's just a producer of valid Tier 1, like any other producer. Power users who outgrow it can step into option 3 below without changing how anything downstream of Tier 1 works.
 
-The exact engine implementation (in-plugin TS vs external Python vs hybrid) is open research — see [Challenge 23](/crosswalker/agent-context/zz-challenges/archive/23-bundle-engine-language/).
+The v0.1 engine runs in the plugin and is written in TypeScript. See the [Challenge 23 decision](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/).
 
 ### 3. External producers (custom transforms)
 
@@ -362,7 +358,7 @@ This path is *first-class*, not a fallback. Crosswalker explicitly does not try 
 
 For the practical version of this path — a complete valid note, the required frontmatter fields, and an AJV snippet to validate your output — see [emit valid notes from your own tools](/crosswalker/development/emit-tier-1/).
 
-The user's own [ChunkyCSV](https://github.com/cybersader) and [JSONaut](https://github.com/cybersader) are examples of external producers — purpose-built ETL tools that could be configured to emit Tier 1 without being absorbed into Crosswalker's codebase.
+For example, a script that already normalizes records can write the notes itself instead of handing a cleaned CSV to the wizard.
 
 ### 4. Roadmap: community packages (transform once, reuse deliberately)
 
@@ -474,18 +470,17 @@ The same holds for where the vault is produced: a vault built on disk by the `cw
 
 ## Where this came from — broader portfolio context
 
-Crosswalker's stance on import — "schema as primitive, ETL as convenience, marketplace as community escape hatch" — emerged from a portfolio of related tools the user has built over time, all aimed at applied information science with Obsidian as the platform:
+Crosswalker's stance on import ("schema as primitive, ETL as convenience, marketplace as community escape hatch") emerged from related tools the project owner has built, all aimed at applied information science with Obsidian as the platform:
 
-- **[ChunkyCSV](https://github.com/cybersader)** — CSV-shaped tabular ETL with tree transducer flavor. Precedent for the "tabular sources need first-class tree-recovery" axis.
-- **[JSONaut](https://github.com/cybersader)** — declarative JSON transformation. Precedent for the "external producers should be able to emit Tier 1 without bespoke Crosswalker code" axis.
-- **[SEACOW](https://github.com/cybersader/cyberbase)** — meta-framework for knowledge organization in filesystem primitives. Precedent for the "primary folder + parallel tag hierarchy" composition pattern.
-- **[folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync)** — Obsidian plugin that bidirectionally syncs folder hierarchy with tag hierarchy. Precedent for live composition rules between two of the four hierarchy primitives.
+- **JSONaut**: declarative JSON transformation. Precedent for the "external producers should be able to emit Tier 1 without bespoke Crosswalker code" axis.
+- **[SEACOW](https://github.com/cybersader/cyberbase)**: meta-framework for knowledge organization in filesystem primitives. Precedent for the "primary folder + parallel tag hierarchy" composition pattern.
+- **[folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync)**: Obsidian plugin that bidirectionally syncs folder hierarchy with tag hierarchy. Precedent for live composition rules between two of the four hierarchy primitives.
 
-Crosswalker is not these tools rebranded — it is the *general ingestion target* their patterns point at. The marketplace pattern in particular is the answer to the question that ChunkyCSV and JSONaut individually pose: "we keep doing this transform every time someone imports the same source — why?"
+Crosswalker is not these tools rebranded. It is the *general ingestion target* their patterns point at.
 
-## Open design questions
+## Open and settled design questions
 
-Items the architecture has *named* but not yet *committed*:
+The import design includes both settled decisions and questions left for later:
 
 | Question | Default lean | Status |
 |---|---|---|
