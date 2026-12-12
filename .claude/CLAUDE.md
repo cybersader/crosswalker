@@ -110,13 +110,13 @@ Never copy milestone status into this file.
 
 ## Model tiering & delegation (how to spend the main session)
 
-Three-tier scheme, refined 2026-08-19 per user direction. Model choice follows the owner's global instructions and live model roster. The owner selects the session model explicitly (`/model`); each tier does the work of its altitude and pushes the rest down. **Spend every session at the highest level of abstraction its task allows.**
+Three-tier scheme, refined 2026-08-19 per user direction. The table names model families only; exact models and versions follow the owner's global instructions and live model roster, which win where they differ. The owner selects the session model explicitly (`/model`); each tier does the work of its altitude and pushes the rest down. **Spend every session at the highest level of abstraction its task allows.**
 
-| Tier | Session role | Work |
-|---|---|---|
-| **Architect** | Occasional, owner-driven sessions | The hard ontological/data-model problems; sprint layout (dated `.workspace/` sprint plans); specs + schema deltas; design decisions (→ `zz-log/`); owner review-queue sittings; ratifying merges. Does NOT do ground engineering — if it catches itself editing `src/`, it should be writing a spec instead |
-| **Orchestrator** | The default implementation session | Executes the current sprint plan from `.workspace/`; decomposes specs into delegable tasks; reviews delegated diffs; runs gates; commits |
-| **Workers** (subagents) | Spawned by the orchestrator | Implementation against a written spec, test authoring, themed commit batches, corpus/code surveys and sweeps. Reserve higher-cost workers for tasks needing judgment, such as design-adjacent integration and KB writing. |
+| Tier | Model family | Session role | Work |
+|---|---|---|---|
+| **Architect** | Fable | Occasional, owner-driven sessions | The hard ontological/data-model problems; sprint layout (dated `.workspace/` sprint plans); specs + schema deltas; design decisions (→ `zz-log/`); owner review-queue sittings; ratifying merges. Does NOT do ground engineering — if it catches itself editing `src/`, it should be writing a spec instead |
+| **Orchestrator** | Opus | The default implementation session | Executes the current sprint plan from `.workspace/`; decomposes specs into delegable tasks; reviews delegated diffs; runs gates; commits |
+| **Workers** (subagents) | Sol for bounded, spec-exact implementation, tests and sweeps; Sonnet for exploration and evidence gathering; Opus for review and tasks that need judgment | Spawned by the orchestrator | Implementation against a written spec, test authoring, themed commit batches, corpus/code surveys and sweeps. Reserve higher-cost workers for tasks needing judgment, such as design-adjacent integration and KB writing. |
 
 **The loop:** architect writes the sprint plan + specs (dated `.workspace/` docs: exact semantics, worked examples, acceptance cases) → orchestrator session delegates to workers, who implement exactly to spec, **no commits** → orchestrator reviews the diff, runs the gates, commits. (Exception: pure git-chunking tasks may commit on a side branch; nothing is ever pushed by a subagent.)
 
@@ -235,3 +235,4 @@ See `docs/src/content/docs/development/setup.mdx` for the full `bun run` referen
 ---
 
 **Last Updated**: 2026-12-12
+**Agent Role**: Architect & Delegation Orchestrator (specs, decisions, reviews; implementation delegated to subagents)
