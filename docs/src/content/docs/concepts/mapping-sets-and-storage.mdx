@@ -1,0 +1,90 @@
+---
+title: Mapping sets and storage
+description: Choose notes or a table for a crosswalk, identify its release and see what survives conversion, refresh and export.
+tags: [crosswalks, frameworks-mapping, import, review]
+sidebar:
+  label: Mapping sets and storage
+  order: 33
+---
+
+Keep a [crosswalk](/concepts/terminology/#crosswalk) between [frameworks](/concepts/terminology/#core-terms) as **notes** if you want to follow links in Obsidian. Choose **a table** if you want to review many mappings without filling the vault with files. Changing storage does not change which release you imported.
+
+**Status last verified:** 2026-12-12, verified against `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`, `src/mappings/mapping-conversion.ts` and the sources below.
+
+## What did I import?
+
+| Question | What to look for |
+| --- | --- |
+| Which import owns these records? | The [import set](/concepts/terminology/#import-set), identified by `import_set.id` in the record of origin. Choose this set to [refresh it](/concepts/import-ownership-and-refresh/). A folder can hold unrelated sets. |
+| Which release is this? | The [mapping set](/concepts/terminology/#mapping-set), the collection of claims published together. Its [release record](/concepts/terminology/#release-record) gives `mapping_set_id` and, when declared, `mapping_set_version`. |
+| What does a row say? | A [mapping assertion](/concepts/terminology/#mapping-assertion) is a claim about how a subject relates to an object. Read the [relationship in that direction](/concepts/relationship-semantics/#read-a-mapping-from-its-subject). |
+| Where are the claims? | The **storage form** is `import_set.mapping_form`. A missing value means notes. The set keeps its form on refresh, even if you change the default. |
+
+**Example:** In **Set up a framework stack**, import the built-in NIST CSF 2.0 to NIST 800-53 crosswalk as notes. Under `_crosswalker/mappings/nist-csf-2-to-nist-800-53/`, find the note linking `nist-csf-2:GV.OC-01` to `nist-800-53:PM-11`. Its `intersects_with` relationship means overlap, not equivalence. The release ID is `https://crosswalker.dev/crosswalks/nist-csf-2-to-nist-800-53`. The provider is NIST OLIR. The date 2026-05-04 is a mapping date, **not** a declared version.
+
+Sources: `spec/tier1.schema.json`, `src/import/stack/stack-run.ts`, `src/import/sssom-importer.ts`, `recipes/import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv`.
+
+## Choose where to review
+
+For a new mapping file import, **Store as** starts with [Default mapping storage](/reference/settings/#advanced). The [storage choices](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/) are (source: `src/settings/settings-data.ts`, `src/import/mapping-form-choice.ts`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`):
+
+| Form | What the vault holds | Best for |
+| --- | --- | --- |
+| **Notes** (default) | A Markdown `crosswalk-edge` note per assertion, plus one `mapping-set` note per set. Each note carries `_crosswalker` properties. | [Bases](/concepts/terminology/#metadata-ecosystem-terms) views, graph navigation and backlinks. |
+| **Table** | One `*.mapping-table.tsv` file per set. Its header holds `crosswalker_provenance` for ownership and `mapping_set` for the release. | Spreadsheet inspection and bulk review in Crosswalker. |
+
+The import control warns (source: `src/import/mapping-form-copy.ts`):
+
+> One file that opens in a spreadsheet. These mappings will not appear in Bases views, graph view or backlinks.
+
+**Convert the example:** Open **Installed stacks** in the workspace. On the crosswalk's row, choose **Convert to table**. The GV.OC-01 claim becomes a row, with its review status, reviewer and review notes. The release moves into the header. Crosswalker checks the new records against the originals before moving the old files to the trash. Use **Convert to notes** to reverse the change.
+
+- These are **stack buttons**, not general commands for standalone imports. They require a recorded, present mapping set. If interrupted, choose **Finish** there or run **Finish interrupted mapping conversions**. Once the old files start going to the trash, finish rather than cancel.
+- Conversion stops if it cannot reproduce the notes, for example if you added prose outside the managed body. Keep notes for that use. Conversion and mapping-file refresh also require a verifiable original [recipe](/concepts/terminology/#recipe), the instructions that produced the set. Older sets without the full recipe stamp can fail this check.
+
+Sources: `src/import/stack/installed-stacks.ts`, `src/import/stack/mapping-conversion-ui.ts`, `src/main.ts`, `src/mappings/mapping-conversion.ts`, `src/mappings/mapping-recipe.ts`.
+
+## What survives a refresh?
+
+Run [Review a mapping table](/reference/commands/#import-and-review-mappings) to inspect **Release** and edit reviews. This command works even if **Open mapping tables in Crosswalker** is off. That setting controls file-explorer opening after reload (source: `src/main.ts`, `src/settings/settings-tab.ts`, `src/views/mapping-review-view.ts`).
+
+**Release identity.** Crosswalker uses the source's declared ID, otherwise the ID pinned to the set you chose to refresh, otherwise a new random ID. It never guesses from the filename, framework pair or repeated row values. `id_origin` records `declared` or `minted`. A different declared ID or version blocks refresh: import a new set. Older sets without records can supply a previously stamped ID from the table header or agreeing notes, but have no recorded version to compare.
+
+The [release record](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) stores `assertion_count` and fingerprints that ignore row order, labels and reviews (source: `src/mappings/mapping-set.ts`):
+
+| Fingerprint | What changes it? |
+| --- | --- |
+| `membership_digest` | Adding, removing or changing a claim, including duplicates. It compares subject, relationship, object and explicit negation. |
+| `content_digest` | The same changes, plus changes to justification, confidence or mapping provider on a claim. |
+
+**Row identity.** The vault table requires `row_id`, `subject_id`, `predicate_id` and `object_id` (source: `src/mappings/mapping-table.ts`). Crosswalker hashes the membership facts and the row's mapping set ID, falling back to the header ID. Repeated claims get occurrence numbers ordered by source facts, with input order breaking ties. Neither filenames nor review fields decide the order. If editing by hand, keep IDs and headers intact. Correct claims in the source and refresh rather than reusing a `row_id` for a different claim.
+
+| If the source drops the GV.OC-01 claim | What happens on refresh? |
+| --- | --- |
+| **Notes** | The missing note is retained as an [orphan](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note). The mapping recipe preserves review status, reviewer and notes fields on updates. |
+| **Table** | The row and its review leave the file. Only `review_status`, `reviewer` and `crosswalker_notes` carry forward by matching `row_id`. The importer reports reviews carried and rows dropped. |
+
+Unreadable rows block table refresh and review saves. If a row disappears while you are reviewing, the editor reports dropped pending edits.
+
+Sources: `src/generation/generation-engine.ts`, `src/mappings/mapping-table-writer.ts`, `src/mappings/table-review-store.ts`, `src/import/sssom-importer.ts`, `src/import/sssom-import-modal.ts`.
+
+## Other ways mappings arrive
+
+- **Files:** use **Import and export: import crosswalk mapping file** for [SSSOM](/reference/registry/sssom/) or **Import and export: import a typed mapping table** for [STRM](/reference/registry/strm/). These exchange formats are not the vault's table format (source: `src/main.ts`, `src/import/strm-importer.ts`, `src/mappings/mapping-table.ts`).
+- **Framework columns:** a [crosswalk column](/concepts/terminology/#crosswalk-column-role) in `target.crosswalks[]` produces separate mapping notes, not a [section](/concepts/terminology/#section-record) in the control. You can declare `mapping_set.id` in the recipe (older alias: `mapping_set_id`). On framework refresh, Crosswalker [reuses the child import set](/agent-context/zz-log/2026-09-24-edge-set-producer-and-detail-refresh/) matching both `parent_set` and the column recipe ID. With no match it creates a set for new links. Multiple matches block that column. Templates supply readable filenames, not ownership (source: `spec/recipe.schema.json`, `src/generation/crosswalk-edge-pass.ts`).
+- **Older identities:** new mapping notes use `sssom:` [CURIEs](/concepts/terminology/#curie), compact identifiers. Crosswalker also [recognizes `xwalk:` notes](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) by endpoint pair. Ambiguous or foreign-owned matches block adoption (source: `src/generation/crosswalk-identity.ts`, `src/generation/generation-engine.ts`).
+
+## Query or export the set
+
+[Projection](/concepts/terminology/#projection), the step that builds Crosswalker's query index, reads mapping notes or table rows addressed as `path#row_id`. The release record is not another mapping. The separate [write-time ownership check](/concepts/import-ownership-and-refresh/#known-limits) scans Markdown only, so avoid concurrent imports (source: `src/tier2/projector.ts`, `src/mappings/mapping-table-reader.ts`, `src/generation/identity-index.ts`).
+
+For the example, [export the mapping folder](/reference/commands/#export-data), not the vault table itself. [SSSOM](/reference/registry/sssom/#export-a-mapping-folder) carries standard release metadata in its header, not fingerprints. [STRM](/reference/registry/strm/#what-does-not-round-trip) puts a recorded release beside the export in `<same-stem>.mapping-set.json`. Import recomputes fingerprints from the rows and warns if the companion disagrees. Without the companion, a new typed-table import gets a new ID.
+
+If the exported rows belong to a single recorded set but their membership differs, both exporters report `recorded-partial`. The release record still describes the whole set. Do not present the subset as the complete release (source: `src/export/exported-set-record.ts`, `src/export/sssom-exporter.ts`, `src/export/strm-tsv-exporter.ts`, `src/import/strm-importer.ts`).
+
+## Related
+
+- [Why typed tables carry a companion release file](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
+- [How a framework column becomes separate mapping notes](/agent-context/zz-log/2026-09-21-deep-reification-and-import-control-synthesis/)
+- [Evidence coverage and review](/concepts/evidence-coverage-and-review/): evidence for a control is a different claim.
+- [Run history and packages](/features/run-history-and-packages/): trace the import or preserve an audit snapshot.
