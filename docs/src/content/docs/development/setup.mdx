@@ -45,8 +45,9 @@ bun run serve
   6) Share docs (Tailscale)   tailnet only
   7) Share docs (Cloudflare)  public URL
   8) Docs e2e tests           playwright test:local
+  9) Validate docs MDX syntax
 
-  Choose [1-8]:
+  Choose [1-9]:
 ```
 
 ### Non-interactive shortcuts
@@ -106,7 +107,7 @@ Starts the docs dev server **and** plugin watch build in the same terminal. Sing
 
 ## Build commands (raw)
 
-These all work standalone if you prefer not to use the orchestrator:
+This is the complete root script inventory (source: `package.json`), followed by docs-only scripts (source: `docs/package.json`). Commands that regenerate, clean, auto-fix or publish output are marked explicitly. Run heavy checks sequentially, never concurrently; do not wrap retries in `git stash` / `stash pop`.
 
 | Command | Description |
 |---------|-------------|
@@ -115,63 +116,109 @@ These all work standalone if you prefer not to use the orchestrator:
 | `bun run check` | The quality gate: lint, unit tests, version consistency and the production build. CI runs this same command on every pull request and every push to `main` (source: `.github/workflows/quality-gate.yml`) |
 | `bun run typecheck` | Strict TypeScript check of the plugin and the command-line tool, no output files |
 | `bun run build` | Plugin production build (type-checks the plugin and the command-line tool, then bundles) to the repo root, also copied into `test-vault/.obsidian/plugins/crosswalker/` |
-| `bun run test` | Plugin Jest unit tests |
-| `bun run test:watch` | Plugin unit tests in watch mode |
+| `bun run test` | Jest unit, integration and CLI tests (source: `jest.config.js` `testMatch`) |
+| `bun run test:watch` | The same Jest tests in watch mode |
+| `bun run test:golden` | Focused consumer-contract, golden-invariant and golden-drift Jest checks |
+| `bun run golden:regen` | Rewrites committed expected notes in `tools/golden/<corpus>/`. Review the generated diff before committing (source: `tests/golden-regen.test.ts`) |
 | `bun run lint` | ESLint with the Obsidian plugin's recommended rules and type-aware checks, over `src/` and `package.json` (source: `eslint.config.mjs`). Existing violations are recorded per file and rule in `eslint-suppressions.json`; a new one fails. One pass takes about 15 seconds and 1.2 GB |
 | `bun run lint:fix` | Auto-fix lint issues |
 | `bun run lint:prune` | Shrink `eslint-suppressions.json` after fixing recorded violations. Lint fails until stale entries are pruned, so the recorded debt only goes down |
 | `bun run check:versions` | `manifest.json`, `package.json` and `versions.json` agree; with `VERSION_TAG` set, the tag matches too |
 | `bun run hygiene:branches` | Fetch/prune origin and report merged branches, stale unmerged branches and worktree state. Opt-in `bun run hygiene:branches -- --apply` removes only ancestry-merged local branches and clean, unlocked worktrees with known activity at least 24 hours old; recent or unknown activity is retained as `recent`. Repeat `--keep <path-or-branch>` or use the ignored, per-user `.branch-hygiene-keep` in the primary checkout (one entry per line; whole-line `#` comments only). Keep paths and `.workspace/` restore manifests resolve against that primary checkout, even when invoked from a linked worktree. Main, current, kept and locked work are protected; unmerged branches are report-only. Ignored scratch files, hidden index flags and in-progress Git operations count as dirty. Manifests record tip SHAs only; deleting a branch drops its reflog. Do not run cleanup concurrently with other branch/worktree maintenance |
-| `bun run e2e` | Plugin E2E tests (WebdriverIO, requires Obsidian) |
-| `bun run e2e:xvfb` | Same E2E suite on a private virtual display (Xvfb). Use for screenshot specs; it keeps working when the monitors sleep |
-| `bun run e2e:openclast` | Browser-native host smoke: loads the root build into OpenClast (Obsidian in a headless Chromium tab) and checks the search index is stored, survives a tab reload, and that Settings says so. Run `bun run build` first. Needs an OpenClast checkout at `../../obsidian-in-the-browser` or set `OPENCLAST_REPO`; output goes to `test-screenshots/openclast/` (or `OPENCLAST_OUT`) |
+| `bun run e2e` | Build and test the plugin in real Obsidian, installed into an isolated seed-vault copy. Downloads/caches Obsidian if needed; writes build output and test artifacts (source: `wdio.conf.mts`) |
+| `bun run e2e:xvfb` | Same seeded E2E suite on a private Xvfb display. Use for screenshot specs, including when physical monitors sleep |
+| `bun run e2e:first-run` | Build and test against the empty first-run vault, without imported notes or saved plugin data (source: `wdio.first-run.conf.mts`) |
+| `bun run e2e:first-run:xvfb` | Same first-run lane on a private Xvfb display |
+| `bun run e2e:openclast` | Existing browser-native search-index persistence probe. Build first; needs an OpenClast checkout at `../../obsidian-in-the-browser` or `OPENCLAST_REPO`. Writes reports/screenshots to `test-screenshots/openclast/` or `OPENCLAST_OUT`. See the distinct [acceptance procedure](/development/testing/#openclast-smoke-and-acceptance) |
+| `bun run e2e:clean` | Dry-run report of generated notes eligible for cleanup under `test-vault/Frameworks/`. Only `-- --force` deletes eligible notes and prunes empty folders; inspect the dry run first (source: `scripts/e2e-clean.mjs`) |
 | **Orchestrator** (interactive menu wraps the workflows below) | |
-| `bun run serve` | Interactive 8-mode menu — docs dev, plugin watch, parallel both, tunnel sharing, tests, MDX check |
+| `bun run serve` | Interactive menu for docs dev, plugin watch, parallel both, tunnel sharing, tests and MDX checks (source: `scripts/serve.mjs`). Sharing modes expose a server; choose them deliberately |
 | `bun run serve:docs` | Shortcut: docs Astro dev server (mode 1) |
 | `bun run serve:plugin` | Shortcut: plugin watch build (mode 4) |
 | `bun run serve:both` | Shortcut: docs dev + plugin watch in parallel (mode 5) |
 | `bun run serve:share` | Shortcut: docs dev + Tailscale tunnel (mode 6) |
 | **Fixtures + spec** | |
-| `bun run fixtures` | Regenerate Tier 1 test fixtures into `test-vault/Frameworks/NIST-mini/` from `tools/fixtures/synthetic/nist-mini.csv`; also re-emits the committed reference `.base` views from `tools/fixtures/examples/` (`--examples` flag) |
+| `bun run fixtures` | Deletes and regenerates `test-vault/Frameworks/NIST-mini/` from the synthetic CSV with deterministic values; copies reference `.base` views from `tools/fixtures/examples/` (source: `tools/generate-fixtures.ts`) |
+| `bun run check:fixtures-drift` | Temporarily regenerates fixtures, compares bytes and restores the original fixture directory. Not a read-only check while running (source: `scripts/check-fixtures-drift.mjs`) |
+| `bun run codegen` | Rewrites committed Tier 1 and recipe TypeScript types in `src/types/generated/` from the schemas. `-- --check` compares without rewriting the types (source: `tools/codegen-types.ts`) |
 | `bun run reset` | Clear ad-hoc test imports from `test-vault/` (dry-run by default; `-- --yes` to delete). Removes only Crosswalker-generated notes outside the protected corpus (`_licensed/`, `NIST-mini/`, `_crosswalker/`, `GRC analysis/`, `PROVENANCE.md`). |
 | **Command line** | |
-| `bun run cw -- <command>` | Run import, validate or export against a plain folder without Obsidian. Commands: `import`, `validate`, `export`, `replay`, `recipes`, `graph configure`, `graph connections`; add `--deterministic` for byte-identical output. Exit codes: 0 ok, 1 usage or runtime error, 2 validation failures. `bun run cw -- --help` lists the options. For a workbook, `import` takes `--sheet <name>` and `--header-row <n>` (counted from 1, default 1); when the sheet is wrong, the error lists the workbook's sheets and the sheet the recipe was written for. `replay --vault <dir> --set <set id> --source <file>` runs a set again with the exact recipe revision it ran, read from the copy the set keeps; pass `--digest sha256-<hex>` when the set holds more than one revision |
-| `bun run demo:build -- --out <dir> [--sources-dir <checkout>]` | Build the public demo offline through `cw`: full NIST CSF 2.0, SP 800-53 r5, MITRE F3 v1.2, ATT&CK Enterprise v16.1 techniques plus a separate mitigation set, and D3FEND; publisher crosswalks, synthetic CSF-to-ATT&CK links and evidence, Bases queries, `Start here.md` and graph colors. Reads held `Frameworks/` files from `--sources-dir` (default: repository root), never modifies that directory, stages derived mapping TSVs outside the repository, and refuses output inside either checkout. Obtain the pinned files using the [source reference](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources). Ends with `cw validate`; no restricted framework content |
-| `bun run demo:add-licensed -- --private-room-only --vault <dir> [--only cri,cis,scf] [--sources-dir <dir>] [--source <workbook>]` | Add locally held CRI Profile 2.2, CIS Controls 8.1 and SCF 2026.1.1, subject tags, available mappings and selected identifier-only referenced-framework notes to a fresh demo vault outside the repository. Fixed manifest order; missing sources are skipped with acquisition guidance. `--only` selects framework keys; `--sources-dir` resolves default relative source paths (default: this checkout); `--source` overrides the framework workbook only and requires one explicit `--only` key. Never part of `demo:build`; explicit private-room acknowledgement required. See [source bindings and restrictions](/crosswalker/reference/framework-data-sources/#private-room-demo-add-on) |
-| **Docs** | |
-| `cd docs && bun run dev` | Docs Astro dev server, running in the foreground |
-| `cd docs && bun run build` | Docs production build → `docs/dist` |
-| `cd docs && bun run preview` | Serve the built dist locally, in the foreground |
-| `cd docs && bun run test:local` | Docs Playwright E2E tests |
-| `bun run check:parity` | Check UI/CLI command and verb coverage, tracked gaps, and the generated [parity reference](/crosswalker/reference/ui-cli-parity/) |
-| `bun run parity:write` | Regenerate the parity table and counts from `tools/parity/capabilities.ts` |
-| `bun run check:mdx` | Lightweight MDX syntax pre-check (catches bare braces, unclosed tags, frontmatter YAML errors) — fast (~1–2s) |
+| `bun run cw -- <command>` | Run the shared engine against a plain folder without Obsidian. Some commands write notes, settings, records or packages; see the complete [verb list](#command-line-verbs) below and `bun run cw -- --help` |
+| `bun run demo:build -- --out <dir> [--sources-dir <checkout>]` | Build the public demo offline through `cw`: full NIST CSF 2.0, SP 800-53 r5, MITRE F3 v1.2, ATT&CK Enterprise v16.1 techniques plus a separate mitigation set, and D3FEND; publisher crosswalks, synthetic CSF-to-ATT&CK links and evidence, Bases queries, `Start here.md` and graph colors. Reads held `Frameworks/` files from `--sources-dir` (default: repository root), never modifies that directory, stages derived mapping TSVs outside the repository, and refuses output inside either checkout. Obtain the pinned files using the [source reference](/reference/framework-data-sources/#public-demo-crosswalk-sources). Ends with `cw validate`; no restricted framework content |
+| `bun run demo:add-licensed -- --private-room-only --vault <dir> [--only cri,cis,scf] [--sources-dir <dir>] [--source <workbook>]` | Add locally held CRI Profile 2.2, CIS Controls 8.1 and SCF 2026.1.1, subject tags, available mappings and selected identifier-only referenced-framework notes to a fresh demo vault outside the repository. Fixed manifest order; missing sources are skipped with acquisition guidance. `--only` selects framework keys; `--sources-dir` resolves default relative source paths (default: this checkout); `--source` overrides the framework workbook only and requires one explicit `--only` key. Never part of `demo:build`; explicit private-room acknowledgement required. See [source bindings and restrictions](/reference/framework-data-sources/#private-room-demo-add-on) |
+| **Static checks and generated parity reference** | |
+| `bun run check:personal-data` | Scan for personal paths, email addresses, secrets, denylisted text and attribution |
+| `bun run check:mdx` | Parse MDX and frontmatter YAML without building the site |
+| `bun run check:frontmatter` | Validate required content frontmatter and schema constraints |
+| `bun run check:not-content` | Check inline diagram wrappers for `class="not-content"` |
+| `bun run check:log-labels` | Check dated log sidebar-label prefixes against filenames |
+| `bun run check:links` | Resolve internal documentation links against known routes |
+| `bun run check:parity` | Check UI/CLI command and verb coverage, tracked gaps and the generated [parity reference](/reference/ui-cli-parity/) |
+| `bun run parity:write` | Rewrite the generated parity reference from `tools/parity/capabilities.ts` |
 | **Release** | |
-| `bun run version` | Bumps version in `manifest.json` + `versions.json`; stages git changes for commit |
+| `bun run version` | Set `manifest.json` and `versions.json` to the version already in `package.json`, then stage those files; does not bump `package.json` (source: `version-bump.mjs`) |
+| **Docs-only scripts, from the root with `cd docs`** | |
+| `cd docs && bun run dev` | Start the Astro dev server in the foreground |
+| `cd docs && bun run build` | Write production output to `docs/dist/`, including generated changelog posts |
+| `cd docs && bun run preview` | Serve existing production output without rebuilding |
+| `cd docs && bun run test:unit` | Run Node unit tests for docs tooling |
+| `cd docs && bun run test:local` | Playwright against existing `dist/`; writes failure artifacts and an HTML report |
+| `cd docs && bun run test:deploy` | Deployment-only Playwright spec |
+| `cd docs && bun run test:e2e` | Playwright headed mode |
+| `cd docs && bun run test:e2e:ui` | Playwright interactive UI |
 
-**Graph configuration last verified:** 2026-10-30 against `cli/crosswalker.ts`, `cli/graph.ts` and synthetic CLI tests. `bun run cw -- graph configure --vault ./demo` emits a no-write JSON color preview. `--mode overview` previews the explicit display preset; `--apply` saves the same policy as the plugin. Close Obsidian before applying so open views cannot overwrite global defaults. `--config-dir <folder>` accepts a vault-relative directory and rejects traversal or symlink escapes. Other settings, notes and local graphs are preserved. See [graph display behavior](/crosswalker/concepts/producing-vaults-outside-obsidian/#graph-display-preserve-first-overview-by-choice).
+## Command-line verbs
 
-**Connections last verified:** 2026-10-30 against `src/graph/connections-query.ts`, `cli/graph.ts` and synthetic CLI tests. `bun run cw -- graph connections --vault ./demo --source-set <id> --target-set <id>` returns read-only recorded assertions, negative/unresolved totals and coverage. Optional `--focus-curie`, `--focus-set`, `--search`, `--limit` (1–100, default 40) and `--offset` share the plugin policy (source: `cli/crosswalker.ts`, `commandGraph`). No `--apply` or desktop launch exists. See [selection, provenance and limitations](/crosswalker/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets).
+Invoke each row with `bun run cw -- <verb>`. This list follows both the help text and dispatch (source: `cli/crosswalker.ts`, `USAGE`, `parseFlags` and `runCli`). It includes subcommands rather than treating `runs` or `package` as a single operation. See [UI and CLI parity](/reference/ui-cli-parity/) for coverage and tracked gaps.
+
+| Verb | Purpose and main inputs |
+|---|---|
+| `help` or `--help` | Print all commands and options |
+| `import` | Write a new or explicitly chosen existing set: `--vault`, `--source`, optional `--recipe`, `--set`, `--ontology`, `--destination`, `--sheet`, `--header-row`, `--deterministic` |
+| `validate` | Validate note frontmatter: `--vault`, optional `--folder` |
+| `stack build` | Build from a stack file into a separate empty vault: `--file`, `--vault`, optional `--sources-dir`, `--receipt-out` |
+| `export` | Write CSV, SSSOM, STRM or OSCAL output: `--vault`, `--folder`, `--format`, `--out`, optional `--bindings` |
+| `frameworks` | Read-only summary: `--vault`, optional `--framework`, `--unmapped`, `--json` |
+| `replay` | Run a chosen set with its stored recipe revision: `--vault`, `--set`, `--source`, optional `--sheet`, `--header-row`, `--digest`, `--deterministic` |
+| `graph configure` | Preview graph defaults; `--apply` writes them: `--vault`, optional `--mode`, `--config-dir` |
+| `graph connections` | Read-only recorded connections: `--vault`, `--source-set`, `--target-set`, optional focus/search/pagination flags |
+| `runs list` | List Execution Records (durable records of completed runs), with optional `--vault`, `--operation`, `--status`, `--limit`, `--json` |
+| `runs show` | Inspect `<execution-id>`, optional `--vault`, `--json` |
+| `runs export` | Write `<execution-id>` to `--out`, optional `--vault` |
+| `runs commit-message` | Print a deterministic Git summary for `<execution-id>`; optional `--vault`, `--allow-non-succeeded`. Does not commit |
+| `package create` | Write a package ZIP: `--vault`, `--out`, `--id`, `--version`, `--title`; optional `--kind`, repeated `--include`/`--execution`, signing options |
+| `package inspect` | Inspect `<zip>`, optional `--json` |
+| `package verify` | Verify `<zip>`, optional `--public-key`, repeated `--trust-fingerprint`, `--json` |
+| `package export-manifest` | Write the manifest from `<zip>` to `--out` |
+| `package sign` | Write a signed copy of `<zip>`: `--out`, `--sign-key`, optional `--key-id` |
+| `package fre-902-13` | Write an FRE 902(13) draft from `<zip>`: `--out`, optional `--format`, `--public-key`, repeated `--trust-fingerprint` |
+| `recipes` | List built-in recipe IDs, not the saved recipe library |
+
+Exit codes are **0 for success, 1 for usage/runtime errors, 2 for validation failures (source: `cli/crosswalker.ts`)**. `--deterministic` is accepted for `import` and `replay`, not a global option for every verb. `--sheet` selects a workbook sheet or JSON collection; `--header-row` is a spreadsheet row counted from 1. Replay requires the source file again; `--digest sha256-<hex>` selects a stored recipe revision when a set holds more than one.
+
+**Graph configuration last verified:** 2026-10-30 against `cli/crosswalker.ts`, `cli/graph.ts` and synthetic CLI tests. `bun run cw -- graph configure --vault ./demo` emits a no-write JSON color preview. `--mode overview` previews the explicit display preset; `--apply` saves the same policy as the plugin. Close Obsidian before applying so open views cannot overwrite global defaults. `--config-dir <folder>` accepts a vault-relative directory and rejects traversal or symlink escapes. Other settings, notes and local graphs are preserved. See [graph display behavior](/concepts/producing-vaults-outside-obsidian/#graph-display-preserve-first-overview-by-choice).
+
+**Connections last verified:** 2026-10-30 against `src/graph/connections-query.ts`, `cli/graph.ts` and synthetic CLI tests. `bun run cw -- graph connections --vault ./demo --source-set <id> --target-set <id>` returns read-only recorded assertions, negative/unresolved totals and coverage. Optional `--focus-curie`, `--focus-set`, `--search`, `--limit` (1–100, default 40) and `--offset` share the plugin policy (source: `cli/crosswalker.ts`, `commandGraph`). No `--apply` or desktop launch exists. See [selection, provenance and limitations](/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets).
 
 **Mapping release isolation.** `bun run cw -- import --source <file.sssom.tsv> --vault <dir> --set new-set-qualified` explicitly creates a new mapping set whose assertion identities are scoped to that set. Use it to keep overlapping publisher releases separate without taking over an earlier release. It is mapping-only; framework imports reject it. The default remains a new set, never an automatic refresh: the CLI checks exact assertion identities and scopes the entire new set only if any overlap existing claims. Disjoint mapping sets keep their source identities even when their namespace matches. Refresh still requires the chosen set id. The explicit override forces isolation even without an overlap (sources: `cli/crosswalker.ts`, `src/generation/import-set.ts`, `tests/cli/mapping-release-isolation.test.ts`).
 
-**Mapping identity selection last verified:** 2026-10-30 against `cli/crosswalker.ts`, `src/generation/import-set.ts` and the qualification and mapping-release-isolation tests. See the [shared-namespace identity decision](/crosswalker/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/). This does not re-verify unrelated setup commands.
+**Mapping identity selection last verified:** 2026-10-30 against `cli/crosswalker.ts`, `src/generation/import-set.ts` and the qualification and mapping-release-isolation tests. See the [shared-namespace identity decision](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/). This does not re-verify unrelated setup commands.
 
 **Private add-on options last verified:** 2026-10-30 against `scripts/demo-add-licensed.mjs`, synthetic CLI tests and two byte-identical local licensed builds. This scope does not re-verify the unrelated development workflows above.
 
-See the [testing page](/crosswalker/development/testing/) for details on each test surface.
+See the [testing page](/development/testing/) for details on each test surface.
 
 ## Pre-commit static gates
 
-Run all **7 static checks (source: `.github/workflows/static-checks.yml`)**: `bun run check:personal-data`, `bun run check:mdx`, `bun run check:frontmatter`, `bun run check:not-content`, `bun run check:log-labels`, `bun run check:links`, and `bun run check:parity`. The [knowledge operations reference](/crosswalker/development/knowledge-ops/) explains what each enforces and what still needs review.
+Run all **7 static checks (source: `.github/workflows/static-checks.yml`)**: `bun run check:personal-data`, `bun run check:mdx`, `bun run check:frontmatter`, `bun run check:not-content`, `bun run check:log-labels`, `bun run check:links`, and `bun run check:parity`. The [knowledge operations reference](/development/knowledge-ops/) explains what each enforces and what still needs review.
 
-Every UI vault action needs a `cw` route or a tracked gap, and every headless action needs the same accounting in reverse. See the generated [UI/CLI parity table](/crosswalker/reference/ui-cli-parity/) before extending the command line. `cw recipes` lists built-ins, not the saved recipe library; refresh already exists through `import --set` and `replay`.
+Every UI vault action needs a `cw` route or a tracked gap, and every headless action needs the same accounting in reverse. See the generated [UI/CLI parity table](/reference/ui-cli-parity/) before extending the command line. `cw recipes` lists built-ins, not the saved recipe library; refresh already exists through `import --set` and `replay`.
 
 ## Releasing
 
 1. `bun run version` — bumps `manifest.json` + `versions.json` to the version already set in `package.json`.
 2. Add a `## [x.y.z]` heading to `CHANGELOG.md` with the notes for that version. The release workflow uses that section verbatim and fails if it is missing or empty; there is no fallback body.
-3. Merge to `main`. `.github/workflows/release.yml` builds, tags, and publishes the three plugin assets.
+3. Merge the version change to `main`. `.github/workflows/release.yml` builds, verifies and attests `main.js`, `manifest.json` and `styles.css`, creates the tag and opens a **draft** release for maintainer review and publication. A maintainer tag push or manual dispatch can also enter the workflow; preflight still decides whether publication is eligible (source: `.github/workflows/release.yml`).
 4. `0.x` versions and any version with a suffix publish as prereleases, not as the latest release.
 5. A version whose tag or release already exists is skipped with a notice. The workflow never deletes, moves, or overwrites published state, so republishing means shipping a new version.
 
@@ -179,48 +226,47 @@ Every UI vault action needs a `cw` route or a tracked gap, and every headless ac
 
 ## Project structure
 
-```
+This is a coarse map, not an exhaustive file inventory (source: repository root and `src/`; responsibilities follow [system architecture](/concepts/system-architecture/)).
+
+```text
 crosswalker/
-├── src/                      # Plugin source (TypeScript)
+├── src/                      # Shared engine and Obsidian plugin
 │   ├── main.ts               # Plugin entry point
-│   ├── settings/             # Settings management
-│   ├── import/               # Import wizard + parsers
-│   ├── generation/           # Generation engine
-│   ├── config/               # Config manager + browser
-│   ├── types/                # TypeScript interfaces
-│   └── utils/                # Debug logging, etc.
-├── tests/                    # Plugin Jest unit tests
-│   ├── manual/               # Hands-on test guides (TEST_HANDS_ON_TOUR.md is the master checklist)
-├── test-vault/               # Embedded Obsidian vault
-│   └── .obsidian/plugins/crosswalker/    # Build output lives here
-├── spec/                     # Machine-readable contracts (load-bearing)
-│   ├── tier1.schema.json     # Canonical Tier 1 vault shape — what producers emit
-│   ├── recipe.schema.json    # Recipe DSL — Ch 22 closed grammar
-│   ├── primitives/           # (Stub) one schema per transformation primitive
-│   └── README.md
-├── tools/                    # Dev / test infrastructure (not shipped)
-│   ├── generate-fixtures.ts  # CSV → Tier 1 markdown fixture generator
-│   ├── fixtures/synthetic/   # Hand-authored sample CSVs (committed)
-│   └── README.md
-├── docs/                     # Astro Starlight docs site
-│   ├── src/
-│   │   ├── content/docs/     # .mdx content files
-│   │   ├── components/       # Starlight component overrides (PageTitle, MobileMenuFooter)
-│   │   └── styles/           # brand.css, global.css
-│   ├── tests/                # Playwright E2E specs
-│   ├── astro.config.mjs      # Starlight config
-│   ├── playwright.config.ts  # Playwright config
-│   ├── package.json          # Docs dependencies
-│   └── tags.yml              # Controlled tag vocabulary
-├── scripts/
-│   └── serve.mjs             # The bun run serve orchestrator
-├── cli/                      # The cw command line (bun run cw)
-├── .claude/                  # AI agent historical context (CLAUDE.md, numbered knowledge base)
-├── .github/workflows/        # CI/CD — docs deploy, plugin release
-├── CLAUDE.md                 # Root-level agent instructions
-├── CONTRIBUTING.md           # Contributing quick-start (also see docs/development/contributing/)
-├── README.md                 # Repo landing page
-└── ROADMAP.md                # Plain-markdown mirror of the docs roadmap
+│   ├── audit/                # Execution records and packages
+│   ├── config/               # Saved import configurations
+│   ├── discovery/            # Installed-set discovery
+│   ├── export/               # Vault exports
+│   ├── generation/           # Note generation and refresh
+│   ├── graph/                # Graph policies and connection queries
+│   ├── import/               # Wizard, parsers, recipes and stacks
+│   ├── mappings/             # Mapping sets and table storage
+│   ├── render/               # Recipe-to-address/content rendering
+│   ├── settings/             # Plugin settings
+│   ├── source/               # Source transformations
+│   ├── tier2/                # Search/query database
+│   ├── types/                # Hand-written and schema-generated types
+│   ├── ui/                   # Shared UI helpers
+│   ├── utils/                # Shared utilities and debugging
+│   ├── validation/           # Schema validation
+│   └── views/                # Workspace, queries, mapping review and reports
+├── cli/                      # cw entry point and filesystem adapter
+├── tests/                    # Jest, CLI, real-Obsidian E2E and manual guides
+├── test-vault/               # Development vault, with deployed plugin build
+├── spec/                     # Tier 1, recipe, stack, execution and package contracts
+├── recipes/                  # Shipped recipes
+├── stacks/                   # Shipped multi-import stack files
+├── templates/                # Reference templates
+├── tools/                    # Fixture/type generation, goldens and parity tools
+├── scripts/                  # Orchestrator, checks, demo and maintenance scripts
+├── docs/                     # Astro/Starlight site, content and Playwright tests
+├── Frameworks/               # Local source-data area; observe source licenses
+├── .claude/                  # Active instructions, agents and skills, not the KB
+├── .github/workflows/        # Quality/static gates, smoke, docs, release and hygiene
+├── CLAUDE.md                 # Project working rules
+├── CONTRIBUTING.md           # Contributing quick start
+├── CHANGELOG.md              # Canonical delivery details
+├── README.md                 # Repository landing page
+└── ROADMAP.md                # Plain-Markdown mirror of the docs roadmap
 ```
 
 ## First-time sanity check

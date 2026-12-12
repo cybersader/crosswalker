@@ -7,9 +7,11 @@ sidebar:
 date: 2026-07-25
 ---
 
-Crosswalker's contract is a **JSON Schema over note frontmatter**, not an API and not a plugin extension point. If your script writes Markdown files whose YAML frontmatter validates against [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json), you have produced a valid Crosswalker vault. Nothing downstream (the query layer, re-import safety, provenance tooling) cares which program wrote the files.
+Crosswalker's [Tier 1 contract](/concepts/terminology/) is a **JSON Schema over note frontmatter**, not an API or a plugin extension point. Your own tool can produce conformant notes by validating their YAML frontmatter against [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json). That proves frontmatter shape, not folder layout, link resolution or safe refresh behavior; consumers can need the optional ownership and recipe metadata for those operations.
 
-The bundled [import wizard](/crosswalker/features/import-wizard/) is therefore one producer among several, not a privileged one. When the wizard is the wrong tool — a source that needs real cleanup, a scraper, a Polars/pandas pipeline, a notebook, an MCP server, an agent doing extraction — emit conformant notes directly and skip the plugin entirely. This is a supported path, not a workaround; see [the two producer modes](/crosswalker/concepts/etl-and-import/) for why the project is built this way.
+**Status last verified:** 2026-12-12 — verified against `spec/tier1.schema.json` and `src/validation/validator.ts`; examples checked field by field against the schema.
+
+The bundled [import wizard](/features/import-wizard/) is therefore one producer among several, not a privileged one. When the wizard is the wrong tool — a source that needs real cleanup, a scraper, a Polars/pandas pipeline, a notebook, an MCP server, an agent doing extraction — emit conformant notes directly and skip the plugin entirely. This is a supported path, not a workaround; see [the two producer modes](/concepts/etl-and-import/) for why the project is built this way.
 
 ## A complete valid concept note
 
@@ -47,7 +49,7 @@ Body prose is entirely yours. Headings, callouts, embeds, tables — none of it 
 validated, because the schema's surface is frontmatter only.
 ```
 
-Field notes that will save you a debugging round:
+Field notes that will save you a debugging round (source: `spec/tier1.schema.json`, `$defs`):
 
 | Field | Constraint |
 |---|---|
@@ -55,13 +57,50 @@ Field notes that will save you a debugging round:
 | `_crosswalker.spec_version` | A `const`. It must be exactly `https://crosswalker.dev/spec/tier1.schema.json`. |
 | `_crosswalker.source_ref` | Needs at least one of `file`, `url`, `curie`, `version`, `source_hash`. `url` must be a real URI. |
 | `_crosswalker.produced_at` | ISO 8601 with `format: date-time`, so validation only enforces it if you load `ajv-formats`. |
-| `_crosswalker.producer.kind` | One of `plugin-engine`, `external-cli`, `agent`, `manual`, `other`. |
+| `_crosswalker.execution_id` | Optional link to the terminal Execution Record (the durable record of the run that wrote or last updated the note). Must match `^exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122}$`. It may be absent on legacy notes and direct producers. Do not fabricate an ID for a record that does not exist. |
+| `_crosswalker.producer.kind` | One of `plugin-engine`, `external-cli`, `agent`, `manual`, `other` (source: `spec/tier1.schema.json`, `$defs.provenance_block.properties.producer`). |
 | `_crosswalker.concept_cid` | If you set it, it must match `^sha256-[a-f0-9]{64}$` exactly. `source_hash` and `recipe.hash` are plain strings by comparison — the `sha256-` convention is recommended, not enforced. |
-| `tags` | Slash-delimited, ASCII alphanumeric plus `_` and `-`. No spaces, no parens, no leading slash. |
-| `parent` / `children` | Wikilink targets, string or array. Only length-checked, so both `"[[AC-2]]"` and the bare path form validate; the plugin writes the bracketed form so Obsidian renders the property as a link. |
+| `tags` | The actual pattern is `^[a-zA-Z0-9_/-][a-zA-Z0-9_/-]*$`: ASCII letters, digits, `_`, `-`, `/`, nonempty. Unlike the schema's prose description, the pattern does permit a leading slash. Emit ordinary slash-delimited Obsidian tags without one; validation alone does not enforce that convention. |
+| `parent` / `children` | `parent` accepts a string or array; `children` requires an array. Each target string is only length-checked, so both `"[[AC-2]]"` and a bare path validate. Emit bracketed wikilinks for clickable Obsidian properties. |
 | domain columns | Anything else at the top level (`control_id`, `baseline`, `taxon_id`, …) is allowed. The concept-note shape is `additionalProperties: true` on purpose. |
 
-Two other note shapes exist, selected by a `kind` discriminator: `kind: junction-note` (an evidence link between a concept and a document) and `kind: crosswalk-edge` (a mapping between concepts in two different ontologies), each with their own required fields. **Omit `kind` entirely** and your note is validated as a concept note. See the [schema spec walkthrough](/crosswalker/agent-context/v0-1-schema-spec/) for those two shapes.
+## Other frontmatter shapes
+
+Reserved `kind` values select specialized branches (source: `spec/tier1.schema.json`, `allOf`):
+
+| `kind` | Meaning | Required fields in that branch |
+|---|---|---|
+| `junction-note` | An evidence link from a concept to a document | `curie`, `subject`, `predicate`, `object`, `_crosswalker` |
+| `crosswalk-edge` | A mapping assertion between concepts | `curie`, `subject_id`, `predicate_id`, `object_id`, `_crosswalker` |
+| `mapping-set` | The release record for a collection of mapping assertions | `kind`, `mapping_set_id`, `id_origin`, `assertion_count`, `membership_digest`, `content_digest`, `_crosswalker` |
+
+**Omit `kind` for an ordinary concept note.** The schema also falls back to the concept branch for unrecognized `kind` values; an unknown value is not an extension with its own validation rules. See the [schema walkthrough](/agent-context/v0-1-schema-spec/) for junction and crosswalk fields.
+
+### A valid mapping-set release record
+
+A mapping-set record describes the release, not an individual concept or assertion, so it does **not** require `curie`. Its `mapping_set_id` must be a nonempty string containing a non-whitespace character. `id_origin` is `declared` or `minted`; `assertion_count` is a nonnegative integer; both digests must match `^sha256-[0-9a-f]{64}$` (source: `spec/tier1.schema.json`, `$defs.mapping_set_frontmatter` and `$defs.mapping_set_digest`).
+
+This example represents an empty, explicitly declared synthetic release. Its membership and content digests are both the SHA-256 of the empty string:
+
+```markdown
+---
+kind: mapping-set
+mapping_set_id: "https://example.org/mapping-sets/demo/1"
+id_origin: declared
+assertion_count: 0
+membership_digest: sha256-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+content_digest: sha256-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+_crosswalker:
+  spec_version: "https://crosswalker.dev/spec/tier1.schema.json"
+  source_ref:
+    file: empty-mappings.sssom.tsv
+  produced_at: "2026-12-12T12:00:00Z"
+---
+```
+
+For nonempty releases, compute `membership_digest` over sorted lines of `subject_id TAB predicate_id TAB object_id TAB predicate_modifier`, joined by newline, with an empty string for an absent modifier. `content_digest` uses those fields plus `mapping_justification TAB confidence TAB mapping_provider`. These are different questions: same claims, versus same claims with the same evidence. The schema checks the digest **format**, not whether you hashed the right bytes (source: `spec/tier1.schema.json`, digest property descriptions).
+
+The schema permits this minimal direct-producer example without an import-set stamp. Crosswalker's managed storage binds a record to its set through `_crosswalker.import_set.id`, never its filename or folder. In note storage it is a separate record note; in table storage the table header carries the `mapping_set` object without `_crosswalker`, alongside the table's provenance (source: `spec/tier1.schema.json`, `$defs.mapping_set_frontmatter.description`). Do not mistake minimal schema conformance for a complete managed-import ownership record.
 
 ## Where the schema lives
 
@@ -105,13 +144,13 @@ if (!validate(frontmatter)) {
 - **Don't hand-roll `spec_version`.** It is a `const`, not a version you increment.
 - **Don't let your YAML writer coerce the timestamps.** Unquoted `2026-07-27T14:02:11Z` is parsed as a date object by most YAML readers, and then it is no longer a string when it reaches the validator. Quote it on write, and expect to re-serialize it on read.
 - **Don't try to validate the body.** Prose, headings, and layout are free-form and deliberately out of scope. Folder layout is likewise not validated — where a note sits on disk is a presentation choice, while `curie` is the identity that survives it.
-- **Don't set `kind` on ordinary concept notes.** It selects a different, stricter shape.
+- **Don't use a reserved `kind` on an ordinary concept note.** `junction-note`, `crosswalk-edge` and `mapping-set` select their specialized branches (source: `spec/tier1.schema.json`, `allOf`).
 
 ## Related
 
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — the full field-by-field walkthrough, including junction notes and crosswalk edges
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — the two producer modes and why external producers are first-class
-- [Development setup](/crosswalker/development/setup/) — cloning the repo to get the schema and run the validator locally
-- [Generation engine](/crosswalker/features/generation-engine/) — what the bundled producer writes, if you want to match its output
-- [Import wizard](/crosswalker/features/import-wizard/) — the in-plugin path, for comparison
-- [Terminology](/crosswalker/concepts/terminology/) — CURIE, provenance, concept note, crosswalk edge
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/), the field-by-field walkthrough; use the machine schema as authority for specialized branches
+- [ETL and import](/concepts/etl-and-import/) — the two producer modes and why external producers are first-class
+- [Development setup](/development/setup/) — cloning the repo to get the schema and run the validator locally
+- [Generation engine](/features/generation-engine/) — what the bundled producer writes, if you want to match its output
+- [Import wizard](/features/import-wizard/) — the in-plugin path, for comparison
+- [Terminology](/concepts/terminology/) — CURIE, provenance, concept note, crosswalk edge

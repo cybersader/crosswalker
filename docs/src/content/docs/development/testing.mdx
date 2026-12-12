@@ -1,256 +1,179 @@
 ---
 title: Testing
-description: The three test surfaces — plugin Jest unit tests, plugin WebdriverIO E2E, and docs site Playwright. When to run which.
+description: Local unit, command-line, golden and browser tests, plus what CI verifies before merge and deployment.
 tags: [development]
 date: 2026-04-10
 ---
 
-Crosswalker has **three separate test surfaces**. Know which you're working on before picking commands.
+Choose tests by the boundary you changed: pure logic, files written by `cw`, real Obsidian behavior, or the built documentation site. A green CI smoke run is not a full plugin end-to-end run.
 
-| # | Surface | Framework | When to run |
-|---|---|---|---|
-| 1 | **Plugin unit tests** | Jest + ts-jest | Every plugin code change |
-| 2 | **Plugin E2E tests** | WebdriverIO + wdio-obsidian-service | Before release, after core logic changes |
-| 3 | **Docs E2E tests** | Playwright | Every docs change (content, theme, plugins), before deploy |
+**Status last verified:** 2026-12-12 — verified against `package.json`, `docs/package.json`, `jest.config.js`, `wdio.conf.mts`, `wdio.first-run.conf.mts`, `docs/playwright.config.ts`, the test sources cited below and `.github/workflows/`.
+
+| Surface | Command from repository root | What it proves |
+|---|---|---|
+| Jest | `bun run test` | Unit and integration behavior, including `tests/cli/` and golden checks |
+| Command line only | `bun run test -- tests/cli` | Shared engine behavior through the filesystem adapter, without Obsidian |
+| Golden outputs | `bun run test:golden` | Consumer contracts, output invariants and drift from committed examples |
+| Seeded Obsidian | `bun run e2e` or `bun run e2e:xvfb` | Real application behavior in an isolated copy of the seed vault |
+| Empty-vault Obsidian | `bun run e2e:first-run` or `bun run e2e:first-run:xvfb` | First-use behavior without imported notes or saved plugin data |
+| Docs | `cd docs && bun run test:local` | Chromium checks against an already-built `docs/dist/` |
+
+**Resource rules:** never run heavy commands concurrently. Run one build, test wave or lint at a time, and do not raise the configured worker ceilings. Never wrap a retry in `git stash` / `stash pop` (source: `.claude/CLAUDE.md`, resource discipline).
 
 ## 1. Plugin unit tests (Jest)
 
-Unit tests use Jest with ts-jest and a minimal Obsidian API mock at `tests/__mocks__/obsidian.ts`. Fully headless — no Obsidian runtime required.
+`bun run test` discovers `tests/**/*.test.ts`. It uses ts-jest, jsdom and the Obsidian mock in `tests/__mocks__/obsidian.ts`, with at most **2 workers (source: `jest.config.js`)**. No Obsidian process is needed. Use `bun run test:watch` while iterating.
 
-```bash
-bun run test          # One-shot
-bun run test:watch    # Watch mode
-```
+The suite includes parsers, source transformations, [recipes](/concepts/terminology/), rendering, generation and refresh safety, mapping storage, audit records, query behavior and development tooling. These are shipped tests, not a list of planned coverage; inspect `tests/` for the current inventory.
 
-### What's tested
-
-- **CSV parser** — parsing, column analysis, edge cases, streaming
-- **Settings data** — defaults, validation
-- **Config manager** — fingerprinting, matching (planned)
-- **Generation engine** — output structure (planned)
-
-### Writing a unit test
-
-Tests live in `tests/` alongside the code they test:
+A small parser test looks like this:
 
 ```typescript
 import { parseCSV } from '../src/import/parsers/csv-parser';
 
-describe('parseCSV', () => {
-  it('parses simple CSV', async () => {
-    const result = await parseCSV('Name,ID\nAlice,1');
-    expect(result.rows).toHaveLength(1);
-    expect(result.columns[0].name).toBe('Name');
-  });
+it('parses simple CSV', async () => {
+  const result = await parseCSV('Name,ID\nExample,1');
+  expect(result.rows).toHaveLength(1);
+  expect(result.columns[0]).toBe('Name');
 });
 ```
 
-### Lint (part of the plugin unit-test surface)
+### Command-line tests
 
-Required for community plugin submission:
+`tests/cli/` exercises imports, exports, replay, stack builds, framework summaries, graph operations and audit/package commands against folders. These tests are part of the normal Jest run. To focus on them, use `bun run test -- tests/cli` (source: `jest.config.js`, `tests/cli/`). See [UI and CLI parity](/reference/ui-cli-parity/) for the capability inventory; matching inventory is not proof of equivalent behavior.
 
-```bash
-bun run lint            # Check
-bun run lint:fix        # Auto-fix what can be fixed
-```
+### Golden outputs
 
-Uses `eslint-plugin-obsidianmd` to enforce things like sentence case for UI text, no manual `createEl('h3')` for settings headings, no plugin name in heading text, etc. See the [contributing page](/crosswalker/development/contributing/#plugin-code-style) for the full rule list.
+A golden is a committed expected output that makes an unintended rendering change visible.
+
+| Command | Behavior |
+|---|---|
+| `bun run test:golden` | Runs `consumer-contracts`, `golden-invariants` and `golden-drift` tests (source: `package.json`) |
+| `bun run golden:regen` | Rewrites committed notes under `tools/golden/<corpus>/` using the real note builder through Jest |
+
+Normal tests do not regenerate goldens. When behavior intentionally changes, regenerate, inspect the diff and commit the updated expectations with the implementation. Do not regenerate just to turn a failure green (source: `tests/golden-regen.test.ts`, `tests/golden-drift.test.ts`, `tools/golden/regen.ts`).
+
+### Lint and the quality gate
+
+Lint is a separate check, not a unit test. `bun run lint` checks the Obsidian plugin rules; `bun run lint:fix` can modify files. See [plugin code style](/development/contributing/#plugin-code-style).
+
+`bun run check` runs lint, Jest, version consistency and a production build in sequence. The build includes plugin and CLI type checks (source: `package.json`).
 
 ## 2. Plugin E2E tests (WebdriverIO)
 
-E2E tests use WebdriverIO with [`wdio-obsidian-service`](https://github.com/jesse-r-s-hines/wdio-obsidian-service) to drive a real Obsidian instance via Chrome DevTools Protocol. Tests can exercise the import wizard, navigate multi-step flows, and verify generated vault structure.
+WebdriverIO and [`wdio-obsidian-service`](https://github.com/jesse-r-s-hines/wdio-obsidian-service) drive real Obsidian. The service downloads/caches Obsidian builds in `.obsidian-cache`; the config selects the latest app and earliest compatible installer. A first download can take time.
 
-```bash
-bun run e2e              # Requires Obsidian installed locally
-```
+| Command | Vault and display |
+|---|---|
+| `bun run e2e` | Seeded suite on an available graphical display |
+| `bun run e2e:xvfb` | Same seeded suite on a private Xvfb display, independent of sleeping physical monitors |
+| `bun run e2e:first-run` | Empty-vault suite on an available graphical display |
+| `bun run e2e:first-run:xvfb` | Empty-vault suite on a private Xvfb display |
 
-**Not run in CI currently** (on the roadmap). Verifies:
+The seeded config builds the plugin before testing, then installs the root distribution (`main.js`, `manifest.json`, `styles.css`) into a temporary copy of `tests/e2e/seed-vault/`. It discovers `tests/e2e/**/*.spec.ts`, excluding the first-run specs, and allows **1 Obsidian instance (source: `wdio.conf.mts`)**. The tracked seed is not the test output vault.
 
-- Plugin loads correctly into a fresh test vault
-- Import wizard opens and all four steps render
-- File generation produces expected folder structure and frontmatter
-- Settings UI persists changes across reloads
+For a focused capture, use `bun run e2e:xvfb -- --spec tests/e2e/visual-settings.spec.ts`. Visual specs write to `test-screenshots/`; failed tests also capture `test-results/failure-<timestamp>.png`. Inspect the screenshots yourself before asking someone else to assess rendering. For UI changes, verify both themes.
 
-See `wdio.conf.mts` for the config and `test/e2e/` for specs.
+### Why first-run has its own lane
+
+Seeded fixtures can hide first-use bugs: a vault that already contains frameworks and settings cannot prove the experience of someone starting with nothing. `wdio.first-run.conf.mts` uses `tests/e2e/first-run-vault/`, with no notes or Crosswalker `data.json`, and runs `first-run.spec.ts` and `first-run-stack.spec.ts` instead of the seeded suite. The separate lane prevents the seeded-fixture blind spot from recurring. Run it for onboarding, initial discovery, startup or first-import changes, even when the seeded suite is green.
+
+Some full-suite specs require explicit environment flags or locally held source files. Report skipped/gated specs separately; a declaration that did not execute is not passing evidence. `tests/e2e/QUARANTINE.md` records quarantine status and removal conditions. The CI smoke does not establish that the full local suite passed.
+
+### OpenClast smoke and acceptance
+
+`bun run e2e:openclast` is an existing browser-native persistence probe (source: `tests/openclast/run-smoke.sh`, `tests/openclast/cw-probe.mjs`). Build first. It loads the root build into a fresh headless Chromium session, checks the search index's persistent storage, writes a synthetic marker, reloads the tab, reads it back and checks the Settings status text. It requires a separate OpenClast checkout (`OPENCLAST_REPO`, default `../../obsidian-in-the-browser`) and writes reports/screenshots to `test-screenshots/openclast/` unless `OPENCLAST_OUT` is set. It is not part of the hosted plugin smoke lane.
+
+For plugin acceptance, use OpenClast's `experimental/browser-native/harness/README.md` procedure, **Load and check a plugin**: `check` or `session` with `--plugin` pointing to the approved build and `--vault` to synthetic local fixtures in a fresh disposable browser. Record the build, fixture, steps, assertions and observations. The legacy persistence probe is not a substitute for that acceptance procedure. Do not use a live room, personal vault, saved account state or owner preview clicks as the fixture.
+
+### Deliberate cleanup
+
+Run `bun run e2e:clean` **as a dry run first**. It reports generated Markdown eligible for removal under `test-vault/Frameworks/`; only `bun run e2e:clean -- --force` deletes them and prunes empty folders. It protects `NIST-mini`, `_licensed` and `PROVENANCE.md`, and leaves notes without the `_crosswalker`/`producer` marker alone (source: `scripts/e2e-clean.mjs`). This is a deliberate historical-backlog cleanup, not a required pre-step for the isolated seeded harness.
 
 ## 3. Docs E2E tests (Playwright)
 
-The docs site has a Playwright suite in `docs/tests/` that runs against a built + previewed site. Catches rendering regressions, 404s, console errors, and verifies the UX/theme decisions.
+The docs suite runs Chromium against production output, not Astro's development server. Neither `test:local` nor the root orchestrator's test option builds the site. Build or refresh `docs/dist/` first, then test those same bytes.
 
-### Test suites
+Commands below run from `docs/` (source: `docs/package.json`):
 
-| Spec | Tests | Covers |
-|---|---|---|
-| `smoke.spec.ts` | 10 | Homepage load, Nova top nav, sidebar, search, content pages (installation, features, agent-context, blog, architecture) |
-| `deployment.spec.ts` | 4 | HTTP 200, no console errors, no failed asset requests, meta tags present |
-| `ux-fixes.spec.ts` | 20 | Content width clamp at multiple breakpoints, narrower sidebar width, `lastUpdated` footer, `PageTitle` override (volatility badges + h1#_top accessibility anchor), smoke tests for new pages, regression checks |
+| Command | Purpose |
+|---|---|
+| `bun run test:unit` | Node tests for URL compatibility, link checking and generated changelog posts |
+| `bun run build` | Write the production site into `dist/` |
+| `bun run test:local` | Run the complete Playwright suite against existing output |
+| `bun run test:deploy` | Run only `tests/deployment.spec.ts` |
+| `bun run test:e2e` | Run Playwright headed |
+| `bun run test:e2e:ui` | Open Playwright's interactive test UI |
+| `TEST_URL=https://crosswalker.io bun run test:deploy` | Check the published site instead of starting local preview |
 
-### Running the docs tests
+Install docs dependencies with `bun install` in `docs/`, and install Chromium with `bun x playwright install chromium` on first use. From the root, `bun scripts/serve.mjs build` builds and `bun scripts/serve.mjs test` tests the existing output, as separate sequential commands. See [setup](/development/setup/#docs-site-development-workflow).
 
-From `docs/`:
-
-```bash
-cd docs
-
-bun run test:local       # Run all tests — previews the existing build + runs Chromium
-bun run test:deploy      # Deployment-only subset (faster)
-bun run test:e2e         # Headed mode — watch the browser
-bun run test:e2e:ui      # Playwright UI mode — interactive debugging
-```
-
-Or via the orchestrator from the repo root:
-
-```bash
-bun run serve            # Interactive menu → option 8
-```
-
-### Testing against the live site
-
-Point Playwright at the production deployment instead of local preview:
-
-```bash
-cd docs
-TEST_URL=https://crosswalker.io bun run test:deploy
-```
-
-### Prerequisites (first time only)
-
-```bash
-cd docs
-bun install
-bun x playwright install chromium    # Download the test browser
-bun run build                          # Preview server serves from dist/
-```
+The suite covers navigation/content, deployment, the homepage hero, layout regressions and website migration (`docs/tests/*.spec.ts`). Do not copy test counts into this page; the specs are the inventory.
 
 ### Configuration
 
-**Status last verified:** 2026-12-10 — docs URL and preview settings checked against the local Playwright run, `docs/playwright.config.ts` and `docs/site-urls.mjs`; other test-surface descriptions are not re-verified. Build once before running Playwright. The [website compatibility contract](/development/setup/#docs-site-development-workflow) describes legacy prefixes and indexing.
+- Root routes such as `/getting-started/installation/`; base `/` (source: `docs/site-urls.mjs`).
+- Dedicated local preview on **14325**, no reuse of an existing server; docs dev owns **14321** (source: `docs/playwright.config.ts`, `docs/astro.config.mjs`).
+- At most **2 workers locally, 1 in CI**, with CI retries configured (source: `docs/playwright.config.ts`).
+- Failure screenshots in `docs/test-results/`, HTML report in `docs/playwright-report/`.
+- `TEST_URL` disables local preview and selects the remote origin.
 
-- **Config file**: `docs/playwright.config.ts`
-- **Base path**: `/` (source: `docs/site-urls.mjs`). Tests navigate directly to root routes
-- **Preview server**: auto-starts `bun run preview --port 14325` in the foreground so Playwright can stop it. Playwright uses at most 2 workers and never reuses an existing server (source: `docs/playwright.config.ts`)
-- **Browser**: Chromium only (sufficient for docs coverage)
-- **Screenshots on failure**: automatically captured to `docs/test-results/`
+Write tests with root-relative routes, for example `await page.goto('/getting-started/installation/')`. Add coverage when changing navigation, global layout, component overrides or a visual regression.
 
-### Writing a new Playwright test
-
-```typescript
-import { test, expect } from '@playwright/test';
-
-const BASE = '';
-
-test('my new page loads', async ({ page }) => {
-  await page.goto(`${BASE}/my-section/my-page/`);
-  await expect(page.locator('h1')).toContainText('My Page');
-});
-```
-
-**Common pitfalls:**
-
-| Issue | Fix |
-|-------|-----|
-| 404 on all pages | Forgot `bun run build` — preview serves from `dist/` |
-| Chromium not found | `bun x playwright install chromium` |
-| Tailwind classes missing | Check `docs/src/styles/global.css` has `@source` directives |
-| Base path 404s | Use root routes; legacy prefixes are tested only for compatibility |
-| Page renders but elements missing | Check the browser console in headed mode — MDX compilation errors show up as console warnings |
-
-### When to add tests here
-
-Add to `ux-fixes.spec.ts` (or a new spec) when you:
-
-- Add a new Starlight component override (like the `PageTitle` one)
-- Change global CSS that affects layout (content width, sidebar width, figure sizing)
-- Add a new page that should be part of the smoke suite
-- Fix a visual regression — add a test that would have caught it
+| Symptom | Check |
+|---|---|
+| Every route is 404 | Build `dist/` before starting the suite |
+| Chromium missing | Install the Playwright browser |
+| Base-path failures | Use root routes; old prefixes belong in compatibility tests |
+| Tailwind utilities absent | Check `@source` directives in `docs/src/styles/global.css` |
+| Timeout under load | Stop concurrent heavy work; do not raise worker limits |
 
 ## Manual testing
 
-For things that can't be automated (mostly plugin UI edge cases):
-
-1. `bun run serve:plugin` (watch mode)
-2. `bun run fixtures` — regenerate test fixtures into `test-vault/Frameworks/NIST-mini/` (see [Fixtures](#fixtures) below)
-3. Open `test-vault/` in Obsidian
-4. Test the import wizard with the regenerated sample data, or with custom data in `test-vault/Crosswalker Test Data/`
-5. Check `crosswalker-debug.log` for detailed logs (enable in settings)
-6. Use the Hot Reload plugin for faster iteration — no need to toggle the plugin on/off for each rebuild
-
-Manual test documents live in `test-vault/Crosswalker Test Docs/` for workflows that need guided human verification.
+Reserve hands-on testing for deep interaction such as focus, drag and multi-step flows that need human judgment. Use `tests/manual/TEST_HANDS_ON_TOUR.md` as the master surface checklist. Start plugin watch with `bun run serve:plugin`, open `test-vault/` and reload the plugin after rebuilds, or use Hot Reload. Enable debug logging in Settings before relying on `crosswalker-debug.log` for diagnosis.
 
 ## Fixtures
 
-Test fixtures are generated by a TS script in `tools/`. Source CSVs are committed; the script reads a CSV and emits Tier 1 markdown notes into the test vault. This gives reproducible, version-controlled test data without committing the generated markdown.
+`bun run fixtures` cleans and regenerates `test-vault/Frameworks/NIST-mini/` from `tools/fixtures/synthetic/nist-mini.csv`, with pinned deterministic values, and copies reference `.base` views from `tools/fixtures/examples/` (source: `package.json`, `tools/generate-fixtures.ts`). Treat the target as generated output, not a place for irreplaceable manual work.
 
-### Why a generator (not just committed markdown)
-
-Three options were considered:
-
-1. Commit pre-generated markdown — fragile when the Tier 1 schema evolves
-2. Build a fixtures-generating Obsidian plugin — over-engineered (test infrastructure shouldn't itself need to be a plugin in a vault)
-3. **TS generator script in `tools/`** — what we landed on
-
-Option 3 keeps fixtures deterministic (committed CSV + versioned script → identical markdown across machines), regenerable (rerun the script when the schema changes), and out of `node_modules`-style "infrastructure repo" sprawl.
-
-### Layout
-
-```
-tools/
-├── generate-fixtures.ts           # CLI — bun run fixtures
-├── fixtures/
-│   ├── synthetic/                 # Hand-authored sample CSVs (committed)
-│   │   └── nist-mini.csv          # 8 controls (AC + AU families)
-│   └── seeds/                     # (Future) deterministic seeds for parameterized generation
-└── README.md                      # Usage + future shape
-
-test-vault/
-└── Frameworks/
-    └── NIST-mini/                 # ← generator output target
-```
-
-### Usage
-
-```bash
-# Default: regenerate the canonical NIST-mini fixture into test-vault/
-bun run fixtures
-
-# Custom run with explicit args
-bun tools/generate-fixtures.ts \
-  --source tools/fixtures/synthetic/your-csv.csv \
-  --target test-vault/Frameworks/Custom \
-  --ontology your-slug \
-  --clean
-```
-
-Each row becomes one `<id>.md` file. Frontmatter conforms to [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — `curie`, `title`, `aliases`, `tags`, domain-specific fields, plus a full `_crosswalker` provenance block.
-
-### Future: marketplace-driven fixtures
-
-Once the [community marketplace pattern](/crosswalker/concepts/etl-and-import/#4-roadmap-community-packages-transform-once-reuse-deliberately) lands, the generator gains a `--from-bundle <id>` mode that pulls a published Tier 1 bundle and drops it into the target vault. That makes published bundles a real fixture source — your tests run against the same bytes a user would download.
-
-### What the generator does NOT do (yet)
-
-- Doesn't implement the full Ch 22 recipe grammar (folder/heading/tag/wikilink mechanism composition). That's the v0.1 `render()` engine — separate work
-- Doesn't generate crosswalk edges between frameworks. Add a second source CSV + second `bun run fixtures` invocation when you need that
-- Doesn't produce junction notes (evidence links). Add hand-authored junction notes to `test-vault/` when needed
+The generator also supports explicit sources, column aliases and `--recipe` for the shared render engine; inspect its `--help` for options. It is separate from the wizard and does not replace end-to-end import tests. `bun run check:fixtures-drift` temporarily regenerates fixtures, compares bytes, then restores the original fixture directory. It also invokes the configured fixture command, which copies the example views (source: `scripts/check-fixtures-drift.mjs`).
 
 ## What to run before a PR
 
-Matrix by change surface:
+Always run the **7 static gates (source: `.github/workflows/static-checks.yml`)** listed in [contributing](/development/contributing/#before-you-open-a-pull-request), then select additional checks by the changed surface:
 
-| You changed | Minimum tests |
+| You changed | Additional verification |
 |---|---|
-| Plugin TypeScript code | `bun run test` + `bun run lint` |
-| Plugin UI (settings tab, modals) | Above + manual test in Obsidian against fresh fixtures (`bun run fixtures`) |
-| Plugin core logic (parser, generation) | Above + `bun run e2e` if you can run it locally |
-| `tools/generate-fixtures.ts` or `tools/fixtures/synthetic/*.csv` | `bun run fixtures` succeeds + spot-check generated markdown opens cleanly in Obsidian + `_crosswalker` block validates against `spec/tier1.schema.json` |
-| `spec/tier1.schema.json` or `spec/recipe.schema.json` | `bun run fixtures` (the generated frontmatter must still validate) + bump `$id` if breaking |
-| `docs/` content (.mdx) | `cd docs && bun run test:local` |
-| `docs/` theme / CSS / components | Above + visually verify in `bun run serve:docs` at multiple viewport widths |
-| Both plugin and docs | All of the above |
+| `src/**` | `bun run lint` and `bun run test`; relevant real-Obsidian specs for runtime behavior |
+| Onboarding/startup/first import | The separate first-run lane, not just seeded tests |
+| Rendering or refresh logic | Golden/round-trip determinism and managed/user-preserved content safety tests |
+| Synthetic fixture CSVs | `bun run fixtures`; verify generated frontmatter against `spec/tier1.schema.json` |
+| `spec/**` | Regenerate fixtures and run `bun run build`; breaking contract changes need a major `$id` change |
+| Docs MDX | Static gates first; CI builds and tests the production site authoritatively |
+| Docs layout/theme/components | Build once, run Playwright against that output and inspect both themes |
 
 ## CI
 
-- **Docs deploy**: `.github/workflows/deploy-docs.yml` runs on push to `main`, builds docs and publishes to GitHub Pages
-- **Plugin release**: manual via `bun run version` + tagged release
+These are configured jobs, not a claim that any particular commit is green. The source column owns the exact path-selection rules and triggers.
 
-E2E tests (both plugin WebdriverIO and docs Playwright) are **not** currently run in CI — on the roadmap. Run them locally before PRs that touch areas they cover.
+| Workflow | When it runs | What actually runs |
+|---|---|---|
+| Quality gate | Every PR, push to `main`, manual dispatch | `bun run check`: lint, Jest (including CLI and golden checks), versions and production build. No path filter. Source: `.github/workflows/quality-gate.yml` |
+| Static Checks | PRs targeting `main`, pushes to `main`, manual dispatch | Personal-data, MDX, frontmatter, not-content, log-label, link and parity gates. No path filter. Source: `.github/workflows/static-checks.yml` |
+| Plugin E2E smoke | PRs, pushes to `main`, manual dispatch; smoke job skips visibly for irrelevant paths | Builds and installs the real distribution, then runs `smoke-ci.spec.ts` and `tier2-vfs-probe.spec.ts` in real Obsidian under Xvfb. Relevant paths include plugin code, E2E specs, recipes, schemas and build/harness inputs. Source: `.github/workflows/plugin-e2e.yml` |
+| Deploy Documentation | PRs, pushes to `main`, manual dispatch; test job skips visibly for irrelevant paths | For docs, changelog or pipeline changes: docs unit tests, production build and complete Playwright suite. Non-PR runs deploy that tested `dist/` to Pages; PRs never deploy. Source: `.github/workflows/deploy-docs.yml` |
+| Docs Live Checks | Daily at 09:43 UTC, manual dispatch | `test:deploy` against `https://crosswalker.io`, without a local build. An alert about the published site, not a pre-merge gate. Source: `.github/workflows/docs-nightly.yml` |
+| Branch hygiene report | Mondays at 07:23 UTC, manual dispatch | Report-only branch/worktree inspection; fetches/prunes remote-tracking refs but does not remove local branches/worktrees. Source: `.github/workflows/branch-hygiene-report.yml` |
+| Release Obsidian Plugin | Pushes to `main`, tag pushes, manual dispatch | Version/preflight decision; for eligible releases, production build, inline SQLite and asset verification, attestations, tag creation when needed and a **draft** GitHub release. Existing publication state is skipped, never overwritten. Source: `.github/workflows/release.yml` |
+
+The automatic plugin lane is a **scoped smoke**, not `bun run e2e` across every discovered spec and not the first-run lane. It checks plugin/command load, wizard entry, note writes and immediate refresh identity, and database startup/projection/query boundaries. A manual `spec` input can select an existing `tests/e2e/<name>.spec.ts` instead; manual runs upload screenshots, and failures upload diagnostics. A green smoke cannot stand in for the full local suite or a visual review (source: `.github/workflows/plugin-e2e.yml`, `tests/e2e/smoke-ci.spec.ts`).
+
+The docs and plugin workflows use `.github/scripts/changed-paths.sh`: manual runs or unavailable comparison history count as relevant. Read the workflow regex before assuming a change was tested merely because the workflow appeared.
+
+## Related
+
+- [Development setup](/development/setup/) for the complete script inventory
+- [Contributing](/development/contributing/) for pre-PR checks and conventions
+- [Knowledge operations](/development/knowledge-ops/) for static-gate coverage
+- [Emit valid notes](/development/emit-tier-1/) for the frontmatter contract
+- [UI and CLI parity](/reference/ui-cli-parity/) for coverage and tracked gaps
