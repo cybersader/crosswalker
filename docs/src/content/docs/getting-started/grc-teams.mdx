@@ -28,9 +28,9 @@ The gap between these worlds is where compliance teams spend most of their time 
 ### Why spreadsheets fail at evidence mapping
 
 - **No bidirectional linking** — you can write "AC-2 → MFA Policy" in a cell, but the MFA Policy document doesn't know it's been mapped. Update the evidence and the mapping is instantly stale. This is the [referential integrity gap](/crosswalker/agent-context/constraint-enforcement/#the-referential-integrity-gap) that [file-based systems](/crosswalker/concepts/file-based-graph-database/) face.
-- **No metadata about the mapping itself** — Is this evidence *sufficient*? Who *reviewed* it? *When* was it last validated? What *type* of evidence is it? Spreadsheets can't answer these. Crosswalker solves this with [typed links and edge metadata](/crosswalker/agent-context/link-metadata-system/).
-- **No cross-framework traceability** — when an auditor asks "show me the CRI diagnostic statement, the CSF subcategory it maps to, the 800-53 control, AND the evidence" — that's a manual detective hunt across 4+ spreadsheets. [Framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) make this one click.
-- **No query capability** — you can't ask a spreadsheet "which controls have zero evidence?" without formulas that break when rows shift. [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) solves this natively.
+- **No metadata about the mapping itself**: a bare link doesn't say who reviewed the evidence, when, or how much of the control it covers. A [junction note](/crosswalker/concepts/terminology/#evidence-link) records those details for each evidence link.
+- **No cross-framework traceability**: when an auditor asks you to trace a CRI statement through CSF to an 800-53 control and its evidence, [crosswalks](/crosswalker/concepts/terminology/#crosswalk) show the relationships you imported.
+- **No easy gap check**: [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) lists existing links. Use **Crosswalker: Evidence: create coverage report** to find controls with no valid evidence.
 - **Sync is impossible** — frameworks update, evidence moves, people leave. The mapping sheet becomes a graveyard of stale references. This is the [ontology evolution](/crosswalker/concepts/ontology-evolution/) problem — and it's [never fully solved](/crosswalker/concepts/operational-landscape/#tier-4-operational-maintenance-ongoing), only managed.
 
 ### The multi-framework regulatory pressure
@@ -50,15 +50,17 @@ Your Vault
 ├── Ontologies/                   ← default output folder (change it in settings)
 │   ├── NIST-800-53/
 │   │   ├── Access Control/
-│   │   │   ├── AC-1.md          ← full control text, metadata, crosswalk links
-│   │   │   └── AC-2.md          ← linked to CIS 5.2, CIS 6.3, PR.AC-07
+│   │   │   ├── AC-1.md          ← full control text and metadata
+│   │   │   └── AC-2.md
 │   │   └── ...
 │   ├── CIS-Controls-v8/
 │   └── MITRE-ATT&CK/
 ├── Evidence/
-│   ├── MFA-Policy.md            ← links directly to AC-2, CIS 6.3, PR.AC-07
-│   ├── Firewall-Audit-Q1.md     ← links to SC-7, CIS 4.4, DE.CM-01
-│   └── Pen-Test-Report.md       ← links to CA-8, ATT&CK techniques
+│   ├── MFA-Policy.md
+│   ├── Firewall-Audit-Q1.md
+│   ├── Pen-Test-Report.md
+│   └── Junctions/
+│       └── AC-2--has_evidence--MFA-Policy--1a2b3c.md  ← one approved link (example name)
 └── Reports/
     └── Compliance-Dashboard.md   ← live queries across everything
 ```
@@ -70,9 +72,9 @@ Every framework control is a note you can open, read, and link to. No more hunti
 This is the breakthrough. When you link evidence to a control, you can attach **metadata about the relationship itself** — as a small evidence-link note whose properties describe the relationship:
 
 ```yaml
-# Evidence Links/AC-2--has_evidence--MFA-Policy.md
 ---
 kind: junction-note
+curie: cwk:AC-2--has_evidence--MFA-Policy
 subject: "[[AC-2]]"
 subject_curie: nist-800-53:AC-2
 predicate: has_evidence
@@ -80,40 +82,46 @@ object: "[[MFA-Policy]]"
 status: approved
 coverage: full
 reviewer: Alice
-review_date: 2026-03-15
+review_date: "2026-12-01T12:00:00Z"
+_crosswalker:
+  spec_version: https://crosswalker.dev/spec/tier1.schema.json
+  source_ref: {file: MFA-Policy.md}
+  produced_at: "2026-12-01T12:00:00Z"
 ---
 ```
 
 You do not have to write this by hand. Run **Crosswalker: Evidence: link evidence to a control** from the command palette, or from an open control note to have that control pre-selected. It asks for the control and the evidence, fills in the rest, and the note it creates says whether the link counts yet.
 
-If you do write one by hand, three details carry weight, and getting them wrong is the difference between a coverage report that works and one that silently reports nothing:
+If you write a link by hand, check the direction, relationship and review status:
 
 - **Direction.** `subject` is the **control**; `object` is the **evidence**. Read it aloud: "AC-2 has evidence: the MFA policy." Writing it the other way round produces links that look fine and count for nothing.
 - **`predicate: has_evidence`.** This exact value is what coverage counts. Other relationships between notes are perfectly legitimate, but they are not a claim that evidence satisfies a control, so they do not appear in coverage.
 - **`status: approved`.** Proposed and in-review links are not yet evidence. Only approved links count.
 
-`subject_curie` is the control's stable identifier. Fill it in wherever your spreadsheet has it: links are matched by that identifier rather than by note name, so renaming `AC-2.md` later does not quietly detach its evidence.
+Copy the control's `curie` into `subject_curie`. This stable identifier is required for coverage: a matching note name alone does not count. Only `coverage: full` and `coverage: partial` count. Use the actual review date, not the example date. The report also checks for stale or expired reviews and changes to the reviewed control.
 
-A second link from the same policy to `IA-5` can carry `coverage: partial` and a gap note. Because every relationship is a note with plain properties, "show me all controls where evidence is *partial* and needs remediation" is one Bases filter — not a spreadsheet treasure hunt.
+If the same policy partly addresses `IA-5`, record a separate link with `IA-5` as the subject and `coverage: partial`. A Bases filter can list those partial links; the coverage report checks the control's other evidence too.
 
-### Crosswalk between frameworks automatically
+### Import a crosswalk between frameworks
 
-Import NIST 800-53 and CIS Controls, and Crosswalker generates the WikiLinks between corresponding controls. The crosswalk lives in your vault as navigable, queryable connections — not a separate mapping spreadsheet.
+Importing NIST 800-53 and CIS Controls gives you the catalogs. Crosswalker does **not** infer that controls are equivalent just because both catalogs are installed.
 
-When an auditor asks "trace from CRI diagnostic statement through CSF to 800-53 to your evidence" — you follow the links. Each hop is one click.
+To connect them, get a [mapping file](/crosswalker/reference/framework-data-sources/#crosswalk-data-sources) for those versions. For a `.sssom.tsv` file, run **Crosswalker: Import and export: import crosswalk mapping file**, select the file and review the mappings before importing.
+
+Follow the [crosswalk](/crosswalker/concepts/terminology/#crosswalk) to see which controls to compare. A reviewer decides whether the same evidence supports each one. The mapping itself adds no evidence coverage.
 
 ### Query your compliance posture
 
 Two different tools answer two different kinds of question, and it is worth knowing which is which.
 
 [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) answers questions **about links that exist**:
-- "Show all controls where evidence is **insufficient**" — filter by metadata
+- "Which links record **partial** coverage?" (filter by `coverage`)
 - "What evidence was **last validated more than 90 days ago**?" — date filter
-- "Which evidence links are still awaiting **approval**?" — filter by status
+- "Which evidence links are **not approved**?" (filter by `status`)
 
 **Crosswalker's coverage report** answers questions **about links that are missing**:
 - "Which controls have **no evidence**?"
-- "What share of each family is covered?"
+- "What share of the selected framework is fully covered?"
 
 That split is not a limitation anyone chose; it is what the two tools can each honestly do. A Bases view filters the notes in your vault. A control with no evidence has no evidence note to filter, so there is nothing for a view to show — the control simply does not appear, and an empty result looks identical to a clean bill of health. Counting backlinks does not rescue it either, because hierarchy links, index links, and framework crosswalks are all backlinks, so nearly every control looks covered.
 
@@ -123,7 +131,7 @@ Changed controls appear in three review queues, in this order: wording, scope, t
 
 The report also states when the index behind it was last rebuilt, and warns you if that rebuild was incomplete. It is regenerated from scratch each run, so keep your own notes elsewhere.
 
-A dashboard is a plain `.base` file you drop in your vault. Save this as `Reports/Evidence-Links.base` and Obsidian renders live views over your **approved evidence links**:
+A dashboard is a plain `.base` file you drop in your vault. Save this as `Reports/Evidence-Links.base` and Obsidian renders live views over your **evidence links**:
 
 ```yaml
 filters:
@@ -156,7 +164,7 @@ views:
       subject: Count
 
   - type: table
-    name: "Partial coverage — needs remediation"
+    name: "Approved links with partial coverage"
     filters:
       and:
         - 'status == "approved"'
@@ -177,7 +185,7 @@ views:
       - object
 
   - type: table
-    name: "Awaiting approval"
+    name: "Not approved"
     filters:
       and:
         - 'status != "approved"'
@@ -193,7 +201,7 @@ Every view above is a report on evidence you **have**. For the gap list — the 
 
 ### Own your data
 
-Every control, every mapping, every piece of evidence metadata is a **plain markdown file** in a folder on your disk. No vendor database. No API dependency. Version control with git. Move between tools freely. Your compliance knowledge base is yours.
+Controls and evidence links are plain Markdown notes. You can store mappings as notes or as a tab-separated table. The files live in your vault, so you can version them with Git and read them outside Obsidian.
 
 Owning the files does not override the framework publisher's terms. Importing for internal use, redistributing the source, and sharing generated notes can be different acts. Check the [per-framework licence posture](/crosswalker/reference/framework-data-sources/#licence-posture) before a vault containing imported framework content leaves your organization.
 
@@ -211,12 +219,15 @@ Crosswalker imports **any structured data** from CSV, XLSX, or JSON. These sourc
 | NIST SP 800-53 Rev 5 | Controls and enhancements as notes |
 | CIS Controls v8 | Controls and safeguards, two layout variants |
 | MITRE ATT&CK | Techniques with tactic metadata |
+| [MITRE D3FEND](https://d3fend.mitre.org/resources/) | Use the **MITRE D3FEND techniques** recipe (`mitre-d3fend-linked`) with the catalog CSV for technique notes and an index by tactic |
 | MITRE Fight Fraud Framework (F3) | Fraud techniques for financial services, with tactic metadata (a technique under several tactics lists them all) |
 | CRI Profile v2.2 | Diagnostic statements |
 | SCF 2026 | Controls from the Secure Controls Framework workbook |
 | OLIR-style crosswalk files | Framework-to-framework mapping rows as typed crosswalk notes |
 
-Not on the list? If it's in a CSV, XLSX, or JSON export, Crosswalker imports it through the same guided mapping — it just doesn't get the one-click head start. (The companion Python CLI in the repo additionally batch-imports MITRE D3FEND and ENGAGE.) See [framework data sources](/crosswalker/reference/framework-data-sources/) for technical details.
+[MITRE ENGAGE](/crosswalker/reference/framework-data-sources/#mitre-engage) has no bundled recipe. For the full hierarchy, combine the goals, approaches and activities using the workbook's mapping sheets before importing the result with the guided wizard.
+
+For other CSV, XLSX or JSON exports, use the same guided mapping to choose how to turn the data into notes. See [framework data sources](/crosswalker/reference/framework-data-sources/) for technical details.
 
 ## Getting started
 
@@ -231,7 +242,7 @@ Not on the list? If it's in a CSV, XLSX, or JSON export, Crosswalker imports it 
 ## Resources
 
 - [The problem](/crosswalker/concepts/problem/) — the hierarchy vs. graph tension at the heart of this
-- [Link metadata system](/crosswalker/agent-context/link-metadata-system/) — how edge metadata works
+- [Evidence links](/crosswalker/concepts/terminology/#evidence-link): how a junction note connects a control to a document
 - [Framework standards & tools](/crosswalker/concepts/framework-standards/) — comprehensive reference
 - [Framework data sources](/crosswalker/reference/framework-data-sources/) — publisher files, licence posture, bundled recipes, and silent-failure gotchas
 - [Ecosystem](/crosswalker/concepts/ecosystem/) — where Crosswalker fits in the GRC landscape

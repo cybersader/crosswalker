@@ -68,11 +68,7 @@ The community plugin that pioneered structured queries in Obsidian.
 - File metadata (name, dates, tags, links)
 - Computed values via DataviewJS
 
-**What Crosswalker's link metadata syntax uses:**
-```markdown
-framework_here.applies_to:: [[AC-2]] {"sufficient": true}
-```
-This is a Dataview **inline field** with dot notation. Only Dataview (and potentially Datacore) can query this.
+**Historical proposal:** Crosswalker's [original link design](/crosswalker/agent-context/link-metadata-system/) used inline fields. The shipped model stores each [evidence link](/crosswalker/concepts/terminology/#evidence-link) in its own Markdown file, called a junction note. Its properties are visible to Obsidian Bases.
 
 ## Obsidian Bases
 
@@ -94,7 +90,7 @@ Native database-like views built into Obsidian. Uses `.base` files (YAML format)
 
 **What Bases CAN do for Crosswalker:**
 ```yaml
-# Show approved evidence links, grouped by the control they satisfy
+# List existing approved evidence links, not controls missing evidence
 filters:
   and:
     - 'kind == "junction-note"'
@@ -114,11 +110,11 @@ views:
 **What Bases cannot do, and why it matters here:** the inverse question — *which controls have no evidence* — is not expressible as a filter. A filter selects among notes that exist, and a control with no evidence has no evidence note to select, so it simply never appears. Counting backlinks does not substitute: hierarchy links, index links, and framework crosswalks are all backlinks, so almost every control looks linked. An earlier version of this page used `file.backlinks.length == 0` for exactly this query; it was withdrawn on 2026-08-21 because it answers a different question than its label claimed. Coverage gaps are computed from the query index instead, where absence is expressible.
 
 **What Bases CANNOT do:**
-- "Show all controls where the linking evidence has `sufficient: true`"
+- "Which controls lack a valid evidence link?"
 - "Traverse crosswalk links from CRI → CSF → 800-53"
 - "Aggregate edge metadata across relationship chains"
 
-These queries require DataviewJS or the future Datacore plugin.
+Crosswalker uses its query index for coverage gaps and relationship traversal. A Bases view can display existing relationship notes without traversing them.
 
 ## Datacore (in development)
 
@@ -132,7 +128,7 @@ Community successor to Dataview with a focus on performance and a modern API.
 
 **Current status**: In active development, not yet stable for production use. API may change.
 
-**Crosswalker implication**: Monitor Datacore for when it reaches stability. It may become the recommended query layer for relationship traversal.
+**Crosswalker implication**: Datacore is a separate community project, not a prerequisite for Crosswalker queries.
 
 ## Comparison matrix
 
@@ -151,14 +147,14 @@ Community successor to Dataview with a focus on performance and a modern API.
 
 ## How queries run over this ecosystem
 
-Bases is one **mechanism** for executing queries against frontmatter. The full Crosswalker query engine has four mechanisms (Bases-native, Tier 2 SQL helpers, codeblock processor, materialized snapshot) and a three-layer architecture that abstracts mechanism choice from query semantics.
+Bases runs queries over note properties. The [query index](/crosswalker/concepts/terminology/#tiers) can also compare controls with their evidence links, including controls with no matching link.
 
 For the architectural model:
-- [Query primitives](/crosswalker/concepts/query-primitives/) — the canonical Layer A vocabulary of 8 mechanism-neutral verbs (filter / traverse / bind / project / aggregate / anti-join / set-op / diff)
-- [View shapes](/crosswalker/concepts/view-shapes/) — Layer B forms (table / list / pivot / graph / hierarchy / timeline)
+- [Query primitives](/crosswalker/concepts/query-primitives/): the operations a query can describe
+- [View shapes](/crosswalker/concepts/view-shapes/): ways to present the result
 - [Ontology-web querying](/crosswalker/concepts/ontology-web-querying/) — positioning page
 
-Bases handles most of the verb set natively for Layer B's table + list shapes. For pivot, graph, hierarchy, and timeline shapes (and for deep traversal / anti-join cases Bases can't express), Crosswalker provides an escape hatch via Tier 2 SQL helpers (shipped v0.1.5 P3) and the `crosswalkerPivot` custom Bases view (v0.1.6).
+Bases provides table and list views, and Crosswalker adds a pivot view. The query picker marks graph, hierarchy and timeline as “renderer coming soon” (`src/views/recipe-picker-modal.ts`). A query that follows relationships does not by itself draw a graph.
 
 ## Impact on Crosswalker
 
@@ -167,32 +163,46 @@ Bases handles most of the verb set natively for Layer B's table + list shapes. F
 All Crosswalker-generated metadata should be YAML frontmatter properties. This ensures compatibility with:
 - Properties API (native editing)
 - Obsidian Bases (tabular views, filters, formulas)
-- Dataview (backward compatibility)
-- Datacore (future compatibility)
+- Other tools that read YAML frontmatter
 - Obsidian search (property filters)
 
-### Inline fields are for typed links only
+### Typed links have their own properties
 
-The [link metadata syntax](/crosswalker/agent-context/link-metadata-system/) (`framework_here.applies_to:: [[AC-2]] {"sufficient": true}`) uses Dataview inline fields because frontmatter cannot express per-link metadata. This is an intentional advanced feature with a known trade-off: only Dataview/DataviewJS (and potentially Datacore) can query it.
+A junction note records the control as `subject` and the document as `object`. For example, this note says the MFA policy partly addresses AC-2 (source: `spec/tier1.schema.json`, `junction_note_frontmatter`):
+
+```yaml
+---
+kind: junction-note
+curie: cwk:AC-2--has_evidence--MFA-Policy
+subject: "[[AC-2]]"
+subject_curie: nist-800-53:AC-2
+predicate: has_evidence
+object: "[[MFA-Policy]]"
+status: approved
+coverage: partial
+_crosswalker:
+  spec_version: https://crosswalker.dev/spec/tier1.schema.json
+  source_ref: {file: MFA-Policy.md}
+  produced_at: "2026-12-01T12:00:00Z"
+---
+```
+
+A [crosswalk](/crosswalker/concepts/terminology/#crosswalk) relates concepts in different frameworks. In notes form it uses `kind: crosswalk-edge`, not `junction-note`.
 
 ### Bases for compliance dashboards
 
 Obsidian Bases is ideal for flat compliance views:
-- "Which controls have no evidence?" (filter by backlink count)
+- "Which approved evidence links exist?" (filter junction notes as above)
 - "Show all controls in the Access Control family" (filter by folder or property)
-- "What was imported most recently?" (sort by `_crosswalker.import_date`)
+- "When was this note produced?" (read `_crosswalker.produced_at`)
 
-But NOT for relationship queries:
-- "What evidence supports this control with sufficient coverage?" (requires edge metadata traversal)
-- "Show the full crosswalk chain from CRI to NIST to ATT&CK" (requires graph traversal)
+The `_crosswalker` block records provenance (where the note came from). `source_ref` identifies the source, with `source_ref.source_hash` when available. An optional `execution_id` links the note to the run that wrote it (`src/generation/provenance.ts`).
+
+To find **controls without valid evidence**, run **Crosswalker: Evidence: create coverage report**. It matches `subject_curie` to the control's [stable identifier](/crosswalker/concepts/terminology/#curie). Only approved `has_evidence` links marked `full` or `partial` count. The report excludes expired or stale links and links to controls that have changed since their recorded review. Partial evidence alone leaves a control partially covered.
 
 ### Migration path
 
-For users with existing Dataview-based workflows:
-1. **Keep Dataview** for relationship queries and inline field access
-2. **Use Bases** for property-based views and dashboards
-3. **Watch Datacore** for when it can replace Dataview
-4. **Generate frontmatter** for all non-link metadata (Crosswalker's current approach)
+If your vault uses the old inline fields, use **Crosswalker: Evidence: link evidence to a control** to record each relationship as a junction note. Inspect the links in Bases, then run the [coverage report](/crosswalker/getting-started/grc-teams/#query-your-compliance-posture) to find gaps.
 
 ---
 
@@ -208,7 +218,7 @@ For users with existing Dataview-based workflows:
 - [Datacore GitHub](https://github.com/blacksmithgu/datacore) — Dataview successor (in development)
 
 ### Related pages
-- [Link metadata system](/crosswalker/agent-context/link-metadata-system/) — how typed links work
-- [Link metadata syntax spec](/crosswalker/agent-context/link-metadata-syntax-spec/) — full syntax reference
+- [Link metadata system](/crosswalker/agent-context/link-metadata-system/) (historical proposal)
+- [Link metadata syntax spec](/crosswalker/agent-context/link-metadata-syntax-spec/) (historical inline syntax)
 - [Ecosystem](/crosswalker/concepts/ecosystem/) — where Crosswalker fits
 - [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — design decisions
