@@ -151,4 +151,34 @@ describe.each(['recipe', 'wizard'] as const)('implied concept notes and identity
 			...(result.conflicts ?? []).map((c) => c.detail)].join('\n');
 		expect(messages).toContain(`The note at ${FAMILY} records synthetic:ZZ-2, but this import writes synthetic:ZZ at that address. Nothing was written to it.`);
 	});
+
+	it('the level hub writer does not adopt a control note left at its address', async () => {
+		const { app, files } = vault();
+		const hubRecipe: Recipe = { recipe: 'synthetic-hubs', source: { ontology: 'synthetic', levels: ['family', 'control'] },
+			target: { layout: [{ level: 'family', mechanism: 'folder', template: '{family}' }, { level: 'control', mechanism: 'file', template: '{id}.md' }],
+				enrichment: { level_hubs: 'notes' } } };
+		const rows = [{ family: 'ZZ', id: 'ZZ-1' }, { family: 'ZZ', id: 'ZZ-2' }];
+		const options = (importSet: any) => ({ basePath: base, overwriteMode: 'replace' as const, createFolders: true,
+			sourceFileName: 'synthetic.csv', importSet });
+		const invoke = (importSet: any, source: Row[]) => entry === 'recipe'
+			? generateFromRecipe(app, data(source), hubRecipe, { ...options(importSet), curieLocalPart: (row: Record<string, unknown>) => String(row.id) })
+			: generateNotes(app, data(source), { name: 'synthetic-hubs', mapping: {
+				hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{id}.md', sanitize: true },
+			} } as any, { ...options(importSet), recipeOverride: hubRecipe });
+		const first = await invoke('new', rows);
+		expect(first.errors).toEqual([]);
+		expect(fm(files.get(FAMILY)!).kind).toBe('hub');
+		const hubCurie = fm(files.get(FAMILY)!).curie;
+		const setId = fm(files.get(CONTROL)!)._crosswalker.import_set.id;
+		assess(files, CONTROL2, 'not met');
+		files.set(FAMILY, files.get(CONTROL2)!);
+		files.delete(CONTROL2);
+		const control2 = files.get(FAMILY)!;
+
+		const result = await invoke({ id: setId }, [rows[0]]);
+
+		expect(files.get(FAMILY)).toBe(control2);
+		expect(result.errors.map((e) => e.message)).toContain(
+			`The note at ${FAMILY} records synthetic:ZZ-2, but this import writes ${hubCurie} at that address. Nothing was written to it. Move the note that records synthetic:ZZ-2 out of the way, then refresh to create ${hubCurie} at ${FAMILY}.`);
+	});
 });
