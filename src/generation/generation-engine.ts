@@ -6140,12 +6140,14 @@ async function applyEnrichment(
 				continue;
 			}
 			// Identity before path. Every identity route missed and the note at this
-			// address records a different concept: a concept note, not a hub (a hub of
-			// an older form is adopted as before). Taking it over would restamp it as
+			// address records a different concept: a concept note, not a hub (a hub or
+			// facet hub of any form, or a note this run already wrote or relocated here
+			// (AM-20), is adopted as before). Taking it over would restamp it as
 			// the hub and keep that concept's user content on it.
 			const recorded = typeof existingFrontmatter.curie === 'string' ? existingFrontmatter.curie.trim() : '';
 			if (hubCurie && recorded && recorded !== hubCurie && !target.moveFrom && !target.adoptedAlias
-				&& existingFrontmatter.kind !== 'hub' && !(hub.legacyCuries ?? []).includes(recorded)) {
+				&& existingFrontmatter.kind !== 'hub' && existingFrontmatter.kind !== 'facet'
+				&& !producedThisRun.has(target.existingFile.path) && !(hub.legacyCuries ?? []).includes(recorded)) {
 				result.errors.push({ row: 0, message: identityMismatchMessage({
 					path: target.existingFile.path, occupantCurie: recorded, curie: hubCurie, ownPath: null,
 				}) });
