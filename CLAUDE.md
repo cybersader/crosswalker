@@ -34,7 +34,7 @@ bun run test:watch
 `scripts/serve.mjs` is an interactive menu wrapping every local workflow (plugin watch, docs dev, docs build, tunnel sharing, docs E2E). Prefer this over raw commands — it handles cross-OS `node_modules` contamination (e.g. rollup native-binary mismatches when bouncing between WSL and Windows) automatically and cleans up all spawned children on `Ctrl+C`.
 
 ```bash
-# Interactive menu (8 options)
+# Interactive menu
 bun run serve
 
 # Non-interactive shortcuts (skip the menu)
@@ -50,7 +50,7 @@ bun scripts/serve.mjs cloudflare   # Docs dev + Cloudflare Tunnel (public URL)
 bun scripts/serve.mjs test         # Docs E2E (Playwright test:local)
 ```
 
-**Interactive menu options** (what you see running `bun run serve`):
+**Interactive menu options** (source: `scripts/serve.mjs`):
 
 | # | Option | What it does |
 |---|--------|--------------|
@@ -61,7 +61,8 @@ bun scripts/serve.mjs test         # Docs E2E (Playwright test:local)
 | 5 | Docs + plugin dev | Runs options 1 + 4 in parallel. Single `Ctrl+C` kills both |
 | 6 | Share docs (Tailscale) | Docs dev + `tailscale serve 14321`, prints tailnet URL |
 | 7 | Share docs (Cloudflare) | Docs dev + `bun x cloudflared tunnel --url http://localhost:14321`, prints public URL |
-| 8 | Docs E2E tests | `bun run test:local` in `docs/` (Playwright smoke + deployment suites) |
+| 8 | Docs E2E tests | `bun run test:local` in `docs/` (Playwright against existing `dist/`) |
+| 9 | Validate docs MDX syntax | `bun scripts/serve.mjs check-mdx` |
 
 **Cross-platform notes:**
 - First run in `docs/` auto-installs dependencies if `node_modules/` is missing
@@ -83,27 +84,25 @@ Covers parsers, config manager, generation engine logic. Fully headless — no O
 
 ### 2. Plugin manual testing (Obsidian)
 
-The plugin build outputs directly to `test-vault/.obsidian/plugins/crosswalker/` (configured in `esbuild.config.mjs`). Obsidian UI **can** be driven and screenshotted here — real Obsidian runs via the WebdriverIO harness over WSLg (`DISPLAY=:0 bun run e2e -- --spec tests/e2e/visual-*.spec.ts` → PNGs in `test-screenshots/`, which agents can Read). **Visual-verify rendering yourself with a screenshot before asking the user to eyeball.** Manual testing is reserved only for deep interactive UX (focus/drag/multi-step flows). See the `testing-patterns` skill.
+The plugin build outputs directly to `test-vault/.obsidian/plugins/crosswalker/` (configured in `esbuild.config.mjs`). For screenshots, follow the [Obsidian automation rule](.claude/CLAUDE.md#operational-rules-load-bearing-for-agents) and the `testing-patterns` skill. **Visual-verify rendering yourself with a screenshot before asking the user to eyeball.** Manual testing is reserved only for deep interactive UX (focus/drag/multi-step flows).
 
 1. `bun run serve:plugin` (or `bun run dev`) — starts the watch build
 2. Open `test-vault/` in Obsidian
 3. Enable the Crosswalker plugin in Settings → Community Plugins
-4. Test via command palette: "Crosswalker: Import structured data"
+4. Test via command palette: "Crosswalker: Start here: import structured data"
 5. Edits to `src/` auto-rebuild; reload the plugin in Obsidian (Ctrl+R in dev console, or toggle in settings) to pick up changes
 
 ### 3. Docs E2E tests (Playwright)
 
-The docs site has a Playwright suite in `docs/tests/` that runs against a built + previewed site. Two suites:
-
-- **`smoke.spec.ts`** (10 tests) — homepage loads, Nova top nav, sidebar, search, content pages (installation, features, agent-context, blog, architecture)
-- **`deployment.spec.ts`** (4 tests) — HTTP 200, no console errors, no failed asset requests, meta tags present
+Playwright runs the specs in `docs/tests/*.spec.ts` against an existing docs build. They cover navigation and content, deployment, the homepage hero, UX fixes and site migration. Neither `test:local` nor the root menu's test option builds the site.
 
 **Running docs tests:**
 
 ```bash
 cd docs
 
-# All tests — builds + starts preview server + runs Chromium
+# Build or refresh dist/, then let Playwright start preview and run Chromium
+bun run build
 bun run test:local
 
 # Deployment-only tests (faster, subset)
@@ -116,13 +115,14 @@ bun run test:e2e
 bun run test:e2e:ui
 
 # Against live site (instead of local preview)
-TEST_URL=https://cybersader.github.io bun run test:deploy
+TEST_URL=https://crosswalker.io bun run test:deploy
 ```
 
 **Or from the repo root, through the orchestrator:**
 ```bash
-bun run serve            # interactive menu → pick option 8
+bun run serve            # pick option 3 to build if needed, then 8 to test
 # or:
+bun scripts/serve.mjs build        # if dist/ is missing or stale
 bun scripts/serve.mjs test
 ```
 
@@ -131,12 +131,11 @@ bun scripts/serve.mjs test
 cd docs
 bun install
 bun x playwright install chromium    # or: npx playwright install chromium
-bun run build                          # preview server serves from dist/
 ```
 
 **Configuration:**
 - `docs/playwright.config.ts` — Playwright config
-- Base path: `/crosswalker` (Astro base, lowercase) — all `page.goto()` calls must prefix this
+- Base path: `/` (`docs/astro.config.mjs` imports `BASE` from `docs/site-urls.mjs`). Use root routes in `page.goto()` without a project prefix, except when testing legacy URLs.
 - Preview server auto-starts on its own test port 14325 (the dev server owns 14321)
 - Browser: Chromium only (sufficient for docs coverage)
 
@@ -149,77 +148,34 @@ bun run build                          # preview server serves from dist/
 | 404 on every page | Forgot `bun run build` — preview serves from `dist/` |
 | Chromium not found | `bun x playwright install chromium` |
 | Tailwind classes missing | Check `docs/src/styles/global.css` has `@source` directives |
-| Base path 404s in custom tests | Prefix every `page.goto()` with `${BASE}/` where `const BASE = '/Crosswalker'` |
 
 For the full docs testing reference, see `.claude/skills/docs-testing/SKILL.md`. For docs site architecture (Astro config, plugins, theming), see `.claude/skills/docs-site/SKILL.md`.
 
 ## Architecture
 
-```
-src/
-├── main.ts                    # Plugin entry point, registers commands
-├── settings/
-│   ├── settings-data.ts       # Settings interface + DEFAULT_SETTINGS
-│   └── settings-tab.ts        # Settings UI (PluginSettingTab)
-├── import/
-│   ├── import-wizard.ts       # Multi-step import modal (4 steps)
-│   └── parsers/
-│       └── csv-parser.ts      # PapaParse-based CSV parsing with streaming
-├── generation/
-│   └── generation-engine.ts   # Creates folders and notes with _crosswalker metadata
-├── config/
-│   ├── config-manager.ts      # Save/load/match import configurations
-│   └── config-browser-modal.ts # Browse/select/delete saved configs
-├── types/
-│   └── config.ts              # TypeScript interfaces for all config types
-└── utils/
-    └── debug.ts               # Debug logging to crosswalker-debug.log
-```
+Start at `src/main.ts` for plugin setup and command registration. See [system architecture](docs/src/content/docs/concepts/system-architecture.mdx) for how the pieces fit together.
 
-### Key Components
-
-**Import Wizard** (`import-wizard.ts`): 4-step modal workflow
-- Step 1: Select file (CSV/XLSX/JSON)
-- Step 2: Configure columns (hierarchy, frontmatter, links, body)
-- Step 3: Preview output structure
-- Step 4: Generate notes
-
-**CSV Parser** (`csv-parser.ts`): Uses PapaParse with streaming for large files (>5MB). Key exports:
-- `parseCSVFile(file, options)` - Parse File object
-- `parseCSV(content, options)` - Parse string content
-- `analyzeColumns(data)` - Detect column types
-- `shouldUseStreaming(file)` - Check if streaming recommended
-
-**Config Manager** (`config-manager.ts`): Smart config matching
-- `createFingerprint()` - Generate fingerprint from parsed data
-- `findMatchingConfigs()` - Score and rank saved configs
-- `exportConfig()` / `importConfig()` - JSON import/export
-
-**Settings** (`settings-data.ts`): Comprehensive settings for:
-- Output paths and naming styles
-- Array/empty value handling
-- Link syntax presets
-- Config matching thresholds
-- Wizard behavior toggles
-- Debug logging
-
-### Data Flow
-
-```
-File (CSV/XLSX/JSON)
-    ↓
-Parser (PapaParse/xlsx)
-    ↓
-ParsedData { columns, rows, rowCount }
-    ↓
-Column Analysis (type detection, samples)
-    ↓
-User Configuration (wizard steps 2-3)
-    ↓
-CrosswalkerConfig (full import config)
-    ↓
-Generation Engine (creates folders + notes)
-```
+| Directory | Responsibility |
+|---|---|
+| `src/audit/` | Run records, attestations, package signing and verification |
+| `src/config/` | Save, match and share import configurations |
+| `src/discovery/` | Find installed frameworks by note identity |
+| `src/export/` | Read vault content and write exports |
+| `src/generation/` | Create and refresh notes, folders and crosswalk links |
+| `src/graph/` | Graph settings, colors and connection queries |
+| `src/import/` | Wizard, parsers, recipes and multi-framework imports (`src/import/stack/`) |
+| `src/mappings/` | Mapping sets, table storage and conversion between notes and tables |
+| `src/render/` | Turn recipes and concept identities into vault addresses and note content |
+| `src/settings/` | Plugin defaults and settings UI |
+| `src/source/` | Shape, filter and join source rows |
+| `src/tier2/` | Build and query the SQLite index of vault content |
+| `src/types/` | Import configuration types and generated schema types |
+| `src/ui/` | Entry-point helpers and vault file picker |
+| `src/utils/` | Shared helpers and debug logging |
+| `src/validation/` | Validate frontmatter and recipes against their schemas |
+| `src/views/` | Workspace, Bases queries, mapping review and reports |
+| `cli/` | `cw` command line and filesystem adapter |
+| `tools/` | Development tools, fixture generation, type generation and parity tracking |
 
 ## Linting Requirements
 
@@ -231,39 +187,9 @@ Uses `eslint-plugin-obsidianmd` for community plugin submission. Key rules:
 
 Use `// eslint-disable-next-line obsidianmd/ui/sentence-case` for intentional exceptions (e.g., code examples).
 
-## Type System
-
-Core types in `src/types/config.ts`:
-
-- `CrosswalkerConfig` - Full import configuration
-- `ParsedData` - Output from file parsers
-- `ColumnInfo` - Column analysis results
-- `SavedConfig` - Persisted configuration with fingerprint
-- `GeneratedNote` - Output note structure
-
-Settings types in `src/settings/settings-data.ts`:
-
-- `CrosswalkerSettings` - Plugin settings interface
-- `KeyNamingStyle`, `ArrayHandling`, `EmptyHandling`, etc.
-
 ## Current State
 
-**Implemented (MVP Complete!)**:
-- Plugin scaffold with settings
-- Import wizard UI (all 4 steps fully functional)
-- CSV parsing with streaming for large files
-- Column type detection and analysis
-- Config save/load/match/browse system
-- Generation engine with `_crosswalker` metadata
-- Real folder tree and sample note preview (Step 3)
-- Debug logging
-
-**TODO (Future Enhancements)**:
-- XLSX parser (xlsx package installed but not integrated)
-- JSON parser
-- Cross-framework linking
-- Config export/import for sharing
-- OSCAL export
+Use the [milestone hub](docs/src/content/docs/reference/roadmap/milestones/index.mdx) for status and [CHANGELOG.md](CHANGELOG.md) `[Unreleased]` for delivery details.
 
 ## Branch hygiene
 
@@ -290,7 +216,7 @@ Static checklist — when you touch certain paths, also update related docs/stat
 | **Publishing a fresh-agent research deliverable** to `zz-research/` | Follow `zz-research/index.md` § "Convention notes" exactly: (1) filename `YYYY-MM-DD-challenge-NN-(deliverable-[a-z]-)?<slug>.md` — multi-deliverable parallel runs MUST split into `deliverable-a-`/`deliverable-b-`/etc. (Ch 11/Ch 20 precedent); (2) plain `.md` not `.mdx`; (3) verbatim preservation — no editorial framing in the deliverable file; critical assessment goes in `zz-log/` synthesis log OR in gitignored `.workspace/` if pre-decision; (4) frontmatter shape mirrors existing deliverables (negative date-encoded `sidebar.order` for reverse-chronological); (5) update `zz-research/index.md` table with one row per deliverable. The `pre-commit-reviewer` agent's check 10 enforces this |
 | New architectural commitment | Memory file (`project_*.md`); `CHANGELOG.md` `[Unreleased]` entry; design log update |
 | **Any commit (mid-milestone or full milestone)** that ships user-visible or architecture-visible behavior | If the change is significant beyond the commit message, add a `CHANGELOG.md` `[Unreleased]` entry. CHANGELOG `[Unreleased]` is the single canonical "what's coming in the next release" log — implementation deliveries DO belong here, not just architectural commitments |
-| **Landing a batch of shipped work inside an in-progress milestone** (mid-milestone commits, not a full milestone close) | Single-source rule — no duplication between CHANGELOG and milestone/roadmap prose: **milestone-status flips edit the milestone page** (status line, phase-row dates, checkboxes); **delivery detail lives ONLY in `CHANGELOG.md` `[Unreleased]`** (never restated as prose/tables on milestone or roadmap pages — link to the relevant `[Unreleased]` section instead); **batch landings update CHANGELOG + flip status cells, nothing else**. This exists because milestone/roadmap prose has gone stale three times from copy-drift against the habit-maintained CHANGELOG — see the [2026-07-11 docs anti-duplication convention log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-07-11-docs-sync-and-anti-duplication-convention/) for the incident |
+| **Landing a batch of shipped work inside an in-progress milestone** (mid-milestone commits, not a full milestone close) | Single-source rule — no duplication between CHANGELOG and milestone/roadmap prose: **milestone-status flips edit the milestone page** (status line, phase-row dates, checkboxes); **delivery detail lives ONLY in `CHANGELOG.md` `[Unreleased]`** (never restated as prose/tables on milestone or roadmap pages — link to the relevant `[Unreleased]` section instead); **batch landings update CHANGELOG + flip status cells, nothing else**. This exists because milestone/roadmap prose has gone stale three times from copy-drift against the habit-maintained CHANGELOG — see the [2026-07-11 docs anti-duplication convention log](https://crosswalker.io/agent-context/zz-log/2026-07-11-docs-sync-and-anti-duplication-convention/) for the incident |
 | `CHANGELOG.md` | End every `### Added:` / `Changed:` / `Fixed:` (etc.) heading with its date, e.g. `(2026-11-23)`. The website Changelog is generated from this file (`docs/changelog-posts.mjs`); an undated heading stops the docs build. Never hand-write a changelog post in `docs/src/content/docs/blog/` |
 | `package.json` scripts | Document in `docs/src/content/docs/development/setup.mdx` build-commands table |
 | New `.claude/skills/*` | Verify YAML frontmatter present (description triggers discovery); reference in `.claude/CLAUDE.md` skills list |
@@ -341,26 +267,29 @@ The roadmap lives in two places that must stay in sync:
 - **Docs**: `docs/src/content/docs/reference/roadmap/index.mdx` — the living roadmap (active + future phases only)
 - **Repo root**: `ROADMAP.md` — plain markdown mirror for GitHub
 
+**Active milestone work** lives at `docs/src/content/docs/reference/roadmap/milestones/` (hub-and-spoke pattern adopted 2026-05-04).
+
 **When a phase completes:**
 1. Move its checklist to a new archive page: `docs/src/content/docs/reference/roadmap/vX-Y-name.mdx`
 2. Add a "What carried forward" section noting items that moved to later phases
 3. Link the archive from the Archive section at the bottom of the roadmap index
 4. Remove the completed phase from the living roadmap
-5. Update `ROADMAP.md` at the repo root to match
+5. Flip phase status in the roadmap index hub
+6. Update `ROADMAP.md` at the repo root to match
 
-**Every significant decision** gets a dated log entry in `docs/src/content/docs/agent-context/zz-log/`. Roadmap items should link to their log entries so the reasoning is always reachable.
+**Every significant decision** gets a dated log entry in `docs/src/content/docs/agent-context/zz-log/`, linked from the roadmap item so the rationale is always reachable.
 
 ## Cross-Linking Convention
 
 **Links are critical in this knowledge base.** Every page should aggressively cross-link to related concepts, decisions, and definitions.
 
 **When creating or editing any docs page:**
-1. Link terms to their [terminology](/crosswalker/concepts/terminology/) definitions on first mention
+1. Link terms to their [terminology](https://crosswalker.io/concepts/terminology/) definitions on first mention
 2. Link concepts to the pages that explore them deeper (log entries, concept pages)
-3. Every log page must have a `## Related` section at the bottom with links to related pages
+3. Every log and concept page must have a `## Related` section at the bottom with links to related pages
 4. Roadmap items should link to their log entries, research pages, and concept pages
 5. When a term has aliases (e.g., "ontology diff primitives" = "graph change atoms"), mention the aliases and link to the terminology page
-6. Link to the project's philosophical pillars ([vision](/crosswalker/agent-context/vision/), [problem](/crosswalker/concepts/problem/), [what makes CW unique](/crosswalker/concepts/what-makes-crosswalker-unique/)) where design decisions connect to them
+6. Link to the project's philosophical pillars ([vision](https://crosswalker.io/agent-context/vision/), [problem](https://crosswalker.io/concepts/problem/), [what makes CW unique](https://crosswalker.io/concepts/what-makes-crosswalker-unique/)) where design decisions connect to them
 
 **The goal:** A reader should be able to follow any concept from any page to its definition, rationale, and related decisions without dead ends.
 
@@ -369,7 +298,7 @@ The roadmap lives in two places that must stay in sync:
 One-off research briefs for fresh agents to critically assess the project. Each challenge is a focused assignment that stress-tests an assumption, explores a blind spot, or finds new paths not yet considered.
 
 **How they work:**
-- Challenges are pure assignments — the brief defines what to investigate
+- Challenges are pure assignments. The brief (`agent-context/zz-challenges/NN-name.mdx`) defines what to investigate and includes anti-patterns and success criteria.
 - Hand a challenge to a fresh agent with no prior context bias
 - Point the agent at the KB for context
 - Findings flow back through `zz-log/` as dated entries (not into the challenge file itself)
@@ -412,12 +341,14 @@ Long-form research deliverables produced by fresh-agent ("deep research") sessio
 **Lifecycle:**
 - Pre-publication drafts live in gitignored `.workspace/`
 - When a deliverable is accepted as input to a decision log → publish to `zz-research/` with frontmatter
-- Cite from the decision log via `/crosswalker/agent-context/zz-research/...` URL
+- The synthesis log (`zz-log/YYYY-MM-DD-name-synthesis.mdx`) records what was adopted or rejected and what that unblocks downstream. Follow the [path-keyed reminders](#path-keyed-reminders) for the design log updates.
+- Move the brief to `zz-challenges/archive/` with a resolution callout pointing to the deliverable and synthesis log.
+- Cite from the decision log via `/agent-context/zz-research/...` URL
 - Hand external research sessions the URL plus the brief URL when spinning up follow-on work
 
 ## Extended Documentation
 
-The canonical project knowledge base is the **docs site** at https://cybersader.github.io/crosswalker/. It contains:
+The canonical project knowledge base is the **docs site** at https://crosswalker.io/. It contains:
 
 - Concepts (problem framing, hierarchy primitives, ETL and import, embedded substrates, terminology)
 - Architecture decisions and design pages
@@ -426,4 +357,4 @@ The canonical project knowledge base is the **docs site** at https://cybersader.
 - The roadmap (mirrored at `ROADMAP.md` repo root)
 - The agent-tooling progressive-disclosure space (`agent-context/agent-tooling/`)
 
-The `.claude/` folder at the repo root contains only active agent context: `CLAUDE.md` (agent instructions) and `skills/` (reusable agent capabilities). Earlier numbered knowledge-base files were superseded by the docs site and removed in the 2026-05-04 cleanup.
+The `.claude/` folder at the repo root contains only active agent context: `CLAUDE.md` (agent instructions), `agents/` (project agents) and `skills/` (reusable agent capabilities). Earlier numbered knowledge-base files were superseded by the docs site and removed in the 2026-05-04 cleanup.
