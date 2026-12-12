@@ -358,7 +358,7 @@ This path is *first-class*, not a fallback. Crosswalker explicitly does not try 
 
 For the practical version of this path — a complete valid note, the required frontmatter fields, and an AJV snippet to validate your output — see [emit valid notes from your own tools](/crosswalker/development/emit-tier-1/).
 
-<span id="where-this-came-from--broader-portfolio-context"></span>For example, a script that already normalizes records can write the notes itself instead of handing a cleaned CSV to the wizard.
+For example, a script that already normalizes records can write the notes itself instead of handing a cleaned CSV to the wizard.
 
 ### 4. Roadmap: community packages (transform once, reuse deliberately)
 
@@ -467,6 +467,16 @@ Edge-level concerns (STRM predicates, SSSOM rows, junction notes, ontology diff 
 This means the import-side architecture (this page) is *strictly orthogonal* to the edge-side architecture. A user could import the same NIST 800-53 catalog with three completely different recipes and three completely different vault layouts; the resulting STRM/SSSOM/junction-note structure would be semantically identical.
 
 The same holds for where the vault is produced: a vault built on disk by the `cw` command line is as operational as a wizard-built one, because the plugin rebuilds its runtime surfaces from the notes; see [Producing vaults outside Obsidian](/crosswalker/concepts/producing-vaults-outside-obsidian/).
+
+## Where this came from — broader portfolio context
+
+Crosswalker's stance on import ("schema as primitive, ETL as convenience, marketplace as community escape hatch") emerged from related tools the project owner has built, all aimed at applied information science with Obsidian as the platform:
+
+- **JSONaut**: declarative JSON transformation. Precedent for the "external producers should be able to emit Tier 1 without bespoke Crosswalker code" axis.
+- **[SEACOW](https://github.com/cybersader/cyberbase)**: meta-framework for knowledge organization in filesystem primitives. Precedent for the "primary folder + parallel tag hierarchy" composition pattern.
+- **[folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync)**: Obsidian plugin that bidirectionally syncs folder hierarchy with tag hierarchy. Precedent for live composition rules between two of the four hierarchy primitives.
+
+Crosswalker is not these tools rebranded. It is the *general ingestion target* their patterns point at.
 
 ## Open and settled design questions
 
