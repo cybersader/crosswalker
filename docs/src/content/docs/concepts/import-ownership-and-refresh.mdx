@@ -1,0 +1,78 @@
+---
+title: Import ownership and refresh
+description: When to refresh an imported framework, how to keep releases side by side, and what happens to moved, missing or conflicting notes.
+tags: [import, frameworks, identity, recipe]
+sidebar:
+  label: Import ownership and refresh
+  order: 29
+---
+
+**To update a [framework](/concepts/terminology/#core-terms), choose its existing [import set](/concepts/terminology/#import-set)**, the collection of notes that import owns. **To keep the old release alongside the new one, import as a new set in a separate folder.** Choosing the same source file again does not choose a refresh.
+
+**Status last verified:** 2026-12-12 against `src/import/import-wizard.ts`, `src/generation/import-set.ts`, `src/generation/identity-index.ts`, `src/generation/generation-engine.ts` and `spec/tier1.schema.json`.
+
+## Choose which notes to update
+
+Suppose you imported a policy catalog and added an assessment to [control](/concepts/terminology/#framework-terms) `policy:AC-1`. You now have a revised spreadsheet.
+
+| Your goal | What to choose in the [import wizard](/features/import-wizard/#review-and-confirm) |
+| --- | --- |
+| Update the catalog you assessed | Select its set and choose **Replace existing** to update [managed content](/concepts/terminology/#managed-user-preserve), the parts the import maintains. See [what a refresh preserves](/features/generation-engine/#what-a-refresh-preserves) before replacing. |
+| Add missing controls without replacing existing ones | Select the set and choose **Skip existing (safe)**. Existing control notes stay put. Generated folder indexes can still change. |
+| Keep the assessed release intact or import another catalog | Leave **Import as a new set** selected. Choose another destination if the folder already contains notes belonging to a set. |
+
+The wizard can **offer** a refresh when identifiers overlap with a single eligible set. It never selects that suggestion for you. Unrelated catalogs can share filenames, framework labels and [recipes](/concepts/terminology/#recipe) (import instructions). Guessing wrong could replace the wrong catalog. [Run again](/features/config-system/#run-again) on a saved recipe is different: clicking it chooses the set recorded for that run. You can still switch to a new set.
+
+[Why refresh is explicit](/agent-context/zz-log/2026-08-28-first-run-and-the-blind-spots-that-hid-it/) and [how Run again remembers the choice](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/). Source: `src/import/import-wizard.ts`, `offeredRefreshSet`, `prepareStep3` and `selectedImportSet`.
+
+## What follows a moved note
+
+| Question | Recorded fact |
+| --- | --- |
+| Which import owns it? | A new import mints an ID and stamps it in each generated note's **provenance** (record of origin), at `_crosswalker.import_set.id` in the [frontmatter](/concepts/terminology/#core-terms). Refresh reuses that ID. Neither a folder, filename, recipe nor identifier prefix establishes ownership. |
+| Which control is it? | Its [CURIE](/concepts/terminology/#curie), a compact identifier such as `policy:AC-1`. Moving or renaming the file does not change that property, unless the new name is the path another control's note would have. A **Replace existing** refresh then merges that control into it (see the first row of the table below and [Known limits](#known-limits)). |
+| Where should it go? | The recipe [renders](/concepts/terminology/#render) an [address](/concepts/terminology/#data-flow-and-implementation-terms), the desired location. A new address does not require a new identity. |
+
+[Ownership rules](/agent-context/zz-log/2026-08-21-import-set-ownership/): `src/generation/import-set.ts` and `src/generation/provenance.ts`. [Identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/) means comparing what the source produces with the identities the set already owns. For **Replace existing**, `resolveWriteTarget` in `src/generation/generation-engine.ts` works as follows:
+
+| What Crosswalker finds | Result |
+| --- | --- |
+| The destination already holds a note owned by this set | Merge there. The engine accepts a note at that path if this set owns it, without comparing its recorded CURIE. If two controls' filenames were swapped, a **Replace existing** refresh gives each note the other control's CURIE and generated content, keeps the old properties and prose, and reports no error. |
+| You renamed `policy:AC-1` and its intended path is free | Find it by CURIE, move it back, then merge. When the recipe generates folder indexes, a recognized folder note can stay in its alternate location. |
+| Neither a matching note nor an occupied destination | Create the note. |
+| An owned identity no longer produced, perhaps because of a filter | Report an **orphan** (a retained note missing from this import's output). Refresh does not delete it. |
+
+**An unchecked set is not a set with no orphans.** `orphansChecked` starts false. It becomes true only if processing has succeeded without errors, the expected row count (when known) matches processed plus filtered rows, and enrichment (generating indexes and related notes) completed. An index note the engine saw but could not judge can be flagged separately, not reported missing. The run accounts for skipped notes but [does not restamp notes it did not write](/agent-context/zz-log/2026-09-04-per-import-root-part-a-closure/).
+
+## When catalogs share identifiers
+
+A set's **identity scheme** (how it keeps identifiers distinct) is fixed at creation. A refresh keeps its recorded scheme, [ontology](/concepts/terminology/#core-terms) (the catalog's identity space) and derivation rule (how source values become IDs).
+
+- **Same prefix, different claims:** another publisher's `policy:BC-1` can coexist with `policy:AC-1` unchanged if nothing else overlaps. The wizard compares full identifiers, including generated indexes and their older aliases, against existing claims, including unstamped Crosswalker notes and [mapping sets](/concepts/terminology/#mapping-set) stored as tables.
+- **Exact overlap:** if the new release also claims `policy:AC-1`, the wizard **qualifies** the entire new set by adding its ID to the prefix, for example `policy-iset-b7k2mx:AC-1`. Even new controls in that release get the suffix. The original notes keep their IDs.
+- **Overlap appears later:** if the previously disjoint catalog adds `policy:AC-1` on refresh, the engine refuses that conflicting row. It does not change the set's scheme or take over the other note. Import a new set to keep the releases separate.
+
+[Why a prefix is not enough](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/). Sources: `discoverIdentityClaims` and `newSetSchemeFrom` in `src/generation/import-set.ts`; `runIdentityCuries`, `curiePrefixFor` and `foreignSetClaim` in `src/generation/generation-engine.ts`.
+
+## When a write is refused
+
+- **Unknown is not absent.** [Discovery](/features/import-wizard/#find-a-file-or-check-whats-installed) reads recorded identities, not folder shape. While Obsidian is still indexing notes, the wizard waits, then blocks if necessary. Retry after indexing. A failed check is not an empty vault (`src/discovery/installed-frameworks.ts`, `src/import/import-wizard.ts`).
+- **Unreadable is not unowned.** An ordinary control write refuses another set's note, an older import without a set stamp, or an unrelated file. If properties cannot be read, ownership is unknown: repair the properties before retrying. The refusal concerns that note, not its neighbors. [Other writes are not rolled back](/features/generation-engine/#if-a-control-disappears-or-an-import-fails) (`addressRefusal` in `src/generation/generation-engine.ts`, `src/generation/existing-note.ts`).
+
+## Older notes and related imports
+
+- Older sets without a recorded derivation keep the legacy ID rule (`filename-stem-v1`). Crosswalker also recognizes older aliases and recorded hierarchy values on owned [hub notes](/concepts/terminology/#hub-note) (folder indexes). Sources: `derivationOf` in `src/generation/import-set.ts`, `resolveHubTarget` in `src/generation/generation-engine.ts`.
+- [Crosswalks](/concepts/terminology/#crosswalk) link controls across frameworks. New link notes normally use `sssom:`. With **Replace existing**, a unique unstamped [legacy `xwalk:` note](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) with the same directed [endpoints](/concepts/terminology/#endpoint) is updated in place, keeps its CURIE and is stamped into the set this run writes, even a newly minted one. This goes further than that ruling, which keeps ownership for an explicit refresh. Duplicate matches, a different owner, or an existing note already holding the new `sssom:` CURIE at another path block adoption (`legacyCrosswalkAdoption` in `src/generation/generation-engine.ts`).
+- A [crosswalk column](/concepts/terminology/#crosswalk-column-role) reuses a link set by recorded producer (`parent_set`) and column recipe. No match starts a new set; ambiguity blocks that column. Changing the detail level of a [stack](/concepts/terminology/#stack-file) (a grouped import) requires a new set for the affected entry. [Rationale](/agent-context/zz-log/2026-09-24-edge-set-producer-and-detail-refresh/). Sources: `src/generation/crosswalk-edge-pass.ts`, `src/import/stack/stack-persistence.ts`.
+
+## Known limits
+
+- **Swapped filenames are not detected.** If two notes in the same set have exchanged file names, a **Replace existing** refresh writes each control's identifier and generated content into the other's note while keeping the existing properties and prose, and reports success. Do not rename one control's note to another control's file name; **Skip existing (safe)** writes nothing in this case (`resolveWriteTarget` in `src/generation/generation-engine.ts`).
+- A mapping table added **after planning** can escape the final ownership check. The write-time index scans Markdown notes, not table rows (`src/generation/identity-index.ts`). Avoid concurrent imports into the same vault.
+- Planning holds the prepared rows in memory even for streamed input (`candidateSourceRows` in `src/generation/generation-engine.ts`).
+
+## Related
+
+- [Import wizard: review and confirm](/features/import-wizard/#review-and-confirm)
+- [Generation engine: what a refresh preserves](/features/generation-engine/#what-a-refresh-preserves)
+- [Consistency models: the replay promise](/concepts/consistency-models/#the-replay-promise)
