@@ -8,18 +8,18 @@ date: 2026-04-10
 ## Getting started
 
 1. Fork the repository on GitHub
-2. Clone your fork and set up the [development environment](/crosswalker/development/setup/)
+2. Clone your fork and set up the [development environment](/development/setup/)
 3. Create a feature branch: `git checkout -b feature/my-feature`
 4. Make your changes
-5. Run the relevant test suites (see [testing](/crosswalker/development/testing/))
-6. Commit and push — no AI attribution (hard rule)
+5. Complete the [pre-PR checks](#before-you-open-a-pull-request)
+6. Commit and push without AI attribution (hard rule)
 7. Open a pull request against `main`
 
 Root-level [`CONTRIBUTING.md`](https://github.com/cybersader/crosswalker/blob/main/CONTRIBUTING.md) in the repo has the quick-start version of the same thing. This page is the longer-form reference with all the conventions.
 
 ## What you can contribute
 
-Crosswalker has **three contribution surfaces**, each with its own conventions:
+The main contribution surfaces share an engine but need different verification:
 
 | Surface | Lives in | Tech | Test suite |
 |---|---|---|---|
@@ -29,33 +29,9 @@ Crosswalker has **three contribution surfaces**, each with its own conventions:
 
 Most contributions touch the plugin or docs. The command line reuses the plugin's engine, so a capability added to the plugin usually reaches `cw` through the same code. The original Python batch importer was removed on 2026-11-16 after `cw import` and the shipped recipes covered it.
 
-## Local dev orchestrator — `bun run serve`
+## Local development
 
-From the repo root, `bun run serve` is an interactive menu wrapping every local workflow:
-
-```
-━━━ Crosswalker local serve ━━━
-
-  1) Docs dev server          http://localhost:14321   HMR
-  2) Docs preview (built)     http://localhost:14321
-  3) Docs build only          → docs/dist
-  4) Plugin dev (watch)       → test-vault
-  5) Docs + plugin dev        both in parallel
-  6) Share docs (Tailscale)   tailnet only
-  7) Share docs (Cloudflare)  public URL
-  8) Docs e2e tests           playwright test:local
-```
-
-Shortcuts that skip the menu:
-
-```bash
-bun run serve:docs       # Option 1
-bun run serve:plugin     # Option 4
-bun run serve:both       # Option 5
-bun run serve:share      # Option 6
-```
-
-The orchestrator handles cross-OS `node_modules` contamination automatically (e.g. rollup native binary mismatches when bouncing between WSL and Windows) and auto-installs `docs/node_modules` on first run.
+Use the [setup guide](/development/setup/) for prerequisites, installation, the `bun run serve` menu, plugin reloads and the complete script inventory. Use [testing](/development/testing/) to choose between Jest, CLI, golden, seeded Obsidian, empty-vault Obsidian and docs checks. Those pages own the commands; this page owns contribution conventions.
 
 ## Plugin code style
 
@@ -72,6 +48,33 @@ Run the linter before committing:
 bun run lint            # Check
 bun run lint:fix        # Auto-fix what can be fixed
 ```
+
+## Before you open a pull request
+
+Run all **7 static gates (source: `.github/workflows/static-checks.yml`)**, regardless of which files changed. Run them sequentially from the repository root:
+
+| Command | Checks |
+|---|---|
+| `bun run check:personal-data` | Personal paths, email addresses, secrets, denylisted text and attribution |
+| `bun run check:mdx` | MDX syntax and frontmatter YAML |
+| `bun run check:frontmatter` | Required frontmatter and schema constraints |
+| `bun run check:not-content` | Inline HTML/SVG diagram wrapper classes |
+| `bun run check:log-labels` | Dated log sidebar-label prefixes |
+| `bun run check:links` | Internal documentation routes |
+| `bun run check:parity` | UI/CLI command inventory, tracked gaps and generated reference freshness |
+
+Then apply the root `CLAUDE.md` pre-commit run-list:
+
+| Changed files | Additional checks |
+|---|---|
+| `src/**` | `bun run lint` and `bun run test` |
+| Docs MDX | Static gates first. CI builds the docs and runs Playwright against that same output; a full local docs build is the expensive confirmation, not the first syntax check |
+| `tools/fixtures/synthetic/**` CSVs | `bun run fixtures`; it cleans and rewrites the generated fixture target |
+| `spec/**` | `bun run fixtures` and `bun run build`; check generated frontmatter against the schema |
+
+Add the relevant runtime and regression tests from [testing](/development/testing/). Plugin UI changes need screenshots in both themes; first-use changes need the empty-vault lane. A green hosted smoke is not a full local plugin-suite result. Never run heavy commands concurrently, raise the existing worker limits or wrap retries in `git stash` / `stash pop` (source: `.claude/CLAUDE.md`).
+
+Before publication, remove personal paths, usernames, email addresses, secrets and AI contributor attribution from public artifacts. Keep restricted source material out of tracked files. If a change affects behavior or a schema, update the affected living pages or record why they are deferred; only bump a freshness marker after checking its stated sources. Significant delivery details belong in `CHANGELOG.md`, with dated entry headings, rather than duplicated roadmap prose (source: root `CLAUDE.md`).
 
 ## Commit messages
 
@@ -101,15 +104,7 @@ Every docs page has an **"Edit page"** link in the sidebar. Click it to edit the
 
 ### Local development
 
-For larger changes or new pages:
-
-```bash
-bun run serve:docs       # Starts Astro dev server on :14321
-# or use the interactive menu:
-bun run serve            # → option 1
-```
-
-Edit files in `docs/src/content/docs/`. Changes hot-reload in the browser.
+For larger changes or new pages, follow the [docs development workflow](/development/setup/#docs-site-development-workflow). Edit content in `docs/src/content/docs/`; the setup guide owns server commands, ports and production-preview instructions.
 
 ### File format — .mdx, not Obsidian
 
@@ -195,7 +190,7 @@ Unexpected content after expression
 
 #### The validation loop — `bun run check:mdx`
 
-A lightweight MDX syntax checker lives at `scripts/check-mdx.mjs` that parses every `.mdx` file under `docs/src/content/docs/` using `@mdx-js/mdx` directly — no Astro, no Starlight, no build. Runs in ~1–2 seconds on ~100 files:
+The lightweight checker at `scripts/check-mdx.mjs` parses `.mdx` files under `docs/src/content/docs/` using `@mdx-js/mdx` directly, without Astro or a site build:
 
 ```bash
 bun run check:mdx                           # Check every .mdx under docs/
@@ -210,24 +205,24 @@ bun run serve                               # → option 9
 
 It does **not** catch Rule 1 (SVG attribute lowercasing) — that's HTML parsing that happens at a later stage in the pipeline, not MDX-parse time. For Rule 1 you still need to mentally review inline SVG attributes before committing or run the full dev server (`bun run serve:docs`). The checker catches *MDX syntax* errors; the dev server catches *rendered output* errors.
 
-For full validation coverage (cross-link 404s, tag vocabulary enforcement, Starlight schema validation) you still need `bun run serve:docs` or `bun run build`. The `check:mdx` script is the fast first pass.
+MDX parsing is only the first pass. The other static gates check internal links, frontmatter and diagram wrappers; they do not prove rendered appearance. A production build and Playwright test that built site, and CI runs both before deployment. See [docs testing](/development/testing/#3-docs-e2e-tests-playwright).
 
 ### Cross-linking convention
 
 Links are critical in this knowledge base. Every page should aggressively cross-link to related concepts, decisions, and definitions:
 
-1. Link terms to their [terminology definitions](/crosswalker/concepts/terminology/) on first mention
+1. Link terms to their [terminology definitions](/concepts/terminology/) on first mention
 2. Link concepts to the pages that explore them deeper (log entries, concept pages)
 3. Every log page must have a `## Related` section at the bottom with links to related pages
 4. Roadmap items should link to their log entries, research pages, and concept pages
 5. When a term has aliases (e.g., "interlingua / pivot" = "synthetic spine" = "meta-framework"), mention the aliases and link to the terminology entry
-6. Link to the project's philosophical pillars ([vision](/crosswalker/agent-context/vision/), [problem](/crosswalker/concepts/problem/), [what makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/)) where design decisions connect to them
+6. Link to the project's philosophical pillars ([vision](/agent-context/vision/), [problem](/concepts/problem/), [what makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)) where design decisions connect to them
 
 **The goal**: a reader should be able to follow any concept from any page to its definition, rationale, and related decisions without dead ends.
 
 ### Knowledge operations and parity
 
-The [knowledge operations gates](/crosswalker/development/knowledge-ops/) are the canonical living list of Static Checks. The [UI/CLI parity registry](/crosswalker/reference/ui-cli-parity/) tracks both directions: every vault action needs a UI and a `cw` route or an explicit reason and plan. Inventory wizard/settings buttons as well as registered commands, regenerate with `bun run parity:write`, and run `bun run check:parity`. A green inventory is not a behavior-equivalence proof.
+The [knowledge operations gates](/development/knowledge-ops/) are the canonical living list of Static Checks. The [UI/CLI parity registry](/reference/ui-cli-parity/) tracks both directions: every vault action needs a UI and a `cw` route or an explicit reason and plan. Inventory wizard/settings buttons as well as registered commands, regenerate with `bun run parity:write`, and run `bun run check:parity`. A green inventory is not a behavior-equivalence proof.
 
 ### The log / challenge / roadmap / decision lifecycle
 
@@ -235,7 +230,7 @@ The docs site follows a specific lifecycle for research and architectural decisi
 
 #### 1. Log (`agent-context/zz-log/YYYY-MM-DD-topic-slug.mdx`)
 
-Dated notes, research synthesis, working ideas, decision records. Write these freely — they're chronological and permanent. Every significant architectural decision gets a log entry with rationale. Filename prefix parses to the `date:` frontmatter field automatically.
+Dated research syntheses and decision records are chronological and permanent. Draft working ideas in the gitignored `.workspace/` first; publish the reviewed record here, without private paths or source material. Every significant architectural decision gets a log entry with rationale. Set `date:` to match the filename prefix, and follow the log-label gate's required prefix (source: root `CLAUDE.md`, `scripts/check-log-labels.mjs`).
 
 Structure a typical log as:
 
@@ -301,15 +296,7 @@ See existing registry entries for format.
 
 ### Testing docs changes
 
-```bash
-# Run the Playwright E2E suite
-cd docs && bun run test:local
-
-# Or via the orchestrator:
-bun run serve            # → option 8
-```
-
-See the [testing page](/crosswalker/development/testing/) for the full breakdown of the three test surfaces (plugin Jest, plugin WebdriverIO, docs Playwright).
+Start with the [pre-PR static gates](#before-you-open-a-pull-request). For rendered changes, build the site once and test that existing output with Playwright; `test:local` and the orchestrator's test option do not build it. The [testing page](/development/testing/#3-docs-e2e-tests-playwright) owns the commands and prerequisites.
 
 ---
 
