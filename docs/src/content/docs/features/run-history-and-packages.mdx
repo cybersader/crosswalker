@@ -57,7 +57,7 @@ Read each result under **Verification verdicts** separately:
 |---|---|
 | **Inventory intact** | The listed files are present, their contents match the inventory and there are no unlisted extra files. |
 | **Signature valid** | The supplied public key verifies the signature on the manifest. This checks the inventory document, not the files themselves. |
-| **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature can still show **No (unknown)** for trust. |
+| **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature always shows **No (unknown)** for trust. If the key is not on your list, it shows **No (untrusted)**. |
 
 Changing even one byte in a packaged note without updating the manifest fails **Inventory intact** even if the manifest's signature still verifies. **Do not rely on or redistribute a package that fails the inventory check.** Ask the sender for a fresh copy.
 
@@ -79,7 +79,8 @@ The draft identifies the manifest by its fingerprint and records the verificatio
 
 ## What this does not prove
 
-- An unsigned run record is activity history, not authenticated evidence. Crosswalker does not overwrite it, but someone with file access could.
+- A run record is never signed by itself. It is activity history, not authenticated evidence. Crosswalker does not overwrite it, but anyone with access to the vault files could edit or delete it. Including it in a signed package shows only that it had these exact contents when the sender signed.
+- Times in run records and packages come from the clock of the computer that made them. Neither the record nor the signature proves when a run or signing actually happened.
 - A valid signature identifies a signing key, not a person by itself. Even a trusted signature does not establish that the contents are correct or that the sender included everything relevant.
 - An intact package does not establish that a [control](/concepts/terminology/#framework-terms), such as an account management requirement, is satisfied. Review the underlying evidence.
 
@@ -95,7 +96,7 @@ From a repository checkout, use `bun run cw --` in place of `cw`. For `cw runs`,
 | `cw runs show <execution-id>` | Show a summary or add `--json` for the complete record. |
 | `cw runs export <execution-id> --out <file>` | Save the receipt as JSON. |
 | `cw runs commit-message <execution-id>` | Print the Git message. If the run did not succeed, add `--allow-non-succeeded`. |
-| `cw package create --vault <dir> --out <zip> --id <pkg-id> --version <ver> --title <title> --include <path> --execution <id>` | Bundle a vault path and receipt. Add `--kind audit-snapshot` for a snapshot or `--sign-key <key-file>` to sign. |
+| `cw package create --vault <dir> --out <zip> --id <pkg-id> --version <ver> --title <title> --include <path> --execution <id>` | Bundle a vault path and receipt. Add `--kind audit-snapshot` for a snapshot or `--sign-key <key-file>` to sign. The key file must be outside the vault; `cw` refuses one inside it. |
 | `cw package inspect <zip>` | Read the inventory without verifying file contents. |
 | `cw package verify <zip>` | Check the package. Supply `--public-key <file>` for signatures and `--trust-fingerprint <sha256-...>` for trust. Read each result, not just the exit code. |
 | `cw package export-manifest <zip> --out <file>` | Save the manifest as JSON. |

@@ -28,7 +28,7 @@ Make every run inspectable before adding stronger attestation around it. The pri
 - Execution Record contract — one terminal receipt per run, including status, timing, recipe reference/hash, exact source-byte hash, parser selectors, destination/parameters, output inventory/hashes, validation outcomes, warnings/deviations, and trace identity
 - Execution-linked provenance — generated Tier 1 notes and durable NDJSON events carry the same execution ID without pretending either is the complete aggregate receipt
 - Run-history UI — browse, filter, inspect, and export prior Execution Records; both UI and programmatic import paths use the same recorder
-- Git audit consumer: successful runs can produce a deterministic Git commit message summarizing the Execution Record. Crosswalker never runs Git.
+- Git audit consumer: any run can produce a deterministic Git commit message summarizing its Execution Record. Runs that did not succeed require an explicit choice. Crosswalker never runs Git.
 - Ed25519 signing and FRE 902(13) certification consumers — attest a Package Manifest and its referenced execution evidence instead of signing an underspecified folder
 - Package Manifest contract — separately inventory a distributed release's Knowledge Sets/MappingSets, reusable configurations, relevant Execution Records, dependencies, licenses/attribution, versions, paths, and content hashes
 - Package-inspection UI — inspect inventory, verify hashes/signatures, and export the manifest before distribution or installation
