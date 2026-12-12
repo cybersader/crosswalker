@@ -193,7 +193,7 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
 
     {/* Platform logos — below label, above pills, aligned with label left edge */}
     <a href="https://notion.so" target="_blank" class="cw-sv-plat-link">
-      <text x="850" y="40" text-anchor="end" class="cw-sv-plat-text">Notion · exploring</text>
+      <text x="850" y="40" text-anchor="end" class="cw-sv-plat-text">Notion (idea)</text>
       <image href="/crosswalker/notion-icon.svg" x="778" y="32" width="10" height="10"/>
     </a>
     <a href="https://obsidian.md" target="_blank" class="cw-sv-plat-link">
@@ -323,7 +323,7 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
     </a>
     <a href="https://notion.so" target="_blank" class="cw-sv-plat-link">
       <image href="/crosswalker/notion-icon.svg" x="175" y="365" width="12" height="12"/>
-      <text x="190" y="375" class="cw-sv-plat-text">Notion · exploring</text>
+      <text x="190" y="375" class="cw-sv-plat-text">Notion (idea)</text>
     </a>
 
     {/* Output pills — 2x2 grid, pushed down for spacing */}
@@ -385,26 +385,26 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
 
       {/* Edge labels */}
       <rect class="cw-el-bg" x="148" y="62" width="52" height="14" rx="3"/>
-      <text class="cw-el" x="174" y="72">maps_to</text>
+      <text class="cw-el" x="174" y="72">maps to</text>
 
       <rect class="cw-el-bg" x="310" y="56" width="62" height="14" rx="3"/>
       <text class="cw-el" x="341" y="66">crosswalk</text>
 
       <rect class="cw-el-bg" x="460" y="58" width="70" height="14" rx="3"/>
-      <text class="cw-el" x="495" y="68">implements</text>
+      <text class="cw-el" x="495" y="68">related to</text>
 
       <rect class="cw-el-bg" x="128" y="136" width="46" height="14" rx="3"/>
-      <text class="cw-el" x="151" y="146">covers</text>
+      <text class="cw-el" x="151" y="146">maps to</text>
 
       {/* Metadata badges on edges */}
       <rect class="cw-mb" x="280" y="115" width="90" height="18" rx="4"/>
-      <text class="cw-mt" x="325" y="127">sufficient: true</text>
+      <text class="cw-mt" x="325" y="127">coverage: full</text>
 
       <rect class="cw-mb" x="460" y="130" width="80" height="18" rx="4"/>
       <text class="cw-mt" x="500" y="142">reviewer: "Alice"</text>
 
       <rect class="cw-mb" x="300" y="175" width="76" height="18" rx="4"/>
-      <text class="cw-mt" x="338" y="187">status: "verified"</text>
+      <text class="cw-mt" x="338" y="187">status: approved</text>
 
       {/* Nodes — clickable, link to relevant docs */}
       <a href="/crosswalker/concepts/framework-standards/">
@@ -417,7 +417,7 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
       <a href="/crosswalker/concepts/framework-versioning/">
         <g class="cw-n cw-n-fw">
           <circle cx="260" cy="60" r="24"/>
-          <text x="260" y="55" class="cw-ni">PR.AC-07</text>
+          <text x="260" y="55" class="cw-ni">PR.AA-03</text>
           <text x="260" y="69" class="cw-ns">CSF 2.0</text>
         </g>
       </a>
@@ -487,14 +487,14 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
 
       {/* Edge labels — positioned between nodes, not on top */}
       <rect class="cw-el-bg" x="88" y="55" width="56" height="16" rx="3"/>
-      <text class="cw-el" x="116" y="67">maps_to</text>
+      <text class="cw-el" x="116" y="67">maps to</text>
 
       <rect class="cw-el-bg" x="190" y="88" width="62" height="16" rx="3"/>
       <text class="cw-el" x="221" y="100">crosswalk</text>
 
       {/* Metadata badge — one key example */}
       <rect class="cw-mb" x="130" y="185" width="100" height="20" rx="4"/>
-      <text class="cw-mt" x="180" y="199">sufficient: true</text>
+      <text class="cw-mt" x="180" y="199">coverage: full</text>
 
       {/* Nodes — big (r=32), spread vertically */}
       <a href="/crosswalker/concepts/framework-standards/">
@@ -507,7 +507,7 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
       <a href="/crosswalker/concepts/framework-versioning/">
         <g class="cw-n cw-n-fw">
           <circle cx="175" cy="45" r="32"/>
-          <text x="175" y="40" class="cw-ni">PR.AC-07</text>
+          <text x="175" y="40" class="cw-ni">PR.AA-03</text>
           <text x="175" y="56" class="cw-ns">CSF 2.0</text>
         </g>
       </a>
@@ -843,9 +843,9 @@ import RecentUpdates from '../../components/RecentUpdates.astro';
 
 Crosswalker turns your [Obsidian](https://obsidian.md) vault into an **operational compliance knowledge graph**. Bring in frameworks, shape them into notes your team can use, connect controls to evidence and other standards, and query coverage in plain Markdown you own.
 
-Portable import rules, crosswalk mappings, and saved queries keep the work reusable by people and automation. The current product focuses on guided import, connected output, and analysis inside Obsidian. Comprehensive community sharing and long-term framework update workflows remain [roadmap direction](/crosswalker/reference/roadmap/).
+A crosswalk shows how controls in different frameworks relate. It does **not** transfer evidence between them. Coverage reports count only eligible, approved evidence linked directly to the control being assessed.
 
-**Built for GRC first; works for any structured framework or taxonomy.** The one-click imports that ship today are all compliance sources — NIST CSF 2.0, NIST SP 800-53 Rev 5, CIS Controls v8, MITRE ATT&CK techniques, CRI Profile 2.2, SCF 2026, plus OLIR-style crosswalk files. Nothing in the note format itself is compliance-specific, so any other structured source (a taxonomy, a standards catalog, a skills matrix, a product hierarchy) goes through the same guided import — it just doesn't get the one-click head start. [Why the core stays domain-neutral](/crosswalker/concepts/what-makes-crosswalker-unique/#5-domain-neutral-core-grc-first-launch-surfaces).
+**Built for GRC first.** The import wizard offers [built-in layouts](/reference/framework-data-sources/) for sources including NIST CSF 2.0, NIST SP 800-53 Rev. 5, CIS Controls v8, MITRE ATT&CK techniques, CRI Profile 2.2 and SCF 2026. You review the layout before creating notes. You can also map your own columns for a taxonomy, a standards catalog, a skills matrix or a product hierarchy. [Why the core stays domain-neutral](/crosswalker/concepts/what-makes-crosswalker-unique/#5-domain-neutral-core-grc-first-launch-surfaces).
 
 **Want the whole system in one picture?** The [system model](/crosswalker/concepts/system-model/) maps source data → vault notes → answers, with every piece linked to its deeper page.
 
@@ -863,7 +863,7 @@ Portable import rules, crosswalk mappings, and saved queries keep the work reusa
     Plain [markdown](/crosswalker/concepts/what-makes-crosswalker-unique/#1-files-not-databases) is the best format for RAG pipelines, embeddings, and AI agents. Your knowledge base is instantly indexable — no export required.
   </Card>
   <Card title="Reusable work" icon="approve-check-circle">
-    Save source-bound setups for similar files today. Portable import rules, mappings, and comprehensive community sharing are [roadmap direction](/crosswalker/reference/roadmap/).
+    [Save your import setup as a recipe](/getting-started/quick-start/#save-the-setup-as-a-recipe), share it with a teammate or run it again on a new file. You can also [export crosswalk mappings](/reference/commands/) and reuse saved queries.
   </Card>
   <Card title="People and automation" icon="list-format">
     Start in the guided [import workspace](/crosswalker/features/import-wizard/). Plain files and reusable rules let scripts and agents participate without replacing the human review step.
@@ -878,15 +878,15 @@ Portable import rules, crosswalk mappings, and saved queries keep the work reusa
     Compliance, risk, and audit teams spend weeks [mapping frameworks](/crosswalker/getting-started/grc-teams/) and [linking evidence](/crosswalker/agent-context/link-metadata-system/) manually. Crosswalker automates the structure so you can focus on the analysis.
   </Card>
   <Card title="Roadmap: stay current" icon="warning">
-    Long-term update workflows will help teams compare framework versions, review changes, and preserve evidence connections. Follow the [roadmap](/crosswalker/reference/roadmap/) for that work.
+    You can refresh an existing import today. A community recipe registry, automatic source downloads and guided migration between framework versions are on the [roadmap](/reference/roadmap/).
   </Card>
 </CardGrid>
 
 ## Quick start
 
-1. Install Crosswalker in [Obsidian](https://obsidian.md)
+1. [Install Crosswalker](/getting-started/installation/) in Obsidian. For the latest features, including saved recipes, use the source build.
 2. Open the command palette and run **Crosswalker: Start here: open workspace**
-3. Select your CSV, XLSX, or JSON file and follow the wizard
+3. Choose **Import structured data**, select your CSV, XLSX or JSON file and [follow the wizard](/getting-started/quick-start/)
 4. Browse the imported framework in the workspace and in your vault
 
 
