@@ -1,6 +1,6 @@
 ---
 title: "Challenge 26: Transform engine depth + GUI line + input format roster"
-description: "How deep should Crosswalker's in-plugin transform engine go? Port JSONaut/ChunkyCSV, use existing TS libraries (JSONata), or keep Mode 1 input narrow and rely on external ETL? Resolved same session 2026-05-05 — JSONata is the inline expression layer (Ch 23 §6 commit re-confirmed); JSONaut/ChunkyCSV stay external; JSONL ships as v0.2 midway format."
+description: "How deep should Crosswalker's in-plugin transform engine go? Port JSONaut/the CSV cleanup tool, use existing TS libraries (JSONata), or keep Mode 1 input narrow and rely on external ETL? Resolved same session 2026-05-05 — JSONata is the inline expression layer (Ch 23 §6 commit re-confirmed); JSONaut/the CSV cleanup tool stay external; JSONL ships as v0.2 midway format."
 tags: [research, transform-engine, gui-depth, jsonata, jsonl, input-formats, scope-line, foundation]
 date: 2026-05-05
 sidebar:
@@ -11,7 +11,7 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 :::tip[Resolved 2026-05-05 — archived same session as filed]
-Resolved by the [2026-05-05 transform-engine-depth and input-formats decision log](/crosswalker/agent-context/zz-log/2026-05-05-transform-engine-depth-and-input-formats/). Outcome: stop in-plugin transform engine at v0.3 (closed 7-filter set + JSONata 2.x expression sub-language); v0.2 wizard adds basic transforms (rename/trim/regex/split); JSONaut/ChunkyCSV stay external Mode 1 feeders; JSONL + JSON-with-iterator-path ship as v0.2 input formats. Brief preserved here for the option-space record.
+Resolved by the [2026-05-05 transform-engine-depth and input-formats decision log](/crosswalker/agent-context/zz-log/2026-05-05-transform-engine-depth-and-input-formats/). Outcome: stop in-plugin transform engine at v0.3 (closed 7-filter set + JSONata 2.x expression sub-language); v0.2 wizard adds basic transforms (rename/trim/regex/split); JSONaut/the CSV cleanup tool stay external Mode 1 feeders; JSONL + JSON-with-iterator-path ship as v0.2 input formats. Brief preserved here for the option-space record.
 :::
 
 ## Why this exists
@@ -20,7 +20,7 @@ During v0.1.5 planning (right after [Ch 25 two-mode architecture decision](/cros
 
 1. **How deep does the in-plugin transform engine go?** The bundled engine ships with a closed 7-filter set (lower/upper/title/slug/tagsafe/fs-safe/truncate). What about everything else — column rename, regex extract, conditional logic, joins, aggregations, lookup tables, fuzzy matching, flat-to-tree recovery? In-plugin or external?
 
-2. **Should we port JSONaut and/or ChunkyCSV?** The user authored both tools specifically to handle CSV/JSON ETL at scale. Porting their useful parts into the plugin gives in-plugin power. Or do existing TS-based libraries cover this?
+2. **Should we port JSONaut and/or the CSV cleanup tool?** The user authored both tools specifically to handle CSV/JSON ETL at scale. Porting their useful parts into the plugin gives in-plugin power. Or do existing TS-based libraries cover this?
 
 3. **Is there a "midway" input format?** Between "raw user CSV" and "fully cleaned input ready for the bundled engine" — could JSONL or JSON-with-iterator-path be that midway, making external ETL composition easier?
 
@@ -34,9 +34,9 @@ The instinct was right. JSONL is the sweet spot.
 
 | Option | What | Effort | Risk |
 |---|---|---|---|
-| **A: Port JSONaut/ChunkyCSV core into TS** | Reimplement the useful parts as TS modules in the plugin | LARGE — rewriting two non-trivial tools | Maintenance debt; their feature surface evolves outside Crosswalker; can become bigger than Crosswalker |
+| **A: Port JSONaut/the CSV cleanup tool core into TS** | Reimplement the useful parts as TS modules in the plugin | LARGE — rewriting two non-trivial tools | Maintenance debt; their feature surface evolves outside Crosswalker; can become bigger than Crosswalker |
 | **B: Use existing TS libraries** | [JSONata](https://jsonata.org/) for JSON transforms (already committed in Ch 23 §6); PapaParse + custom column ops for CSV | MEDIUM | No full coverage of "messy → clean" automation; user still escapes to external tools sometimes |
-| **C: Keep Mode 1 narrow** | Bundled engine accepts already-clean input; in-plugin transforms stay closed (7 filters); users use ChunkyCSV/JSONaut/dbt/Polars when they need real transforms | SMALL — already shipped | Users without external tooling have a worse experience for messy sources |
+| **C: Keep Mode 1 narrow** | Bundled engine accepts already-clean input; in-plugin transforms stay closed (7 filters); users use the CSV cleanup tool/JSONaut/dbt/Polars when they need real transforms | SMALL — already shipped | Users without external tooling have a worse experience for messy sources |
 | **D: Hybrid (Ch 23 §6 commit)** | Closed primitives + JSONata 2.x as expression sub-language + import wizard provides GUI for *common* transforms; users escape to external tools for messy sources | MEDIUM — wires JSONata, designs UI for common cases | Right-size; matches Ch 23 commitment |
 | **E: Full transform IDE** | UI for transforms, debugging, profiling, output preview, joins UI, conditional logic UI | HUGE | Could exceed Crosswalker itself in scope; drift into a different product |
 
@@ -81,11 +81,11 @@ Comparing JSONata 2.x's expression vocabulary to what JSONaut typically does:
 
 Coverage estimate: **~80% of typical JSONaut workflows**. The 20% gap (proprietary JSONaut patterns, specific UI workflows) is recoverable via either: (a) authoring JSONata that does the same job, or (b) using JSONaut externally and producing JSONL for the bundled engine.
 
-### 2. ChunkyCSV's coverage
+### 2. CSV cleanup coverage
 
-ChunkyCSV's value is largely in **streaming + cleanup at scale**, not declarative transformation. JSONata doesn't help with this. The right answer for ChunkyCSV's use cases:
+The CSV cleanup tool's value is largely in **streaming + cleanup at scale**, not declarative transformation. JSONata doesn't help with this. The right answer for the CSV cleanup tool's use cases:
 
-| ChunkyCSV feature | In-plugin alternative | Verdict |
+| CSV cleanup feature | In-plugin alternative | Verdict |
 |---|---|---|
 | Streaming CSV read of multi-GB files | PapaParse streaming (v0.1.4.5) | ✅ Covered for the read; not the cleanup |
 | Column rename / select / drop | v0.2 wizard | ⚠ Partial (column rename + select; drop covered by skip-column UI) |
@@ -94,7 +94,7 @@ ChunkyCSV's value is largely in **streaming + cleanup at scale**, not declarativ
 | Regex column synthesis | v0.2 wizard regex extract; JSONata regex | ✅ Covered |
 | Fuzzy matching | None — out of scope | ❌ Stays external |
 
-Verdict: ChunkyCSV's value is **streaming + multi-GB cleanup + complex joins + fuzzy matching**. The first one is in v0.1.4.5; the rest stay external. Users with ChunkyCSV workflows produce a cleaned CSV/JSONL and feed Mode 1.
+Verdict: the CSV cleanup tool's value is **streaming + multi-GB cleanup + complex joins + fuzzy matching**. The first one is in v0.1.4.5; the rest stay external. Users with CSV cleanup workflows produce a cleaned CSV/JSONL and feed Mode 1.
 
 ### 3. JSONL specifics
 
@@ -209,5 +209,5 @@ Resolution captured in [the synthesis log](/crosswalker/agent-context/zz-log/202
 - [JSONata 2.x](https://jsonata.org/) — TS-native expression language; the bundled in-recipe expression sub-language
 - [JSON Lines specification](https://jsonlines.org/) — the JSONL format
 - [stream-json](https://github.com/uhop/stream-json) — TS streaming JSON parser; for v0.2 JSON-with-iterator-path
-- [ChunkyCSV (user's tool)](https://github.com/cybersader) — natural Mode 1 feeder for messy CSV
+- The CSV cleanup tool — natural Mode 1 feeder for messy CSV
 - [JSONaut (user's tool)](https://github.com/cybersader) — natural Mode 1 feeder for messy JSON

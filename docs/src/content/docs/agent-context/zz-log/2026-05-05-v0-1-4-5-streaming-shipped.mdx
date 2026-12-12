@@ -14,7 +14,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 [Milestone v0.1.4.5](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/) — Streaming refactor. Status flipped to ✅ in the milestone hub.
 
-The bundled engine is now **streaming-by-design**. `ParsedData.rows` accepts either an eager array (small/medium data — wizard preview, in-memory imports) or an `AsyncIterable<Row>` (true streaming — large CSV files, external pipes from ChunkyCSV/JSONaut, etc.). The generation engine iterates via `for await ... of` so both forms work transparently. The full source dataset never lives in RAM during streaming imports.
+The bundled engine is now **streaming-by-design**. `ParsedData.rows` accepts either an eager array (small/medium data — wizard preview, in-memory imports) or an `AsyncIterable<Row>` (true streaming — large CSV files, external pipes from the CSV cleanup tool/JSONaut, etc.). The generation engine iterates via `for await ... of` so both forms work transparently. The full source dataset never lives in RAM during streaming imports.
 
 This is the implementation of Mode 1 (bundled projector) at scale per the [2026-05-05 two-mode architecture decision](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/).
 
@@ -84,7 +84,7 @@ The new `streaming.spec.ts` is the v0.1.4.5 success-criterion gate. It does:
   │                              }                                  │
   │                                                                 │
   │   (c) External producer ──► ParsedData {        ◄── NEW         │
-  │       (ChunkyCSV /              columns: [...],                 │
+  │       (CSV tools /              columns: [...],                 │
   │        JSONaut / dbt)           rows: AsyncIterable<Row>        │
   │                                  rowCount: -1 (or known)       │
   │                              }                                  │
@@ -161,7 +161,7 @@ The new `streaming.spec.ts` is the v0.1.4.5 success-criterion gate. It does:
 
 - The Tier 2 projector (next milestone) walks the vault `.md` files to populate the SQLite sidecar. With streaming foundation in place, the projector can iterate vault files lazily — `vault.getMarkdownFiles()` returns the file list, but reading + parsing frontmatter happens per-file with cooperative yielding, never accumulating the full vault state in RAM.
 - The `closure_cache` recursive CTE materialization can stream through the `mappings` table in batches without exhausting WASM heap.
-- External producers can now hand the engine a streaming source via `plugin.runImportFromRecipe()` directly. ChunkyCSV / JSONaut composition is now real — they emit AsyncIterable rows; the engine consumes them; Tier 1 vault materializes file-by-file.
+- External producers can now hand the engine a streaming source via `plugin.runImportFromRecipe()` directly. The CSV cleanup tool / JSONaut composition is now real — they emit AsyncIterable rows; the engine consumes them; Tier 1 vault materializes file-by-file.
 
 ## Related
 
@@ -185,7 +185,7 @@ The new `streaming.spec.ts` is the v0.1.4.5 success-criterion gate. It does:
 - [Ch 25 — Two-mode architecture and streaming (resolved)](/crosswalker/agent-context/zz-challenges/archive/25-two-mode-architecture-and-streaming/)
 
 **External producer ecosystem (Mode 1 feeders this enables):**
-- [ChunkyCSV (user's tool)](https://github.com/cybersader) — natural feeder for streaming CSV cleanup
+- The CSV cleanup tool — natural feeder for streaming CSV cleanup
 - [JSONaut (user's tool)](https://github.com/cybersader) — natural feeder for streaming JSON cleanup
 
 **Other milestones:**

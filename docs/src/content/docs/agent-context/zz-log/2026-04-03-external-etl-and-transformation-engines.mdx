@@ -1,9 +1,9 @@
 ---
-title: ChunkyCSV and transformation engines
+title: External ETL and transformation engines
 description: Structured-to-tabular conversion engines as a component of the migration and transformation system.
 tags: [architecture, import-transforms, data-model-evolution]
 sidebar:
-  label: "04-03 · ChunkyCSV & transform engines"
+  label: "04-03 · External ETL & transform engines"
   order: -20260403
 date: 2026-04-03
 ---
@@ -19,12 +19,12 @@ For manual migrations between framework versions (or any structured data transfo
 2. OR run them manually with their own code (via [CLI](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#7-cli--plugin-dual-implementation))
 3. OR use an engine that handles common patterns automatically (the custom [transform engine](/crosswalker/agent-context/zz-log/2026-04-03-transform-engine-research/))
 
-## ChunkyCSV
+## External CSV preprocessing
 
-The user created [ChunkyCSV](https://github.com/cybersader/chunkycsv) — a structured-to-tabular conversion engine. This could be a key component of Crosswalker's transformation pipeline.
+The user created the CSV cleanup tool — a structured-to-tabular conversion engine. This could be a key component of Crosswalker's transformation pipeline.
 
 **Research needed:**
-- What does ChunkyCSV do exactly? How does it handle hierarchy flattening, nested data, array expansion?
+- What does the CSV cleanup tool do exactly? How does it handle hierarchy flattening, nested data, array expansion?
 - How does it compare to PapaParse (currently used for CSV parsing)?
 - Could it replace or augment the transform system defined in `src/types/config.ts`?
 - What about xlsx-based transformation tools?

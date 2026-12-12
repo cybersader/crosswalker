@@ -164,10 +164,10 @@ The deliverable should:
 - Decide what Crosswalker reuses (SEACOW vocabulary; folder-tag-sync regex engine) vs lets evolve in parallel
 - Map SEACOW's vocabulary onto the four hierarchy mechanisms above
 
-### 5. Prior art — JSONaut + ChunkyCSV (user's transformation tools)
+### 5. Prior art — JSONaut + the CSV cleanup tool (user's transformation tools)
 
 These are already cited as ETL precedents in [Ch 20 dialog](/crosswalker/agent-context/zz-research/2026-05-03-challenge-20-dialog-etl-and-fundamental-forms/). For target-structure specifically, they may contain:
-- ChunkyCSV's "depth crossing" logic — how it decides which JSON nesting level becomes a row vs a sub-row
+- The CSV cleanup tool's "depth crossing" logic — how it decides which JSON nesting level becomes a row vs a sub-row
 - JSONaut's rendering decisions for nested vs flat output
 
 Investigate whether either tool already implements primitives that map onto the address-rendering function.
@@ -235,7 +235,7 @@ Per the user 2026-05-03:
 
 > *"All of my tools that I've built gather around the same goal of getting at the essence of information science here with Obsidian as the knowledge platform."*
 
-Crosswalker, ChunkyCSV, JSONaut, SEACOW, folder-tag-sync, obsidian-vault-template-template, obsidian-secops-vault-template, notion-to-obsidian-github-sync — these are a portfolio of tools converging on the same applied-information-science project: **how do you make Obsidian (or any plaintext knowledge substrate) carry the structure that knowledge work actually demands, without losing the simplicity that makes plaintext valuable?**
+Crosswalker, the CSV cleanup tool, JSONaut, SEACOW, folder-tag-sync, obsidian-vault-template-template, obsidian-secops-vault-template, notion-to-obsidian-github-sync — these are a portfolio of tools converging on the same applied-information-science project: **how do you make Obsidian (or any plaintext knowledge substrate) carry the structure that knowledge work actually demands, without losing the simplicity that makes plaintext valuable?**
 
 Target-structure expressivity is part of that meta-project. The deliverable should:
 - Ground in the broader portfolio framing (SEACOW is the explicit theory; the other tools are concrete instances)
@@ -295,7 +295,7 @@ This isn't just "let's add target-structure flexibility" — it's "let's apply t
 **User's portfolio (the "applied information science with Obsidian" meta-project)**:
 - [SEACOW](https://github.com/cybersader/cyberbase) — meta-framework for knowledge organization inside filesystem primitives
 - [folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync) — bidirectional folder↔tag synchronization
-- [ChunkyCSV](https://github.com/cybersader) — table↔tree depth-crossing tree transducer
+- The CSV cleanup tool — table↔tree depth-crossing tree transducer
 - [JSONaut](https://github.com/cybersader) — JSON tree-to-tree transducer
 - [obsidian-vault-template-template](https://github.com/cybersader) — vault templates
 - [obsidian-secops-vault-template](https://github.com/cybersader) — secops vault template

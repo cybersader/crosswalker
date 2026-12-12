@@ -1,7 +1,7 @@
 ---
 title: "Two-mode import architecture decision — bundled projector + direct emission, both first-class"
-description: "Decision: Crosswalker supports two architectural modes for producing Tier 1 vaults — Mode 1 (hand structured rows to bundled engine) and Mode 2 (bypass engine, emit Tier 1 Markdown directly). Both are first-class. ChunkyCSV/JSONaut compose naturally with Mode 1. Streaming is at the engine boundary so huge inputs work. Supersedes earlier 'three producer paths' framing."
-tags: [decision, architecture, etl, import, two-mode, bundled-projector, direct-emission, streaming, schema-as-primitive, chunkycsv, jsonaut, supersedes]
+description: "Decision: Crosswalker supports two architectural modes for producing Tier 1 vaults — Mode 1 (hand structured rows to bundled engine) and Mode 2 (bypass engine, emit Tier 1 Markdown directly). Both are first-class. The CSV cleanup tool/JSONaut compose naturally with Mode 1. Streaming is at the engine boundary so huge inputs work. Supersedes earlier 'three producer paths' framing."
+tags: [decision, architecture, etl, import, two-mode, bundled-projector, direct-emission, streaming, schema-as-primitive, csv-preprocessing, jsonaut, supersedes]
 date: 2026-05-05
 sidebar:
   label: "05-05 · Two-mode architecture"
@@ -12,16 +12,16 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## What this log decides
 
-The bundled engine has **one job**: take structured rows + a recipe, and emit Tier 1 Markdown. Producers — including the bundled wizard, external ETL tools (ChunkyCSV, JSONaut, dbt, Polars/DuckDB scripts), AI agents, MCP servers, marketplace bundles — choose between two architectural modes:
+The bundled engine has **one job**: take structured rows + a recipe, and emit Tier 1 Markdown. Producers — including the bundled wizard, external ETL tools (the CSV cleanup tool, JSONaut, dbt, Polars/DuckDB scripts), AI agents, MCP servers, marketplace bundles — choose between two architectural modes:
 
 | Mode | Entry point | Used by |
 |---|---|---|
-| **Mode 1 — Bundled projector** | Hand structured rows (CSV/JSON/XML/XLSX) + recipe to the bundled engine | Wizard UI; ChunkyCSV pipelines; JSONaut pipelines; dbt models; Polars scripts; any tool that already produces structured data |
+| **Mode 1 — Bundled projector** | Hand structured rows (CSV/JSON/XML/XLSX) + recipe to the bundled engine | Wizard UI; CSV cleanup pipelines; JSONaut pipelines; dbt models; Polars scripts; any tool that already produces structured data |
 | **Mode 2 — Direct emission** | Bypass the bundled engine; write Tier 1 Markdown directly | AI agents; MCP servers; marketplace bundle publishers; anyone with end-to-end Markdown emission |
 
 **Both modes are first-class architectural citizens.** Neither is a fallback. The schema (Tier 1) is the load-bearing contract; the bundled engine is convenience for the most common path.
 
-This **supersedes** the earlier framing that I [unintentionally narrowed earlier today](/crosswalker/agent-context/zz-log/2026-05-05-etl-pipeline-clarification/) where I said external producers emit Tier 1 directly. That narrowing turned out to leave ChunkyCSV / JSONaut without a clean composition story. The two-mode framing fixes it.
+This **supersedes** the earlier framing that I [unintentionally narrowed earlier today](/crosswalker/agent-context/zz-log/2026-05-05-etl-pipeline-clarification/) where I said external producers emit Tier 1 directly. That narrowing turned out to leave the CSV cleanup tool / JSONaut without a clean composition story. The two-mode framing fixes it.
 
 ## What triggered the decision
 
@@ -29,13 +29,13 @@ The user's reaction during v0.1.5 planning, after I sketched a "three producer p
 
 > I am proposing that our system makes both approaches possible. For instance, maybe we just want a particular JSON or CSV or structured formats like XML and then we use logic living in obsidian to process using the import recipe (different approach than seemingly what was decided upon here).
 
-> My issue with PapaParse is that I made the ChunkyCSV and JSONaut tool because some framework data will be so large that it won't fit into memory so you have to have a "streaming" approach in the process.
+> My issue with PapaParse is that I made the CSV cleanup tool and JSONaut tool because some framework data will be so large that it won't fit into memory so you have to have a "streaming" approach in the process.
 
 Two valid concerns:
 
-1. **Architecture concern**: external ETL tools shouldn't have to learn Markdown emission to be Crosswalker producers. They should be able to produce structured data that the bundled engine then projects. ChunkyCSV / JSONaut are the canonical example — they exist *specifically* to clean messy sources into structured form.
+1. **Architecture concern**: external ETL tools shouldn't have to learn Markdown emission to be Crosswalker producers. They should be able to produce structured data that the bundled engine then projects. The CSV cleanup tool / JSONaut are the canonical example — they exist *specifically* to clean messy sources into structured form.
 
-2. **Streaming concern**: PapaParse-based parse currently accumulates all rows in `ParsedData.rows` before the engine starts iterating. This caps Crosswalker at ~RAM-sized inputs. ChunkyCSV / JSONaut were built to break exactly this ceiling — they stream end-to-end. The bundled engine should do the same.
+2. **Streaming concern**: PapaParse-based parse currently accumulates all rows in `ParsedData.rows` before the engine starts iterating. This caps Crosswalker at ~RAM-sized inputs. The CSV cleanup tool / JSONaut were built to break exactly this ceiling — they stream end-to-end. The bundled engine should do the same.
 
 Both concerns point at the same architectural shape: the bundled engine is a **streaming projector** that takes a row iterator + recipe and writes Tier 1 files one at a time. External tools can either feed it (Mode 1) or skip it (Mode 2).
 
@@ -48,7 +48,7 @@ The [schema-as-primitive commitment](/crosswalker/concepts/etl-and-import/) says
 
 There is no "Tier 0.5" intermediate format in this model. The bundled engine's input is the same set of formats it has always accepted (CSV, JSON, XML, XLSX). External tools that emit those formats *don't need a new schema* — they just emit valid CSV/JSON/XML/XLSX. The recipe handles the projection.
 
-What changed is the *framing*: external ETL is now an explicitly-supported feeder for Mode 1, not just a fallback for Mode 2. ChunkyCSV emitting cleaned CSV is a first-class composition pattern, not an afterthought.
+What changed is the *framing*: external ETL is now an explicitly-supported feeder for Mode 1, not just a fallback for Mode 2. The CSV cleanup tool emitting cleaned CSV is a first-class composition pattern, not an afterthought.
 
 ## Why both modes need to exist
 
@@ -57,7 +57,7 @@ Each mode has cases the other handles poorly:
 | Case | Mode 1 (bundled projector) | Mode 2 (direct emission) |
 |---|---|---|
 | User uploads NIST 800-53 r5 catalog CSV in the wizard | ✅ Native; just runs | ❌ Wizard doesn't bypass itself |
-| ChunkyCSV streams a multi-GB messy XLSX → cleaned CSV | ✅ Bundled engine consumes the cleaned CSV; recipe does projection | ❌ ChunkyCSV doesn't know Markdown |
+| The CSV cleanup tool streams a multi-GB messy XLSX → cleaned CSV | ✅ Bundled engine consumes the cleaned CSV; recipe does projection | ❌ the CSV cleanup tool doesn't know Markdown |
 | dbt project produces a CSV from data warehouse | ✅ Same | ❌ Same |
 | AI agent extracts an ontology from a PDF corpus | ❌ Awkward (agent has to materialize "rows") | ✅ Native; agent emits per-concept .md files |
 | Pre-built NIST CSF 2.0 marketplace bundle (someone did the import once, shared the resulting vault) | ❌ Marketplace publisher has already done Mode 1; users just unzip | ✅ The unzip *is* direct emission |
@@ -135,7 +135,7 @@ End-to-end memory ceiling: one row + one Tier 1 file in flight at a time, regard
 
 This refactor is small enough to ship as **milestone v0.1.4.5** (a between-numbers patch milestone), not a major architectural pivot. Existing tests continue to pass because `ParsedData.rows: Row[]` is a degenerate case of `AsyncIterable<Row>`.
 
-## What this means for ChunkyCSV / JSONaut composition
+## What this means for the CSV cleanup tool / JSONaut composition
 
 The user's existing tools are now first-class Mode 1 feeders. The composition pattern:
 
@@ -143,7 +143,7 @@ The user's existing tools are now first-class Mode 1 feeders. The composition pa
 Multi-GB messy NIST source        Crosswalker plugin
         │                                │
         ▼                                │
-   ChunkyCSV (or JSONaut)                │
+   CSV tools (or JSONaut)                │
    ─────────────────────                 │
    • Streams messy source                │
    • Cleans + normalizes                 │
@@ -160,7 +160,7 @@ Multi-GB messy NIST source        Crosswalker plugin
                                   Tier 1 Vault
 ```
 
-ChunkyCSV doesn't need to learn Markdown emission. The bundled engine doesn't need to learn streaming-of-multi-GB-XLSX. Each layer does what it's good at; the boundary between them is "structured rows in a known format." This is the natural composition pattern.
+The CSV cleanup tool doesn't need to learn Markdown emission. The bundled engine doesn't need to learn streaming-of-multi-GB-XLSX. Each layer does what it's good at; the boundary between them is "structured rows in a known format." This is the natural composition pattern.
 
 For really custom flows where Mode 1 doesn't fit (AI-extracted ontology, scraped HTML, MCP-fetched data), Mode 2 (direct Tier 1 emission) is the escape hatch. Both modes coexist; neither dominates.
 
@@ -170,7 +170,7 @@ For really custom flows where Mode 1 doesn't fit (AI-extracted ontology, scraped
 |---|---|
 | 1 | **Two-mode architecture is canonical**. Mode 1 (bundled projector) + Mode 2 (direct Tier 1 emission). Both first-class. |
 | 2 | **No "Tier 0.5" intermediate format**. The bundled engine accepts existing structured formats (CSV/JSON/XML/XLSX); external tools that produce those formats are first-class feeders. The schema-as-primitive commitment is preserved (Tier 1 is the only canonical contract). |
-| 3 | **Streaming refactor (v0.1.4.5) is necessary for Mode 1 to be useful at scale**. Without it, the bundled engine caps at RAM-sized inputs, defeating the composition story with ChunkyCSV / JSONaut. |
+| 3 | **Streaming refactor (v0.1.4.5) is necessary for Mode 1 to be useful at scale**. Without it, the bundled engine caps at RAM-sized inputs, defeating the composition story with the CSV cleanup tool / JSONaut. |
 | 4 | **`ParsedData` becomes streaming-friendly**. `rows: Row[] \| AsyncIterable<Row>`. Backwards-compatible — existing wizard preview + small-data tests continue to work. |
 | 5 | **Wizard UX unchanged for Mode 1**. The wizard already wraps the bundled engine; users continue to pick a CSV/XLSX/JSON, configure the recipe, and run. The wizard transparently uses the streaming path for files larger than some threshold (e.g. >5MB). |
 | 6 | **v0.1.4.5 ships before v0.1.5**. Tier 2 sidecar projection (v0.1.5) also benefits from streaming — the projector should walk the vault file-by-file, not load all Tier 1 files into RAM. So fixing the streaming foundation first improves both surfaces. |
@@ -179,10 +179,10 @@ For really custom flows where Mode 1 doesn't fit (AI-extracted ontology, scraped
 
 | # | Open question | Status |
 |---|---|---|
-| Q1 | Should we ship a v0.1 wire spec for the "structured input" formats the bundled engine accepts? E.g. a CSV-with-required-columns pattern that ChunkyCSV emits, that the engine knows how to consume without recipe editing? | Defer to v0.2+. v0.1 just accepts CSV/JSON/XML/XLSX and uses the recipe to interpret column names. |
+| Q1 | Should we ship a v0.1 wire spec for the "structured input" formats the bundled engine accepts? E.g. a CSV-with-required-columns pattern that the CSV cleanup tool emits, that the engine knows how to consume without recipe editing? | Defer to v0.2+. v0.1 just accepts CSV/JSON/XML/XLSX and uses the recipe to interpret column names. |
 | Q2 | Should AsyncIterable be required, or should sync Iterable also be supported? | Both. Sync is degenerate case; existing array consumers work without changes. |
 | Q3 | How does the wizard handle the streaming case? (Can't show "100K rows imported" progress if it doesn't know the count upfront) | Use `rowCountHint` if available; otherwise show "row N processed" without a percentage. |
-| Q4 | Should we build a "pipe" UX where a user runs ChunkyCSV → Crosswalker via stdin? | Defer to v0.5+. v0.1 ships the in-Obsidian wizard path; CLI-style piping is later. |
+| Q4 | Should we build a "pipe" UX where a user runs the CSV cleanup tool → Crosswalker via stdin? | Defer to v0.5+. v0.1 ships the in-Obsidian wizard path; CLI-style piping is later. |
 | Q5 | Should we build an `import-from-stream` command that accepts a file path + recipe + streams the import? | Likely yes for v0.2 — useful for AI-agent / automation flows. |
 
 ## Related
@@ -219,7 +219,7 @@ For really custom flows where Mode 1 doesn't fit (AI-extracted ontology, scraped
 - [v0.1.7 — Exporters](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) — STRM TSV / OSCAL JSON / SSSOM TSV (round-trip)
 
 **External producer ecosystem (Mode 1 feeders + Mode 2 emitters):**
-- [ChunkyCSV (user's tool)](https://github.com/cybersader) — natural Mode 1 feeder for messy CSV/XLSX
+- The CSV cleanup tool — natural Mode 1 feeder for messy CSV/XLSX
 - [JSONaut (user's tool)](https://github.com/cybersader) — natural Mode 1 feeder for messy JSON
 - dbt / Polars / DuckDB — Mode 1 feeders for SQL-shaped sources
 - AI agents (Claude / GPT / etc.) — Mode 2 emitters for extracted ontologies

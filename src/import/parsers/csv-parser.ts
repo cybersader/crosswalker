@@ -301,7 +301,7 @@ function detectColumnType(values: any[]): ColumnInfo['detectedType'] {
  *
  * Per the [2026-05-05 two-mode architecture decision](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/),
  * this is the path the wizard uses for files larger than the 5 MB threshold
- * (`shouldUseStreaming(file)`). External producers (ChunkyCSV, JSONaut, dbt)
+ * (`shouldUseStreaming(file)`). External producers (the CSV cleanup tool, JSONaut, dbt)
  * can also build their own AsyncIterable<Row> and hand it to the engine via
  * `plugin.runImportFromRecipe()`.
  */

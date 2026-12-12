@@ -1458,7 +1458,7 @@ User direction (2026-05-19): "keep moving forward to the point where I'll be abl
 
 User direction (2026-05-19): "make sure the join logic on the back end is all optimized from the beginning... streaming approach... certain operations aren't optimized yet across tooling." Phase 5+6 shipped Layer A primitives as `Array → Array`, which would have locked every recipe-runtime consumer to materialized intermediate results. Decision: refactor to **iterable-first** shape NOW, before wiring the recipe-runtime composer. See [Streaming primitive refactor log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-19-streaming-primitive-refactor/) for full reasoning + streamability matrix.
 
-**Pattern**: hash-build the smaller (right) side; stream the larger (left). DuckDB / Polars / ChunkyCSV pattern. Memory bounded by smaller side.
+**Pattern**: hash-build the smaller (right) side; stream the larger (left). DuckDB / Polars / the CSV cleanup tool pattern. Memory bounded by smaller side.
 
 **New module**:
 - `src/views/filter-primitive.ts` — explicit Layer A filter (was previously implicit Bases-native). `filter()` array form + `filterStream()` generator + `filterStreamAsync()` for I/O-bound sources.
@@ -1481,7 +1481,7 @@ User direction (2026-05-19): "make sure the join logic on the back end is all op
 | diff | ❌ Both sides indexed (inherent) | Materialized — documented in module header |
 | traverse(depth=*) / closure | ❌ Iterative fixpoint | Stays Tier 2 SQL |
 
-**ChunkyCSV alignment**: same shape as user's prior chunked-iterable + hash-build-join pattern. IMPORT-side already aligned via v0.1.4.5 (PapaParse → `AsyncIterable<Row>` → generation engine); QUERY-side now matches. We don't write new *core* logic — borrowed standard CS (hash-build join, accumulator aggregate, generator filter). The novel piece deferred to v0.1.7+ is the spill-to-disk integration with Tier 2 sqlite-wasm when in-memory hash exceeds budget.
+**CSV preprocessing alignment**: same shape as user's prior chunked-iterable + hash-build-join pattern. IMPORT-side already aligned via v0.1.4.5 (PapaParse → `AsyncIterable<Row>` → generation engine); QUERY-side now matches. We don't write new *core* logic — borrowed standard CS (hash-build join, accumulator aggregate, generator filter). The novel piece deferred to v0.1.7+ is the spill-to-disk integration with Tier 2 sqlite-wasm when in-memory hash exceeds budget.
 
 **Ch 34 — Streaming query execution** ([brief](https://cybersader.github.io/crosswalker/agent-context/zz-challenges/34-streaming-chunked-query-execution/)) — filed 2026-05-08, deliverable not yet run. Queued in parallel with this refactor for fresh-agent research session on DuckDB out-of-core / Polars streaming / DataFusion chunked execution patterns to inform the v0.1.7+ spill-to-disk work.
 
@@ -2155,7 +2155,7 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 ### Major architectural decisions during implementation phase
 
 - **WASM-A pivot (2026-05-06)** — sqlite-vec deferred after WASM-B integration revealed sqlite-vec-wasm-demo is incompatible with Obsidian's Electron renderer ([synthesis log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/))
-- **Two-mode import architecture (2026-05-05)** — Mode 1 (bundled projector) + Mode 2 (direct Tier 1 emission) both first-class; ChunkyCSV/JSONaut compose naturally as Mode 1 feeders ([log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/))
+- **Two-mode import architecture (2026-05-05)** — Mode 1 (bundled projector) + Mode 2 (direct Tier 1 emission) both first-class; the CSV cleanup tool/JSONaut compose naturally as Mode 1 feeders ([log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/))
 - **Transform-engine depth + GUI line + input formats (2026-05-05)** — stop in-plugin transform engine at v0.3 (closed 7-filter set + JSONata sub-language); JSONL ships as v0.2 input format midway ([log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-transform-engine-depth-and-input-formats/))
 - **ETL pipeline clarification (2026-05-05)** — ParsedData is in-memory implementation detail of Mode 1; not a tier; not a persisted format ([log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-etl-pipeline-clarification/))
 

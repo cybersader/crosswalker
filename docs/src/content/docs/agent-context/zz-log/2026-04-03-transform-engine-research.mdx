@@ -51,9 +51,9 @@ Should Crosswalker use an existing declarative transformation engine or build cu
 
 These would plug into the [Transform stage of the pipeline](/crosswalker/concepts/ontology-lifecycle/#shape) as optional providers, not replacements.
 
-## Connection to ChunkyCSV
+## Connection to the CSV cleanup tool
 
-[ChunkyCSV](https://github.com/cybersader/chunkycsv) does structured-to-tabular conversion with search and flatten operations. These are specific transform operations that the custom engine should handle natively — the engine's design should be informed by ChunkyCSV's patterns. [Earlier log](/crosswalker/agent-context/zz-log/2026-04-03-chunkycsv-and-transformation-engines/).
+The CSV cleanup tool does structured-to-tabular conversion with search and flatten operations. These are specific transform operations that the custom engine should handle natively — the engine's design should be informed by the CSV cleanup tool's patterns. [Earlier log](/crosswalker/agent-context/zz-log/2026-04-03-external-etl-and-transformation-engines/).
 
 ## Implementation scope
 

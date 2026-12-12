@@ -24,7 +24,7 @@ This dissolves several previously-open questions in one move:
 
 | Open question | Resolved by reframe |
 |---|---|
-| Build vs buy ETL engine? | **Neither is load-bearing.** Specify the schema; ship a thin reference engine for the zero-config case; let users produce Tier 1 with whatever ETL they prefer (Python, dbt, dlt, ChunkyCSV, hand-written, GPT) |
+| Build vs buy ETL engine? | **Neither is load-bearing.** Specify the schema; ship a thin reference engine for the zero-config case; let users produce Tier 1 with whatever ETL they prefer (Python, dbt, dlt, the CSV cleanup tool, hand-written, GPT) |
 | Custom DSL vs familiar one? | The schema *is* the contract. Producers use any expression language as long as the output conforms |
 | Where do recipes live? | Only matters for the bundled reference engine. External users keep recipes wherever — the schema doesn't care |
 | In-plugin TS vs external Python? | **Both.** Tiny in-plugin engine for "open vault, click import CSV, done" UX. External tools for power users / batch / CI / agents |
@@ -75,7 +75,7 @@ The bundled engine has a tabular-versus-tree asymmetry it should *lean into* and
 
 ### 2.3 External producers (anyone, any language)
 
-External ETL tools target the schema directly. Python+Polars+DuckDB; dbt; dlt; ChunkyCSV; JSONaut; bash scripts; LLM-driven extractors; bespoke per-org code. Output conforms to the Tier 1 contract. Crosswalker validates and accepts.
+External ETL tools target the schema directly. Python+Polars+DuckDB; dbt; dlt; the CSV cleanup tool; JSONaut; bash scripts; LLM-driven extractors; bespoke per-org code. Output conforms to the Tier 1 contract. Crosswalker validates and accepts.
 
 This is **not a downgrade** — it's the platform-architecture pattern from [what makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) made operational. The bundled engine is one valid producer. Many others are also valid.
 
@@ -123,7 +123,7 @@ Real recipes compose these. The full target-structure expressivity question is t
 
 ## §5 The transformation primitive catalog
 
-The bundled engine's transformation vocabulary. ~40 primitives in nine categories, drawing on the convergent answer from RML/YARRRML, JSONata, Bento/Bloblang, SSSOM/T, Cribl-style processors, the user's own ChunkyCSV + JSONaut tools, and macro tree transducer theory:
+The bundled engine's transformation vocabulary. ~40 primitives in nine categories, drawing on the convergent answer from RML/YARRRML, JSONata, Bento/Bloblang, SSSOM/T, Cribl-style processors, the user's own CSV cleanup tool + JSONaut tools, and macro tree transducer theory:
 
 | Category | Primitives | Notes |
 |---|---|---|
@@ -136,7 +136,7 @@ The bundled engine's transformation vocabulary. ~40 primitives in nine categorie
 | **Reference** | lookup, expand-curie, contract-curie, resolve-wikilink, join-on-key | Cross-record resolution; address-rendering for Ch 22 lands here |
 | **Generate** | template, hash, uuid, slug, increment | Synthesizing values |
 | **Validate** | type-check, required, cardinality, schema-conform, regex-match | Constraint enforcement |
-| **Cross-structural** | tabularize (tree→rows), treeify (rows→tree), edge-extract, pivot, unpivot | The format-boundary primitives — ChunkyCSV territory |
+| **Cross-structural** | tabularize (tree→rows), treeify (rows→tree), edge-extract, pivot, unpivot | The format-boundary primitives — CSV cleanup territory |
 
 Total bundle cost stays well under 500 KB. JSONata as the expression sub-language gives the recipe author an open escape hatch for anything not in the catalog.
 
@@ -233,4 +233,4 @@ After (1)–(9):
 - [Ch 20 import-primitive synthesis](/crosswalker/agent-context/zz-log/2026-05-03-import-primitive-formal-foundation-synthesis/) — the wargaming setup that fed this design
 - [Ch 22 target-structure expressivity](/crosswalker/agent-context/zz-challenges/archive/22-target-structure-expressivity/) — the open research that informs the recipe DSL
 - [Ch 21 build-vs-buy](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/) — answered structurally by §1's reframe
-- User's prior tools: [SEACOW](https://github.com/cybersader/cyberbase), [folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync), [ChunkyCSV](https://github.com/cybersader), [JSONaut](https://github.com/cybersader) — the practical-precedent portfolio that grounds the design
+- User's prior tools: [SEACOW](https://github.com/cybersader/cyberbase), [folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync), the CSV cleanup tool, [JSONaut](https://github.com/cybersader) — the practical-precedent portfolio that grounds the design

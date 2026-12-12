@@ -4,7 +4,7 @@ description: "User surfaced that the Phase 5+6 Layer A primitives are array-base
 sidebar:
   order: -20260519
   label: "05-19 · Streaming refactor · Layer A"
-tags: [log, phase-6-2, streaming, primitives, iterables, hash-join, chunky-csv, ch-34, v0-1-6]
+tags: [log, phase-6-2, streaming, primitives, iterables, hash-join, csv-preprocessing, ch-34, v0-1-6]
 date: 2026-05-19
 ---
 
@@ -41,11 +41,11 @@ The Phase 5+6 Layer A primitives shipped as `Array → Array`. That was fine for
 | `diff` | ❌ Both sides indexed | Inherently set-comparison; stays array-based. Document the contract. |
 | `traverse(depth=*)` / closure | ❌ Iterative-fixpoint; non-streaming by nature | Stays Tier 2 SQL (recursive CTE). |
 
-## ChunkyCSV provenance
+## CSV preprocessing provenance
 
-User authored ChunkyCSV (chunked-iterable CSV processing) — same mental model: chunks flow through transforms, hash-build is the only operation that buffers, and the smaller side gets buffered while the larger streams. Crosswalker's IMPORT side already aligns with this (PapaParse → `AsyncIterable<Row>` → generation engine, shipped v0.1.4.5). The QUERY-side primitives now adopt the same shape.
+User authored the CSV cleanup tool (chunked-iterable CSV processing) — same mental model: chunks flow through transforms, hash-build is the only operation that buffers, and the smaller side gets buffered while the larger streams. Crosswalker's IMPORT side already aligns with this (PapaParse → `AsyncIterable<Row>` → generation engine, shipped v0.1.4.5). The QUERY-side primitives now adopt the same shape.
 
-**What we borrow from ChunkyCSV**: the pattern. **What we have to write ourselves**: (a) integration with Tier 2 sqlite-wasm for spill-to-disk when in-memory hash exceeds budget (novel — pending Ch 34 deliverable for design validation), (b) the recipe-runtime composer that chains primitives lazily (application-specific). Hash-build join, accumulator aggregate, generator filter/bind/project are standard CS — no novel algorithms.
+**What we borrow from the CSV cleanup tool**: the pattern. **What we have to write ourselves**: (a) integration with Tier 2 sqlite-wasm for spill-to-disk when in-memory hash exceeds budget (novel — pending Ch 34 deliverable for design validation), (b) the recipe-runtime composer that chains primitives lazily (application-specific). Hash-build join, accumulator aggregate, generator filter/bind/project are standard CS — no novel algorithms.
 
 ## Why now (not deferred to v0.1.7+)
 

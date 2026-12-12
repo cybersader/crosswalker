@@ -64,7 +64,7 @@ User question: *"Am I oversimplifying when I think of ETL as changing the shape 
 - Tables and graphs are **special cases of labeled trees**. The universal structural form is the labeled tree.
 - ETL is **tree-to-tree transformation**.
 - The primitive operations of tree-to-tree transformation are **macro tree transducer** rules — provably 5 irreducible operations (Engelfriet/Vogler 1985, Fülöp/Vogler 1998) that compute exactly the primitive recursive functions on trees.
-- **ChunkyCSV** (the user's earlier tool) is a tree transducer specialized for the table↔tree depth crossing. **JSONaut** (the user's other tool) is a tree-to-tree transducer specialized for JSON manipulation. Both are concrete instances of the general primitive.
+- **The CSV cleanup tool** (the user's earlier tool) is a tree transducer specialized for the table↔tree depth crossing. **JSONaut** (the user's other tool) is a tree-to-tree transducer specialized for JSON manipulation. Both are concrete instances of the general primitive.
 
 The user arrived at this insight from first-principles intuition; the formal literature converges on the same answer from the theoretical direction. Both directions licensing the same primitive set is the strongest first-principles evidence available.
 
@@ -475,5 +475,5 @@ What *would* change in the [v0.1 schema spec §4 (ImportRecipe)](/crosswalker/ag
 - [Roadmap: Foundation phase](/crosswalker/reference/roadmap/) — where the import primitive eventually lands
 
 **User's prior tools (cited as practical-precedent touchstones)**:
-- [ChunkyCSV](https://github.com/cybersader) — table↔tree depth-crossing tree transducer
+- The CSV cleanup tool — table↔tree depth-crossing tree transducer
 - [JSONaut](https://github.com/cybersader) — JSON tree-to-tree transducer
