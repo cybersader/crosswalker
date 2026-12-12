@@ -1,0 +1,94 @@
+---
+title: Evidence coverage and review
+description: Find controls with no valid evidence, check which approvals count and decide what to review after a framework changes.
+tags: [grc, evidence-mapping, review, crosswalks]
+sidebar:
+  label: Evidence coverage and review
+  order: 30
+---
+
+Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
+
+**Status last verified:** 2026-12-12 — verified against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`.
+
+## Read the report before counting links
+
+Choose the framework if prompted. The report starts with **every indexed [concept](/concepts/terminology/#core-terms) in the selected framework**, including those with no matching link. Check the total against your audit scope. The report calls every concept a control, even if you imported other kinds of entries.
+
+| Report result | What the qualifying links say |
+| --- | --- |
+| Fully covered | A `full` link exists. It takes precedence over any partial links. |
+| Partially covered | Only `partial` links qualify. They never add up to full coverage. |
+| No valid evidence | No link qualifies. There may still be proposed, expired or otherwise excluded links. |
+
+The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. Link diagnostics, including exclusions and missing review baselines, span the **whole index**, not just the selected framework (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
+
+[Obsidian Bases](/concepts/terminology/#metadata-ecosystem-terms) can [list existing links](/concepts/metadata-ecosystem/#obsidian-bases). A missing link has no row to list. Backlinks also include navigation and unrelated references, so **backlink counts are never coverage**. See [why the report starts with controls](/agent-context/zz-log/2026-08-21-evidence-closeout/) (source: `src/views/recipe-templates.ts`).
+
+## Follow a policy through review
+
+Suppose the MFA policy addresses part of account management control AC-2. Run **Crosswalker: Evidence: link evidence to a control**, choose AC-2, enter the policy path and select **Partial**. New links start as **Proposed**. The command writes a [junction note](/concepts/terminology/#evidence-link), a separate Markdown file for the relationship, by default in `Evidence/Junctions/` with a name like `AC-2--has_evidence--MFA-Policy-<pair hash>.md` (source: `src/main.ts`, `src/settings/settings-data.ts`, `src/views/evidence-link.ts`, `src/views/evidence-link-modal.ts`).
+
+Read the [endpoints](/concepts/terminology/#endpoint) in order: **AC-2** (subject) **has evidence** (predicate) **MFA policy** (object). Reversing the relationship gives AC-2 no credit. Here is illustrative [frontmatter](/agent-context/v0-1-schema-spec/#junction-note-fields) for the proposed link:
+
+```yaml
+---
+kind: junction-note
+curie: cwk:ac-2-mfa-policy
+subject: "[[Controls/AC-2]]"
+subject_curie: nist:AC-2
+predicate: has_evidence
+object: "[[Evidence/MFA-Policy]]"
+coverage: partial
+status: proposed
+_crosswalker:
+  spec_version: "https://crosswalker.dev/spec/tier1.schema.json"
+  source_ref:
+    file: evidence-register.csv
+  produced_at: "2026-12-12T12:00:00Z"
+---
+```
+
+A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. A junction needs its own `curie`, `kind` set to `junction-note` and nonempty `subject`, `predicate` and `object` (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`).
+
+| Check | What must be true for the link to count |
+| --- | --- |
+| Relationship | `predicate` is exactly `has_evidence`. |
+| Identity | `subject_curie` matches the control's [CURIE](/concepts/terminology/#curie), its stable identifier. Matching the note name or link text is not enough. |
+| Approval | `status` is `approved`. The report does not require a named reviewer. |
+| Extent | `coverage` is `full` or `partial`. Neither `none` nor `n/a` counts. |
+| Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. |
+| Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Links with no review baseline**. |
+
+With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. It then moves to **Partially covered**. If the result differs, inspect **Links that did not count**. Also check the note itself: an omitted status or coverage can prevent a link from counting without producing an exclusion row (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
+
+## When a framework changes
+
+A [review baseline](/agent-context/v0-1-schema-spec/#junction-note-fields) records what the reviewer approved. When possible, the link command saves the control's identity and content fingerprint in `reviewed_against.curie` and `reviewed_against.review_cid`. Saving without changing **Status** does not renew an approval.
+
+On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's identity and normalized source data, ignoring differences such as extra whitespace. If AC-2 keeps its ID but the fingerprints differ, the link stays in the vault but stops counting. Look for `subject-changed`; expiry or a stale review can take precedence (source: `src/generation/hash.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/schema.sql`).
+
+- **Wording or scope changed:** review the policy against the new requirement and explicitly approve again if appropriate. Check dates separately.
+- **Housekeeping only:** if the change is immaterial, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline**. This updates fingerprints, not status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`).
+- **Split, merged or withdrawn:** a release-to-release [crosswalk](/concepts/terminology/#crosswalk) records replacements. If the old control is absent from the index, `superseded_by` or the inverse `supersedes` can flag `subject-superseded` and list candidates. Without a replacement mapping, the missing control is unknown. If still indexed, the old control retains its own link. **No approval moves automatically** (source: `src/tier2/evidence-coverage.ts`).
+
+**Coverage never travels through a [crosswalk between frameworks](/getting-started/grc-teams/#import-a-crosswalk-between-frameworks).** A mapping suggests what to compare. Assess the policy separately and record a link for each control it supports. Give distinct controls distinct CURIEs: the report matches on CURIE alone, so reusing one across frameworks can make the same link count in both (source: `src/tier2/evidence-coverage.ts`).
+
+## Check the index and report date
+
+The command refreshes the [query index](/concepts/terminology/#tiers) first. If Obsidian has not indexed all notes, the refresh can fail. **Could not refresh the coverage data** means no new report was written. Wait for indexing to finish and try again. An older report may still be open.
+
+After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
+
+## What this does not tell you
+
+- **Does the document exist and suffice?** The link window warns but allows a missing path. Coverage does not verify the document, its contents or its applicability to your audit period (source: `src/views/evidence-link-modal.ts`, `src/tier2/evidence-coverage.ts`).
+- **Did the meaning change elsewhere?** A revised definition outside AC-2's source data can change the obligation without changing its fingerprint (source: `src/generation/hash.ts`).
+- **Were the mappings approved?** General mapping queries and successor lookups do not filter for approved mappings. Check their review status separately (source: `src/tier2/queries.ts`, `src/tier2/evidence-coverage.ts`).
+- **Which reviewer prevails?** The link editor does not arbitrate conflicting simultaneous decisions. Reconcile the saved note before reporting (source: `src/views/evidence-link-modal.ts`).
+
+## Related
+
+- [Evidence workflow for GRC teams](/getting-started/grc-teams/#map-evidence-with-structured-metadata) and [link properties in Bases](/concepts/metadata-ecosystem/#typed-links-have-their-own-properties)
+- [Why each relationship has its own note](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [why a release can require fresh approval](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
+- [Why index completeness matters](/agent-context/zz-log/2026-08-20-closure-cache-fix-and-what-it-means/) and [limits on audit assurance](/agent-context/zz-log/2026-08-21-org-rollout-readiness-synthesis/)
