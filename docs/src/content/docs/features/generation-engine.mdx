@@ -10,7 +10,7 @@ tags: [import, architecture]
 
 ## Column roles
 
-For example, if **Control Family** contains `Access Control` and **Control ID** contains `AC-2`, use the family for a folder and the ID for the note title. Under `Ontologies` that gives you `Ontologies/Access Control/AC-2.md`.
+For example, if **Control Family** contains `Access Control` and **Control ID** contains `AC-2`, use the family for a folder and the ID for the note title. Each import gets its own folder under the output folder, named after the source file by default, so importing `nist-800-53.csv` under `Ontologies` gives you `Ontologies/nist-800-53/Access Control/AC-2.md`.
 
 In the classic column table, **Use as** determines what each value becomes (sources: `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `buildConfigFromWizardState`):
 

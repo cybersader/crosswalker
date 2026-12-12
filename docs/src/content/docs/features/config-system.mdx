@@ -46,7 +46,7 @@ Use [Crosswalker: Import setup: browse saved configurations](/reference/commands
 
 A **fingerprint** describes the source's structure. Crosswalker scores exact and normalized column names, column count and file type. Sample patterns such as control IDs, similar filename parts and recent use can raise the score. A similar filename alone does not establish ownership.
 
-With [Suggest a saved config](/reference/settings/#suggestions) enabled, the wizard offers qualifying matches, best first. The matcher discards scores of 30 or less before the wizard applies **Match confidence**, which defaults to 50 (sources: `src/config/config-manager.ts`, `src/import/import-wizard.ts`, `src/settings/settings-data.ts`). Choose **Use this config** to prefill the mapping or **Start fresh** to map the file yourself. This score is separate from [built-in recipe recognition](#recognized-recipes).
+With [Suggest a saved config](/reference/settings/#suggestions) enabled, the wizard offers qualifying matches, best first, for a file picked from your computer (a file opened with **Choose from vault** skips suggestions). The matcher discards scores of 30 or less before the wizard applies **Match confidence**, which defaults to 50 (sources: `src/config/config-manager.ts`, `src/import/import-wizard.ts`, `src/settings/settings-data.ts`). Choose **Use this config** to prefill the mapping or **Start fresh** to map the file yourself. This score is separate from [built-in recipe recognition](#recognized-recipes).
 
 ## Related
 
