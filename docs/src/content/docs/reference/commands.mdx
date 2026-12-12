@@ -73,7 +73,7 @@ Choose the destination folders under [Advanced settings](/reference/settings/#ad
 | **Import and export: export folder as a crosswalk mapping file** | Exports mapping notes in a chosen folder to a crosswalk TSV file, after the opt-in below is enabled. | `cw export --folder <folder> --format sssom --out <file>` |
 | **Import and export: export folder as a typed mapping table** | Exports typed relationship notes beneath a chosen folder to a typed mapping table. | `cw export --folder <folder> --format strm --out <file>` |
 | **Import and export: export folder as CSV** | Exports imported framework notes beneath a chosen folder to CSV. | `cw export --folder <folder> --format csv --out <file>` |
-| **Import and export: export a control mapping collection** | Exports a mapping release to an OSCAL control mapping collection after you choose its bindings JSON file. | `cw export --folder <folder> --format oscal --bindings <vault-file> --out <file>` |
+| **Import and export: export a control mapping collection** | Exports a mapping release to an OSCAL control mapping collection (OSCAL is NIST's machine-readable format for security controls) after you choose its bindings JSON file. | `cw export --folder <folder> --format oscal --bindings <vault-file> --out <file>` |
 
 **Hidden by default:** turn on **Settings → Crosswalker → Advanced → Exports → Crosswalk mapping file export** to show the crosswalk export command. With the setting off, direct invocation is refused too (source: `src/main.ts`, `enableSssomExport` check; default: `src/settings/settings-data.ts`). The command line route `cw export --format sssom` is available regardless of that setting (source: `cli/crosswalker.ts`, `commandExport`). Mapping import and the other export commands do not depend on it.
 
@@ -84,7 +84,7 @@ The folder picker supports the vault root. CSV and crosswalk exports use `<folde
 | Command | What it does | `cw` equivalent |
 |---|---|---|
 | **Browse run history** | Opens recorded runs for inspection and export, with Git summary actions when enabled. | `cw runs list`, `cw runs show <id>`, `cw runs export <id>`, `cw runs commit-message <id>` |
-| **Inspect and verify package** | Opens a package archive for inspection, verification, manifest export, and certification-draft actions. | `cw package inspect <archive>`, `cw package verify <archive>`, `cw package export-manifest <archive>`, `cw package fre-902-13 <archive>` |
+| **Inspect and verify package** | Opens a package archive for inspection, verification, manifest export, and certification-draft actions. The `fre-902-13` verb drafts a certification under US Federal Rule of Evidence 902(13) for a person to review and sign. | `cw package inspect <archive>`, `cw package verify <archive>`, `cw package export-manifest <archive>`, `cw package fre-902-13 <archive>` |
 | **Create package or audit snapshot** | Opens the form to create a package archive or audit snapshot, with optional signing. | `cw package create`, `cw package sign <archive>` |
 
 These commands are always registered. **Enable Git commit summaries** controls Git summary actions inside run history. Package signing controls require **Enable package signing** and **Signing key source → Per-operation key input (never saved)**; the package commands themselves remain available for unsigned work. See [Audit and attestation settings](/reference/settings/#audit-and-attestation). Unsigned run history is a record of activity, not authenticated audit evidence.
