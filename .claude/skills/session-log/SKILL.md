@@ -1,11 +1,24 @@
 ---
+name: session-log
 description: Create dated session documents capturing learnings, decisions, and open questions during work sessions. Use PROACTIVELY at the end of significant research, decision-making, or problem-solving sessions.
 user_invocable: true
 ---
 
 # Session Log Skill
 
-Create dated knowledge documents that capture learnings, decisions, and open questions from work sessions. These are living records that connect to the project's knowledge base.
+Create dated knowledge documents that capture learnings, decisions, and open questions from work sessions.
+
+## In this repo
+
+**This section overrides all generic routing, frontmatter and lifecycle guidance below.** Root `CLAUDE.md` owns Crosswalker's workspace/publication rules; `.claude/CLAUDE.md` owns freshness and cross-linking conventions.
+
+- In-progress or pre-decision notes go in gitignored `.workspace/YYYY-MM-DD-<topic-slug>.md`. Do not create temperature folders or fallback logs in the repository root.
+- Decided, publishable records go in `docs/src/content/docs/agent-context/zz-log/YYYY-MM-DD-<topic-slug>.mdx`. Use `synthesis-log` for decisions/research synthesis or `delivery-log` for shipped milestones. Follow that skill's structure, not the generic template below. Published logs are dated historical records, not living pages to rewrite later.
+- Log frontmatter uses `title`, `description`, `tags`, `date` and nested `sidebar.label` / `sidebar.order`, not `temperature`, `date created` or `date modified`. Copy the shape from recent records such as `2026-12-10-v0-1-8-audit-trail-gate-3-ratification.mdx` and `2026-10-30-ui-cli-parity-rule.mdx` in that folder.
+- The label prefix must match the filename month/day, followed by a space, U+00B7, another space, and the title (`scripts/check-log-labels.mjs`). Copy the exact existing label prefix from a recent log and adjust its month/day. Use negative date-encoded order, for example `order: -20261212`; check existing same-day entries before selecting an order.
+- Neither workspace notes nor published records may contain absolute paths, usernames, emails or AI attribution. Keep references repository-relative and scrub examples before saving.
+
+The generic reference below applies only outside Crosswalker when the target project's own instructions permit it.
 
 ## Trigger Phrases
 

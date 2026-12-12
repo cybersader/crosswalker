@@ -3,109 +3,81 @@ name: docs-testing
 description: Run Playwright E2E tests against the Crosswalker Starlight docs site. Use when building docs, changing themes/plugins, or verifying deployments.
 ---
 
-# Docs Testing Skill
+# Docs testing
 
-Run Playwright tests against the Crosswalker documentation site (Astro Starlight).
+Use Playwright for the rendered documentation site, not plugin behavior. Project-wide gates and resource rules live in root `CLAUDE.md` and `.claude/CLAUDE.md`; site authoring is covered by `docs-site`.
 
-## Quick Reference
+## Commands
+
+Run these from `docs/` (source: `docs/package.json`).
 
 | Command | What it does |
-|---------|-------------|
-| `cd docs && bun run test:local` | Run all tests against local preview server |
-| `cd docs && bun run test:deploy` | Run deployment tests only |
-| `cd docs && bun run test:e2e` | Run in headed mode (see the browser) |
-| `cd docs && bun run test:e2e:ui` | Playwright UI mode (interactive) |
+|---|---|
+| `bun run build` | Build production output into `docs/dist/` |
+| `bun run test:local` | Run all Playwright specs against a preview of existing `dist/` |
+| `bun run test:deploy` | Run only `tests/deployment.spec.ts` |
+| `bun run test:e2e` | Run Playwright headed |
+| `bun run test:e2e:ui` | Open Playwright UI mode |
+| `bun run test:unit` | Run the Node `tests/*.unit.mjs` helper/generator tests, not browser tests |
 
-### Test against live site
+**`test:local` does not build.** Build once after source changes, then test that same output. All browser commands use the local preview unless `TEST_URL` is set. To check the deployed site from `docs/`, run:
+
 ```bash
-cd docs && TEST_URL=https://crosswalker.io bun run test:deploy
+TEST_URL=https://crosswalker.io bun run test:deploy
 ```
+
+With `TEST_URL`, Playwright does not start a local server. A deployment check proves only the assertions in the selected suite, not the full site's behavior.
 
 ## Prerequisites
 
-```bash
-cd docs
-bun install
-npx playwright install chromium
-bun run build  # Must build before testing
-```
+Install dependencies in `docs/` with `bun install` if needed, install Chromium with `bun x playwright install chromium`, then run `bun run build`. Prefer root `bun run serve` for orchestrated local workflows; its test option also expects existing production output.
 
-## Test Structure
+## Test inventory
 
-```
-docs/tests/
-├── smoke.spec.ts        # 10 tests — UI, nav, content pages
-└── deployment.spec.ts   # 4 tests — accessibility, errors, assets, meta
-```
+Read the files rather than maintaining test counts here:
 
-### Smoke Tests (smoke.spec.ts)
-
-Tests that the site renders correctly:
-
-- **Homepage loads** — title contains "Crosswalker"
-- **Hero content** — "What is Crosswalker?" heading visible
-- **Nova top nav** — header nav with "Docs" link renders
-- **Sidebar** — navigation present on content pages
-- **Search** — search button accessible
-- **Content pages** — installation, features, agent-context, blog, architecture all load with correct h1
-
-### Deployment Tests (deployment.spec.ts)
-
-Tests for production readiness:
-
-- **Site accessible** — returns 200
-- **No console errors** — no JS errors on homepage
-- **Assets load** — no failed network requests
-- **Meta tags** — description and title present
-
-## How to Use Screenshots
-
-Playwright captures screenshots on failure automatically. View them in:
-```
-docs/test-results/
-```
-
-### Manual screenshot in a test
-```typescript
-await page.screenshot({ path: 'docs/test-results/my-screenshot.png' });
-```
-
-### View the screenshot as an agent
-```bash
-# Read the PNG file — Claude Code can view images directly
-```
+| File under `docs/tests/` | Coverage |
+|---|---|
+| `smoke.spec.ts` | Homepage, Nova nav, sidebar collapse defaults, search button, content pages and generated Changelog |
+| `deployment.spec.ts` | HTTP success, console errors, failed assets and metadata; not an accessibility audit |
+| `website-migration.spec.ts` | Canonical metadata/assets, legacy aliases, suffix preservation, navigation, search and generated routes |
+| `ux-fixes.spec.ts` | Content/sidebar widths, footer, title badges and page regressions |
+| `hero-screenshot.spec.ts` | Hero screenshot capture |
+| `*.unit.mjs` | URL helpers, Changelog generation and link-checker behavior via `test:unit` |
 
 ## Configuration
 
-- **Config**: `docs/playwright.config.ts`
-- **Base path**: Use root routes, with no project prefix (source: docs/site-urls.mjs)
-- **Preview server**: Auto-starts `astro preview` on port 14325; at most 2 workers, no existing-server reuse (source: docs/playwright.config.ts)
-- **Browser**: Chromium only (sufficient for docs)
+Source of truth: `docs/playwright.config.ts` and `docs/site-urls.mjs`.
 
-## Adding New Tests
+- Canonical origin: `https://crosswalker.io`, base `/`. Use root routes without a project prefix; legacy prefixes belong only in compatibility tests.
+- Default test origin: `http://localhost:14325`. Playwright starts `bun run preview --port 14325`, never reuses an existing server, and serves existing `dist/`.
+- Dev and ordinary preview default to **14321** (`docs/astro.config.mjs`), separate from the test server.
+- Chromium is the configured browser. Workers are capped at **2 locally and 1 in CI**; do not raise these caps.
+- Screenshots are captured on failure; traces are captured on first retry.
+
+## Add a test
 
 ```typescript
 import { test, expect } from '@playwright/test';
 
-const BASE = '';
-
 test('my new page loads', async ({ page }) => {
-  await page.goto(`${BASE}/my-section/my-page/`);
-  await expect(page.locator('h1')).toContainText('My Page');
+  await page.goto('/my-section/my-page/');
+  await expect(page.locator('h1')).toContainText('My page');
 });
 ```
 
-## Common Issues
+Keep URL helper tests in `*.unit.mjs`; put rendered-browser assertions in `*.spec.ts`. Use explicit light and dark theme coverage when verifying custom visuals.
 
-| Issue | Fix |
-|-------|-----|
-| 404 on all pages | Did you `bun run build` first? Preview serves from `dist/` |
-| Chromium not found | Run `npx playwright install chromium` |
-| Tailwind classes not applied | Check `docs/src/styles/global.css` has `@source` directives |
-| Base path 404s | Use canonical root `/path/`; old prefixes belong only in compatibility tests |
+## Screenshots and completion evidence
 
-## Website path compatibility
+Failure artifacts default to `docs/test-results/`. For an explicit screenshot in a test running from `docs/`, use `await page.screenshot({ path: 'test-results/my-screenshot.png' });`, then read the actual PNG to inspect it. Report which command, build output and assertions ran; skipped or failing suites are not passing evidence.
 
-Verified URL configuration: 2026-11-13. Canonical site `https://crosswalker.io/`, root base `/`. `docs/site-urls.mjs` centralizes website URLs; render middleware normalizes legacy link/image/SVG attributes and CSS URLs without changing examples or historical source prose. `docs/website-compat.mjs` creates inventory-based `/crosswalker/` and `/Crosswalker/` HTML/client aliases after indexing (not HTTP 301), preserving query/hash with JavaScript; public assets are byte copies. Search/sitemap remain canonical and graph URL slots are normalized. Old GitHub origin redirects and TLS need post-deployment checks, not local assumptions.
+## Troubleshooting
 
-Build once, then test the same `docs/dist`: `cd docs && bun run build`, followed by `cd docs && bun run test:local` (no automatic rebuild). URL/alias unit tests: `node --test docs/tests/site-urls.unit.mjs` from the repository root. Migration browser coverage lives in `docs/tests/website-migration.spec.ts` and checks HTTP asset statuses, metadata, aliases, search, navigation and generated routes.
+| Issue | Next action |
+|---|---|
+| Routes 404 or show stale content | Build current sources; preview does not rebuild |
+| Chromium missing | Run `bun x playwright install chromium` in `docs/` |
+| Tailwind classes absent | Check `@source` directives in `docs/src/styles/global.css` |
+| Address already in use | Identify the owning process; do not kill another project's server |
+| Old-origin redirect or TLS question | Check the deployed origin separately; local alias tests cannot prove remote configuration |

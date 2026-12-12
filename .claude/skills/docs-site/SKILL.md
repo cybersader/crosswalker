@@ -3,171 +3,95 @@ name: docs-site
 description: Build, configure, and add content to the Crosswalker Astro Starlight documentation site. Use when working with docs/, adding pages, changing theme/plugins, or troubleshooting the docs build.
 ---
 
-# Docs Site Skill
+# Docs site
 
-Manage the Crosswalker documentation site built with Astro Starlight.
+Use this skill for site authoring and configuration. Project-wide publishing, cross-linking, freshness and pre-commit rules live in root `CLAUDE.md` and `.claude/CLAUDE.md`; follow those rather than treating this skill as a second policy source. For browser tests, use `docs-testing`.
 
-## Quick Reference
+## Commands and URLs
+
+Prefer the root `bun run serve` orchestrator for local workflows; see root `CLAUDE.md` for its menu. Direct commands below run from `docs/` (source: `docs/package.json`).
 
 | Command | What it does |
-|---------|-------------|
-| `cd docs && bun run dev` | Dev server with hot reload |
-| `cd docs && bun run build` | Production build to `dist/` |
-| `cd docs && bun run preview` | Preview production build locally |
-| `cd docs && bun run test:local` | Run Playwright tests |
+|---|---|
+| `bun run dev` | Start hot-reload dev server |
+| `bun run build` | Build production output into `docs/dist/` |
+| `bun run preview` | Serve existing production output, without rebuilding |
+| `bun run test:local` | Run Playwright against existing production output, without rebuilding |
 
-## Tech Stack
+Canonical origin is `https://crosswalker.io`, with base `/` (source: `docs/site-urls.mjs`, imported by `docs/astro.config.mjs`). Author root routes such as `/concepts/terminology/`; old project prefixes belong only in compatibility tests. Dev and ordinary preview default to port **14321** (`docs/astro.config.mjs`); Playwright owns a separate preview on **14325** (`docs/playwright.config.ts`).
 
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| Framework | Astro | 7.x |
-| Docs theme | Starlight | 0.43.x |
-| Visual theme | starlight-theme-nova | Top nav, modern layout |
-| CSS | Tailwind CSS v4 | Via `@tailwindcss/vite` |
-| Styling | Custom brand.css | Cyber dark palette |
+## Configuration map
 
-## Installed Plugins
+| Source | Owns |
+|---|---|
+| `docs/package.json` | Framework versions, dependencies and scripts |
+| `docs/astro.config.mjs` | Active integrations, sidebar, Nova navigation, Markdown pipeline |
+| `docs/src/content.config.ts` | Content collection and schema |
+| `docs/src/styles/global.css` | Tailwind and component source scanning |
+| `docs/src/styles/brand.css` | Theme tokens and custom styles |
+| `docs/site-urls.mjs`, `docs/website-compat.mjs` | Canonical URLs and legacy aliases |
+| `docs/changelog-posts.mjs` | Generated Changelog posts |
+| `.github/workflows/deploy-docs.yml` | Deployment triggers and build steps |
 
-| Plugin | Purpose |
-|--------|---------|
-| `starlight-theme-nova` | Top nav bar, modern layout |
-| `@pasqal-io/starlight-client-mermaid` | Mermaid diagram rendering |
-| `starlight-site-graph` | Obsidian-style graph view + backlinks |
-| `starlight-blog` | Blog/changelog section |
-| `starlight-announcement` | Dismissible announcement banners |
-| `starlight-image-zoom` | Click-to-zoom images |
-| `starlight-heading-badges` | Badge labels on headings |
-| `remark-obsidian-callout` | Obsidian `> [!note]` callout syntax |
-| `remark-wiki-link` | Obsidian `[[wikilink]]` syntax |
-| `rehype-external-links` | External links open in new tab |
+The configured site uses Astro, Starlight, Nova and Tailwind. Active Starlight plugins include site graph, blog, announcements, image zoom, heading badges and tags. Read the config before adding or changing a plugin: a dependency in `package.json` is not proof it is enabled. Mermaid packages remain in the dependency list but are **not configured**.
 
-## Directory Structure
+## Add a page
 
-```
-docs/
-├── astro.config.mjs          # Main config (plugins, sidebar, nav)
-├── package.json               # Dependencies
-├── playwright.config.ts       # E2E test config
-├── tsconfig.json
-├── tests/                     # Playwright tests
-│   ├── smoke.spec.ts
-│   └── deployment.spec.ts
-└── src/
-    ├── content.config.ts      # Content collection + schema
-    ├── styles/
-    │   ├── global.css         # Tailwind + Nova source scanning
-    │   └── brand.css          # Cyber theme colors + callout CSS
-    └── content/docs/
-        ├── index.mdx          # Landing page (splash template)
-        ├── getting-started/   # Installation, quick start
-        ├── features/          # Import wizard, config, generation
-        ├── concepts/          # Problem, ecosystem, terminology
-        ├── design/            # Architecture, transformation, config
-        ├── agent-context/     # Dev knowledge, decisions, exploration
-        ├── development/       # Setup, testing, contributing
-        ├── reference/         # Settings, commands, roadmap
-        └── blog/              # Changelog/release posts
-```
+1. Choose a section under `docs/src/content/docs/` and create `<slug>.mdx` (or `.md` where the project convention calls for it).
+2. Start with frontmatter:
 
-## Adding a New Page
-
-1. Create `docs/src/content/docs/<section>/<slug>.mdx`
-2. Add frontmatter:
 ```yaml
 ---
 title: My page title
-description: Brief description for SEO and sidebar.
+description: Brief description for search and sidebar.
 ---
 ```
-3. The page auto-appears in the sidebar (sections use `autogenerate`)
-4. Build and test: `bun run build && bun run test:local`
 
-## Adding a Blog/Changelog Post
+3. Check the relevant sidebar `autogenerate` entry in `docs/astro.config.mjs`.
+4. Apply the documentation rules in root `CLAUDE.md` and `.claude/CLAUDE.md`, including related links and freshness markers where applicable.
+5. Run the required cheap gates first. When production-render verification is needed, build once and test that same `docs/dist/` using `docs-testing`.
 
-1. Create `docs/src/content/docs/blog/<slug>.mdx`
-2. Frontmatter must include `date`:
-```yaml
----
-title: "v0.2.0 — Feature name"
-date: 2026-05-01
----
-```
-3. Post appears at `/blog/<slug>/`
+## Changelog and ordinary blog content
 
-## Obsidian-Flavored Markdown
+**Edit root `CHANGELOG.md`, never hand-write a changelog post.** End each `### Added:` / `Changed:` / `Fixed:` (and similar) entry heading with its date, for example `(2026-12-12)`, as required by root `CLAUDE.md`. An undated typed heading fails the generator.
 
-These syntaxes work in `.mdx` files thanks to remark plugins:
+`docs/astro.config.mjs` runs `docs/changelog-posts.mjs` on dev start and build. It generates gitignored posts under `docs/src/content/docs/blog/changelog/` from dated Unreleased entries and release sections. Do not edit its output.
+
+The configured `starlight-blog` prefix is `blog`, and its title is Changelog. The tracked `blog/v0.1-release.mdx` is a historical hand-written post, not a template for new changelog entries. If the task specifically calls for an ordinary editorial post rather than a release/change record, a file under `blog/<slug>.mdx` can use the blog plugin with `title`, `description` and `date` frontmatter. Keep it outside the generated `blog/changelog/` directory; do not duplicate CHANGELOG delivery detail.
+
+## Markdown extensions
+
+The remark pipeline in `docs/astro.config.mjs` supports Obsidian callouts and wikilinks:
 
 ```markdown
 > [!note] Title
-> Callout content renders as styled box
+> Callout content
 
-> [!warning]
-> Warning callout
-
-[[other-page]]  → renders as a link (if configured)
+[[other-page]]
 ```
 
-## Mermaid Diagrams
+Prefer explicit site links for KB cross-references. Heading badges are provided by `starlight-heading-badges`, for example `## My feature :badge[New]`.
 
-Standard fenced code blocks work:
+## Supported diagrams
 
-````markdown
-```mermaid
-graph TD
-    A[Start] --> B[End]
-```
-````
+Use inline HTML/CSS or SVG in MDX, **not Mermaid fences**. The removal rationale is recorded beside the imports in `docs/astro.config.mjs`: browser-dependent diagram builds broke development and CI.
 
-## Heading Badges
+- Use `class=`, not React's `className=`.
+- Wrap the illustration's outer element with `class="not-content"`. Otherwise Starlight's prose spacing rules distort nested flex/grid layouts. `scripts/check-not-content.mjs` enforces the wrapper pattern.
+- Use theme tokens with fallbacks, such as `var(--sl-color-text, #242424)`, `var(--sl-color-bg, #f6f4ef)` and `var(--sl-color-hairline, #ded9cf)`, rather than hardcoded dark-only colours.
+- Inspect the result in **both light and dark themes** before calling rendering verified.
+- For a working wrapper/layout example, read `docs/src/content/docs/concepts/etl-and-import.mdx`; for the gate inventory, read `docs/src/content/docs/development/knowledge-ops.mdx`.
 
-Add inline badges to headings:
+## Theme and deployment troubleshooting
 
-```markdown
-## My Feature :badge[New]
-## Deprecated API :badge[Deprecated]{variant=caution}
-```
+| Issue | Next check |
+|---|---|
+| Tailwind classes absent | `@source` directives in `docs/src/styles/global.css` must cover the component directories |
+| Diagram renders as code | Replace Mermaid with the supported inline pattern above; do not re-enable a retired plugin |
+| Local route 404 | Confirm the canonical URL configuration above and rebuild stale `docs/dist/` |
+| Build rejects Node version | Use the version pinned in `.nvmrc` |
+| Astro cannot find a built Nova component script | Preserve the `@astrojs/vite-plugin-astro` override in `docs/package.json` until an upgrade has passed production build and search verification |
 
-## Theme Customization
+## URL compatibility verification
 
-**Colors**: Edit `docs/src/styles/brand.css` — uses Starlight CSS custom properties:
-- `--sl-color-accent` — primary accent (currently cyan `#00d4aa`)
-- `--sl-color-gray-*` — background/text grays
-- `--sl-color-black` — darkest background
-
-**Tailwind**: The `global.css` must include `@source` directives for any component directories that use Tailwind utility classes:
-```css
-@import 'tailwindcss';
-@source '../../node_modules/starlight-theme-nova/src';
-```
-
-**Nova nav**: Edit the `nav` array in `astro.config.mjs` under the Nova plugin config.
-
-## Deployment
-
-- **Auto-deploys** on push to `main` when `docs/**` changes
-- **Workflow**: `.github/workflows/deploy-docs.yml`
-- **Requires**: the Node.js version pinned in `.nvmrc` (Astro 7.4.13 requires at least 22.23.4)
-- **URL**: https://crosswalker.io/
-
-### Verify deployment
-```bash
-cd docs && TEST_URL=https://crosswalker.io bun run test:deploy
-```
-
-## Troubleshooting
-
-| Issue | Fix |
-|-------|-----|
-| `z.url is not a function` | Zod version mismatch — check Astro/Starlight versions are compatible |
-| Tailwind classes not applied | Ensure `@source` in `global.css` points to Nova component dirs |
-| 404 on GitHub Pages | Check root `base: '/'` and `site: 'https://crosswalker.io'` via docs/site-urls.mjs |
-| Mermaid not rendering | Check `starlightClientMermaid()` is in plugins array |
-| Build rejects the Node version | Use the version in `.nvmrc` |
-| Astro cannot find a built path for a Nova component script | Keep the `@astrojs/vite-plugin-astro` override in `docs/package.json` with Astro 7.4.13. Recheck the production build and Playwright search before dropping the pin on an Astro upgrade. |
-
-## Website path compatibility
-
-Verified URL configuration: 2026-11-13. Canonical site `https://crosswalker.io/`, root base `/`. `docs/site-urls.mjs` centralizes website URLs; render middleware normalizes legacy link/image/SVG attributes and CSS URLs without changing examples or historical source prose. `docs/website-compat.mjs` creates inventory-based `/crosswalker/` and `/Crosswalker/` HTML/client aliases after indexing (not HTTP 301), preserving query/hash with JavaScript; public assets are byte copies. Search/sitemap remain canonical and graph URL slots are normalized. Old GitHub origin redirects and TLS need post-deployment checks, not local assumptions.
-
-Build once, then test the same `docs/dist`: `cd docs && bun run build`, followed by `cd docs && bun run test:local` (no automatic rebuild). URL/alias unit tests: `node --test docs/tests/site-urls.unit.mjs` from the repository root. Migration browser coverage lives in `docs/tests/website-migration.spec.ts` and checks HTTP asset statuses, metadata, aliases, search, navigation and generated routes.
+`docs/site-urls.mjs` centralizes website URLs. `docs/website-compat.mjs` produces legacy HTML/client aliases and asset copies; those aliases are not HTTP redirects. Use `docs/tests/website-migration.spec.ts` for local compatibility evidence and `docs/tests/site-urls.unit.mjs` for URL helper tests. Old-origin redirects and TLS still need connected deployment checks; a local build does not prove them.
