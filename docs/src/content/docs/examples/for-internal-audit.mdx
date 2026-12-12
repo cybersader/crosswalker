@@ -25,7 +25,7 @@ import { Aside } from '@astrojs/starlight/components';
 ## How you get into it
 
 1. **Reuse the shared control library.** Your audit programs reference the same control objects GRC/risk maintains — no parallel control universe to keep in sync.
-2. **Map tests to controls.** An audit test points at a control (which already hangs off the relevant CRI / framework requirements via the crosswalk), so a passed/failed test rolls up to framework coverage automatically.
+2. **Map tests to controls.** Follow the [crosswalk](/crosswalker/concepts/terminology/#crosswalk) from the tested control to related requirements and assess what the result means for each. A pass or fail does not roll up automatically. The coverage report counts valid, approved [evidence links](/crosswalker/concepts/terminology/#evidence-link) for that control, not test outcomes.
 3. **Write findings to the shared register.** A finding records *against* the control/requirement that failed — visible to GRC and compliance, who own remediation alongside you.
 4. **Plan risk-based.** Use the shared risk scenarios (tagged to CRI functions) to scope the audit universe.
 

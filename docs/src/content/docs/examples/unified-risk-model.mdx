@@ -30,7 +30,7 @@ A **unified risk model** (sometimes "unified operational risk model" / URO) fixe
 
 For a financial institution, **CRI Profile is the authority-of-record** for the GRC/InfoSec team. Every other framework crosswalks *to* it ([NIST CSF 2.0](/crosswalker/reference/registry/nist/), 800-53, ISO 27001, FFIEC, NCUA) via a standards-based method ([OLIR](/crosswalker/reference/registry/olir/) or [STRM](/crosswalker/reference/registry/strm/)) so the relationships are auditable and survive framework version changes.
 
-The two **load-bearing joints** are the **control** and the **crosswalk**: a single control hangs off one or more CRI diagnostic statements, and because CRI is crosswalked to the other frameworks, that one control plus its evidence automatically answers them too — **assess once, comply many**.
+The **control** is what you test. The **[crosswalk](/crosswalker/concepts/terminology/#crosswalk)** shows which other requirements to review. For example, a reviewer can follow a CRI mapping to a CSF requirement and decide whether the same evidence applies. Coverage does not transfer: the report counts only valid, approved [evidence links](/crosswalker/concepts/terminology/#evidence-link) tied directly to each control's identifier.
 
 <Aside type="note">
 CRI-at-center is the FI default. The same model works with any top-of-house authority — swap CRI for whichever framework your domain treats as canonical (e.g. a biomedical ontology, a library taxonomy). The structure is general; the spine is a choice.
@@ -58,21 +58,21 @@ Per-team role on each shared entity — **Owns** = system-of-record · Uses = ac
 
 - **Authority / Framework** — CRI Profile + crosswalked CSF 2.0 / 800-53 / ISO 27001 / FFIEC / NCUA. *The spine: CRI is top-of-house; all others map to it.*
 - **Requirement / Diagnostic Statement** — testable line items under each authority. *CRI diagnostic statements are the canonical cyber requirement set.*
-- **Control** — reusable control library vs. its real implementations. *One control satisfies many CRI statements + crosswalked requirements — the "assess once, comply many" joint.*
+- **Control**: a reusable control definition and its real implementations. *A control may support several requirements, subject to review.*
 - **Risk / Risk Scenario** — threat × impact to an asset/process. *Risks tag the CRI function/category they threaten.*
 - **Asset** — data, systems, facilities you protect. *Scoping: defines where CRI controls apply.*
 - **Vendor / Third Party** — external entities + their services. *Vendor controls assessed vs. CRI-derived requirements.*
 - **Business Function / Process (BIA)** — critical processes + tolerances (RTO/RPO). *Criticality drives control rigor (CRI Govern/Identify).*
 - **Assessment** — a point-in-time evaluation (risk / audit / vendor). *Measures adherence to CRI requirements/tiers.*
 - **Finding / Issue** — a gap and its remediation. *Maps back to the CRI requirement/control that failed.*
-- **Evidence** — proof a control operates. *Proves CRI controls; reused across every crosswalked framework.*
+- **Evidence**: material showing how a control operates. *Review its scope before reusing it for another requirement.*
 - **Incident** — a realized event. *Maps to CRI Respond/Recover; feeds risk updates.*
 
 ## How it operates
 
 - **Internal Audit** doesn't get a separate control universe — its tests point at the shared control objects and write back to the shared finding register.
 - **Compliance** keeps its own obligation-tracking system, but maps each regulatory obligation *down* to the same controls, so a reg change surfaces exactly which controls and evidence are affected. (This is [obligation-centric compliance](/crosswalker/concepts/compliance-control-vs-obligation/) connecting to the [control-centric](/crosswalker/concepts/compliance-control-vs-obligation/) spine.)
-- **GRC/risk** owns the spine (authorities, requirements, controls) and the evidence — collected once, reused everywhere.
+- **GRC/risk** owns the spine (authorities, requirements, controls) and collects evidence for teams to assess and reuse.
 - Nobody owns everything; each team **Owns** the entities it's accountable for and **Reads** the rest — which is what keeps it relatable.
 
 ## How this relates to formal governance models
@@ -91,7 +91,7 @@ Don't confuse the **IIA Three Lines Model** (a formal *accountability* structure
 
 ## Where Crosswalker fits
 
-Crosswalker implements the **control + crosswalk** core of this model as plain-text notes: concept notes (controls / requirements / framework items), [junction notes](/crosswalker/concepts/terminology/) (the crosswalk edges with typed [STRM](/crosswalker/reference/registry/strm/) relationships), and queries/views (coverage matrices, gap analyses) over them. It is **not** a full GRC platform — it's the relatable backbone the model needs, owned by you in markdown. The teams' other functions (reg-CMS, audit workpapers, TPRM questionnaires) live in [related tools](/crosswalker/concepts/related-tooling/) that connect at the shared control.
+Crosswalker implements the **control + crosswalk** core of this model in plain text. Concept notes describe controls and requirements. In notes form, `crosswalk-edge` notes record [typed mappings](/crosswalker/reference/registry/strm/) between frameworks. Junction notes link controls to evidence. Crosswalker is **not** a full GRC platform. The teams' other functions (reg-CMS, audit workpapers, TPRM questionnaires) live in [related tools](/crosswalker/concepts/related-tooling/) that connect at the shared control.
 
 How to evaluate whether *any* tool fits this model (the test to apply to every candidate):
 
