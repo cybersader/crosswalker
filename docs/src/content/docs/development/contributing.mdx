@@ -205,7 +205,7 @@ bun run serve                               # → option 9
 
 It does **not** catch Rule 1 (SVG attribute lowercasing) — that's HTML parsing that happens at a later stage in the pipeline, not MDX-parse time. For Rule 1 you still need to mentally review inline SVG attributes before committing or run the full dev server (`bun run serve:docs`). The checker catches *MDX syntax* errors; the dev server catches *rendered output* errors.
 
-MDX parsing is only the first pass. The other static gates check internal links, frontmatter and diagram wrappers; they do not prove rendered appearance. A production build and Playwright test that built site, and CI runs both before deployment. See [docs testing](/development/testing/#3-docs-e2e-tests-playwright).
+MDX parsing is only the first pass. The other static gates check internal links, frontmatter and diagram wrappers; they do not prove rendered appearance. A production build, then Playwright against that build, checks rendering; CI runs both before deployment. See [docs testing](/development/testing/#3-docs-e2e-tests-playwright).
 
 ### Cross-linking convention
 
