@@ -35,6 +35,8 @@ A green smoke lane proves only its runtime boundaries. Check `tests/e2e/QUARANTI
 
 ## Real-Obsidian harness
 
+Every milestone ships at least one real-Obsidian E2E spec (`tests/e2e/<feature>.spec.ts`); a milestone is not done until it passes.
+
 Read `wdio.conf.mts` before changing setup:
 
 - Spec discovery is `tests/e2e/**/*.spec.ts`, apart from its explicit first-run exclusions.
@@ -108,6 +110,9 @@ Run foreground commands when possible. If a test command is backgrounded, keep o
 | First-run specs missing from the run | Use the dedicated first-run script/config; the normal config excludes them deliberately |
 | Plugin changes absent | Rerun after edits so `onPrepare` installs the current build |
 | Esbuild deadlock after the built-in retry | Inspect matching orphaned processes and concurrent runs; do not stash changes to retry |
+| First run appears to hang | The harness is downloading Obsidian; builds are cached in the gitignored `.obsidian-cache/` afterwards |
+| `app.plugins.plugins` TypeScript error | Internal Obsidian API missing from `@types/obsidian`; use a `// @ts-expect-error` comment |
+| Generated-note backlog in `test-vault/Frameworks/` | `bun run e2e:clean` reports by default. Always dry-run first; `--force` deletes and is a deliberate, human-reviewed step. It protects the curated corpus (`_licensed/`, `NIST-mini/`, `PROVENANCE.md`) |
 | Concurrent WDIO/build processes | Coordinate one run at a time before diagnosing a hang; do not kill a live sibling run |
 
 Report the command, selected specs, passed/failed/skipped state, and screenshots inspected. A planned test, an uninspected screenshot or a green narrow smoke run is not evidence that the whole feature passed.
