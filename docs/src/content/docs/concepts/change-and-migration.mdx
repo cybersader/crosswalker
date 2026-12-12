@@ -1,0 +1,65 @@
+---
+title: Change and migration
+description: How to import a new framework release, review evidence after a control changes and handle a split without transferring approval.
+tags: [frameworks, import, crosswalks, evidence-mapping, review]
+sidebar:
+  label: Change and migration
+  order: 32
+---
+
+When a [framework](/concepts/terminology/#core-terms) changes, you supply the new release and choose whether to [refresh your notes or keep both releases](/concepts/import-ownership-and-refresh/). On refresh, an approved [evidence link](/concepts/terminology/#evidence-link) stops counting if the [control](/concepts/terminology/#framework-terms) keeps its identifier but its content no longer matches the recorded review baseline. **You decide whether the evidence still applies**, especially when a control splits: Crosswalker does not transfer approval to its replacements.
+
+**Status last verified:** 2026-12-12, verified against `src/import/import-wizard.ts`, `src/generation/hash.ts`, `src/tier2/schema.sql`, `src/tier2/evidence-coverage.ts` and the sources below.
+
+| Works today | Designed, not built |
+| --- | --- |
+| [Run again](/features/config-system/#run-again) compares whole-file content hashes, not filenames. A missing hash means unknown (source: `src/import/recipe-runs.ts`). | **Planned:** [release discovery](/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-1-detection-is-pluggable-not-primitive), a replaceable way to learn of new releases, separate from comparing versions you supply. |
+| A new [import set](/concepts/terminology/#import-set) owns separate notes. Refreshing an existing set is an explicit choice, including via Run again (source: `src/import/import-wizard.ts`). | **Proposed:** a [StewardshipProfile](/concepts/terminology/#architecture--evolution-primitives), the steward's [declared handling defaults](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#32-stewardshipprofile--the-evolutionpattern-rename-committed) for a framework, not a pattern inferred from past releases. |
+| A review fingerprint (`review_cid`) summarizes the control's identity and normalized source data. If it differs from the copy saved at approval, the link stays in the vault but no longer counts toward [coverage](/concepts/evidence-coverage-and-review/) (source: `src/generation/hash.ts`, `src/tier2/schema.sql`, `src/tier2/evidence-coverage.ts`). | **Planned:** a [version transition workflow](/reference/roadmap/#evolution-the-meta-system) to review, apply, validate and record changes across releases. |
+| You can record a new baseline for selected housekeeping-only changes without changing status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`). | **Proposed:** a [guided form, editable migration plan and command line](/agent-context/zz-log/2026-04-09-user-first-ontology-maintenance/#the-interfaces) operating on the same choices. |
+| A [crosswalk](/concepts/terminology/#crosswalk) between releases records replacements. Coverage can list candidates for a missing control (source: `spec/tier1.schema.json`, `src/tier2/evidence-coverage.ts`). | **Planned:** [automatic warnings about outdated crosswalks](/reference/roadmap/#evolution-the-meta-system) when newer framework releases exist. |
+| On [mapping set](/concepts/terminology/#mapping-set) refresh, the [SSSOM](/concepts/terminology/#ontology-evolution-terms) mapping file importer refuses a declared ID or version that conflicts with the [release record](/concepts/terminology/#release-record). An undeclared value is not a conflict (source: `src/mappings/mapping-set.ts`, `src/import/sssom-importer.ts`). | **Proposed:** [version announcements and shared framework defaults](/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-3-version-registry-as-a-pluggable-standard). |
+| The internal `diff` helper matches before and after rows by a supplied key. It returns additions, removals, changed rows with old and new field values, and optionally unchanged rows (source: `src/views/diff-primitive.ts`). | **Planned:** a [structural comparison and migration engine](/reference/roadmap/#evolution-the-meta-system). The row helper cannot infer a split or plan a migration. |
+
+## Worked example: NIST CSF 1.1 to 2.0
+
+[NIST](/reference/registry/nist/) withdrew `ID.AM-06` and recorded it as incorporated into **two successors** (source: `recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv`, rows 48 and 49). An internal responsibilities chart might support `GV.RR-02` on cybersecurity risk management roles without showing how you coordinate with suppliers, customers and partners under `GV.SC-02`. A rename or alias cannot make that distinction.
+
+1. **Keep the old assessment.** Run **Crosswalker: Start here: import structured data** with the [CSF 2.0 workbook](/reference/framework-data-sources/#nist-csf-20). Choose **Import as a new set** and a separate folder (source: `src/main.ts`, `src/import/import-wizard.ts`).
+2. **Record release lineage**, the links from old controls to replacements. In **Crosswalker: Browse import recipes**, choose **NIST CSF 2.0 withdrawal lineage** and supply the [derived CSV](/reference/framework-data-sources/#withdrawal-lineage), not the workbook. The [recipe](/concepts/terminology/#recipe) writes `nist-csf-1-1:ID.AM-06` **`superseded_by`** `nist-csf-2:GV.RR-02` and a separate link to `nist-csf-2:GV.SC-02`. Check that these [CURIEs](/concepts/terminology/#curie), the full identifiers including prefixes, match your notes. If they differ, [author the links](/concepts/relationship-semantics/#read-the-direction-aloud) using your actual identifiers (source: `src/import/recipe-registry.ts`, `recipes/import/nist-csf-2-withdrawal-lineage.json`).
+3. **Run Crosswalker: Evidence: create coverage report** for CSF 2.0. With both releases indexed, the old link stays with the old control. Read the lineage links yourself. Only if the old control is absent from the index can an evidence link to it appear under **Links whose control was superseded**. The report follows `superseded_by` or its inverse `supersedes` without checking mapping approval (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
+4. **Review each successor separately.** Use **Crosswalker: Evidence: link evidence to a control** for each requirement the document actually supports. Leave any gap visible until you have evidence. Run the report again to check the result (source: `src/main.ts`, `src/views/evidence-link-modal.ts`).
+
+## When the identifier stays the same
+
+In the [ordinary releases studied](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/#2-the-measured-release-evidence), identifiers survived even when requirements changed. The usual job is **re-attestation** (reviewing whether the same evidence still supports the same control), not renaming notes. A structural transition such as the CSF split is instead a [mapping between releases](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/#6-the-essence-level-result--a-version-transition-is-a-crosswalk).
+
+## Design vocabulary, not a migration engine
+
+**Proposed:** [ontology diff primitives](/concepts/terminology/#architecture--evolution-primitives), the basic changes a future comparison could describe, and [recognizable combinations](/agent-context/zz-log/2026-04-09-atomic-operations-research/#revised-operation-set). These are design terms, not commands.
+
+| Proposed change | Meaning |
+| --- | --- |
+| Node (a control or other entry) | Add, remove, change identifier, change properties, change type. |
+| Edge (a relationship) | Add, remove, change type, change properties. |
+| Move | Replace a parent link with a different one. |
+| Merge | Combine entries and redirect their links. |
+| Split | Divide an entry's responsibilities and links among successors. |
+| Restructure | Reorganize a hierarchy by changing multiple links. |
+
+## What still needs a person
+
+- Check the publisher's release notes and affected crosswalks. A changed definition elsewhere can alter a requirement without changing its fingerprint (source: `src/generation/hash.ts`).
+- After a refresh, [review changed controls](/concepts/evidence-coverage-and-review/#when-a-framework-changes) and explicitly approve again where justified. Check **Links with no review baseline** too: without a comparable fingerprint, an otherwise qualifying link **still counts** (source: `src/tier2/schema.sql`, `src/tier2/evidence-coverage.ts`).
+- For immaterial changes classified as housekeeping, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline** (source: `src/main.ts`, `src/views/rebaseline-housekeeping.ts`).
+
+## Open questions
+
+- What format should the [proposed editable plan](/agent-context/zz-log/2026-04-09-user-first-ontology-maintenance/#routes-forward--open-questions) use? No format is settled.
+- Who would operate the [proposed version registry](/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-3-version-registry-as-a-pluggable-standard) and maintain [shared profiles](/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/#open-questions)? How would a team decide which announcements and defaults to trust?
+
+## Related
+
+- [Import ownership and refresh](/concepts/import-ownership-and-refresh/) and [why releases stay separate](/agent-context/zz-log/2026-08-21-import-set-ownership/)
+- [Evidence coverage and review](/concepts/evidence-coverage-and-review/) and [relationship semantics](/concepts/relationship-semantics/)
+- [Command reference](/reference/commands/) and [roadmap](/reference/roadmap/#evolution-the-meta-system)
