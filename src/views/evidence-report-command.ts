@@ -15,13 +15,14 @@ import { App, FuzzySuggestModal, Notice, TFile } from 'obsidian';
 // S15: the one composition of a configured folder plus a file name.
 import { joinInFolder } from './evidence-link';
 import {
-	conceptsWithoutValidEvidence,
+	checkEvidenceDocuments,
 	diagnoseExcludedJunctions,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	listSupersededSubjects,
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
+import { vaultEvidenceResolver } from '../tier2/evidence-documents';
 import { readProjectionStatus } from '../tier2/projector';
 import { asTier2Db, type Tier2DbLike } from '../tier2/db';
 import { readNoteFrontmatterState } from '../export/vault-reader';
@@ -133,14 +134,19 @@ export async function writeEvidenceReport(
 	// derived from these exact rows rather than from a query of its own, so its
 	// counts cannot describe a different population than the exclusions table
 	// printed a few lines below it.
-	const excluded = await diagnoseExcludedJunctions(db);
+	//
+	// The evidence end of every link is checked against the vault first, and the
+	// same answer is handed to every query, so a link whose document is missing
+	// or unconfirmed is out of the percentages AND listed with its reason.
+	const documents = await checkEvidenceDocuments(db, vaultEvidenceResolver(deps.app));
+	const excluded = await diagnoseExcludedJunctions(db, documents);
 
 	const markdown = renderEvidenceReport({
 		ontologyId,
-		summary: await evidenceCoverageSummary(db, ontologyId),
-		rows: await evidenceCoverageByConcept(db, ontologyId),
+		summary: await evidenceCoverageSummary(db, ontologyId, documents),
+		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
 		excluded,
-		unbaselined: await listUnbaselinedValidJunctions(db),
+		unbaselined: await listUnbaselinedValidJunctions(db, documents),
 		superseded: await listSupersededSubjects(db, excluded),
 		status: await readProjectionStatus(db),
 		generatedAt: now().toISOString(),

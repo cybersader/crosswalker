@@ -42,6 +42,14 @@
  *      the reviewer approved evidence against text that no longer exists.
  *      Freshness therefore has three drivers, not two: expiry, time, and
  *      content.
+ *   7. Its evidence document EXISTS (2026-12-12). The rollout decision requires
+ *      both ends of a link to resolve. The document is an ordinary vault file
+ *      with no row in the index, so this rule is checked against the host by
+ *      `checkEvidenceDocuments` and handed to every query here as an
+ *      `EvidenceDocumentCheck`. A document that is missing, or whose existence
+ *      the host cannot confirm, is set aside with its own reason. Omitting the
+ *      check means existence was not asked about; every caller that shows a
+ *      number to a person passes one.
  *
  * A link that never recorded a baseline is `unrecorded`. It COUNTS, and it is
  * REPORTED, by name and by count. Treating a never-recorded fingerprint as
@@ -81,6 +89,7 @@
 
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
+import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
 
 /** The one predicate that constitutes a claim of evidence coverage. */
 export const CANONICAL_EVIDENCE_PREDICATE = 'has_evidence';
@@ -133,7 +142,10 @@ export type ExclusionReason =
 	| 'coverage-not-asserted'
 	| 'expired'
 	| 'subject-changed'
-	| 'stale';
+	| 'stale'
+	| 'evidence-missing'
+	| 'evidence-outside-vault'
+	| 'evidence-unchecked';
 
 /**
  * Why one COUNTED link has no comparable review baseline.
@@ -170,6 +182,33 @@ export interface ExcludedJunction {
 	subject_baseline: SubjectBaseline;
 	/** Null unless subject_baseline is changed. */
 	change_kind: ReviewChangeKind | null;
+	/**
+	 * For the three `evidence-*` reasons only: the document the link names, as
+	 * a vault path or web address, so a reader can see what was expected.
+	 */
+	evidence_target?: string;
+}
+
+/** One link that passed every index rule but was set aside over its document. */
+export interface SetAsideEvidenceLink {
+	vault_path: string;
+	reason: 'evidence-missing' | 'evidence-outside-vault' | 'evidence-unchecked';
+	/** The path or address the link names, or the raw value when it names nothing. */
+	target: string;
+}
+
+/**
+ * The result of asking the host whether each link's evidence document exists.
+ * Produced once by `checkEvidenceDocuments` and passed to every query, so the
+ * percentages and the exclusions table describe the same population.
+ */
+export interface EvidenceDocumentCheck {
+	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
+}
+
+/** JSON array of set-aside paths, bound as `$set_aside`. Empty when unchecked. */
+function setAsideBinding(documents?: EvidenceDocumentCheck): string {
+	return JSON.stringify(documents ? [...documents.setAside.keys()] : []);
 }
 
 /**
@@ -227,12 +266,17 @@ export interface SupersededSubject {
  * A link whose `subject_baseline` is `unrecorded` sits inside `fresh` or
  * `not-set` and therefore still counts. That is the absence ruling, expressed
  * as the one line of SQL that is NOT here.
+ *
+ * `$set_aside` is a JSON array of link paths the evidence-document check set
+ * aside (rule 7). Every query binding this fragment binds it, `[]` when no
+ * check was run, so the document rule lives in this one place too.
  */
 const VALID_JUNCTION_CONDITIONS = `
 	j.predicate = $predicate
 	AND j.status = 'approved'
 	AND j.coverage IN ('full', 'partial')
 	AND j.freshness NOT IN ('expired', 'stale', 'subject-changed')
+	AND j.vault_path NOT IN (SELECT value FROM json_each($set_aside))
 `;
 
 /**
@@ -286,7 +330,11 @@ function deriveState(fullCount: number, validCount: number): CoverageState {
  * ever describe controls that already have evidence, which is the opposite of
  * the question being asked.
  */
-export async function evidenceCoverageByConcept(dbLike: Tier2DbLike, ontologyId: string): Promise<EvidenceCoverageRow[]> {
+export async function evidenceCoverageByConcept(
+	dbLike: Tier2DbLike,
+	ontologyId: string,
+	documents?: EvidenceDocumentCheck,
+): Promise<EvidenceCoverageRow[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
 		sql: `
@@ -305,7 +353,7 @@ export async function evidenceCoverageByConcept(dbLike: Tier2DbLike, ontologyId:
 			GROUP BY c.curie, c.title, c.vault_path
 			ORDER BY c.curie
 		`,
-		bind: { $ontology_id: ontologyId, $predicate: CANONICAL_EVIDENCE_PREDICATE },
+		bind: { $ontology_id: ontologyId, $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	}) as RawCoverageRow[];
@@ -325,8 +373,12 @@ export async function evidenceCoverageByConcept(dbLike: Tier2DbLike, ontologyId:
  * Concepts with zero valid evidence — the trustworthy replacement for the
  * withdrawn `length(evidence) == 0` Base and for backlink counting.
  */
-export async function conceptsWithoutValidEvidence(dbLike: Tier2DbLike, ontologyId: string): Promise<EvidenceCoverageRow[]> {
-	return (await evidenceCoverageByConcept(dbLike, ontologyId)).filter((row) => row.valid_count === 0);
+export async function conceptsWithoutValidEvidence(
+	dbLike: Tier2DbLike,
+	ontologyId: string,
+	documents?: EvidenceDocumentCheck,
+): Promise<EvidenceCoverageRow[]> {
+	return (await evidenceCoverageByConcept(dbLike, ontologyId, documents)).filter((row) => row.valid_count === 0);
 }
 
 /**
@@ -335,9 +387,13 @@ export async function conceptsWithoutValidEvidence(dbLike: Tier2DbLike, ontology
  * that tells a reader how much data was set aside before the percentages above
  * it were computed.
  */
-export async function evidenceCoverageSummary(dbLike: Tier2DbLike, ontologyId: string): Promise<EvidenceCoverageSummary> {
+export async function evidenceCoverageSummary(
+	dbLike: Tier2DbLike,
+	ontologyId: string,
+	documents?: EvidenceDocumentCheck,
+): Promise<EvidenceCoverageSummary> {
 	const db = asTier2Db(dbLike);
-	const rows = await evidenceCoverageByConcept(db, ontologyId);
+	const rows = await evidenceCoverageByConcept(db, ontologyId, documents);
 	let covered = 0;
 	let partial = 0;
 	let uncovered = 0;
@@ -352,8 +408,8 @@ export async function evidenceCoverageSummary(dbLike: Tier2DbLike, ontologyId: s
 		covered,
 		partial,
 		uncovered,
-		excluded_junctions: (await diagnoseExcludedJunctions(db)).length,
-		unbaselined_valid_junctions: (await listUnbaselinedValidJunctions(db)).length,
+		excluded_junctions: (await diagnoseExcludedJunctions(db, documents)).length,
+		unbaselined_valid_junctions: (await listUnbaselinedValidJunctions(db, documents)).length,
 	};
 }
 
@@ -372,7 +428,10 @@ export async function evidenceCoverageSummary(dbLike: Tier2DbLike, ontologyId: s
  * this file, so the count can never describe a different population than the
  * percentages it sits beside.
  */
-export async function listUnbaselinedValidJunctions(dbLike: Tier2DbLike): Promise<UnbaselinedJunction[]> {
+export async function listUnbaselinedValidJunctions(
+	dbLike: Tier2DbLike,
+	documents?: EvidenceDocumentCheck,
+): Promise<UnbaselinedJunction[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
 		sql: `
@@ -385,7 +444,7 @@ export async function listUnbaselinedValidJunctions(dbLike: Tier2DbLike): Promis
 				AND j.subject_baseline IN ('unrecorded', 'subject-absent', 'subject-unhashed')
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -416,8 +475,16 @@ export async function listUnbaselinedValidJunctions(dbLike: Tier2DbLike): Promis
  * A link that is both expired and content-changed reports `expired`, because
  * that is the branch the freshness view already picked; the second fact is not
  * lost, it is carried separately on `subject_baseline`.
+ *
+ * The `evidence-*` reasons come last: a link reaches them only by passing
+ * every index rule, so they never hide a more actionable problem. Above the
+ * `stale` catch-all for the same reason `subject-changed` is: a link set aside
+ * over its document must not be told it was not reviewed recently enough.
  */
-export async function diagnoseExcludedJunctions(dbLike: Tier2DbLike): Promise<ExcludedJunction[]> {
+export async function diagnoseExcludedJunctions(
+	dbLike: Tier2DbLike,
+	documents?: EvidenceDocumentCheck,
+): Promise<ExcludedJunction[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
 		sql: `
@@ -441,6 +508,8 @@ export async function diagnoseExcludedJunctions(dbLike: Tier2DbLike): Promise<Ex
 						THEN 'coverage-not-asserted'
 					WHEN j.freshness = 'expired' THEN 'expired'
 					WHEN j.freshness = 'subject-changed' THEN 'subject-changed'
+					WHEN j.vault_path IN (SELECT value FROM json_each($set_aside))
+						THEN 'evidence-set-aside'
 					ELSE 'stale'
 				END AS reason
 			FROM junction_notes_with_freshness j
@@ -452,20 +521,98 @@ export async function diagnoseExcludedJunctions(dbLike: Tier2DbLike): Promise<Ex
 			)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
 
-	return rows.map((r) => ({
-		vault_path: String(r[0]),
-		subject: String(r[1]),
-		subject_curie: r[2] === null || r[2] === undefined || r[2] === '' ? null : String(r[2]),
-		predicate: String(r[3]),
-		subject_baseline: String(r[4]) as SubjectBaseline,
-		change_kind: r[5] === null || r[5] === undefined ? null : String(r[5]) as ReviewChangeKind,
-		reason: String(r[6]) as ExclusionReason,
-	}));
+	return rows.map((r) => {
+		const row: ExcludedJunction = {
+			vault_path: String(r[0]),
+			subject: String(r[1]),
+			subject_curie: r[2] === null || r[2] === undefined || r[2] === '' ? null : String(r[2]),
+			predicate: String(r[3]),
+			subject_baseline: String(r[4]) as SubjectBaseline,
+			change_kind: r[5] === null || r[5] === undefined ? null : String(r[5]) as ReviewChangeKind,
+			reason: String(r[6]) as ExclusionReason,
+		};
+		// The SQL can say only that the document check set this link aside; the
+		// check itself holds which way and what was expected.
+		if (String(r[6]) === 'evidence-set-aside') {
+			const aside = documents?.setAside.get(row.vault_path);
+			row.reason = aside?.reason ?? 'evidence-unchecked';
+			if (aside) row.evidence_target = aside.target;
+		}
+		return row;
+	});
+}
+
+/**
+ * Ask the host whether each link's evidence document exists (rule 7).
+ *
+ * Only links that pass every index rule are checked: a link already excluded
+ * for another reason keeps that reason, and one reason per link is the
+ * contract of the exclusions table. Each answer that is not `present` sets the
+ * link aside:
+ *
+ *   - `missing`: the host looked and the document is not there.
+ *   - `unknown`: the host could not tell (still loading, a lookup failed, or
+ *     no way to resolve names). NOT counted, because counting would state
+ *     coverage nobody confirmed, and NOT reported as missing, because nobody
+ *     confirmed that either.
+ *   - a web address: nothing in the vault can confirm it, so it is set aside
+ *     with its own reason. The sanctioned shape for outside evidence is a note
+ *     in the vault that stands for it.
+ *
+ * Run this BEFORE the other queries, against the same index, and pass the
+ * result to each of them.
+ */
+export async function checkEvidenceDocuments(
+	dbLike: Tier2DbLike,
+	resolve: EvidenceDocumentResolver,
+): Promise<EvidenceDocumentCheck> {
+	const db = asTier2Db(dbLike);
+	const rows = await db.exec({
+		sql: `
+			SELECT j.vault_path, j.object
+			FROM junction_notes_with_freshness j
+			WHERE ${VALID_JUNCTION_CONDITIONS}
+				AND j.subject_curie IS NOT NULL
+				AND j.subject_curie <> ''
+				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+			ORDER BY j.vault_path
+		`,
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: '[]' },
+		rowMode: 'array',
+		returnValue: 'resultRows',
+	});
+
+	const setAside = new Map<string, SetAsideEvidenceLink>();
+	for (const r of rows) {
+		const vaultPath = String(r[0]);
+		const object = typeof r[1] === 'string' ? r[1] : '';
+		const target = parseEvidenceTarget(object);
+		if (target.kind === 'external') {
+			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-outside-vault', target: target.location });
+			continue;
+		}
+		if (target.kind === 'empty') {
+			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-missing', target: object.trim() });
+			continue;
+		}
+		let state: Awaited<ReturnType<EvidenceDocumentResolver>>;
+		try {
+			state = await resolve(target.linkpath, vaultPath);
+		} catch {
+			state = 'unknown';
+		}
+		if (state === 'missing') {
+			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-missing', target: target.linkpath });
+		} else if (state !== 'present') {
+			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-unchecked', target: target.linkpath });
+		}
+	}
+	return { setAside };
 }
 
 /**
