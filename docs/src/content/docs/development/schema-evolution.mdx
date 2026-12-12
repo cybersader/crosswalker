@@ -1,0 +1,77 @@
+---
+title: Schema evolution
+description: What happens to existing notes and recipes when Crosswalker changes a file format, and which compatibility rules contributors must check themselves.
+tags: [development, spec, compatibility, migration]
+sidebar:
+  label: Schema evolution
+  order: 13
+---
+
+After an update, older notes can still validate without a run identifier, and [recipes](/concepts/terminology/#recipe) (saved import instructions) can omit newer optional fields. [Project policy](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/) calls for a transition period and your consent before a destructive migration (converting existing data). That is not a guarantee that every historical file will load, or that an older plugin can read files saved by a newer one.
+
+**Status last verified:** 2026-12-12, verified against `spec/*.schema.json`, `spec/README.md`, the readers and tests below, `package.json` and `.github/workflows/*.yml`.
+
+## Contract inventory
+
+A [Schema Contract](/concepts/terminology/#schema-contract) defines what counts as valid. Its `$id` is a URI (stable identifier), not the plugin version. [SchemaVer](/concepts/terminology/#ontology-evolution-terms) in `$comment` documents the contract revision. Don't put that number in `spec_version`.
+
+| Contract and file | `$id` | Version and location | Reader | Status |
+|---|---|---|---|---|
+| [Tier 1](/concepts/terminology/#tier-1-authority), note [frontmatter](/concepts/terminology/#core-terms) (YAML properties), `spec/tier1.schema.json` | `https://crosswalker.dev/spec/tier1.schema.json` | `1.10.0` in `$comment`; `_crosswalker.spec_version` must equal `$id` | `src/validation/validator.ts` | Evolving |
+| [ImportRecipe](/concepts/terminology/#import-recipe), `spec/recipe.schema.json` | `https://crosswalker.dev/spec/recipe.schema.json` | `1.23.0` in `$comment`; optional `spec_version` must equal `$id` if present | `src/validation/validator.ts` | Evolving |
+| [Shape preset](/concepts/terminology/#recipe-roles), a layout template, `spec/preset.schema.json` | `https://crosswalker.dev/spec/preset.schema.json` | `1.0.0` in `$comment` only | `src/import/mapping/presets.ts` uses typed presets; `tests/mapping.test.ts` validates built-ins | No freeze recorded |
+| [Stack file](/concepts/terminology/#stack-file), a workspace build plan, `spec/stack.schema.json` | `https://crosswalker.dev/spec/stack/v0` | `v0` in `$id` and required `stack` | `src/import/stack/stack-file-contract.ts` | No freeze recorded |
+| [Execution Record](/concepts/terminology/#execution-record), a run receipt, `spec/execution-record.schema.json` | `https://crosswalker.dev/spec/execution-record.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
+| [Package Manifest](/concepts/terminology/#package-manifest), a file inventory, `spec/package-manifest.schema.json` | `https://crosswalker.dev/spec/package-manifest.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
+| [Tier 2](/concepts/terminology/#projection), the rebuildable SQLite index, `src/tier2/schema.sql` | No JSON `$id` | `tier2-sqlite-v6` in SQL header and `TIER2_SCHEMA_VERSION`; stored under `schema_meta` key `schema_version` | `src/tier2/migrations.ts` | Evolving cache |
+
+## Rules for changing a contract
+
+| Rule | Decision or governing text | Enforcement today |
+|---|---|---|
+| Version every schema. Additive changes keep old documents valid. Requiring a formerly optional field breaks that promise. Tier 1 and recipe `$comment` specify `/v2/` for a break. | [Foundation §2.5](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/): “Every Crosswalker-internal schema is versioned.” `spec/README.md`: “Breaking changes bump the major version in the URI. Additive optional fields do not require a URI bump.” See the [source contract example](/agent-context/zz-log/2026-08-27-source-contract-delivered/). | Classifying the change and bumping `$id`: **Not enforced by a check today**. |
+| Document the migration with the change. Automate clear renames; ask how to split ambiguous values. | [Foundation §2.5](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/): “document its versioning policy and migration story in the same pass.” | **Not enforced by a check today**. |
+| Keep reading and writing the previous format during transition. | “the prior version is read-supported for at least one minor release; write-supported until users have a path off the deprecated shape” (source: [2026-05-01-foundation-commitments-and-followon-research.mdx](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/), §2.5). | The full window: **Not enforced by a check today**. `tests/audit/contracts.test.ts` checks notes with and without `_crosswalker.execution_id`. |
+| Ask before destroying user data. | [Foundation §2.5](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/): “explicit user consent for anything destructive.” | Across migrations: **Not enforced by a check today**. |
+| Keep recipes independent of the engine that runs them. | [Engine decision §4](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/): “evaluate identical user-authored recipes to identical vault outputs.” | `tests/golden-drift.test.ts` compares rebuilt sample vaults with saved snapshots. Agreement across engines: **Not enforced by a check today**. |
+| Respect open objects (extra keys allowed) and closed objects (extra keys rejected). | [Validation decision](/agent-context/zz-log/2026-05-04-v0-1-1-validation-foundation-shipped/): “domain-specific frontmatter validates cleanly.” [Layout decision](/agent-context/zz-log/2026-05-04-target-structure-synthesis/): “closed grammar”. | The validators above enforce `additionalProperties` per object. `tests/validation.test.ts` accepts a custom `control_id` but rejects unknown [import set](/concepts/terminology/#import-set) (ownership group) keys. |
+| Treat the audit formats as frozen. | [Audit decision](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): “This PR freezes the machine-readable Schema Contracts” for receipts and manifests. | `src/audit/contracts/validators.ts` checks the current schemas, including exact `schema_version`. Preventing edits to the schemas themselves: **Not enforced by a check today**. |
+| Regenerate types and sample files (fixtures), and update the [schema reference](/agent-context/v0-1-schema-spec/). | [Validation decision](/agent-context/zz-log/2026-05-04-v0-1-1-validation-foundation-shipped/): “Committed for PR-diff visibility”. `CLAUDE.md` names the reference and says “regenerate fixtures”. | Local comparisons: `tools/codegen-types.ts` and `scripts/check-fixtures-drift.mjs`. Accuracy of the reference: **Not enforced by a check today**. |
+
+**Forward compatibility depends on where a field goes.** Tier 1 allows extra top-level properties, but closes `_crosswalker`. Recipe, preset, stack and audit roots are closed. Inside a recipe, `query.view` allows extra keys; a stack note's `frontmatter` also allows them. An older validator can reject a new optional recipe root field even though old recipes still pass the new validator (source: `spec/*.schema.json`).
+
+## Reading older data today
+
+`src/validation/validator.ts` compiles Tier 1 and the recipe schema (default and alternate query dispatch) with AJV, a JSON Schema 2020-12 validator, format checks, `allErrors: true`, `strict: false` and `useDefaults: false`. [Strict mode was deferred](/agent-context/zz-log/2026-05-04-v0-1-1-validation-foundation-shipped/); that does not disable field checks.
+
+| What the reader finds | What happens | Source |
+|---|---|---|
+| Older or unknown `spec_version` | A different URI or a numeric revision string fails validation. There is no lookup of old schemas. A missing note URI fails; a missing recipe URI passes and `normalizeRecipe()` fills it in. | `spec/tier1.schema.json`, `spec/recipe.schema.json`, `src/import/recipe-document.ts` |
+| Missing or unfamiliar `kind` | `allOf` with `if`/`then` selects [evidence links](/concepts/terminology/#evidence-link) (`junction-note`), [crosswalks](/concepts/terminology/#crosswalk) (`crosswalk-edge`) or [release records](/concepts/terminology/#release-record) (`mapping-set`). Everything else must satisfy the concept-note rules. | `spec/tier1.schema.json` |
+| Missing ownership or identity fields | No [import set](/concepts/terminology/#import-set) stamp means no recorded owner. An existing set without `derivation` keeps `filename-stem-v1`. [Ownership decision](/agent-context/zz-log/2026-08-21-import-set-ownership/): “a set's identity scheme is fixed when the set is minted.” | `src/generation/import-set.ts`, `tests/identity-derivation.test.ts` |
+| [Legacy `xwalk:` link](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) | The recipe importer matches the endpoint pair and keeps the note's [CURIE](/concepts/terminology/#curie) (stable identifier) and path. It refuses ambiguous or foreign-owned matches. | `src/generation/generation-engine.ts`, `tests/generate-from-recipe-identity.test.ts` |
+| Classic column settings | The compatibility adapter turns `hierarchy` into ordered folders and filename into a file step at run time. | `src/generation/legacy-recipe-shim.ts`, `tests/generation-modules.test.ts` |
+| [SavedConfig](/concepts/terminology/#data-flow-and-implementation-terms) (wizard settings) | `migrateConfig()` supplies a missing `schemaVersion` as `1`. Applying a configuration prefills the wizard; [the fidelity decision](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) says “no automatic SavedConfig → ImportRecipe migration”. | `src/config/config-manager.ts`, `src/import/import-wizard.ts` |
+| Old logging settings | A valid `logLevel` wins, then `debugLogLevel`, then `info`. Loading sets both keys to the result. | `src/main.ts` |
+| Missing or different index version | [Index decision](/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/): “drop-and-recreate strategy on version mismatch”. Migration recreates empty index tables and signals that the caller must refill them from vault data. It does not rewrite notes. | `src/tier2/migrations.ts`, `tests/tier2-closure-cache-depth.test.ts` |
+
+## Contributor checklist
+
+From the repository root, follow `CLAUDE.md` and `package.json`:
+
+1. Record the compatibility decision and migration path, update the version and [schema reference](/agent-context/v0-1-schema-spec/), and add a test using the old format.
+2. For Tier 1 or recipe changes, run `bun run codegen` and `bun run codegen -- --check`. Commit changed types in `src/types/generated/`. For SQL changes, keep the executable SQL in `src/tier2/migrations.ts` aligned with `schema.sql` (`tests/tier2-schema-consistency.test.ts`).
+3. For `spec/` edits, run `bun run fixtures`, then `bun run check:fixtures-drift`. Review the NIST-mini changes. The drift check temporarily regenerates and restores the fixture tree; it compares bytes, not schema validity.
+4. Run `bun run lint` and `bun run test` for `src/` changes, then `bun run build` for `spec/` changes.
+5. Run the [static checks](/development/knowledge-ops/) in sequence: `bun run check:personal-data`, `bun run check:mdx`, `bun run check:frontmatter`, `bun run check:not-content`, `bun run check:log-labels`, `bun run check:links`, `bun run check:parity`.
+
+## Open questions and gaps
+
+- How far back should readers go beyond the minimum window? Which release starts that clock? [Foundation §2.5](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/) leaves the common numbering convention open. No general check proves migration coverage, consent or the support window.
+- Continuous integration runs `bun run check` and the static checks (`.github/workflows/quality-gate.yml`, `.github/workflows/static-checks.yml`), not code generation, `fixtures` or either drift comparison against the real outputs. `tests/check-fixtures-drift.test.ts` exercises the checker on temporary data.
+
+## Related
+
+- [Emit valid notes from your own tools](/development/emit-tier-1/)
+- [Import ownership and refresh](/concepts/import-ownership-and-refresh/)
+- [Artifact roles and authority](/concepts/artifact-roles-and-authority/)
