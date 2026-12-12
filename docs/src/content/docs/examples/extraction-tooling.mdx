@@ -34,7 +34,7 @@ NIST 800-53, CIS, CRI, OSCAL profiles, and NIST OLIR crosswalks ship as **XLSX /
 
 Once your data is at the floor, Crosswalker takes over via one of [two modes](/crosswalker/concepts/etl-and-import/#the-two-mode-architecture--bundled-projector-or-direct-emission):
 
-- **Mode 1 — bundled projector**: hand the structured rows + a [recipe](/crosswalker/concepts/terminology/#recipe) to Crosswalker; it streams each record through [`render()`](/crosswalker/concepts/terminology/#render) and writes Tier 1. Accepts structured records prepared by an external cleanup tool or script.
+- **Mode 1: bundled projector**. Give Crosswalker structured rows and a [recipe](/concepts/terminology/#recipe). The engine can accept rows one at a time and uses [`render()`](/concepts/terminology/#render) to turn them into [Tier 1 notes](/concepts/terminology/#tiers). The import wizard, however, loads the whole source file into memory before passing rows to the engine.
 - **Mode 2 — direct emission**: your tool (or an AI agent) writes [Tier 1](/crosswalker/concepts/terminology/#tiers) Markdown directly, bypassing the engine.
 
 ## Related
