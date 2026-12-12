@@ -1,89 +1,126 @@
 ---
 title: Commands
-description: Obsidian commands and command line actions supported by Crosswalker.
+description: Every shipped Obsidian command, its prerequisites, and available command line equivalents.
 tags: [obsidian, getting-started]
 ---
 
-Access these from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds the **Crosswalker:** prefix; the leading words keep related actions together.
+Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-09-06 — verified against `src/main.ts`, the export path unit tests, and the targeted real-Obsidian export walkthroughs. All three export commands below opened the real folder picker and selected its friendly `/ (vault root)` choice. The CSV and crosswalk commands ran against Obsidian's actual root (`path: /`, `isRoot(): true`), wrote `vault.export.csv` and `vault.export.tsv`, preserved source notes and existing hidden-style export files, and retained their overwrite-by-default policy for corrected destinations. The typed mapping command separately passed its nested-folder, root, cancellation, and confirmed-replacement scenarios. This is scoped command coverage, not a full-E2E or quarantine-clearance claim; all remaining entries retain the 2026-08-28 command-palette baseline from `tests/e2e/first-run.spec.ts`.
+**Status last verified:** 2026-12-12 — verified against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
-## Start here
+The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Start here: open workspace** | Opens the workspace that shows imported frameworks and starts guided imports. |
-| **Crosswalker: Start here: import structured data** | Opens the import flow directly for CSV, XLSX, or JSON data. |
+For command line use, run `bun run cw -- <verb and arguments>` from the repository and supply `--vault <folder>` for vault actions. The routes below identify the action, not every required argument; `bun run cw -- help` lists the full syntax. Command ids are the `id` beside each registration in `src/main.ts`.
 
-## Import setup
+## Import and reuse an import setup
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Import setup: browse saved configurations** | Opens saved import configurations. |
-| **Crosswalker: Import setup: resume a draft import** | Opens the import flow with drafts from previous sessions available. |
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Start here: open workspace** | Opens the workspace showing installed frameworks and guided import actions. | None, interactive navigation. |
+| **Start here: import structured data** | Opens the import wizard for CSV, XLSX, or JSON source data. | `cw import --source <file> --recipe <recipe> --destination <folder>` |
+| **Set up a framework stack** | Opens guided setup for a group of frameworks and their mappings. | None for installing a guided stack into an existing vault; see [stack file builds](#build-a-vault-from-a-stack-file). |
+| **Start here: find framework sources in this vault** | Scans the vault for source files that Crosswalker recognizes and offers to import them. | None. |
+| **Browse import recipes** | Opens the library of saved and built-in import recipes. | None for the saved library; `cw recipes` lists built-ins only. |
+| **Import setup: browse saved configurations** | Opens saved configurations for reuse and management. | None. |
+| **Import setup: resume a draft import** | Opens the wizard, which offers saved drafts when **Auto-save import drafts** is on. | None. |
 
-## Import and export
+Draft auto-save is controlled under [Drafts in settings](/reference/settings/#drafts). The resume command stays registered even when auto-save is off; the settings launchpad's **Resume a draft** button is shown only when auto-save is on.
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Import and export: import crosswalk mapping file** | Imports relationships between two frameworks from a mapping file. |
-| **Crosswalker: Import and export: export folder as a crosswalk mapping file** | Exports relationship notes beneath a chosen folder to `<folder>.export.tsv`, or `vault.export.tsv` for the vault root. Existing output retains the command's overwrite-by-default behavior. |
-| **Crosswalker: Import and export: export folder as a typed mapping table** | Exports typed relationship notes beneath a chosen folder to `<folder>.export.typed-mappings.tsv` (or `vault.export.typed-mappings.tsv` for the vault root). Existing output requires confirmation; zero exportable rows write nothing. |
-| **Crosswalker: Import and export: export folder as CSV** | Exports notes beneath a chosen folder to `<folder>.export.csv`, or `vault.export.csv` for the vault root. Existing output retains the command's overwrite-by-default behavior. |
+## Import and review mappings
 
-## Explore data
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Import and export: import crosswalk mapping file** | Imports recorded relationships between frameworks from a crosswalk mapping file. | `cw import --source <file.sssom.tsv>` |
+| **Import and export: import a typed mapping table** | Opens the typed-table importer, which also reads a release file beside the table when present. | None; `cw import` dispatches `.sssom.tsv` mapping files, not this separate typed-table route. |
+| **Review a mapping table** | Opens a mapping table for row-by-row review and approval. | None. |
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Explore data: create a query in the current note** | Creates a saved query and embeds its view at the cursor. |
-| **Crosswalker: Explore data: embed a saved query in the current note** | Embeds an existing saved query at the cursor. |
-| **Crosswalker: Explore data: browse saved queries** | Opens saved queries and their open, embed, and delete actions. |
-| **Crosswalker: Explore data: save a snapshot of the current query** | Saves an auditable snapshot for the open query. |
+**Review a mapping table** remains available when **Open mapping tables in Crosswalker** is off, or another plugin has claimed `.tsv` files. That setting controls file-explorer opening, not command availability.
 
-## Evidence
+## Explore frameworks and saved queries
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Evidence: link evidence to a control** | Creates one evidence-to-control relationship through a guided form. |
-| **Crosswalker: Evidence: create coverage report** | Refreshes coverage data, writes a report note, and opens it. |
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Color the graph by framework** | Adds framework color groups to your graph settings without replacing your other settings. | `cw graph configure --mode colors --apply` |
+| **Explore framework connections** | Shows recorded connections between the sets you explicitly choose. | `cw graph connections --source-set <id> --target-set <id>` |
+| **Configure framework graph** | Opens a preview of a framework graph overview that you can apply. | `cw graph configure --mode overview --apply` |
+| **Unmapped framework entries** | Shows entries with no recorded direct crosswalk to another installed framework. | `cw frameworks --unmapped` |
+| **Explore data: create a query in the current note** | Creates a saved query and embeds its [Bases](/concepts/terminology/) view at the cursor in an open Markdown editor. | None. |
+| **Explore data: embed a saved query in the current note** | Inserts an existing saved query view at the cursor in an open Markdown editor. | None. |
+| **Explore data: browse saved queries** | Opens saved queries with actions to open, embed, or delete them. | None. |
+| **Explore data: save a snapshot of the current query** | Saves the query definition, parameters, and a timestamp from the open query's `index.md`, not a complete copy of its displayed results. | None. |
 
-## Unmapped framework entries
+The create, embed, and snapshot commands use Obsidian's editor callbacks, so open a Markdown editor first. For the snapshot command, open the query's `index.md` under `_crosswalker/queries/`; an ordinary note containing an embed is not enough. These prerequisites come from `src/main.ts`, not an optional setting.
 
-Choose **Crosswalker: Unmapped framework entries** in the command palette, or open it from **Browse saved queries**. This built-in report does not create a note. Choose a framework to see which entries have no recorded direct crosswalk to another installed framework. Incoming and outgoing mappings both count; parent links, evidence and negated assertions do not. Hubs and facets are labeled. A missing counterpart is not counted as a match.
+### Unmapped framework entries
 
-The command line runs the same [anti-join query](/crosswalker/concepts/query-primitives/): `bun run cw -- frameworks --unmapped --vault <folder>`. Add `--framework <prefix>` to limit the output or `--json` for structured results. An incomplete read is not reported as zero coverage.
+This built-in report does not create a note. Choose a framework to see entries without a direct crosswalk to another installed framework. Incoming and outgoing mappings both count; parent links, evidence, and negated assertions do not. Hubs and facets are labeled. A missing counterpart is not counted as a match.
 
-## Maintenance
+The command line runs the same [anti-join query](/concepts/query-primitives/): `bun run cw -- frameworks --unmapped --vault <folder>`. Add `--framework <prefix>` to limit the output or `--json` for structured results. An incomplete read is not reported as zero coverage.
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Maintenance: update saved queries to the current layout** | Moves older saved queries into the current folder layout. |
-| **Crosswalker: Maintenance: refresh saved query views** | Rebuilds saved query views from their current definitions. |
-| **Crosswalker: Maintenance: record selected housekeeping changes as baseline** | Records selected non-substantive control changes as the comparison baseline. |
-| **Crosswalker: Maintenance: reset search data** | Clears derived search data so Crosswalker can rebuild it. |
-| **Crosswalker: Maintenance: clear all import drafts** | Deletes every saved import draft. |
-| **Crosswalker: Maintenance: remove expired import drafts** | Deletes drafts older than the configured retention period. |
+## Link evidence and report coverage
 
-## Developer tools
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Evidence: link evidence to a control** | Opens a guided form to link an evidence document to a control, initially offering the open control note. | None. |
+| **Evidence: create coverage report** | Refreshes coverage data, writes a report note, and opens it. | None. |
 
-These support testing and troubleshooting rather than the normal import workflow.
+Choose the destination folders under [Advanced settings](/reference/settings/#advanced). Evidence linked to one control does not automatically demonstrate coverage of every control mapped to it; each requirement still needs its own review.
 
-| Command | Description |
-|---|---|
-| **Crosswalker: Developer tools: import bundled test data** | Imports bundled mapping data for end-to-end testing. |
-| **Crosswalker: Developer tools: delete a test import** | Deletes generated test imports while protecting curated data. |
-| **Crosswalker: Developer tools: run a performance check** | Runs the built-in performance check and copies its summary. |
-| **Crosswalker: Developer tools: open troubleshooting log** | Opens the troubleshooting log when logging is enabled. |
-| **Crosswalker: Developer tools: copy troubleshooting log to clipboard** | Copies a redacted portion of the troubleshooting log. |
-| **Crosswalker: Developer tools: copy troubleshooting details to clipboard** | Copies a redacted diagnostic summary. |
-| **Crosswalker: Developer tools: clear troubleshooting log** | Clears the troubleshooting log. |
+## Export data
 
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Import and export: export folder as a crosswalk mapping file** | Exports mapping notes in a chosen folder to a crosswalk TSV file, after the opt-in below is enabled. | `cw export --folder <folder> --format sssom --out <file>` |
+| **Import and export: export folder as a typed mapping table** | Exports typed relationship notes beneath a chosen folder to a typed mapping table. | `cw export --folder <folder> --format strm --out <file>` |
+| **Import and export: export folder as CSV** | Exports imported framework notes beneath a chosen folder to CSV. | `cw export --folder <folder> --format csv --out <file>` |
+| **Import and export: export a control mapping collection** | Exports a mapping release to an OSCAL control mapping collection (OSCAL is NIST's machine-readable format for security controls) after you choose its bindings JSON file. | `cw export --folder <folder> --format oscal --bindings <vault-file> --out <file>` |
+
+**Hidden by default:** turn on **Settings → Crosswalker → Advanced → Exports → Crosswalk mapping file export** to show the crosswalk export command. With the setting off, direct invocation is refused too (source: `src/main.ts`, `enableSssomExport` check; default: `src/settings/settings-data.ts`). The command line route `cw export --format sssom` is available regardless of that setting (source: `cli/crosswalker.ts`, `commandExport`). Mapping import and the other export commands do not depend on it.
+
+The folder picker supports the vault root. CSV and crosswalk exports use `<folder>.export.csv` and `<folder>.export.tsv`, or `vault.export.csv` and `vault.export.tsv` at the root, and overwrite existing output. Typed-table output uses `<folder>.export.typed-mappings.tsv` or `vault.export.typed-mappings.tsv`, and asks before replacing existing output. Empty CSV and mapping-table exports write no export file. Control mapping collection output uses `<folder>.export.oscal.json` or `vault.export.oscal.json`, and refuses an existing destination (source: `src/main.ts` and `src/export/run-folder-typed-table-export.ts`).
+
+## Audit runs and packages
+
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Browse run history** | Opens recorded runs for inspection and export, with Git summary actions when enabled. | `cw runs list`, `cw runs show <id>`, `cw runs export <id>`, `cw runs commit-message <id>` |
+| **Inspect and verify package** | Opens a package archive for inspection, verification, manifest export, and certification-draft actions. The `fre-902-13` verb drafts a certification under US Federal Rule of Evidence 902(13) for a person to review and sign. | `cw package inspect <archive>`, `cw package verify <archive>`, `cw package export-manifest <archive>`, `cw package fre-902-13 <archive>` |
+| **Create package or audit snapshot** | Opens the form to create a package archive or audit snapshot, with optional signing. | `cw package create`, `cw package sign <archive>` |
+
+These commands are always registered. **Enable Git commit summaries** controls Git summary actions inside run history. Package signing controls require **Enable package signing** and **Signing key source → Per-operation key input (never saved)**; the package commands themselves remain available for unsigned work. See [Audit and attestation settings](/reference/settings/#audit-and-attestation). Unsigned run history is a record of activity, not authenticated audit evidence.
+
+## Maintain imports, queries, and search data
+
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Finish interrupted mapping conversions** | Resumes mapping-set storage conversions left unfinished by an interruption. | None. |
+| **Maintenance: update saved queries to the current layout** | Moves older saved query definitions into the current folder layout. | None. |
+| **Maintenance: refresh saved query views** | Rebuilds saved query views from their current definitions. | None. |
+| **Maintenance: record selected housekeeping changes as baseline** | Records selected non-substantive control changes as the comparison baseline without changing reviewer facts. | None. |
+| **Maintenance: reset search data** | Clears derived search data so Crosswalker can rebuild it from notes. | None. |
+| **Maintenance: clear all import drafts** | Deletes every saved import draft. | None. |
+| **Maintenance: remove expired import drafts** | Deletes drafts older than the retention period in settings. | None. |
+
+## Developer tools and troubleshooting
+
+These commands support testing and troubleshooting rather than the normal import workflow. They are registered in production too; they are not hidden by a developer-mode setting (source: `src/main.ts`).
+
+| Command | What it does | `cw` equivalent |
+|---|---|---|
+| **Developer tools: import bundled test data** | Imports a selected bundled crosswalk fixture as a new mapping set. | None. |
+| **Developer tools: delete a test import** | Deletes selected generated test imports while protecting curated data. | None. |
+| **Developer tools: run a performance check** | Runs the built-in performance check and offers its summary for copying. | None. |
+| **Developer tools: open troubleshooting log** | Opens an existing troubleshooting log, or explains how to enable logging if no file exists. | None. |
+| **Developer tools: copy troubleshooting log to clipboard** | Copies an export of the troubleshooting log with likely tokens redacted. | None. |
+| **Developer tools: copy troubleshooting details to clipboard** | Copies redacted diagnostics, including recent events even when file logging is off. | None. |
+| **Copy redacted log slice for bug report** | Copies a recent log slice with paths, personal identifiers, and secrets scrubbed. | None. |
+| **Developer tools: clear troubleshooting log** | Clears the troubleshooting log file. | None. |
+
+Logging commands remain in the palette when **Write a debug log** is off, although opening or exporting a file needs an existing log. The settings page hides its **View log file** button when file logging is off, not the palette command. Configure logging under [Diagnostics](/reference/settings/#diagnostics).
 
 ## Build a vault from a stack file
 
-**Stack build last verified:** 2026-12-10 against `spec/stack.schema.json`, `tools/lib/stack-file.ts`, `tools/lib/stack-build.ts`, `src/import/stack/stack-browser-build.ts`, `src/import/stack/stack-note-text.ts`, and the CLI and UI parity tests (`tests/cli/stack-ui-parity.test.ts`).
-
-A **stack file** lists the work needed to build a vault: which [import recipes](/crosswalker/concepts/etl-and-import/) to run, which relationships and example notes to include, and which saved queries to open. The [public demo stack](https://github.com/cybersader/Crosswalker/blob/main/stacks/public-grc-demo.stack.json) is a working example. Get its [pinned public sources](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources) first, then run:
+A **stack file** lists the work needed to build a vault: which [import recipes](/concepts/etl-and-import/) to run, which relationships and example notes to include, and which saved queries to open. The [public demo stack](https://github.com/cybersader/Crosswalker/blob/main/stacks/public-grc-demo.stack.json) is a working example. Get its [pinned public sources](/reference/framework-data-sources/#public-demo-crosswalk-sources) first, then run:
 
 ```sh
 bun run cw -- stack build --file stacks/public-grc-demo.stack.json --vault ../grc-demo
@@ -109,6 +146,13 @@ The step kinds below come from [`spec/stack.schema.json`](https://github.com/cyb
 
 Submit a public stack by adding `stacks/<slug>.stack.json` in a pull request. Never commit licensed framework content. For a private stack (`public: false`), name the file in the stack and have each person supply their own licensed copy. `public: true` checks source paths and generated folder names for restricted content; it does not replace checking the source license yourself.
 
-In **Set up a framework stack**, choose **Open build file**, then **Preview build**. Choose the vault folder containing `Frameworks` and the repository folder for other inputs, or choose or drop a file on its named row. Two inputs with the same filename stay separate. Optional terms files can be left out; the license note then links to the publisher’s terms.
+In **Set up a framework stack**, choose **Open build file**, then **Preview build**. Choose the vault folder containing `Frameworks` and the repository folder for other inputs, or choose or drop a file on its named row. Two inputs with the same filename stay separate. Optional terms files can be left out; the license note then links to the publisher's terms.
 
-**Build and download** produces a zip to extract into a new folder, emitting byte-identical files to `cw stack build` for the supported step kinds (`note`, `set-fields`, `license`, `query`, `start-here`, and `graph`). The active vault and its graph settings are never targets. If the preview marks a step **command line only** (`import`, `derived-mappings`, or `report`), run the whole file with `cw stack build` instead; full [UI and CLI parity](/crosswalker/reference/ui-cli-parity/) for those three step kinds remains open.
+**Build and download** produces a zip to extract into a new folder. For the supported step kinds (`note`, `set-fields`, `license`, `query`, `start-here`, and `graph`), its files match the command line build's bytes. The active vault and its graph settings are never targets. If the preview marks a step **command line only** (`import`, `derived-mappings`, or `report`), run the whole file with `cw stack build` instead; full [UI and CLI parity](/reference/ui-cli-parity/) for those step kinds remains open (source: `src/import/stack/stack-browser-build.ts`, `tools/parity/capabilities.ts`).
+
+## Related
+
+- [Settings reference](/reference/settings/): defaults, command visibility, and diagnostics.
+- [UI and command line parity](/reference/ui-cli-parity/): exact capability routes and tracked gaps.
+- [Import wizard](/features/import-wizard/): the guided import workflow.
+- [Framework data sources](/reference/framework-data-sources/): publisher downloads and import instructions.

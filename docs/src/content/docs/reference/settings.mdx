@@ -1,162 +1,209 @@
 ---
 title: Settings reference
-description: Every Crosswalker setting, organized the way the settings tab now presents them — a launchpad, navigable section cards, and a live preview next to each control.
+description: Every settings section and control, with shipped defaults, conditions, and limitations.
 tags: [import-config, obsidian, settings]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Open **Settings → Crosswalker** for import actions and section cards. Open a card to see its controls and previews; **All sections** returns to the overview. This page follows the same section order and uses the controls' exact labels.
 
-Settings (2026-07-11 redesign) open on a **hub**, not a wall of fields. A start-here launchpad sits at the top, followed by a grid of section cards — each card shows a one-line glimpse of its current values, and opening a card shows the full controls plus a live preview built from your actual settings (a folder tree, a sample frontmatter block, a path chip). All copy uses plain language instead of internal terminology, per the project's [README / user-facing surfaces convention](/crosswalker/agent-context/vision/).
+**Status last verified:** 2026-12-12 — verified against `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `src/import/import-wizard.ts`, `src/import/import-preset-guide.ts`, and `src/import/recipe-registry.ts`.
 
-This page lists every setting by section, in the same order they appear in the hub.
-
-**Status last verified:** 2026-10-03 — the Fast query index row re-checked against `src/settings/settings-tab.ts` and the real-Obsidian run of `tests/e2e/tier2-vfs-probe.spec.ts`. Earlier: 2026-09-14 — verified against `src/settings/settings-tab.ts` (stack confirmation row added 2026-09-28) and `src/import/import-preset-guide.ts`
+Defaults below come from `DEFAULT_SETTINGS` (source: `src/settings/settings-data.ts`); labels, choices, ranges, and conditional controls come from `src/settings/settings-tab.ts`. **Action** means a button row, not a saved preference. A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; [frontmatter](/concepts/terminology/) is the properties block at the top of a note. Imports can override defaults where the wizard offers a choice.
 
 ## Launchpad
 
-Three first-class actions above the section grid, not buried in a card:
+These are actions above the section cards, not preferences.
 
 | Action | What it does |
 |---|---|
-| **Import structured data** | Opens the [import wizard](/crosswalker/features/import-wizard/) |
-| **Manage saved configs** | Opens the [config browser](/crosswalker/features/config-system/) |
-| **Resume a draft** | Only shown when draft auto-save is on ([Drafts](#drafts)); opens the wizard's Step 1 draft picker |
+| **Import structured data** | Opens the [import wizard](/features/import-wizard/). |
+| **Set up a framework stack** | Opens guided setup for a group of frameworks and mappings. |
+| **Import a stack** | Opens a stack composition from a file. |
+| **Find sources in this vault** | Scans for recognizable framework source files already in the vault. |
+| **Manage saved configs** | Opens the [saved configuration browser](/features/config-system/). |
+| **Resume a draft** | Opens the wizard's draft picker; shown only when **Auto-save import drafts** is on. |
 
-Below the actions sits **Browse built-in import presets**, a collapsible list of the 12 presets (source: `src/import/recipe-registry.ts`) Crosswalker recognizes on sight. Each entry gives the preset's name, one line on what it produces, a link to the publisher's download page, and a "How to import it" link into the [framework data sources guide](/crosswalker/reference/framework-data-sources/). Some entries add a short note, for example that the publisher asks you to register before downloading. The same guide appears on the workspace tab's launchpad and at the top of Step 1 of the [import wizard](/crosswalker/features/import-wizard/), so it is there wherever you start an import.
+**Browse built-in import presets** expands publisher download links and import instructions. Its displayed count is calculated from `presetGuideEntries()` in `src/import/import-preset-guide.ts`, which selects entries from `RECIPE_REGISTRY` in `src/import/recipe-registry.ts`; this page does not maintain a separate number. See [framework data sources](/reference/framework-data-sources/) for the same download guidance. Installed stacks appear below the launchpad before the section cards.
 
 ## Output
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 |---|---|---|
-| Default output folder | `Ontologies` | Where new imports are created. Each import can override this in the wizard. Autocompletes against your vault's folders. |
+| Default output folder | `Ontologies` | Sets the starting destination for new imports, which each import can override. |
 
-**Live preview**: a folder tree showing where a note would land under the current path.
+The folder field suggests existing vault folders, and a tree preview shows where an import would land.
 
 ## Naming
 
-| Setting | Default | Options |
+| Setting | Default | What it does |
 |---|---|---|
-| Property key style | Snake case | As is, Lowercase, Snake case, Camel case, Kebab case |
-| Nested properties | Keep flat | Keep flat, Nest by dots, Group by prefix — how a dotted column name like `source.id` becomes frontmatter |
+| Property key style | Snake case | Previews column-name formatting using **As is**, **Lowercase**, **Snake case**, **Camel case**, or **Kebab case**. |
+| Nested properties | Keep flat | Previews dotted names such as `source.id` using **Keep flat**, **Nest by dots**, or **Group by prefix**. |
 
-**Live preview**: a sample property key and a sample frontmatter block reflecting the current choices.
+These preferences save and update the settings previews, but the current importer does not read them. Choose the desired output in the wizard or recipe rather than relying on these defaults (source: `src/settings/settings-tab.ts`; references to `defaultKeyNamingStyle` and `defaultFrontmatterStyle` across `src/`).
 
 ## Cell values
 
-| Setting | Default | Options |
+| Setting | Default | What it does |
 |---|---|---|
-| Multiple values in one cell | Keep as a list | Keep as a list, Keep as text, Take the first, Take the last, Join with a delimiter |
-| Empty cells | Leave the property out | Leave the property out, Write an empty string, Write null, Use a default value |
+| Multiple values in one cell | Keep as a list | Previews **Keep as a list**, **Keep as text**, **Take the first**, **Take the last**, or **Join with a delimiter** for multi-value cells. |
+| Empty cells | Leave the property out | Previews **Leave the property out**, **Write an empty string**, **Write null**, or **Use a default value** for missing values. |
 
-**Live preview**: sample frontmatter for both settings.
+These preferences save and update the frontmatter previews, but the current importer does not read them. Configure the actual import in the wizard or recipe (source: `src/settings/settings-tab.ts`; references to `defaultArrayHandling` and `defaultEmptyHandling` across `src/`).
 
 ## Links between notes
 
-| Setting | Default | Options |
+| Setting | Default | What it does |
 |---|---|---|
-| Link style | Standard | Simple, Standard, Full (with a predicate), Custom |
-| Link property prefix | `crosswalker` | Used by the Full and Custom link styles to name the link property |
+| Link style | Standard | Previews **Simple**, **Standard**, **Full, with a predicate**, or **Custom** formatting for a crosswalk link. |
+| Link property prefix | `crosswalker` | Names the link property in the full and custom style previews. |
 
-**Live preview**: sample frontmatter showing the resulting link syntax.
+These preferences save and update the preview, but the current importer does not read them (source: `src/settings/settings-tab.ts`; references to `linkSyntaxPreset` and `customLinkNamespace` across `src/`). A [predicate](/concepts/terminology/) names the relationship, such as a broader or narrower match.
+
+## Connections
+
+These are vault-wide defaults for how generated notes connect. Initially, `defaultEnrichment` is empty: no vault override has been saved (source: `src/settings/settings-data.ts`). The controls may look off, but **untouched does not mean imports are forced off**.
+
+The precedence is: a recognized built-in configuration, then a resumed draft or saved mapping, then an explicitly changed vault default here, then the chosen preset, then automatic plugin detection (source: `src/settings/settings-tab.ts`, `renderConnections`). Each import can change connections in the wizard.
+
+| Control | Default | What it does |
+|---|---|---|
+| Link parents and children | Unset, displayed off | Adds a list of direct children to each parent note, alongside the parent link on each child. |
+| Hub notes for shared values | Unset, displayed Off | Chooses **Off**, **Tags only, no hub notes**, or **Hub notes for shared values** to group notes sharing a tag value. |
+| Folder index notes | Unset, displayed off | Creates an index note listing the direct contents of each folder. |
+| Also mark folder notes for Waypoint | Unset, displayed off | Adds a Waypoint marker for tracking later hand-added notes, and appears only when a Waypoint-style plugin is enabled. |
+| Where should a note that is also a parent live? | Unset, neither choice selected | Chooses **Sibling** or **Folder note** placement using side-by-side tree previews. |
+| Reset placement default | Action, shown only after choosing placement | **Use the preset's placement instead** removes the saved vault placement override. |
+
+These controls affect generated notes, not just graph appearance. See [hierarchy primitives](/concepts/hierarchy-primitives/) for the note and folder structures involved.
 
 ## Import behavior
 
-The section that used to be split across "Wizard behavior" now also carries the [shape workbench](/crosswalker/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/) toggle:
-
-| Setting | Default | Description |
+| Setting | Default | What it does |
 |---|---|---|
-| Live mapping workbench | Off (beta) | Replaces the Step 2 column table with the live workbench: a source rail, shape cards, a per-level matrix, and a live vault preview. Off keeps the classic column-mapping table. |
-| Confirm before creating files | On | Show a confirmation step before any notes are written |
-| Show progress notices | On | Pop a notice while parsing and generating |
-| Show column statistics | On | Show unique value counts and detected types in the wizard |
-| Show sample values | On | Show a few real cell values alongside each column |
-| Sample values shown | 3 | How many sample values to show per column (1–10) |
+| Live mapping workbench | Off | Replaces the step 2 column table with a live workbench and vault preview when enabled. |
+| Confirm before creating files | On | Saves a confirmation preference that the current wizard does not read. |
+| Show progress notices | On | Saves a progress-notice preference that the current wizard does not read. |
+| Show column statistics | On | Saves a column-statistics preference that the current wizard does not read. |
+| Show sample values | On | Saves a sample-visibility preference that the current wizard does not read. |
+| Sample values shown | 3 | Saves a sample-count preference from 1 to 10 that the current wizard does not read. |
+
+Only **Live mapping workbench** in this section currently changes the wizard. The other preferences are saved controls with no runtime reader in `src/`; changing them does not disable confirmation, notices, statistics, or samples (source: `src/import/import-wizard.ts`; references to the corresponding fields in `src/settings/settings-data.ts` across `src/`). See the [import wizard](/features/import-wizard/) for the actual guided flow.
 
 ## Suggestions
 
-Saved-config matching — unchanged in behavior from earlier releases, renamed from "Config matching":
-
-| Setting | Default | Description |
+| Setting | Default | What it does |
 |---|---|---|
-| Suggest a saved config | On | When a new file looks like one you've imported before, offer the matching config |
-| Match confidence | 50 | How closely a file must match a saved config before it's suggested (0–100) |
-| Detect data patterns | On | Look at value shapes, like control identifiers, for smarter matching |
-| Offer to save a config | On | After a successful import, ask whether to save the mapping for next time |
+| Suggest a saved config | On | Offers a saved configuration when a new file resembles a previous import. |
+| Match confidence | 50 | Sets the saved-config suggestion threshold from 0 to 100 in increments of 5. |
+| Detect data patterns | On | Saves a pattern-detection preference, but the current matching path does not read it. |
+| Offer to save a config | On | Offers to save the configuration after a successful import. |
+| Skip the recognized-source card on exact matches | Off | Applies an exactly matched built-in recipe and goes directly to review, without the extra recognized-source card. |
+
+**Skipping the card never skips review or creates files automatically.** It requires an exact match and a built-in recipe that has not been superseded by a newer recommendation; a close match, a saved recipe of your own, or a superseded recipe still shows the card (source: `src/import/import-wizard.ts`, `shouldAutoApplyRecognizedMatch` and `validateCurrentStep`). This is separate from **Match confidence**, which controls saved-config suggestions.
 
 ## Drafts
 
-New in the 2026-05-15 draft-sessions work, still current:
-
-| Setting | Default | Description |
+| Setting | Default | What it does |
 |---|---|---|
-| Auto-save import drafts | On | Save wizard progress every few seconds so you can close the modal and resume later |
-| Draft expiry | 30 days | Drafts older than this many days are removed when the wizard opens. `0` keeps them forever. |
-| Maximum drafts | 20 | When there are more drafts than this, the oldest are removed. `0` for no limit. |
+| Auto-save import drafts | On | Saves unfinished wizard progress for later resumption and controls the launchpad's **Resume a draft** button. |
+| Draft expiry | 30 days | Removes older drafts when the wizard opens, with a range of 0 to 90 days and 0 meaning keep forever. |
+| Maximum drafts | 20 | Removes the oldest drafts above the limit, with a range of 0 to 50 and 0 meaning no limit. |
 
-**Live preview**: a path chip showing where drafts are stored in the vault.
+A path preview shows where drafts are stored.
 
 ## Advanced
 
-Collapsed by default — rarely-touched knobs:
+The **Advanced** group is expanded when you open its section page (source: `src/settings/settings-tab.ts`, `renderAdvanced`).
 
-| Setting | Default | Description |
+| Setting | Default | What it does |
 |---|---|---|
-| Stack file confirmation threshold | 1000 | A framework stack import asks for confirmation when its planned new notes and folders plus possible refresh rewrites exceed this number. Set to 0 to always confirm |
-| Streaming threshold | 5 MB | Files larger than this many megabytes are parsed with the streaming reader |
-| Preview row limit | 100 | How many rows the wizard preview loads. Lower is faster on large files. |
-| Fast query index | On | Keeps a background [Tier 2 sqlite-wasm sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) index so large vaults query quickly. Deletable — it rebuilds itself from your notes. A second line reports where the index lives: **Search index: stored on this device**, or **in memory, rebuilt each time Obsidian starts** when on-device storage is unavailable (since 2026-10-03; source: `src/tier2/sidecar.ts` `searchIndexStatusLine`). |
-| Query index file | `.crosswalker.sqlite` | Where the background index is stored, relative to the vault root. Autocompletes against your vault's folders. |
+| Default mapping storage | Notes | Prefills new [mapping sets](/concepts/terminology/#mapping-disambiguation) as **Notes** or **Table**, without converting an existing set on refresh. |
+| Open mapping tables in Crosswalker | On | Claims `.tsv` file opening for mapping review after an Obsidian reload, showing non-mapping TSV files as plain text. |
+| Stack file confirmation threshold | 1000 | Requests confirmation when planned new files and possible rewrites exceed this nonnegative whole number, with 0 meaning always confirm. |
+| Streaming threshold | 5 MB | Stores a size preference from 1 to 50 MB, but the current importer does not read this setting. |
+| Preview row limit | 100 | Stores a preview-size preference from 10 to 500 in increments of 10, but the current wizard does not read this setting. |
+| Fast query index | On | Maintains a rebuildable background search index for fast queries and reports whether it is stored on this device or rebuilt in memory at startup. |
+| Evidence link folder | `Evidence/Junctions` | Sets the destination for links created by the evidence-link command. |
+| Coverage report folder | `Reports` | Sets the destination for generated evidence coverage reports, which are rebuilt on each run. |
+| Query index file | `.crosswalker.sqlite` | Sets the background index file location relative to the vault root. |
 
-**Live preview**: a path chip showing the resolved index file location.
+**Notes or table:** table storage keeps a mapping set in a single spreadsheet-style file rather than individual notes, so it is not visible to Bases, graph view, or backlinks. Turning off **Open mapping tables in Crosswalker** does not remove the **Review a mapping table** command or the Installed stacks route; reload Obsidian for file-explorer behavior to change.
 
-<Aside type="note" title="Removed: custom transforms">
-Earlier releases documented "Custom transforms" and "Custom transforms path" settings here. Both were vestigial — never wired to the wizard or generation engine — and were removed from `CrosswalkerSettings` on 2026-07-11 along with the unused `recipeSchemaStyle` knob. The [transform system](/crosswalker/design/transformation/) remains a roadmapped v0.2 feature; when it ships, it will get its own settings section.
-</Aside>
+**Large-file limitation:** the labels for **Streaming threshold** and **Preview row limit** suggest runtime limits, but only the settings UI reads and writes these values in the shipped source. The wizard calls its parser's size decision without passing the configured threshold, and does not consume the preview limit (source: `src/import/import-wizard.ts`, `doParseSourceFile`; references across `src/`). Do not rely on these controls to cap import memory use. See [ETL and import](/concepts/etl-and-import/) for import behavior and limits.
+
+### Exports
+
+| Setting | Default | What it does |
+|---|---|---|
+| Crosswalk mapping file export | Off | Shows **Import and export: export folder as a crosswalk mapping file** in the command palette when enabled. |
+
+With this off, the command is hidden and direct invocation is refused. Typed-table and CSV exports, mapping import, and `cw export --format sssom` remain available (source: `src/main.ts`, `cli/crosswalker.ts`). See [export commands](/reference/commands/#export-data).
+
+### Audit and attestation
+
+Bound runs write unsigned execution receipts (run records) to `_crosswalker/executions/`. **Unsigned run history is a record of activity and version history, not authenticated audit evidence.** Git commit summaries and Ed25519 package signing, a way to verify who signed an archive and whether it changed, are opt-in (source: `src/settings/settings-tab.ts`, `renderAdvanced`).
+
+| Control | Default | What it does |
+|---|---|---|
+| Enable Git commit summaries | Off | Enables Git summary workflows derived from succeeded run records, without turning unsigned history into authenticated evidence. |
+| Enable package signing | Off | Enables detached signing controls when creating packages or audit snapshots. |
+| Signing key source | Disabled (unsigned run history only) | Chooses between unsigned work and **Per-operation key input (never saved)**. |
+| Run history and packages | Action | Opens **Browse run history**, **Inspect package**, or **Create package**. |
+
+Enabling package signing selects per-operation key input; disabling it resets the key source to disabled. Selecting a key source also updates the signing toggle. Private signing keys are supplied for an operation only and are never saved in vault files, plugin settings, browser storage, or logs. Signing controls require both signing enabled and the per-operation source. Run browsing and unsigned package work remain available regardless. See [audit and package commands](/reference/commands/#audit-runs-and-packages).
 
 ## Diagnostics
 
-Renamed from "Debug"; now a full logging console, not just an on/off switch:
-
-**Diagnostics status last verified:** 2026-11-13 — source review of `src/utils/debug.ts`, `src/graph/connections-query.ts` and `src/graph/connections-modal.ts`, plus headless regression tests in `tests/connections-diagnostics.test.ts`, `tests/debug-diagnostics.test.ts` and `tests/debug-log.test.ts`. Live Obsidian/OpenClast verification remains pending.
-
-Connections read failures reach the existing local developer console and bounded in-memory event buffer even when **Write a debug log** is off (buffer limit source: `src/utils/debug.ts`, `RING_BUFFER_CAP`). Each unexpected readiness, imported-set discovery or canonical-read failure emits one event, with a machine-readable operation and error kind. Known affected paths stay vault-relative and useful locally, with credential patterns scrubbed; arbitrary exception messages, stacks and note contents are not emitted. **Copy diagnostics** keeps the existing filename/path redaction when sharing the buffer. File logging stays opt-in, and logger failures cannot replace the actionable error shown in Connections. Expected indexing and cancellation do not become failed-read events; a discovery failure never silently removes the failed set or returns an empty result. See [readable connections and coverage](/crosswalker/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets).
-
-| Setting | Default | Description |
+| Control | Default | What it does |
 |---|---|---|
-| Write a debug log | Off | Record structured events to a log note in your vault root (`crosswalker-debug.log`). Helpful when reporting an issue. |
-| Verbose logging | Off | Also record trace-level events. Adds a lot of volume — leave off unless chasing a specific issue. |
+| Copy diagnostics | Action | Copies a redacted bug-report bundle with versions, platform, settings counts and shapes, and recent events, even when file logging is off. |
+| Write a debug log | Off | Writes structured events to `crosswalker-debug.log` in the vault root while recent events also remain in memory. |
+| Log level | Standard | Chooses the minimum file-log severity: **Errors only**, **Warnings and errors**, or **Standard**, plus **Verbose** in debug builds only. |
 
-**Live preview**: a path chip showing the log note's location.
+**Log level** is a dropdown, not a separate “Verbose logging” toggle. The **Verbose** option selects trace events, which are stripped from production builds; an existing trace setting is displayed as **Standard** there. Log level affects the file, not the recent-event buffer used by **Copy diagnostics** (source: `src/settings/settings-tab.ts`, `renderDiagnostics`). A path preview shows the log file location.
 
-**Log categories** (collapsed, all on by default — every category is recorded unless you opt one out):
+### Log categories
 
-| Category | Covers |
-|---|---|
-| `wizard` | Import wizard state transitions |
-| `csv-parser` | CSV and TSV parsing |
-| `generation` | Note generation pipeline |
-| `sssom-import` | Mapping file import |
-| `tier2` | Fast query index lifecycle and queries |
-| `config` | Saved config save, load, and match |
-| `view` | Query view rendering |
-| `drafts` | Wizard draft save, resume, and expiry |
-| `lifecycle` | Plugin load and unload |
+Every category toggle defaults to on; an empty `debugLogCategoryFilters` means none is suppressed (source: `src/settings/settings-data.ts`). Expand **Log categories** to change these exact UI labels (source: `src/settings/settings-tab.ts`, `KNOWN_CATEGORIES`).
 
-**Log actions**: Open, Export to clipboard, and Clear buttons — mirrored in the command palette.
+| Category control | Default | What it records |
+|---|---|---|
+| Import wizard | On | Wizard state transitions. |
+| File parsing | On | CSV, XLSX, and JSON parsing. |
+| Note generation | On | Note generation events. |
+| Crosswalk mapping import | On | Crosswalk mapping file imports. |
+| Fast query index | On | Background index lifecycle and queries. |
+| Saved configurations | On | Configuration save, load, and match events. |
+| Query rendering | On | Saved query view rendering. |
+| Drafts | On | Draft save, resume, and expiry events. |
+| Plugin startup and shutdown | On | Plugin load and unload events. |
+
+### Log actions
+
+**Log actions** is an action row, not a saved preference. **View log file** is shown only when **Write a debug log** is on. **Copy redacted log slice**, **Export log to clipboard**, and **Clear** remain available regardless. Their command-palette counterparts are listed under [troubleshooting commands](/reference/commands/#developer-tools-and-troubleshooting).
 
 ## Saved configurations
 
-| Setting | Description |
-|---|---|
-| Your saved configs | Count of saved configurations, with buttons to open the [config browser](/crosswalker/features/config-system/) or import a config from a JSON file |
+| Control | Default | What it does |
+|---|---|---|
+| Your saved configs | Action, no configurations initially | Shows the saved count and offers **Open browser** or **Import from file** for a JSON configuration. |
 
-Full management (search, select, delete, export) lives in the config browser modal, opened from here or the launchpad.
+Full configuration management lives in the [config browser](/features/config-system/), not in the quick list here.
+
+## Import recipes
+
+| Control | Default | What it does |
+|---|---|---|
+| Your recipes | Action, no user-saved recipes initially | Shows saved and built-in recipe counts and opens the recipe library with **Open**. |
+
+The count comes from the library on disk, separately from built-ins, and unreadable recipe files are reported rather than silently omitted (source: `src/settings/settings-tab.ts`, `renderImportRecipes`). Save your own recipes from the import wizard's review step. `cw recipes` lists built-ins only, not the saved library; see [UI and CLI parity](/reference/ui-cli-parity/).
 
 ## Related
 
-- [Import wizard](/crosswalker/features/import-wizard/) — where Import behavior settings take effect
-- [Shape workbench synthesis](/crosswalker/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/) — the design decision behind the Live mapping workbench toggle
-- [Config system](/crosswalker/features/config-system/) — saved-config matching and the config browser
-- [Tier 2 sidecar milestone](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) — what the Fast query index setting controls
-- [Managed / user_preserve](/crosswalker/concepts/terminology/#managed-user-preserve) — the frontmatter-ownership split that Naming and Cell values settings feed into
-- [UI-parity audit](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/) — the "every setting gets a preview" principle in the wider UI-first mandate
+- [Commands](/reference/commands/): every palette command and its prerequisites.
+- [Import wizard](/features/import-wizard/): where import defaults take effect.
+- [Config system](/features/config-system/): saved-config matching and management.
+- [Hierarchy primitives](/concepts/hierarchy-primitives/): folders, notes, tags, and links.
+- [ETL and import](/concepts/etl-and-import/): source parsing and import limits.
+- [UI and CLI parity](/reference/ui-cli-parity/): supported routes and tracked gaps.
