@@ -1,199 +1,121 @@
 ---
-description: Crosswalker testing patterns — Jest unit tests for logic, WebdriverIO + wdio-obsidian-service for E2E plugin behavior, Playwright for docs site, and obsidian-cli for headless scripted operations. Use when writing new tests, deciding which surface fits a behavior, or troubleshooting test infra.
+name: testing-patterns
+description: Choose and write Crosswalker Jest unit, CLI, golden, real-Obsidian WebdriverIO, first-run and docs Playwright tests. Use when testing plugin behavior, taking UI screenshots, or troubleshooting the test harness.
 user_invocable: true
 ---
 
 # Crosswalker testing patterns
 
-Four testing surfaces. Each has a specific shape of behavior it validates well; using the wrong one creates either flaky tests or coverage gaps.
+Choose the surface that can prove the behavior. Root `CLAUDE.md` owns the required gates; `.claude/CLAUDE.md` owns resource discipline. **Never run heavy commands concurrently.** Run one build, test wave or lint at a time, including across workers; do not raise the configured worker caps.
 
-## Trigger phrases
+## Current test surfaces
 
-- "write a test for..."
-- "how should I test this?"
-- "the wdio harness is failing"
-- "screenshot it" / "does it render?" / "what does it look like?" / "visually verify"
-- "can you see it on your end?" / "verify the view/modal/heatmap renders"
-- "/test-pattern"
+Commands run at repository root unless stated otherwise (source: `package.json`).
 
-> **Obsidian UI IS screenshottable here — do not claim otherwise.** Real Obsidian runs via wdio + WSLg. When you need to confirm a view/modal/pivot *renders correctly* (not just that the data is right), take a screenshot yourself — see [Visual verification](#visual-verification-screenshots) below. Never ask the user to eyeball something you can screenshot.
+| Surface | Command | Evidence and source |
+|---|---|---|
+| Jest unit/integration | `bun run test` | Logic under `tests/**/*.test.ts`, including parsers, validation, render determinism and preservation. `jest.config.js` caps `maxWorkers` at **2** |
+| CLI | `bun run test -- --testPathPattern tests/cli/` | Jest tests in `tests/cli/`; temporary vaults and captured command output via `tests/cli/helpers.ts`, not a separate Obsidian automation CLI |
+| Golden contracts | `bun run test:golden` | Consumer contracts, invariants and byte-drift tests; see `tests/golden-drift.test.ts` and `tools/golden/` |
+| Real Obsidian | `bun run e2e:xvfb -- --spec tests/e2e/<feature>.spec.ts` | WebdriverIO with `wdio-obsidian-service`, production plugin installed into an isolated copy of `tests/e2e/seed-vault/` (`wdio.conf.mts`) |
+| Empty-vault first run | `bun run e2e:first-run:xvfb` | `first-run.spec.ts` and `first-run-stack.spec.ts` use `tests/e2e/first-run-vault/` with no notes or Crosswalker `data.json` (`wdio.first-run.conf.mts`) |
+| CI smoke lane | `.github/workflows/plugin-e2e.yml` | Relevant plugin changes run `smoke-ci.spec.ts` and `tier2-vfs-probe.spec.ts` in real Obsidian under Xvfb; not the full suite |
+| Docs | From `docs/`: `bun run test:local` | Playwright against an existing production build. Use `docs-testing` for setup, suites, ports and screenshots |
 
-## The four surfaces
+The normal E2E config **excludes the first-run specs**. Running a seeded suite cannot prove the new-user experience. Keep first-run assertions on the dedicated empty fixture.
 
-| Surface | What it validates | Speed | Fidelity | When to reach for it |
-|---|---|---|---|---|
-| **Jest unit tests** (`tests/*.test.ts`) | Pure logic — parsers, transforms, schema validation, render() determinism | Fast (ms) | Low (mocked) | Default — always start here for any pure-function code |
-| **WebdriverIO + wdio-obsidian-service** (`tests/e2e/*.spec.ts`) | Real plugin behavior in real Obsidian — command registration, modal flows, vault state changes | Slow (seconds per test) | High (real Obsidian) | Every milestone has at least one E2E spec proving "the feature works in Obsidian"; integration smoke tests |
-| **Playwright** (`docs/tests/*.spec.ts`) | Docs site rendering — pages return 200, console-clean, sidebar links resolve, theme classes present | Medium | High (real browser) | Docs-side changes — components, theme, content additions that must render |
-| **obsidian-cli** (planned, not yet wired) | Headless scripted Obsidian operations — "open vault, run command, capture output, exit" | Medium | High (real Obsidian, no UI) | When you want to script a behavior without driving the UI; CI fixture validation |
+A green smoke lane proves only its runtime boundaries. Check `tests/e2e/QUARANTINE.md` for known wider-suite failures; quarantined is not passing. Manual workflow dispatch accepts an existing `tests/e2e/<name>.spec.ts` and uploads screenshots. Follow the owner's hosted-runner cost policy before dispatching CI yourself.
 
-## When to use each
+## Unit, CLI and golden test patterns
 
-### Jest unit (`bun run test`)
+- Mirror the source module with a focused `tests/<module>.test.ts`, or use the existing feature subdirectory. Test pure functions before driving UI.
+- Current examples: `tests/validation.test.ts`, `tests/render.test.ts`, `tests/generate-notes-user-preserve.test.ts` and `tests/cli/reimport-user-fields.test.ts`. These behaviors are implemented, not planned milestones.
+- CLI tests call the project's `runCli` with captured I/O and temporary vaults. Reuse `tests/cli/helpers.ts`; assert output and persisted files, not merely exit status.
+- `bun run golden:regen` intentionally changes committed goldens. Use it only for an intended behavior change, then review the resulting diff; do not regenerate just to hide a failure.
 
-- Parsers (`csv-parser.test.ts`)
-- Settings shapes (`settings-data.test.ts`)
-- Render() determinism (planned, milestone v0.1.2)
-- Frontmatter merge semantics (planned, milestone v0.1.3)
-- Schema validation (planned, milestone v0.1.1)
+## Real-Obsidian harness
 
-Convention: mirror `src/<module>.ts` → `tests/<module>.test.ts`.
+Read `wdio.conf.mts` before changing setup:
 
-### WebdriverIO E2E (`bun run e2e`)
+- Spec discovery is `tests/e2e/**/*.spec.ts`, apart from its explicit first-run exclusions.
+- `maxInstances: 1` keeps one Obsidian instance at a time.
+- The immutable seed is copied into a temporary sandbox; do not assert the full random sandbox name or use the development `test-vault/` as the fixture.
+- `plugins: ['.']` installs the root production distribution, including CSS.
+- `onPrepare` kills only matching orphaned test processes, then builds the plugin with one retry for the known esbuild deadlock signature. It no longer wipes generated files from the development vault.
+- `beforeSuite` disables `settingsPopoutWindow` in the sandbox so Settings remains visible to the driver. Do not move this into `before`: the service installs `executeObsidian` in its own concurrent `before` hook.
+- Downloads are cached in `.obsidian-cache/`; failure screenshots go to `test-results/failure-<timestamp>.png`.
 
-- Smoke: plugin loads + commands registered (`tests/e2e/smoke.spec.ts`)
-- Import wizard flow: open command, select file, configure, generate (planned)
-- Settings UI: open settings, change a value, persist (planned)
-- Re-import idempotency: import twice, no duplicates (planned, milestone v0.1.3)
-- Cross-framework crosswalk linking: import two frameworks, verify wikilinks resolve (planned, milestone v0.1.4)
-
-Convention: `tests/e2e/<feature>.spec.ts`. **Every v0.1 milestone gets at least one E2E spec.**
-
-### Visual verification (screenshots) — `visual-*.spec.ts`
-
-**This is how you confirm something *renders correctly* (a pivot heatmap, a modal, a Bases view, an embed) — by looking at it yourself, not by asking the user.** Real Obsidian runs here on a private Xvfb display.
-
-```bash
-bun run e2e:xvfb -- --spec tests/e2e/visual-<name>.spec.ts
-# → PNGs in test-screenshots/ ; Read them directly to inspect rendering
-```
-
-Use `e2e:xvfb`, not `DISPLAY=:0`. On the desktop session (KDE Wayland + Xwayland) KWin stops delivering frames when the monitors are powered off (`dpms=Off`), so every `saveScreenshot` fails with `Timed out receiving message from renderer`. The private Xvfb display does not depend on monitor power, occlusion, or the owner's desktop, and it keeps test windows off their screen. Verified 2026-09-23.
-
-Spec shape (copy `tests/e2e/visual-control-lens.spec.ts` or `visual-config-browser.spec.ts`):
-
-```typescript
-import { browser } from '@wdio/globals';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
-const OUT = path.resolve('test-screenshots');
-// open a file/leaf, wait for render, capture:
-await browser.executeObsidian(async ({ app }, p) => {
-  const f = app.vault.getAbstractFileByPath(p);
-  await app.workspace.getLeaf(false).openFile(f);   // .base → Bases view; .md → note
-}, 'Control lens/1 - Overlap ... .base');
-await browser.pause(3000);                            // let Bases/the view render
-await browser.saveScreenshot(path.join(OUT, 'name.png'));
-```
-
-Gotchas:
-- Run through `bun run e2e:xvfb` (wraps `xvfb-run` and unsets `WAYLAND_DISPLAY`). `DISPLAY=:0` still works while the monitors are awake but is not reliable for agents.
-- **Do not call `browser.setWindowSize()` / `maximizeWindow()`** — this Electron/CDP rejects `window/rect` (`Browser.getWindowForTarget wasn't found`) and fails the hook. Screenshot at default size.
-- For a Markdown note's embeds (`![[x.base]]`), switch the leaf to preview mode via `leaf.view.setState({...st, mode:'preview'})` before the screenshot.
-- A fast *data-only* sanity check (are the numbers right / are two views different data?) is to compute the grid from `test-vault/_crosswalker/mappings/<pair>/*.md` frontmatter — but that does **not** replace a screenshot for "does it look right."
-
-### Playwright (`cd docs && bun run test:local`)
-
-- Smoke (10 tests): homepage loads, nav, sidebar, search, content pages
-- Deployment (4 tests): HTTP 200, no console errors, no failed assets, meta tags
-
-Convention: `docs/tests/*.spec.ts`. Don't add unless docs UX changes.
-
-### obsidian-cli (planned)
-
-For headless scripted operations where you don't need to drive the UI:
-- CI fixture validation: open test-vault, run "Crosswalker: Start here: import structured data" against a known CSV, dump generated frontmatter to stdout, diff against expected
-- Bulk operations: open multiple vaults, run a command on each, exit
-- Reproducibility checks: assert that running the import command produces byte-identical output across two runs
-
-Setup deferred until first concrete use case (likely CI fixture validation in Wave 2). When activated, will live alongside `bun run e2e` as a parallel testing surface — same plugin, different harness.
-
-## WebdriverIO E2E pattern (live, working)
-
-`wdio.conf.mts` configuration:
-
-- Spec discovery: `tests/e2e/**/*.spec.ts`
-- Vault: `test-vault/` (sandboxed by service — copied to `test-vault-XXXXXX/` per run; don't assert exact name)
-- Plugin: auto-loaded via `plugins: ['.']`
-- Pre-build: `onPrepare` runs `bun run build` before tests
-- Cache: `.obsidian-cache/` (gitignored) — downloaded Obsidian builds
-- Failure screenshots: `test-results/failure-<timestamp>.png` (gitignored)
-
-### Harness hygiene (added 2026-07-11)
-
-`onPrepare` in `wdio.conf.mts` runs three hardening steps before every `bun run e2e`, in order — see `tests/e2e/helpers/{process-hygiene,vault-hygiene}.ts`:
-
-1. **Process hygiene** (`killOrphanedTestProcesses`) — scans `/proc` for obsidian/chromedriver/esbuild processes whose cmdline matches this repo's path AND whose recorded parent PID is no longer alive (reparented to PID 1, or the parent already exited). Logs and kills only those. **Safe on a shared tree with concurrent sibling agents**: a live sibling run's processes always have a live parent (their own wdio/node runner), so this never touches an active run — only genuinely abandoned ones from a prior crash.
-2. **Vault hygiene** (`wipeGeneratedOutput(['GraphTest-*', 'GraphDemo'], vaultDir)`) — deletes Crosswalker-**generated** notes (frontmatter carries `_crosswalker:` with a nested `producer:` key) from matched top-level folders in the SOURCE `test-vault/`, before the service copies it into a sandbox. Never deletes a file lacking that marker, even inside a matched folder — hand-authored content is reported (`skippedNonGenerated`) and left alone. This is what keeps `visual-graph.spec.ts`'s `GraphTest-e2e/` output from re-accumulating the way `Frameworks/` did.
-3. **Build with retry** — runs `bun run build`; if the output matches the esbuild-service deadlock flake signature (`goroutine`/`deadlock` — a Go-runtime panic from esbuild's persistent build service), kills orphaned esbuild processes and retries once before giving up.
-
-**One-shot backlog cleanup** — `bun run e2e:clean` (`scripts/e2e-clean.mjs`) reports (default) or deletes (`--force`) the accumulated generated-note backlog specifically in `test-vault/Frameworks/`, using the same generated-note marker check. Protects the curated/licensed corpus (`_licensed/`, `NIST-mini/`, `PROVENANCE.md`) the same way `scripts/reset-test-vault.mjs` does — deleting that corpus isn't reproducible from a script. **Always dry-run first**; `--force` is a deliberate, human-reviewed step.
-
-**Process discipline for agents** — never start `bun run e2e` in the background and end your turn; orphaned wdio/obsidian pairs are exactly what step 1 above exists to clean up after. If you need the shell free while a long e2e run finishes, background it explicitly (`&`/`run_in_background`) but then actively poll for its exit within the same turn (e.g. `until ! kill -0 $PID; do sleep 3; done`) before reporting results — don't fire-and-forget.
-
-Standard test shape:
+Use existing specs as patterns: `smoke.spec.ts`, `import-flow.spec.ts`, `re-import.spec.ts`, `crosswalks.spec.ts` and `visual-settings.spec.ts`.
 
 ```typescript
 import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 
-describe('feature name', function () {
-  it('does the thing', async () => {
-    const info = await browser.executeObsidian(({ app }) => {
-      // Code runs in Obsidian's renderer process; `app` is the Obsidian app instance
-      return {
-        someState: app.vault.getName(),
-        // ... whatever you need to assert
-      };
-    });
-    expect(info.someState).toBeTruthy();
-  });
-});
-```
-
-**Triggering plugin commands**:
-
-```typescript
+// Runs inside the real Obsidian renderer with its app instance.
+const name = await browser.executeObsidian(({ app }) => app.vault.getName());
+expect(name).toBeTruthy();
 await browser.executeObsidianCommand('crosswalker:import-structured-data');
+await expect(browser.$('.modal-container')).toExist();
 ```
 
-**Asserting on UI elements**:
+For a new feature, assert both the user-visible outcome and resulting vault state. Do not treat opening a modal as proof that generation or persistence worked.
+
+## Visual verification
+
+**Obsidian UI is screenshottable.** Inspect the image yourself before asking the owner to judge rendering. Use the private Xvfb display, not the owner's desktop display; it works even when monitors are off and keeps test windows off their screen.
+
+```bash
+bun run e2e:xvfb -- --spec tests/e2e/visual-control-lens.spec.ts
+```
+
+Visual specs write PNGs to `test-screenshots/`; read the actual image. For UI changes, capture and inspect both light and dark themes as required by `ux-principles`.
+
+Copy `tests/e2e/visual-control-lens.spec.ts` or `visual-config-browser.spec.ts` for capture setup:
 
 ```typescript
-const modal = browser.$('.modal-container');
-await expect(modal).toExist();
+import { browser } from '@wdio/globals';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+mkdirSync('test-screenshots', { recursive: true });
+await browser.executeObsidianCommand('crosswalker:browse-saved-configs');
+await browser.$('.modal-container').waitForDisplayed();
+// Also wait for the specific modal content before capturing it.
+await browser.saveScreenshot(path.resolve('test-screenshots', 'example.png'));
 ```
 
-## Common gotchas
+Gotchas:
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| `Expected: "test-vault"` `Received: "test-vault-skBTQt"` | wdio-obsidian-service sandboxes the vault with random suffix | Match by prefix: `expect(name).toMatch(/^test-vault/)` |
-| `bun run e2e` hangs forever | Obsidian binary download in progress | First run downloads ~150 MB; subsequent runs use cache |
-| `app.plugins.plugins` TypeScript error | Internal Obsidian API not in `@types/obsidian` | Use `// @ts-expect-error` comment; documented in `obsidian-typings` |
-| `bun run e2e` fails with a display error | `DISPLAY` unset in the shell | Use `bun run e2e:xvfb`, which brings its own display. Do NOT conclude "can't run Obsidian here." |
-| `saveScreenshot` fails with `Timed out receiving message from renderer` (even on specs that passed before) | Monitors powered off; KWin stops frame delivery to Xwayland clients | Use `bun run e2e:xvfb`. Confirm with `kscreen-doctor -o` or DRM `dpms` status |
-| `window/rect` / `Browser.getWindowForTarget wasn't found` | `setWindowSize`/`maximizeWindow` unsupported by this Electron/CDP | Remove the resize call; screenshot at default window size |
-| Plugin changes not reflected in test | `onPrepare` ran build before edits | Either re-run `bun run e2e` or save+restart watch with `bun run dev` |
-| `goroutines deadlock` in build output mid-run | Orphaned esbuild-service process from a prior crashed run | `onPrepare`'s build-with-retry (see [Harness hygiene](#harness-hygiene-added-2026-07-11)) auto-detects and retries once; if it still fails, manually check `ps aux \| grep esbuild` for leftovers matching this repo's path |
-| `Frameworks/` graph views look like a point cloud / screenshots degrade over runs | Generated-note backlog from historical runs (3,553 notes found 2026-07-11, 3,534 of which are the intentional curated `_licensed/` corpus — the true accidental backlog was 19 files) | `bun run e2e:clean` (dry-run first) to report + remove; `visual-graph.spec.ts` avoids this entirely by generating into a unique `GraphTest-e2e/` folder that `onPrepare`'s vault hygiene wipes every run |
-| Multiple `wdio run` processes touching the same repo at once (shared-tree, concurrent agents) | Two independent `bun run e2e` invocations racing `onPrepare`'s `bun run build` output | Pre-existing risk, not fully solvable from one agent's surface; the process-hygiene guard is deliberately conservative (only kills processes with a dead parent) so it never kills a live sibling's run — if a run seems stuck, check `ps aux` for a concurrent `wdio run` before assuming your own run hung |
+- Do not call `browser.setWindowSize()` / `maximizeWindow()`: this Electron/CDP combination rejects `window/rect`. Capture at the default window size.
+- For Markdown embeds such as `![[x.base]]`, put the leaf into preview mode before capture.
+- A data-only calculation can prove counts, not appearance. It never substitutes for a screenshot when the question is whether a view renders correctly.
+- Screenshot timeouts on an owner display are not evidence that Obsidian cannot be automated. Use `e2e:xvfb`, which unsets `WAYLAND_DISPLAY` and owns a private display.
 
-## Per-milestone E2E requirement
+## Audit acceptance: receipts and messages, not Git execution
 
-Each v0.1 milestone (v0.1.1 → v0.1-RC) carries an E2E success criterion:
+Use `tests/e2e/visual-audit-trail.spec.ts` for live execution receipt creation, Run History, opt-in settings, package creation and intact versus tampered package inspection. `tests/cli/audit-cli.test.ts` covers the CLI routes, including `cw runs commit-message`; `tests/audit/` covers audit contracts and logic.
 
-| Milestone | E2E spec adds |
+Crosswalker formats a **deterministic Git commit message** from a validated Execution Record. It does **not** run Git or create a commit. Do not assert that generation changes repository history. This boundary is implemented in `src/audit/attestation/git-summary.ts` and recorded in `docs/src/content/docs/reference/roadmap/milestones/v0-1-8-audit-trail.mdx` under the resolved Git-library question. Signing is opt-in; unsigned integrity checks are not authenticated evidence.
+
+## Run discipline and troubleshooting
+
+Run foreground commands when possible. If a test command is backgrounded, keep ownership until its completion notification and report its actual result; in T3, use the native background-wait mechanism. Never fire-and-forget or create polling sleep loops.
+
+| Symptom | Next action |
 |---|---|
-| v0.1.1 (types + AJV) | `validation.spec.ts` — load a malformed recipe, expect AJV error surfaces in user-facing notice |
-| v0.1.2 (render() v1) | `render.spec.ts` — import a recipe with folder+heading mechanisms, assert correct vault structure |
-| v0.1.3 (engine integration) | `re-import.spec.ts` — import twice; verify managed frontmatter overwritten + user_preserve preserved |
-| v0.1.4 (junction notes + crosswalks) | `crosswalks.spec.ts` — import NIST CSF + 800-53; assert junction notes generated; assert STRM predicate enforced |
-| v0.1.5 (Tier 2 sidecar) | `sidecar.spec.ts` — import; verify `.crosswalker.sqlite` exists; delete it; reload vault; verify reprojection |
-| v0.1.6 (Bases query layer) | `bases-queries.spec.ts` — open a generated note; verify embedded query renders |
-| v0.1.7 (exporters) | `export.spec.ts` — generate; export STRM TSV; verify columns; export OSCAL JSON; verify schema |
-| v0.1.8 (audit trail) | `audit.spec.ts` — generate; verify git commit produced; verify signed manifest if signing enabled |
-| v0.1-RC | full smoke against the bundled plugin to confirm community-plugin-submission readiness |
+| Sandbox name differs | Assert stable state or a prefix derived from the configured seed; never hardcode `test-vault` |
+| Display error or renderer screenshot timeout | Use `bun run e2e:xvfb` |
+| First-run specs missing from the run | Use the dedicated first-run script/config; the normal config excludes them deliberately |
+| Plugin changes absent | Rerun after edits so `onPrepare` installs the current build |
+| Esbuild deadlock after the built-in retry | Inspect matching orphaned processes and concurrent runs; do not stash changes to retry |
+| Concurrent WDIO/build processes | Coordinate one run at a time before diagnosing a hang; do not kill a live sibling run |
 
-## Skills cross-references
-
-- `synthesis-log` — when E2E uncovers an architectural decision worth logging
-- `docs-testing` — Playwright docs-site testing
-- `docs-site` — Astro/Starlight authoring (relevant if E2E test breaks because docs structure changed)
+Report the command, selected specs, passed/failed/skipped state, and screenshots inspected. A planned test, an uninspected screenshot or a green narrow smoke run is not evidence that the whole feature passed.
 
 ## Related
 
-- `wdio.conf.mts` — WebDriver config
-- `tests/e2e/smoke.spec.ts` — baseline smoke spec; reference shape for new specs
-- [wdio-obsidian-service docs](https://github.com/jesse-r-s-hines/wdio-obsidian-service)
-- [WebdriverIO docs](https://webdriver.io/)
+- `docs-testing`: documentation browser tests
+- `ux-principles`: user-facing design and theme verification
+- `synthesis-log`: architectural decisions uncovered during testing
+- [wdio-obsidian-service](https://github.com/jesse-r-s-hines/wdio-obsidian-service)
+- [WebdriverIO](https://webdriver.io/)
