@@ -28,18 +28,30 @@ Ontologies/
 Each leaf in the hierarchy becomes a markdown note with:
 
 ### YAML frontmatter
-All frontmatter-mapped columns become properties:
+Columns mapped to frontmatter become properties alongside the [CURIE](/crosswalker/concepts/terminology/#curie) (the concept's stable identifier) and `_crosswalker` [provenance](/crosswalker/development/emit-tier-1/) (where the note came from). For example:
 ```yaml
 ---
+curie: "nist:AC-2"
 control_id: AC-2
 control_name: Account Management
 family: Access Control
 _crosswalker:
-  source: nist-800-53.csv
-  imported: 2026-04-02T12:00:00Z
-  config: my-nist-config
+  spec_version: "https://crosswalker.dev/spec/tier1.schema.json"
+  source_ref:
+    file: nist-800-53.csv
+  produced_at: "2026-12-12T12:00:00Z"
+  import_set:
+    id: iset-a7b2f9
+    scheme: endpoint-v1
+  producer:
+    kind: plugin-engine
+    name: crosswalker-plugin
+    version: "0.1.6"
+  execution_id: exec-a7b2f9c1
 ---
 ```
+
+The optional `execution_id` identifies the run that wrote or last updated the note.
 
 ### Body content
 Body-mapped columns are inserted as markdown text below the frontmatter.
