@@ -161,10 +161,6 @@ export default defineConfig({
           items: [{ autogenerate: { directory: 'concepts', collapsed: true } }],
         },
         {
-          label: 'Design',
-          items: [{ autogenerate: { directory: 'design' } }],
-        },
-        {
           label: 'Agent context & exploration',
           items: [{ autogenerate: { directory: 'agent-context', collapsed: true } }],
         },
