@@ -83,7 +83,24 @@ const REASON_HELP: Record<ExclusionReason, string> = {
 	'subject-changed':
 		'The control changed after this link was approved. Re-review the evidence against the current control text, then re-approve.',
 	stale: 'The evidence has not been reviewed recently enough.',
+	'evidence-missing':
+		'The evidence document this link points at is not in the vault. It may have been deleted, moved or renamed. Restore the document, or edit this link to point at where it is now.',
+	'evidence-outside-vault':
+		'The evidence is a web address, which Crosswalker cannot check. Add a note to the vault that stands for the document, then point this link at that note.',
+	'evidence-unchecked':
+		'Crosswalker could not confirm that the evidence document exists, so this link was not counted. Wait for the vault to finish loading, then run the report again.',
 };
+
+/**
+ * The explanation for one excluded link. For the evidence-document reasons it
+ * also names what the link expected, because "the document is missing" is not
+ * actionable until the reader knows which document.
+ */
+function reasonHelp(item: ExcludedJunction): string {
+	const help = REASON_HELP[item.reason] ?? '';
+	if (!item.evidence_target) return help;
+	return `${help} Expected: \`${cell(item.evidence_target)}\`.`;
+}
 
 /**
  * What to do about each kind of missing baseline. Phrased as the fix, like
@@ -153,6 +170,21 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 	out.push(`# Evidence coverage — ${input.ontologyId}`);
 	out.push('');
+
+	// First thing on the page, above even the disposability note: a report with
+	// unconfirmed links undercounts, and a reader who misses that reads the
+	// shortfall as real gaps.
+	const unconfirmed = excluded.filter((item) => item.reason === 'evidence-unchecked').length;
+	if (unconfirmed > 0) {
+		out.push(
+			'> [!warning] Some evidence could not be checked\n'
+			+ `> Crosswalker could not confirm that the evidence document for ${unconfirmed} link${unconfirmed === 1 ? '' : 's'} exists, `
+			+ `so ${unconfirmed === 1 ? 'that link was' : 'those links were'} not counted. `
+			+ 'The totals below may understate your coverage. Wait for the vault to finish loading, then run the report again. '
+			+ 'See [[#Links that did not count]].',
+		);
+		out.push('');
+	}
 	out.push(
 		'> [!caution] This note is regenerated from scratch every time the report runs. '
 		+ 'Anything written here will be lost. Record findings in a note of your own.',
@@ -346,7 +378,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			out.push('|---|---|---|');
 			for (const item of other.slice(0, limit)) {
 				out.push(
-					`| [[${cell(item.vault_path)}]] | \`${cell(item.reason)}\` | ${REASON_HELP[item.reason] ?? ''} |`,
+					`| [[${cell(item.vault_path)}]] | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
 				);
 			}
 			if (other.length > limit) {
@@ -381,7 +413,7 @@ function renderChangedJunctionTable(rows: ExcludedJunction[], limit: number): st
 	for (const item of rows.slice(0, limit)) {
 		out.push(
 			`| [[${cell(item.vault_path)}]] | \`${cell(item.subject_baseline)}\` `
-			+ `| \`${cell(item.change_kind ?? 'wording')}\` | \`${cell(item.reason)}\` | ${REASON_HELP[item.reason] ?? ''} |`,
+			+ `| \`${cell(item.change_kind ?? 'wording')}\` | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
 		);
 	}
 	if (rows.length > limit) {
