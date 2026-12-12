@@ -1,0 +1,111 @@
+---
+title: Run history and audit packages
+description: Find what an import or export changed, share selected files and run records, and check a package's contents, signature and signer before relying on it.
+tags: [audit, compliance, execution-record, package-manifest]
+---
+
+When an auditor asks which control notes changed in an import, open the run record to see what Crosswalker wrote and whether any checks failed. You can also look up an export and send the reviewer selected files and records in a ZIP. The reviewer can check the files against the inventory and, if you signed it, check the signature against a key they trust.
+
+**Status last verified:** 2026-12-12 against `src/main.ts`, `src/settings/settings-data.ts`, `src/settings/settings-tab.ts`, `src/audit/ui/run-history-modal.ts`, `src/audit/ui/package-inspector-modal.ts`, `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts`, `cli/crosswalker.ts` and `tools/lib/cli-audit.ts`. Screen descriptions come from source strings, not new screenshots.
+
+| What you need | What you get |
+|---|---|
+| What happened during a run? | A run record ([Execution Record](/concepts/terminology/#execution-record)) is a receipt for that run. Crosswalker writes it once at `_crosswalker/executions/<execution-id>.json` in the vault and never edits it. It records input fingerprints, not copies of source files. |
+| What did we send? | A [package](/concepts/terminology/#package) is a ZIP of the files you choose, such as notes and run records. Its [Package Manifest](/concepts/terminology/#package-manifest) is an inventory listing each selected file's path and SHA-256 fingerprint, a value calculated from the file's exact contents. |
+
+## What works by default
+
+Crosswalker records runs against your vault by default. Receipts have no automatic expiry and remain when you delete an [import set](/concepts/terminology/#import-set), the notes owned by an import. If you build a **separate** vault from a [stack file](/concepts/terminology/#stack-file), a plan for building a workspace, the browser offers the receipt as a separate download instead of writing to the active vault. Save it before closing the build window.
+
+You can browse history, make unsigned packages and verify received packages without changing any settings. For optional actions, open **Settings → Crosswalker → Advanced → [Audit and attestation](/reference/settings/#audit-and-attestation)**.
+
+| Setting | Default | When to change it |
+|---|---|---|
+| **Enable Git commit summaries** | Off | To copy a commit message for your version history. |
+| **Enable package signing** | Off | To make signing available when creating a package. This does not sign every package. |
+| **Signing key source** | **Disabled (unsigned run history only)** | Enabling signing selects **Per-operation key input (never saved)**. Disabling it resets the source. |
+
+## Look up a past run
+
+1. Open the [command palette](/reference/commands/#audit-runs-and-packages) and run **Crosswalker: Browse run history**.
+2. Filter by **Operation** and **Status**. The newest completed runs appear first. Each row shows the operation, outcome, run ID and finish time. A `partial` run stopped after leaving changes behind.
+3. Select a run. Check **Inputs** for file fingerprints and **Outputs** for what Crosswalker created, updated, kept or deleted. **Outputs not reached** means the run stopped before the write stage. Check **Validation and diagnostics** for warnings and errors.
+4. Use **Copy JSON** or **Download JSON** for the complete record, including any outputs beyond the on-screen list.
+
+With Git summaries enabled, choose **Copy Git commit summary** for a successful run or **Copy non-succeeded Git summary** for another outcome. The text includes the run ID, status, inputs, output summary and validation results. **Crosswalker never runs Git or makes a commit.** You decide whether to use the message.
+
+## Create a package or audit snapshot
+
+1. Run **Crosswalker: Create package or audit snapshot**. Enter a lowercase **Package ID** such as `access-review`, a **Version** and a **Title**. You can also fill in **Publisher (optional)** and **License (optional)**.
+2. Under **Package kind**, keep **Release** to distribute selected material or choose **Audit snapshot** to capture it as it stands now. Neither choice restores older versions of notes from a run record.
+3. Choose **Add folder** for the files to share. This includes files in subfolders, not just Markdown notes. Under **Execution receipts**, select the relevant records by run ID. You can include folders, receipts or both. For example, select the access control folder and the receipt for the import you just reviewed.
+4. Leave signing off or [sign this package](#optional-signing). Choose **Create and download zip**. The ZIP contains the selected files, `package-manifest.json` and, if signed, `package-manifest.json.sig`, a separate signature file.
+
+The picker shows the 25 most recent receipts (source: `src/audit/ui/package-inspector-modal.ts`). For an older run, use `cw package create` with `--execution <id>` [from the command line](#command-line-equivalents).
+
+Before sharing, inspect the ZIP yourself. Check the full inventory for confidential material, attachments and licensed content you cannot redistribute.
+
+## Inspect and verify a package
+
+1. Run **Crosswalker: Inspect and verify package**. Drop the ZIP into the window or select **Choose zip file**. Verification starts automatically.
+2. For a signed package, supply the sender's public key, the key used to check their signature. Paste it in **Public key (optional)** or select **Choose key file**. Without the matching key, the signature check fails.
+3. Under **Trusted key fingerprints (optional)**, enter the fingerprints your organization trusts, one `sha256-...` value per line. Confirm them independently of the ZIP, for example with your security team. Do not trust a fingerprint just because it appears in the package. Choose **Verify package** after editing the fields.
+
+Read each result under **Verification verdicts** separately:
+
+| Result | What a Yes means |
+|---|---|
+| **Inventory intact** | The listed files are present, their contents match the inventory and there are no unlisted extra files. |
+| **Signature valid** | The supplied public key verifies the signature on the manifest. This checks the inventory document, not the files themselves. |
+| **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature always shows **No (unknown)** for trust. If the key is not on your list, it shows **No (untrusted)**. |
+
+Changing even one byte in a packaged note without updating the manifest fails **Inventory intact** even if the manifest's signature still verifies. **Do not rely on or redistribute a package that fails the inventory check.** Ask the sender for a fresh copy.
+
+Use **Export manifest JSON** or **Copy manifest JSON** to keep the complete inventory, including files beyond the on-screen list.
+
+## Optional signing
+
+An unsigned package lets a reviewer detect a mismatch between files and inventory. It cannot identify the sender or rule out someone replacing both the files and the inventory. Signing ties the inventory to a private key the sender controls.
+
+With signing enabled in settings, turn on **Sign manifest with an ephemeral key** for this package. Under **Per-operation Ed25519 seed**, supply the secret used to create the digital signature. Use **Choose key file** for a 32-byte raw seed or a 64-character hexadecimal seed, or enter the hexadecimal value in the masked field (source: `src/audit/ui/package-inspector-modal.ts`). Keep the private key outside the vault and share only the public key for verification.
+
+Crosswalker uses the private key for that operation only. It clears the input and disposes of the temporary key after signing. It does not save the private key in vault files, settings, browser storage or logs. The original key file stays yours.
+
+## Prepare a certification draft
+
+In the inspector, choose **Export FRE 902(13) Markdown** or **Export FRE 902(13) plain text**. These produce a draft for a qualified person to describe the electronic process under [US Federal Rule of Evidence 902(13)](https://www.law.cornell.edu/rules/fre/rule_902). The inventory must pass and, if signed, the signature must verify. The draft reports signer trust separately, even when trust is unknown.
+
+The draft identifies the manifest by its fingerprint and records the verification results. Crosswalker checks bundled run records against the inventory and flags referenced records that were not supplied. **A qualified person must review, complete and sign the draft**, including the statement about the accuracy of the process. Signing the package does not sign the certification.
+
+## What this does not prove
+
+- A run record is never signed by itself. It is activity history, not authenticated evidence. Crosswalker does not overwrite it, but anyone with access to the vault files could edit or delete it. Including it in a signed package shows only that it had these exact contents when the sender signed.
+- Times in run records and packages come from the clock of the computer that made them. Neither the record nor the signature proves when a run or signing actually happened.
+- A valid signature identifies a signing key, not a person by itself. Even a trusted signature does not establish that the contents are correct or that the sender included everything relevant.
+- An intact package does not establish that a [control](/concepts/terminology/#framework-terms), such as an account management requirement, is satisfied. Review the underlying evidence.
+
+## Command line equivalents
+
+From a repository checkout, use `bun run cw --` in place of `cw`. For `cw runs`, add `--vault <dir>` unless the current directory is the vault. The [command reference](/reference/commands/#audit-runs-and-packages) pairs these actions with the plugin.
+
+**Choose the scope explicitly.** If you omit both `--include` and `--execution`, `cw package create` scans the whole vault for eligible files. Repeat either flag to include more items.
+
+| Command | What it does |
+|---|---|
+| `cw runs list` | List receipts. Filter with `--operation` or `--status`. |
+| `cw runs show <execution-id>` | Show a summary or add `--json` for the complete record. |
+| `cw runs export <execution-id> --out <file>` | Save the receipt as JSON. |
+| `cw runs commit-message <execution-id>` | Print the Git message. If the run did not succeed, add `--allow-non-succeeded`. |
+| `cw package create --vault <dir> --out <zip> --id <pkg-id> --version <ver> --title <title> --include <path> --execution <id>` | Bundle a vault path and receipt. Add `--kind audit-snapshot` for a snapshot or `--sign-key <key-file>` to sign. The key file must be outside the vault; `cw` refuses one inside it. |
+| `cw package inspect <zip>` | Read the inventory without verifying file contents. |
+| `cw package verify <zip>` | Check the package. Supply `--public-key <file>` for signatures and `--trust-fingerprint <sha256-...>` for trust. Read each result, not just the exit code. |
+| `cw package export-manifest <zip> --out <file>` | Save the manifest as JSON. |
+| `cw package sign <zip> --out <signed-zip> --sign-key <key-file>` | Check the inventory and write a signed package using an external private key file. This replaces any previous signature in the output. |
+| `cw package fre-902-13 <zip> --out <file>` | Write a Markdown draft. Use `--format txt` or `--format json` for other formats. The same public key and trust options apply as for verification. |
+
+## Related
+
+- [For GRC teams](/getting-started/grc-teams/)
+- [Commands](/reference/commands/#audit-runs-and-packages) and [settings](/reference/settings/#audit-and-attestation)
+- [Terminology](/concepts/terminology/) and [artifact roles and authority](/concepts/artifact-roles-and-authority/)
+- [Audit trail milestone](/reference/roadmap/milestones/v0-1-8-audit-trail/) and [the decisions on receipts, signing and trust](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/)
