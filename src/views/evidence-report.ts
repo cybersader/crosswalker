@@ -170,6 +170,21 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 	out.push(`# Evidence coverage — ${input.ontologyId}`);
 	out.push('');
+
+	// First thing on the page, above even the disposability note: a report with
+	// unconfirmed links undercounts, and a reader who misses that reads the
+	// shortfall as real gaps.
+	const unconfirmed = excluded.filter((item) => item.reason === 'evidence-unchecked').length;
+	if (unconfirmed > 0) {
+		out.push(
+			'> [!warning] Some evidence could not be checked\n'
+			+ `> Crosswalker could not confirm that the evidence document for ${unconfirmed} link${unconfirmed === 1 ? '' : 's'} exists, `
+			+ `so ${unconfirmed === 1 ? 'that link was' : 'those links were'} not counted. `
+			+ 'The totals below may understate your coverage. Wait for the vault to finish loading, then run the report again. '
+			+ 'See [[#Links that did not count]].',
+		);
+		out.push('');
+	}
 	out.push(
 		'> [!caution] This note is regenerated from scratch every time the report runs. '
 		+ 'Anything written here will be lost. Record findings in a note of your own.',

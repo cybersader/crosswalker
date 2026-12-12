@@ -22,8 +22,9 @@
  *
  * Written against the narrow structural shape both hosts provide: Obsidian's
  * App and the command line's filesystem App (`cli/fs-app.ts`). No `obsidian`
- * import, no `instanceof TFile`: a file is recognised by carrying an
- * `extension`, which folders do not.
+ * import (the disk reader that needs `parseYaml` lives in
+ * `evidence-junction-reader.ts`), no `instanceof TFile`: a file is recognised by carrying an `extension`,
+ * which folders do not.
  */
 
 /** What a host can say about one evidence document. */
@@ -50,10 +51,17 @@ export type EvidenceTarget =
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
-/** Drop a `#heading` or `#^block` suffix and surrounding space. */
+/**
+ * Drop a `|alias`, then a `#heading` or `#^block` suffix, and surrounding
+ * space. The alias goes first: `Policy|Scope #3` names `Policy`, not
+ * `Policy|Scope `. The schema allows an alias on a bare target, and an
+ * unquoted `[[Policy|Alias]]` in YAML reaches the index without its brackets.
+ */
 function withoutSubpath(link: string): string {
-	const hash = link.indexOf('#');
-	return (hash === -1 ? link : link.slice(0, hash)).trim();
+	const pipe = link.indexOf('|');
+	const named = pipe === -1 ? link : link.slice(0, pipe);
+	const hash = named.indexOf('#');
+	return (hash === -1 ? named : named.slice(0, hash)).trim();
 }
 
 /**
@@ -70,8 +78,7 @@ export function parseEvidenceTarget(object: string): EvidenceTarget {
 
 	const wiki = /^!?\[\[([\s\S]*)\]\]$/.exec(raw);
 	if (wiki) {
-		const pipe = wiki[1].indexOf('|');
-		const linkpath = withoutSubpath(pipe === -1 ? wiki[1] : wiki[1].slice(0, pipe));
+		const linkpath = withoutSubpath(wiki[1]);
 		return linkpath ? { kind: 'vault', linkpath } : { kind: 'empty' };
 	}
 
@@ -89,7 +96,10 @@ export function parseEvidenceTarget(object: string): EvidenceTarget {
 
 /** The part of an App this module reads. Every member is optional on purpose. */
 export interface EvidenceHostApp {
-	vault?: { getAbstractFileByPath?: (path: string) => unknown };
+	vault?: {
+		getAbstractFileByPath?: (path: string) => unknown;
+		read?: (file: never) => Promise<string>;
+	};
 	metadataCache?: { getFirstLinkpathDest?: (linkpath: string, sourcePath: string) => unknown };
 	workspace?: { layoutReady?: unknown };
 }
@@ -113,7 +123,12 @@ function isFile(entry: unknown): boolean {
  * resolution, answers `unknown`.
  */
 export function vaultEvidenceResolver(app: EvidenceHostApp): EvidenceDocumentResolver {
-	return (linkpath, junctionPath) => {
+	return (linkpath, junctionPath) => resolveInVault(app, linkpath, junctionPath);
+}
+
+/** The synchronous core of `vaultEvidenceResolver`. May throw. */
+function resolveInVault(app: EvidenceHostApp, linkpath: string, junctionPath: string): EvidenceDocumentState {
+	{
 		if (app.workspace && app.workspace.layoutReady === false) return 'unknown';
 
 		const resolveLink = app.metadataCache?.getFirstLinkpathDest;
@@ -130,5 +145,26 @@ export function vaultEvidenceResolver(app: EvidenceHostApp): EvidenceDocumentRes
 			}
 		}
 		return typeof resolveLink === 'function' ? 'missing' : 'unknown';
-	};
+	}
+}
+
+/**
+ * The answer the link editor gives for the evidence path a person typed, by
+ * the same rules the coverage report uses for the link the editor will write.
+ * The editor writes `[[path|name]]`, so that is what is parsed here.
+ */
+export function evidenceStateForEditor(
+	app: EvidenceHostApp,
+	evidencePath: string,
+	sourcePath: string,
+): EvidenceDocumentState {
+	// Synchronous on purpose: the editor asks this inside its write lock, and
+	// an await there would move every later step of the write.
+	const target = parseEvidenceTarget(`[[${evidencePath}]]`);
+	if (target.kind !== 'vault') return target.kind === 'empty' ? 'missing' : 'unknown';
+	try {
+		return resolveInVault(app, target.linkpath, sourcePath);
+	} catch {
+		return 'unknown';
+	}
 }

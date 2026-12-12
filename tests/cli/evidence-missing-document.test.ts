@@ -90,6 +90,10 @@ describe('evidence documents on the command line host', () => {
 
 	it('writes the same report through the filesystem App as inside Obsidian', async () => {
 		const root = vaultWithFiles(['Policies/MFA policy.pdf']);
+		for (const [note, object] of [['Evidence/here.md', '[[Policies/MFA policy.pdf]]'], ['Evidence/gone.md', '[[Policies/Old MFA.pdf]]']]) {
+			fs.mkdirSync(path.join(root, 'Evidence'), { recursive: true });
+			fs.writeFileSync(path.join(root, note), `---\nkind: junction-note\nobject: "${object}"\n---\n`);
+		}
 		const app = createFsApp(root);
 		const db = await seeded([
 			['Evidence/here.md', '[[Policies/MFA policy.pdf]]'],

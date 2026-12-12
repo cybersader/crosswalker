@@ -117,6 +117,15 @@ function vaultWith(present: string[], options: { layoutReady?: boolean } = {}) {
 }
 
 async function report(db: TestDb, app: ReturnType<typeof vaultWith>): Promise<string> {
+	// Every indexed link note exists on disk with the value the index holds,
+	// unless a test wrote its own. The report re-reads a would-be missing link
+	// from its note before believing the index.
+	const indexed = db.exec({ sql: 'SELECT vault_path, object FROM junction_notes', rowMode: 'array', returnValue: 'resultRows' }) as unknown[][];
+	for (const [path, object] of indexed) {
+		if (!app.files.has(String(path))) {
+			app.files.set(String(path), `---\nkind: junction-note\nobject: ${JSON.stringify(String(object))}\n---\n`);
+		}
+	}
 	const path = await writeEvidenceReport({
 		app: app as any,
 		openTier2: async () => ({ db }),
@@ -176,17 +185,31 @@ describe('every way the evidence end of a link can be written or broken', () => 
 		// Chosen for the totals: NOT counted. Counting would state coverage
 		// nobody confirmed; calling it missing would state an absence nobody
 		// confirmed. It gets its own reason and the same expected path.
+		// One link that can be confirmed, so the report is written at all: a
+		// report where NOTHING could be confirmed is refused (round 1, below).
 		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA policy.pdf]]');
-		const text = await report(db, vaultWith(['Policies/MFA policy.pdf'], { layoutReady: false }));
-		expect(text).toContain('| Fully covered | 0 |');
+		addConcept(db, `${ONTOLOGY}:AC-2`);
+		addLink(db, 'Evidence/ok.md', `${ONTOLOGY}:AC-2`, '[[Policies/Other.pdf]]');
+		const app = vaultWith(['Policies/MFA policy.pdf', 'Policies/Other.pdf']);
+		const resolve = app.metadataCache.getFirstLinkpathDest;
+		app.metadataCache.getFirstLinkpathDest = (linkpath: string) => (linkpath === 'Policies/MFA policy.pdf' ? undefined as any : resolve(linkpath));
+		app.vault.getAbstractFileByPath = ((orig) => (path: string) => (path.startsWith('Policies/MFA') ? (() => { throw new Error('loading'); })() : orig(path)))(app.vault.getAbstractFileByPath);
+		const text = await report(db, app);
+		expect(text).toContain('| Fully covered | 1 |');
 		expect(text).toMatch(/\| \[\[Evidence\/j\.md\]\] \| `evidence-unchecked` \|[^\n]*could not confirm[^\n]*Policies\/MFA policy\.pdf/);
 		expect(text).not.toContain('evidence-missing');
 	});
 
 	it('reads a lookup that throws as unconfirmed, never as missing', async () => {
 		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA policy.pdf]]');
-		const app = vaultWith([]);
-		app.metadataCache.getFirstLinkpathDest = () => { throw new Error('index busy'); };
+		addConcept(db, `${ONTOLOGY}:AC-2`);
+		addLink(db, 'Evidence/ok.md', `${ONTOLOGY}:AC-2`, '[[Policies/Other.pdf]]');
+		const app = vaultWith(['Policies/Other.pdf']);
+		const resolve = app.metadataCache.getFirstLinkpathDest;
+		app.metadataCache.getFirstLinkpathDest = (linkpath: string) => {
+			if (linkpath === 'Policies/MFA policy.pdf') throw new Error('index busy');
+			return resolve(linkpath);
+		};
 		const text = await report(db, app);
 		expect(text).toContain('`evidence-unchecked`');
 		expect(text).not.toContain('evidence-missing');
@@ -349,6 +372,12 @@ describe('round 1: the index has not caught up with an edited link', () => {
 		addConcept(db, `${ONTOLOGY}:AC-2`);
 		addLink(db, 'Evidence/ok.md', `${ONTOLOGY}:AC-2`, '[[Policies/Other.pdf]]');
 		const app = vaultWith(['Policies/Other.pdf']);
+		app.files.set('Evidence/j.md', '');
+		const read = app.vault.read;
+		app.vault.read = async (f: { path: string }) => {
+			if (f.path === 'Evidence/j.md') throw new Error('locked by another program');
+			return read(f);
+		};
 		const text = await report(db, app);
 		expect(text).toMatch(/\[\[Evidence\/j\.md\]\] \| `evidence-unchecked`/);
 	});

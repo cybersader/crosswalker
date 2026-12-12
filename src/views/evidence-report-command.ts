@@ -23,6 +23,7 @@ import {
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
+import { vaultJunctionObjectReader } from '../tier2/evidence-junction-reader';
 import { readProjectionStatus } from '../tier2/projector';
 import { asTier2Db, type Tier2DbLike } from '../tier2/db';
 import { readNoteFrontmatterState } from '../export/vault-reader';
@@ -138,7 +139,21 @@ export async function writeEvidenceReport(
 	// The evidence end of every link is checked against the vault first, and the
 	// same answer is handed to every query, so a link whose document is missing
 	// or unconfirmed is out of the percentages AND listed with its reason.
-	const documents = await checkEvidenceDocuments(db, vaultEvidenceResolver(deps.app));
+	const documents = await checkEvidenceDocuments(
+		db,
+		vaultEvidenceResolver(deps.app),
+		vaultJunctionObjectReader(deps.app),
+	);
+	// A check that could confirm nothing would print every control as a gap.
+	// That reads as a real compliance finding, so it is refused before anything
+	// is written, and the previous report stays as it was.
+	const unconfirmed = [...documents.setAside.values()].filter((l) => l.reason === 'evidence-unchecked').length;
+	if (documents.lookedUp > 0 && unconfirmed >= documents.lookedUp) {
+		throw new Error(
+			'Crosswalker could not confirm that any evidence document exists, so nothing was written and the previous report was kept. '
+			+ 'Wait for the vault to finish loading, then run the report again.',
+		);
+	}
 	const excluded = await diagnoseExcludedJunctions(db, documents);
 
 	const markdown = renderEvidenceReport({

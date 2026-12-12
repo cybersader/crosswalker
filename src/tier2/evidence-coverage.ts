@@ -90,6 +90,7 @@
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
 import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
+import type { JunctionObjectReader } from './evidence-junction-reader';
 
 /** The one predicate that constitutes a claim of evidence coverage. */
 export const CANONICAL_EVIDENCE_PREDICATE = 'has_evidence';
@@ -204,6 +205,12 @@ export interface SetAsideEvidenceLink {
  */
 export interface EvidenceDocumentCheck {
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
+	/**
+	 * Links whose document was looked up in the vault (web addresses and empty
+	 * values are not). When every one of them came back `evidence-unchecked`,
+	 * the check learned nothing, and a report built on it would show only gaps.
+	 */
+	readonly lookedUp: number;
 }
 
 /** JSON array of set-aside paths, bound as `$set_aside`. Empty when unchecked. */
@@ -564,12 +571,17 @@ export async function diagnoseExcludedJunctions(
  *     with its own reason. The sanctioned shape for outside evidence is a note
  *     in the vault that stands for it.
  *
+ * `readObject`, when given, re-reads a would-be `missing` link's note from
+ * disk; a different value there is judged instead, and an unreadable note
+ * makes the answer `unknown`.
+ *
  * Run this BEFORE the other queries, against the same index, and pass the
  * result to each of them.
  */
 export async function checkEvidenceDocuments(
 	dbLike: Tier2DbLike,
 	resolve: EvidenceDocumentResolver,
+	readObject?: JunctionObjectReader,
 ): Promise<EvidenceDocumentCheck> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
@@ -588,31 +600,65 @@ export async function checkEvidenceDocuments(
 	});
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
+	let lookedUp = 0;
 	for (const r of rows) {
 		const vaultPath = String(r[0]);
 		const object = typeof r[1] === 'string' ? r[1] : '';
-		const target = parseEvidenceTarget(object);
-		if (target.kind === 'external') {
-			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-outside-vault', target: target.location });
-			continue;
+		let verdict = await judgeEvidenceObject(object, vaultPath, resolve);
+		if (verdict.lookedUp) lookedUp += 1;
+
+		// Cache lag is not absence. The index copy of `object` can trail the note
+		// (a rename that rewrote the link, not yet re-indexed), so a `missing`
+		// answer is confirmed against the note on disk before it is believed.
+		// Asked only for would-be `missing` links, so the cost stays small.
+		if (verdict.entry?.reason === 'evidence-missing' && readObject) {
+			let onDisk: string | null;
+			try {
+				onDisk = await readObject(vaultPath);
+			} catch {
+				onDisk = null;
+			}
+			if (onDisk === null) {
+				verdict = { lookedUp: true, entry: { ...verdict.entry, reason: 'evidence-unchecked' } };
+			} else if (onDisk !== object) {
+				verdict = await judgeEvidenceObject(onDisk, vaultPath, resolve);
+			}
 		}
-		if (target.kind === 'empty') {
-			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-missing', target: object.trim() });
-			continue;
-		}
-		let state: Awaited<ReturnType<EvidenceDocumentResolver>>;
-		try {
-			state = await resolve(target.linkpath, vaultPath);
-		} catch {
-			state = 'unknown';
-		}
-		if (state === 'missing') {
-			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-missing', target: target.linkpath });
-		} else if (state !== 'present') {
-			setAside.set(vaultPath, { vault_path: vaultPath, reason: 'evidence-unchecked', target: target.linkpath });
-		}
+		if (verdict.entry) setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
 	}
-	return { setAside };
+	return { setAside, lookedUp };
+}
+
+/**
+ * The one place web-address evidence is decided (owner ruling pending,
+ * 2026-12-12). Today: set aside, not counted. To count it instead, return
+ * null here and list it in the report as not checked; nothing else in the
+ * coverage rules refers to web addresses.
+ */
+function webAddressEvidence(location: string): Omit<SetAsideEvidenceLink, 'vault_path'> | null {
+	return { reason: 'evidence-outside-vault', target: location };
+}
+
+/** One link's evidence value, judged. `entry` is null when it counts. */
+async function judgeEvidenceObject(
+	object: string,
+	vaultPath: string,
+	resolve: EvidenceDocumentResolver,
+): Promise<{ lookedUp: boolean; entry: Omit<SetAsideEvidenceLink, 'vault_path'> | null }> {
+	const target = parseEvidenceTarget(object);
+	if (target.kind === 'external') return { lookedUp: false, entry: webAddressEvidence(target.location) };
+	if (target.kind === 'empty') return { lookedUp: false, entry: { reason: 'evidence-missing', target: object.trim() } };
+	let state: Awaited<ReturnType<EvidenceDocumentResolver>>;
+	try {
+		state = await resolve(target.linkpath, vaultPath);
+	} catch {
+		state = 'unknown';
+	}
+	if (state === 'present') return { lookedUp: true, entry: null };
+	return {
+		lookedUp: true,
+		entry: { reason: state === 'missing' ? 'evidence-missing' : 'evidence-unchecked', target: target.linkpath },
+	};
 }
 
 /**
