@@ -177,7 +177,7 @@ Provenance records how an item arrived. All record kinds require this **closed**
 | `source_ref` | Yes | Object with at least one property | Any field below suffices, including `version` or `source_hash` alone. |
 | `source_ref.file` | No | String | Names the source file. |
 | `source_ref.url` | No | String, format `uri` | Identifies a remote source. |
-| `source_ref.curie` | No | CURIE | Identifies a source, not just a bare prefix. |
+| `source_ref.curie` | No | CURIE | Use the source ontology prefix with a placeholder local part, such as `nist:_`. Bare `nist` fails the CURIE pattern. The plugin falls back to `unknown:_` when no source fields are available (`src/generation/provenance.ts`). |
 | `source_ref.version` | No | String | States the source version. |
 | `source_ref.source_hash` | No | String | Fingerprints the input bytes by convention; no pattern is enforced. |
 | `produced_at` | Yes | Timestamp | Dates production of this record. |
@@ -228,6 +228,10 @@ An [import set](/concepts/terminology/#import-set) is the collection an import o
 | `outline_identity.id` | Yes | Nonblank string | Preserves the row ID template. |
 | `outline_identity.levels` | Yes | Nonempty array of unique nonblank strings | Preserves the ordered depth columns. |
 | `mapping_form` | No | `notes`, `table` | Pins one note per assertion or one table per set; absent means notes. |
+
+#### Crosswalk assertion identity
+
+For a refresh to recognize a [mapping note](#crosswalk-edge-fields), use the set's CURIE prefix (`sssom` for new sets; legacy sets keep their pinned prefix) and the local part `cw-<subject>-<object>` for `endpoint-v1` or `cwset-<import-set-id>-<subject>-<object>` for `set-qualified-v1`. Derive each token from the full endpoint ID using the set's `derivation`: `filename-stem-v1` replaces runs outside `[A-Za-z0-9_-]` with `-`; `declared-facts-v1` also appends `--` and the first 10 hex digits of the original value's SHA-256 if replacement changed it or the original contained `--`. Neither predicate nor modifier enters the ID, so note storage supports one record per ordered endpoint pair per set (source: `src/generation/crosswalk-identity.ts`, `src/generation/curie.ts`, `src/import/sssom-importer.ts`, `src/generation/generation-engine.ts`).
 
 <span id="4-recipe-schema-contract-and-importrecipe-specification"></span>
 
@@ -419,6 +423,8 @@ All fields of `target.also_emit` and its `frontmatter` object are optional. The 
 | `frontmatter.user_preserve` | Array of nonempty strings | Protects exact keys or glob patterns from replacement. |
 | `body` | Nonempty array of [body entries](#body-entries) | Writes ordered, managed body content. |
 
+On refresh, the producer clears a declared managed property when an empty source value leaves it unrendered, but never clears a `user_preserve` property (`curie` and `_crosswalker` are always managed; rendered `tags` and `aliases` merge with existing values) (source: `src/generation/frontmatter-merge.ts`).
+
 `src/validation/validator.ts` also checks tag-template syntax. A tag template and a stored Tier 1 tag are different things: validate the resulting tag too.
 
 #### Body entries
@@ -550,7 +556,7 @@ An [Execution Record](/concepts/terminology/#execution-record) is the receipt fo
 | `started_at`, `finished_at` | Both | Timestamps delimiting the run. |
 | `inputs` | Yes | Object array. Each requires `role` (`source`, `recipe`, `stack`, `bindings`, `catalog`, `mappings`, `license`, `other`), nonblank `label` and `sha256` digest. Optional `path`, nonnegative integer `byte_length`, nonblank `media_type` and `selectors`. |
 | `write_policy` | Yes | Object requiring `overwrite_mode` (`skip`, `replace`, `error`) and `target_kind` (`active-vault`, `isolated-zip`, `external-directory`, `stdout`, `none`). Optional `receipt_destination` (`vault-executions`, `separate-file`, `memory`) and `source_copy` (`none`, `retained`). |
-| `outputs` | Yes | `state: not_reached` allows an optional nonblank `reason`; `state: recorded` requires `items` array. Every item requires `path` and `action`. `created`, `updated`, `kept` require `sha256`; `deleted` forbids it. |
+| `outputs` | Yes | `state: not_reached` allows an optional nonblank `reason`; `state: recorded` requires `items` array. Every item requires `path` and `action`. `created`, `updated`, `kept` require `sha256`; `deleted` forbids it. Optional item fields: `previous_sha256` (pre-write digest), `byte_length` (integer ≥ 0), `curie` (CURIE), `kind` (nonblank string). |
 | `validation` | Yes | Object requiring `status` (`passed`, `failed`, `skipped`, `not_reached`) and nonnegative integer `checked_count`, `passed_count`, `failed_count`. Optional `warning_count` (same type) and `schema_ids` (unique URI strings in an array). |
 | `warnings`, `errors` | Both | Diagnostic arrays. Each item requires `code` matching `^[a-zA-Z0-9][a-zA-Z0-9._:-]{1,63}$` and nonblank `message`; may add `path`, integer `row` ≥ 1 and nonblank `stage`. |
 | `parent_execution_id`, `trace_id` | No | Parent execution ID and nonblank string for correlation. |
@@ -593,7 +599,21 @@ A [stack file](/concepts/terminology/#stack-file) is an ordered workspace build 
 | `steps` | Yes | Nonempty array of closed step objects, each with `id` and `kind`. |
 | `guard` | No | Closed object requiring an `emptyOrMarker` path. |
 
-`kind` selects `import`, `derived-mappings`, `note`, `set-fields`, `license`, `query`, `start-here`, `graph` or `report`. For `import`, supply `label`, `source` and `role` (`framework`, `mapping`, `evidence`); optional `headerRow` is an integer **starting at 1**, unlike recipe `header_row`. A `license` step with `style: wrapped-md` additionally requires `name`, `shortName`, `license`. Step-specific extensible payloads include `note.frontmatter`, `set-fields.fields` (nonempty) and `query.params` (source: `spec/stack.schema.json`, `$defs.step` and matching definitions).
+### Stack step fields
+
+Every step requires `kind` (the exact string below) and `id` (the stack ID pattern above). Each step is closed. **Text** and **path** are nonempty strings; plain **string** may be empty. Paths are intended to be slash-separated and relative. `headerRow` starts at 1, unlike recipe `header_row` (source: `spec/stack.schema.json`, `$defs.step`, `id`, `text`, `path` and the definition named by each kind).
+
+| `kind` | Required besides `kind` and `id` | Optional |
+|---|---|---|
+| `import` | `label` (text), `source` (path), `role` (`framework`, `mapping`, `evidence`) | `recipe`, `sheet`, `describe` (text), `headerRow` (integer ≥ 1), `destination` (path), `graphKey` (ID pattern) |
+| `derived-mappings` | `reader` (`ctid-json`, `d3fend-controls`, `d3fend-attack-mitigations`, `olir-workbook`), `label`, `provider`, `from`, `to`, `release` (text), `destination` (path), `inputs` (nonempty map to paths) | `when` (string matching `^adds-pairs-over:[A-Za-z][A-Za-z0-9_-]*$`) |
+| `note` | `path` (path), `frontmatter` (open object), `body` (string) | None |
+| `set-fields` | `folder` (path), `files` (nonempty path array), `fields` (nonempty open object) | None |
+| `license` | `folder`, `file` (paths), `publisher` (text), `url` (string matching `^https?://[^\s]+$`), `style` (`wrapped-md`, `terms`). For `wrapped-md` also require `name`, `shortName`, `license` (text). | `when` (string matching `^set:[A-Za-z][A-Za-z0-9_-]*$`); for `terms`, `name`, `shortName`, `license` (text) |
+| `query` | `path` (path), `template` (text), `params` (open object) | None |
+| `start-here` | `path` (path), `lines` (nonempty array of strings) | None |
+| `graph` | `path` (path) | None |
+| `report` | None | None |
 
 ## Shape preset
 
@@ -614,11 +634,50 @@ Each destination requires `primitive`: `folder`, `name`, `note`, `tag`, `heading
 
 ## Tier 2 sidecar SQL schema (sqlite-wasm projection)
 
-The [Tier 2 projection](/concepts/terminology/#projection) is a rebuildable SQLite index, not another JSON file to emit. `src/tier2/schema.sql` defines the tables for metadata, ontologies, concepts, mappings, junction notes and closure (precomputed paths), plus the `junction_notes_with_freshness` view. The [system architecture](/concepts/system-architecture/) explains where this index fits.
+The [Tier 2 projection](/concepts/terminology/#projection) is a rebuildable SQLite index, not another JSON file to emit. The [system architecture](/concepts/system-architecture/) explains its role. The stored tables and computed view below exclude the commented-out `concept_embeddings` proposal (source: `src/tier2/schema.sql`).
+
+| Table or view | Columns |
+|---|---|
+| `schema_meta` | `key`, `value` |
+| `ontologies` | `id`, `name`, `version`, `base_path`, `upstream_url`, `recipe_id`, `imported_at`, `control_count` |
+| `concepts` | `ontology_id`, `curie`, `vault_path`, `source_hash`, `import_set_id`, `title`, `review_cid`, `review_wording_cid`, `review_scope_cid`, `review_housekeeping_cid`, `parent_curie`, `status`, `imported_at`, `modified_at` |
+| `mappings` | `import_set_id`, `mapping_set_id`, `subject_id`, `predicate_id`, `predicate_modifier`, `object_id`, `match_type`, `match_confidence`, `mapping_justification`, `mapping_provider`, `mapping_date`, `creator_id`, `review_status`, `source_path`, `source_hash` |
+| `junction_notes` | `vault_path`, `curie`, `subject`, `subject_curie`, `predicate`, `object`, `object_curie`, `coverage`, `reviewer`, `review_date`, `status`, `confidence`, `scope`, `expires_at`, `notes`, `reviewed_against_curie`, `reviewed_against_cid`, `reviewed_wording_cid`, `reviewed_scope_cid`, `reviewed_housekeeping_cid`, `import_set_id`, `source_hash`, `modified_at` |
+| `junction_notes_with_freshness` | All junction columns plus computed `freshness`, `subject_baseline`, and `change_kind` |
+| `closure_cache` | `subject_id`, `predicate_id`, `object_id`, `shortest_depth`, `computed_at` |
+| `closure_cache_state` | `subject_id`, `predicate_id`, `computed_max_depth`, `computed_at` |
+
+### Projection rules
+
+The index reads notes and [mapping tables](/concepts/mapping-sets-and-storage/) (source: `src/tier2/projector.ts`, `src/tier2/schema.sql`).
+
+1. Skip Markdown without a truthy `_crosswalker` or with `kind: mapping-set`. The projector checks selected fields, not full Tier 1 validity. Conversion markers select which mapping representation to read.
+2. Copy `_crosswalker.import_set.id` to `import_set_id` on concepts, mappings and junctions; missing ownership becomes `NULL`.
+3. Read `parent_curie` directly, never from a parent wikilink.
+4. Read `subject_curie` and `object_curie` directly, never from junction link text.
+5. Trim `mapping_set_id`, store absent modifiers as `''` and accept only `NOT` when present. Update each mapping occurrence by unique `source_path` (source: `src/utils/mapping-provenance.ts`, `src/tier2/projector.ts`).
+6. On ontology ID conflict, keep the greater nonempty version under SQLite `BINARY` ordering, including the already stored version. Edge rows supply no version.
+7. Exclude `NOT` from transitive closure (indirect connections) and symmetric or inverse expansion. Direct `crosswalkBetween()` results retain negation (source: `src/tier2/queries.ts`).
+8. Clear both closure tables together after projecting mappings or pruning rows. A failure to clear them is logged, not fatal.
+9. Prune unseen rows only on an explicit, complete `full` pass. Path filters are incompatible with `full`; aborts, errors, unreadable frontmatter or files still awaiting indexing prevent pruning.
+10. Project the reviewed CURIE and fingerprint together or neither. Only complete, valid `review_groups` digest triples are projected (source: `src/generation/hash.ts`, `src/tier2/projector.ts`).
+
+In `junction_notes_with_freshness`, `change_kind` is `NULL` unless the reviewed and current whole-row fingerprints both exist and differ. On change, missing group hashes or a wording difference yield `wording`; otherwise a scope difference yields `scope`; otherwise the result is `housekeeping` (source: `src/tier2/schema.sql`).
 
 ### Schema-version migration
 
 `tier2-sqlite-v6` is the index version, independent of Tier 1 and recipe revisions. On mismatch, `src/tier2/migrations.ts` recreates the index tables. The caller must repopulate them from the canonical records. This is not a migration of the notes themselves. See [reading older data](/development/schema-evolution/#reading-older-data-today).
+
+## Known gaps between descriptions and enforcement
+
+These differences are not portability guarantees. Check the intended values before writing.
+
+- `source_ref` accepts a version or hash alone despite asking for a file, URL or CURIE (source: `spec/tier1.schema.json`, `provenance_block.source_ref`).
+- A tag can pass with a leading slash despite the description forbidding it (source: `spec/tier1.schema.json`, `tag_path`).
+- A whitespace-only outline level passes the recipe but fails the note's identity stamp (source: `spec/recipe.schema.json`, `source.outline.levels`; `spec/tier1.schema.json`, `import_set.outline_identity.levels`).
+- Query concept references allow uppercase prefixes but reject parentheses, so a valid note ID such as `nist:AC-2(1)` fails there (source: `spec/recipe.schema.json`, `ConceptRef`; `spec/tier1.schema.json`, `curie`).
+- A query filter object may be empty or combine several operators at once (source: `spec/recipe.schema.json`, `QueryFilter`).
+- The schema does not limit `header_row` to worksheets or parameter `kind` to `import-set` parameters as described (source: `spec/recipe.schema.json`, `source_join_from.header_row`, `QueryParam.kind`).
 
 ## Contract versions
 

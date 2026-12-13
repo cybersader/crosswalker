@@ -15,6 +15,8 @@ The old `FrameworkConfig` names, `output.base_path` and `stewardship_profile_id`
 
 ## Verification notes from the former reference
 
+**Historical.** Current reference: [contract inventory](/agent-context/v0-1-schema-spec/#contract-inventory).
+
 :::note[Earlier checks by date]
 **Scoped addendum, 2026-09-09**: the runtime-producer status callout in [§ Source-byte digest](#source-byte-digest-what-source_hash-records) only, re-checked against the targeted real-Obsidian acceptance run of `tests/e2e/visual-wizard-formats.spec.ts` and its independent evidence review. **No schema statement, field table, count or `$id` on this page changed**, and no schema file was touched. The 2026-09-07 addendum below and every other section stand exactly as written.
 
@@ -28,6 +30,8 @@ The 2026-08-28 Challenge 43 additions make approved evidence sensitive to source
 :::
 
 ## §1 Original scope
+
+**Historical.** Current reference: [contract inventory](/agent-context/v0-1-schema-spec/#contract-inventory).
 
 The [Foundation phase](/reference/roadmap/) intro states: *"The three interconnected schemas (_crosswalker metadata, ImportRecipe, [StewardshipProfile](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/)) must be designed together: getting any wrong is expensive to fix later."* The [v0.1 stack-pivot](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) makes this concrete by committing to a buildable Tier 1 + Tier 2 sidecar architecture.
 
@@ -83,6 +87,8 @@ Historical decision logs (`zz-log/`) and research deliverables (`zz-research/`) 
 
 ## §2 The schemas at a glance
 
+**Historical.** Current reference: [contract inventory](/agent-context/v0-1-schema-spec/#contract-inventory).
+
 ```
    GOVERNING CONTRACTS AND ADJACENT INTENT
 
@@ -127,6 +133,8 @@ Historical decision logs (`zz-log/`) and research deliverables (`zz-research/`) 
 - ImportRecipe may be bundled, imported, instantiated from a template, or edited through the workbench. Its canonical specification is preserved separately from implementation-only `ImportMapping`, `RecipeDocument`, `SavedConfig`, and draft state.
 
 ## §3 Tier 1 frontmatter contract (canonical Markdown records)
+
+**Historical.** Current reference: [Tier 1 note frontmatter](/agent-context/v0-1-schema-spec/#tier-1-note-frontmatter).
 
 ### Provenance change notes
 
@@ -174,7 +182,7 @@ Because normalization runs first, the digest covers the defaults `normalizeRecip
 
 **No self-field and no stripping.** Digests live on references to *other* documents, so a recipe never carries its own digest: an own-digest property on recipe metadata is rejected by the closed metadata schema. Nothing is excluded before hashing either: an ancestor digest string already present in a recipe is ordinary document content and participates in that recipe's digest, as does any similarly named key inside an opaque block.
 
-**Initial writer.** The existing fork path: when `patchRecipeDocument()` customizes a recognized recipe and writes `metadata.based_on`, it records the digest of the normalized original *before* the descendant's edits (`src/import/recipe-document.ts § patchRecipeDocument`). Fresh documents still get no ancestry, and a no-op patch mints nothing. **The Tier 1 field is now written.** Since the [Run again slice](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/) (2026-10-02), generation stamps `_crosswalker.recipe.recipe_document_digest` on every note whose provenance carries a recipe id. Source retention is still not built.
+**Initial writer.** The existing fork path: when `patchRecipeDocument()` customizes a recognized recipe and writes `metadata.based_on`, it records the digest of the normalized original *before* the descendant's edits (`src/import/recipe-document.ts § patchRecipeDocument`). Fresh documents still get no ancestry, and a no-op patch mints nothing. **Tier 1 writer.** With the [Run again slice](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/) (2026-10-02), generation began stamping `_crosswalker.recipe.recipe_document_digest` on every note whose provenance carries a recipe id. Source retention was not part of that slice.
 
 #### What is pinned to the set, and why
 
@@ -225,6 +233,8 @@ All six 2026-08-21 additions are optional at their containing-record boundary: `
 
 ## §4 Earlier recipe design and dated additions
 
+**Historical.** Current reference: [recipe fields](/agent-context/v0-1-schema-spec/#4-recipe-schema-contract-and-importrecipe-specification).
+
 ImportRecipe is a concrete [Recipe](/concepts/terminology/#recipe) subtype: a portable, machine-evaluable declaration of intended source-to-Tier-1 behavior. It is governed by the Recipe Schema Contract and sits adjacent to generation; it is not embedded inside the Tier 1 Knowledge Set it helps produce.
 
 | Recipe role | Meaning in v0.1 |
@@ -237,7 +247,7 @@ ImportRecipe is a concrete [Recipe](/concepts/terminology/#recipe) subtype: a po
 :::note[Contract snapshot from 2026-08-21]
 The authoritative v0.1 contract is [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json), summarized in the [portable-recipe fidelity synthesis](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/). It uses the settled closed grammar (`folder | file | heading | tag | wikilink`) plus `also_emit`, enrichment, graph edges, and optional query declarations.
 
-The active import workbench now retains the full validated canonical recipe through a lossless `RecipeDocument` boundary. This is **internal/in-memory fidelity**, not yet a durable user recipe library: save/open/export/share UI under `_crosswalker/recipes/import/` remains deferred.
+As of 2026-08-21, the import workbench retained the full validated canonical recipe through a lossless `RecipeDocument` boundary. This was **internal/in-memory fidelity**, not yet a durable user recipe library: save/open/export/share UI under `_crosswalker/recipes/import/` was deferred.
 :::
 
 Current additive fields include:
@@ -254,7 +264,7 @@ Current additive fields include:
 The TypeScript shape and YAML example below predate the May 2026 primitive-grounded recipe decision and are retained as naming/design history. They are **not** the current serialized schema. Read the [Ch 20 synthesis](/agent-context/zz-log/2026-05-03-import-primitive-formal-foundation-synthesis/), [Ch 22 target-structure synthesis](/agent-context/zz-log/2026-05-04-target-structure-synthesis/), and machine-readable schema before implementing against this section.
 :::
 
-An ImportRecipe is a portable, deterministic instruction artifact. Bundled recipes currently drive recognition and generation; persistent user-authored recipe-file lifecycle is the next UI/storage slice.
+An ImportRecipe is a portable, deterministic instruction artifact. In the 2026-08-21 snapshot, bundled recipes drove recognition and generation; persistent user-authored recipe files were planned for a later slice.
 
 ### TypeScript shape
 
@@ -443,15 +453,15 @@ The earlier v1→v2 migration sketch is superseded by the canonical-fidelity bou
 
 The workbench must patch a validated original rather than rebuild a Recipe from SavedConfig or ImportMapping. See the [portable-recipe fidelity synthesis](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/).
 
-### §4.5 Recipe `query:` block (added v0.1.6: SchemaVer 1.1.0; additive)
+### §4.5 Recipe `query:` block (added 2026-05-09, v0.1.6: SchemaVer 1.1.0; additive)
 
-Per [Ch 31 schema design](/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/) + [Ch 36 compositional language stack](/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/), v0.1.6 added an optional `query:` block to the recipe schema. Recipes can now declare WHAT to query (axes, edges, aggregation) without writing SQL: the engine compiles the declared block to SQL recursive CTEs against the Tier 2 sqlite-wasm cache.
+Per [Ch 31 schema design](/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/) + [Ch 36 compositional language stack](/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/), v0.1.6 added an optional `query:` block to the recipe schema. The design let recipes declare what to query (axes, edges, aggregation) without writing SQL. It called for compilation to SQL recursive CTEs against the Tier 2 sqlite-wasm cache.
 
 **Backward compatibility**: existing recipes WITHOUT `query:` continue to validate. The bump is purely additive (SchemaVer ADDITION); SchemaVer URI did NOT bump (`https://crosswalker.dev/spec/recipe.schema.json` stays).
 
 **Eight Layer A query verbs** (per [Ch 29 adversarial validation](/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/)): `filter / traverse / bind / project / aggregate / anti-join / set-op / diff`. Closure folded into parameterized `traverse(depth=*, transitive=true)`. Pivot demoted to Layer B (presentation, not value-producing).
 
-**Six view shapes** (per [Ch 30 view shape taxonomy](/agent-context/zz-research/2026-05-09-challenge-30-view-shape-taxonomy/)): `table / list / pivot / graph / hierarchy / timeline`. v0.1 first-class catalog: Pivot (custom Bases view `crosswalkerPivot`) + Table/List/Cards (Bases-native consumed) + Hierarchy (graduates v0.1.7-v0.1.8). Graph + Timeline schema-declared; renderers ship v0.2+.
+**Six view shapes** (per [Ch 30 view shape taxonomy](/agent-context/zz-research/2026-05-09-challenge-30-view-shape-taxonomy/)): `table / list / pivot / graph / hierarchy / timeline`. The proposed v0.1 catalog: Pivot (custom Bases view `crosswalkerPivot`) + Table/List/Cards (Bases-native consumed) + Hierarchy (planned for v0.1.7-v0.1.8). Graph and timeline were declared in the schema with renderers planned for v0.2 or later.
 
 **Top-level query block shape:**
 
@@ -509,7 +519,7 @@ interface QueryParam {
 
 `import-set` (added 2026-10-27, SchemaVer 1.19.0, additive) lets a shipped query target one imported set the user chooses instead of a demo folder. Its value is the chosen set's minted [import set](/concepts/terminology/) id, and the template filters on `note._crosswalker.import_set.id`, never on a folder path. `kind` says which sets are offered: `framework` (concept notes) or `mapping` (relationship notes: crosswalk edges, junctions, release records). Sets are classified by identity (a producing parent set, or relationship `kind` values on their notes), and a table-form mapping set or a set with no notes is not offered, because a Bases view cannot see it (source: `src/views/import-set-options.ts`). The parameter has no default: one candidate is preselected, otherwise the picker's Apply stays disabled until the user chooses. Templates use `{{#name}}...{{/name}}` and inverted `{{^name}}...{{/name}}` sections, so a saved query whose params lack the set parameter regenerates byte-identically to before.
 
-**Two discriminator styles ship** (per Ch 31a + Ch 31b):
+**Two discriminator styles were defined** (per Ch 31a + Ch 31b):
 
 | Style | Discriminator | Default? | Trade-off |
 |---|---|---|---|
@@ -527,14 +537,14 @@ The original settings selector for query validation was later removed. See [curr
 | `coverage-matrix.json` | pivot | Launch-market NIST CSF × ISO 27001 |
 | `crosswalk-density.json` | table | Aggregates per framework pair |
 | `orphan-controls.json` | list | Demonstrates anti-join verb |
-| `hierarchy-view.json` | hierarchy | Renderer ships v0.1.7-v0.1.8 |
+| `hierarchy-view.json` | hierarchy | Renderer planned for v0.1.7-v0.1.8 |
 | `list-view.json` | list | Minimal Bases-native list |
 
-**Implementing milestone**: [v0.1.6: Bases query layer](/reference/roadmap/milestones/v0-1-6-bases-query-layer/) ships the schema (Phase 1 ✅) + the `crosswalkerPivot` view that consumes pivot-shaped queries (Phase 3) + recipe-picker UX that emits embedded `\`\`\`base` blocks (Phase 4) + opt-in materialization (Phase 5).
+**Implementing milestone**: [v0.1.6: Bases query layer](/reference/roadmap/milestones/v0-1-6-bases-query-layer/) called for the schema (Phase 1 ✅) + the `crosswalkerPivot` view that consumes pivot-shaped queries (Phase 3) + recipe-picker UX that emits embedded `\`\`\`base` blocks (Phase 4) + opt-in materialization (Phase 5).
 
 ### §4.6 Layout-entry `variadic` block (added 2026-07-05: SchemaVer 1.2.0; additive)
 
-A fixed layout lists its folder levels ahead of time: one `layout_entry` per level. Ragged ids carry a **different number of pieces per row** (ATT&CK `T1055` vs `T1055.011`; any parent/child id family), so no fixed list fits every row: the result was a flat dump. A folder `layout_entry` can now carry an optional **`variadic`** block that explodes the entry's rendered scalar *after* templating (templates stay scalar: one value in, one value out) into a **variable number of folder levels**.
+A fixed layout lists its folder levels ahead of time: one `layout_entry` per level. Ragged ids carry a **different number of pieces per row** (ATT&CK `T1055` vs `T1055.011`; any parent/child id family), so no fixed list fits every row: the result was a flat dump. A folder `layout_entry` could then carry an optional **`variadic`** block that explodes the entry's rendered scalar *after* templating (templates stay scalar: one value in, one value out) into a **variable number of folder levels**.
 
 **Backward compatibility**: purely additive (SchemaVer ADDITION). Recipes WITHOUT `variadic` validate and render byte-identically. The spec URI did NOT bump (`https://crosswalker.dev/spec/recipe.schema.json` stays). `variadic` is schema-constrained (layout_entry `allOf` if/then) to `mechanism: "folder"` only: heading/tag variants are deferred.
 
@@ -660,7 +670,7 @@ Closes the [ICSB emitter-controls gap audit](/agent-context/zz-log/2026-07-11-sh
 
 ### §4.10 `source.where` row predicate (added 2026-08-27: SchemaVer 1.9.0; additive)
 
-The first declaration on `source` that shapes the **collection** rather than a value. Per the [Ch 46 transform-shapes framing](/agent-context/zz-log/2026-08-27-transform-shapes-framing-synthesis/): value-shaping (literal keys, per-item mapping, substrings) stays in templates, which already ship it; deciding **which rows exist, and what a row is** extends the source contract instead.
+The first declaration on `source` that shapes the **collection** rather than a value. Per the [Ch 46 transform-shapes framing](/agent-context/zz-log/2026-08-27-transform-shapes-framing-synthesis/): value-shaping (literal keys, per-item mapping, substrings) stays in templates, which already supported it; deciding **which rows exist, and what a row is** extends the source contract instead.
 
 ```json
 {
@@ -774,11 +784,11 @@ Zero matches leaves the alias **absent** rather than empty in both modes, so the
 
 Why a set: mixed-delimiter identifiers (CSF 2.0 `GV.OC-01.01`, CRI Profile ids) carry a hierarchy in one column with more than one separator, and `split(d,n)` can only see one of them. `prefix` is what a cumulative folder path needs: each level's name is the id truncated at that level, delimiters intact, so `GV`, `GV.OC`, `GV.OC-01` nest without a join rule.
 
-Where they are legal: anywhere a template scalar with `split(X,0)` is legal today, which in practice means the structural templates on folder and naming surfaces (layout `folder`/`file`/`tag`/`heading`/`link` templates and `LevelRule`-derived names). They are `$defs/template` filters, so they are not confined to one mechanism; they are simply not list-projection filters like `join` (source: `src/render/template.ts` `FILTERS` and `src/import/mapping/serialize.ts` `buildName`, which emits them for level names). The delimiter set itself comes from the mapping model's `LevelRule.delimiters` (source: `src/import/mapping/types.ts`; the earlier note in this section cites it).
+Where they are legal: anywhere a template scalar with `split(X,0)` was legal on 2026-09-15, which in practice means the structural templates on folder and naming surfaces (layout `folder`/`file`/`tag`/`heading`/`link` templates and `LevelRule`-derived names). They are `$defs/template` filters, so they are not confined to one mechanism; they are simply not list-projection filters like `join` (source: `src/render/template.ts` `FILTERS` and `src/import/mapping/serialize.ts` `buildName`, which emits them for level names). The delimiter set itself comes from the mapping model's `LevelRule.delimiters` (source: `src/import/mapping/types.ts`; the earlier note in this section cites it).
 
 Lexing follows the SchemaVer 1.7.0 rules: the delimiter set is one filter argument, so a set containing `,` `)` `|` or `\` is written `\,` `\)` `\|` `\\`. The index is taken greedily off the decoded argument, so `part(\,;,0)` is a set of `,` and `;` with index 0.
 
-On the mapping side (source: `src/import/mapping/types.ts` `LevelRule`), a level carries `delimiters` (the set) beside the legacy single `delimiter`; a level with only `delimiter` still serializes to `split(d,n)` byte-for-byte, so existing recipe hashes do not move. `naming: 'prefix'` is now meaningful on fixed levels, not only the variadic tail.
+On the mapping side (source: `src/import/mapping/types.ts` `LevelRule`), a level carries `delimiters` (the set) beside the legacy single `delimiter`; a level with only `delimiter` still serializes to `split(d,n)` byte-for-byte, so existing recipe hashes do not move. `naming: 'prefix'` became meaningful on fixed levels, not only the variadic tail.
 
 **Backward compatibility**: purely additive (SchemaVer ADDITION). Recipes without these filters validate, render, and hash unchanged. Spec URI did NOT bump.
 
@@ -793,7 +803,7 @@ Each `target.crosswalks[]` entry has eight fields (source: `spec/recipe.schema.j
 |---|---|
 | `column` | Required non-empty source-column name. |
 | `to_ontology` | Required non-empty CURIE prefix for the target ontology, for example `nist-csf-2`. |
-| `predicate` | One of five allowed values: `is_equivalent_to`, `is_broader_than`, `is_narrower_than`, `is_approximate_to`, or `intersects_with`; default `is_approximate_to`. See [§6](#6-crosswalk-assertion-vocabulary-and-sssom-provenance) for their meanings. |
+| `predicate` | One of five allowed values: `is_equivalent_to`, `is_broader_than`, `is_narrower_than`, `is_approximate_to`, or `intersects_with`; default `is_approximate_to`. See [the current predicates](/agent-context/v0-1-schema-spec/#6-crosswalk-assertion-vocabulary-and-sssom-provenance) for their meanings. |
 | `split` | Cell delimiters; default `[",", "\n", ";"]`. |
 | `drop` | Atoms treated as empty; default `["None", "N/A", "-"]`. |
 | `qualifier` | Either `keep-as-justification` or `strip`; default `keep-as-justification`. |
@@ -808,7 +818,7 @@ This is separate from `target.graph_edges` because the two keys describe differe
 
 A trailing parenthetical qualifier is kept verbatim as `mapping_justification` when `qualifier` is `keep-as-justification`, and is removed when the value is `strip`. Crosswalker does not parse the qualifier for meaning in this contract (source: `deriveCrosswalkEdgeRows()` in `src/generation/crosswalk-edge-pass.ts`).
 
-**CRI worked example.** The `NIST CSF v2 Mapping` column contains CSF identifiers that are byte-identical to CRI's own Profile identifiers. A wikilink would therefore resolve to a CRI note and manufacture a false intra-ontology relation. `recipes/import/cri-profile-v2-2.json` now declares the column as a crosswalk to `nist-csf-2`, uses `is_approximate_to`, and keeps qualifiers such as `(CRI Modified)` as justification. Its effective recipe hash moved because the recipe now produces additional edge notes; that output-changing declaration correctly participates in the hash.
+**CRI worked example.** The `NIST CSF v2 Mapping` column contains CSF identifiers that are byte-identical to CRI's own Profile identifiers. A wikilink would therefore resolve to a CRI note and manufacture a false intra-ontology relation. On 2026-09-21, `recipes/import/cri-profile-v2-2.json` declared the column as a crosswalk to `nist-csf-2`, used `is_approximate_to`, and kept qualifiers such as `(CRI Modified)` as justification. Its effective recipe hash moved because the recipe began producing additional edge notes; that output-changing declaration correctly participates in the hash.
 
 The wizard offers this role through detection kind `crosswalk-column` in `src/import/detection.ts`, then shows a **Crosswalks** card where the user names the framework and chooses the predicate. The framework control lists registry ontologies plus **Other**, and the predicate control exposes the five schema values above (source: `src/import/workbench.ts`). An unnamed target blocks Generate with: `Column "<column>" is marked as a crosswalk but no framework is named. Pick the framework on the Crosswalks card, or turn the card off.` (source: `src/import/recipe-document.ts`).
 
@@ -840,7 +850,7 @@ Nothing reads `source.detect` yet. The wizard's current sheet and header-row sug
 <span id="source-nest"></span>
 ### §4.15 `source.nest[]`: nested record levels (added 2026-09-21, SchemaVer 1.13.0; additive)
 
-Deeper [**reification**](/concepts/terminology/#reification) (plain: making implied source structure into first-class vault objects), and a good user experience for controlling that reification during import, now meet at source depth: a source whose records own lists of sub-records now imports as nested notes, and the wizard is where you decide which levels become notes and how each is named. The gap was a record that owned lists of sub-records but could previously become only one flat collection of rows.
+Deeper [**reification**](/concepts/terminology/#reification) (plain: making implied source structure into first-class vault objects), and a good user experience for controlling that reification during import, met at source depth: records with lists of sub-records could become nested notes, with the choice of levels and names in the wizard. The gap was a record that owned lists of sub-records but could previously become only one flat collection of rows.
 
 Each `source.nest[]` entry has seven fields (source: `spec/recipe.schema.json § $defs/nest_level`):
 
@@ -908,7 +918,7 @@ For group `ac`, control `ac-1`, and part `ac-1_smt`, the three row addresses are
 
 **Hash and source namespace.** `source.nest` participates in `computeRecipeHash()` because it changes which notes exist. Absence stays absent instead of becoming `null`, so every recipe without `nest` keeps its previous canonical input and hash byte for byte (source: `src/generation/hash.ts § recipeHashCanonicalInput`). A source column literally named `_cw` is refused with `Column "_cw" is reserved for nested-record lineage. Rename it in the source and import again.` because `_cw` belongs to the producer contract (source: `src/source/joins.ts § assertNoReservedSourceColumn`).
 
-**Limits.** JSON-field nesting requires an eager source; a streamed source with `nest` is refused with an action to import without streaming (source: `src/source/index.ts`). A join-backed nested import previews the primary row count until generation reads the secondary collection and computes the exact emitted count. Wizard detection stops at four levels, so deeper nesting is outside this build's stated scope. Recursive shapes are walked only to the depth explicitly declared in `source.nest` (source: `src/import/detection.ts`, `src/source/nest.ts`). Folding a nested level into its parent note as sections was deferred here and is now specified in [§4.16](#nest-section).
+**Limits.** JSON-field nesting requires an eager source; a streamed source with `nest` is refused with an action to import without streaming (source: `src/source/index.ts`). A join-backed nested import previews the primary row count until generation reads the secondary collection and computes the exact emitted count. Wizard detection stops at four levels, so deeper nesting is outside this build's stated scope. Recursive shapes are walked only to the depth explicitly declared in `source.nest` (source: `src/import/detection.ts`, `src/source/nest.ts`). Folding a nested level into its parent note as sections was deferred here and later specified in [§4.16](#nest-section).
 
 **Backward compatibility**: purely additive (SchemaVer ADDITION). Recipes without `source.nest` validate, generate, and hash unchanged. Spec URI did NOT bump.
 
@@ -916,7 +926,7 @@ For group `ac`, control `ac-1`, and part `ac-1_smt`, the three row addresses are
 
 ### §4.16 `nest_level.leaf: section` and level-scoped body projections (added 2026-09-22, SchemaVer 1.14.0; additive)
 
-Deeper [reification](/concepts/terminology/#reification), and user control over it during import, now reach inside the note: a nested level's records can become [**sections**](/concepts/terminology/#section-record) (plain: headings with text inside their parent's note) instead of notes of their own or nothing at all. This is **body projection** of a nested level. It is the fourth answer to "where does this level go" (folder, note, left out, section), and it uses the existing `heading` layout mechanism: the closed grammar of five mechanisms is unchanged (source: `spec/recipe.schema.json § $defs/mechanism`).
+Deeper [reification](/concepts/terminology/#reification), and user control over it during import, reached inside the note: a nested level's records could become [**sections**](/concepts/terminology/#section-record) (plain: headings with text inside their parent's note) instead of notes of their own or nothing at all. This is **body projection** of a nested level. It is the fourth answer to "where does this level go" (folder, note, left out, section), and it uses the existing `heading` layout mechanism: the closed grammar of five mechanisms is unchanged (source: `spec/recipe.schema.json § $defs/mechanism`).
 
 **Fields.** Two optional additions, nothing else (source: `spec/recipe.schema.json`):
 
@@ -1073,7 +1083,7 @@ The regex's first capture preserves everything after the first colon, or the who
 
 ### §4.20 Tag template list fan-out and facet membership source (added 2026-11-02; list fan-out SchemaVer 1.21.0, `facet_source` SchemaVer 1.22.0; additive)
 
-A tag template may now hold **one list-valued field** and emits one tag per value (source: `spec/recipe.schema.json` `target.also_emit.tags` description; `src/render/template.ts` `renderTagTemplate`). This is how a technique with several tactics gets one tag per tactic.
+A tag template could then hold **one list-valued field** and emit one tag per value (source: `spec/recipe.schema.json` `target.also_emit.tags` description; `src/render/template.ts` `renderTagTemplate`). This is how a technique with several tactics gets one tag per tactic.
 
 | Rule | Exact behavior |
 |---|---|
@@ -1092,7 +1102,7 @@ A tag template may now hold **one list-valued field** and emits one tag per valu
 
 The linked recommended defaults declare `facet_source: tag_template` (source: `recipes/import/nist-csf-2-linked.json`, `nist-800-53-linked.json`, `mitre-attack-technique-linked.json`, and `mitre-d3fend-linked.json`).
 
-**Backward compatibility:** additive at the schema boundary; the stable schema URI is unchanged. Existing recipes validate unchanged and keep their hash, because neither the field nor a list-valued tag existed before. Two output changes reach existing recipes: a tag repeated across templates is now emitted once, and a tag whose final segment renders empty is no longer emitted. Of the shipped recipes, only `mitre-d3fend` and `mitre-attack-mitigation` produce different tags on re-import.
+**Backward compatibility:** additive at the schema boundary; the stable schema URI is unchanged. Existing recipes validate unchanged and keep their hash, because neither the field nor a list-valued tag existed before. Two output changes reach existing recipes: a tag repeated across templates was emitted once, and a tag whose final segment rendered empty was omitted. Of the shipped recipes, only `mitre-d3fend` and `mitre-attack-mitigation` produce different tags on re-import.
 
 <span id="source-outline"></span>
 
@@ -1119,7 +1129,7 @@ The declaration has two required fields (source: `spec/recipe.schema.json` `sour
 | `levels` | Non-empty, unique column names ordered from shallowest to deepest. These are depth columns, independent of `source.levels` and the target layout |
 | `id` | A template evaluated on the original row. It explicitly declares the row's identity, including a domain-specific or case-sensitive column such as `ID` |
 
-**Stage order and streaming.** Stage `[0]` chooses either `source.nest` or `source.outline`; the schema refuses both together. Outline walks all parsed rows before the `source.where` row predicate, then joins. The source stage retains only the active ancestor stack, bounded by declared depth; a streamed parser remains streamed. Like nested imports, the generation routes currently collect admitted shaped rows for whole-source, zero-write validation before generation. `_cw` enters the key universe before predicate preflight (source: `src/source/index.ts`, `src/source/outline.ts`).
+**Stage order and streaming.** Stage `[0]` chooses either `source.nest` or `source.outline`; the schema refuses both together. Outline walks all parsed rows before the `source.where` row predicate, then joins. The source stage retains only the active ancestor stack, bounded by declared depth; a streamed parser remains streamed. Like nested imports, the generation routes as of 2026-11-02 collected admitted shaped rows for whole-source, zero-write validation before generation. `_cw` enters the key universe before predicate preflight (source: `src/source/index.ts`, `src/source/outline.ts`).
 
 **Lineage.** Each row receives the [nested-record lineage shape](#source-nest): `_cw.level` is the filled column name, `_cw.path` contains ancestor ids followed by self, `_cw.parent` is the immediate ancestor id or empty at the root, and `_cw.ancestors` carries rendered ids by level. As with nest, an unfiltered single-field id template carries that field name; a filtered/composite template carries `id`. Both wizard and `cw` generation use the outline's declared id, never a filename guess. Ownership planning first shapes candidate rows with `candidateSourceRows`, then `candidateRunIdentities` uses that same shared resolver. Before creating folders or notes, both write routes finish the source stage and check all admitted identities for collisions; a bad row anywhere refuses the run with no writes (source: `src/generation/generation-engine.ts` `deriveRowCurieRaw`, `candidateSourceRows`, and `candidateRunIdentities`).
 
@@ -1235,7 +1245,9 @@ The 13-field schema is structurally isomorphic to OSCAL's `by-component` assembl
 
 ## §6 Crosswalk assertion vocabulary and SSSOM provenance
 
-A crosswalk assertion (one stated relationship between two concepts) stores its relationship in `predicate_id` and any explicit negation separately in `predicate_modifier`. The 8 allowed predicates are sourced from `spec/tier1.schema.json § $defs.crosswalk_edge_frontmatter.properties.predicate_id`:
+**Historical.** Current reference: [crosswalk predicates](/agent-context/v0-1-schema-spec/#6-crosswalk-assertion-vocabulary-and-sssom-provenance).
+
+As of 2026-08-28, a crosswalk assertion (one stated relationship between two concepts) stored its relationship in `predicate_id` and any explicit negation separately in `predicate_modifier`. The 8 allowed predicates came from `spec/tier1.schema.json § $defs.crosswalk_edge_frontmatter.properties.predicate_id`:
 
 | `predicate_id` | Plain meaning | Group |
 |---|---|---|
@@ -1258,52 +1270,19 @@ SSSOM (the Simple Standard for Sharing Ontological Mappings) provenance is carri
 
 ## §7 Tier 2 sidecar SQL schema (sqlite-wasm projection)
 
-The Tier 2 sidecar is a **deletable, recoverable projection** of Tier 1 frontmatter into SQLite tables. It exists to enable performant queries (transitive closure, multi-ontology joins, coverage matrices, perspective views) that are awkward over markdown frontmatter.
+**Historical.** Current reference: [Tier 2 columns and projection rules](/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection).
 
-**Recovery property** (load-bearing): if `.crosswalker.sqlite` is missing, corrupted, or stale, the projector rebuilds it from canonical Tier 1 on next vault load. This is what makes Tier 2 risk-free to bundle in v0.1.
-
-:::tip[Substrate choice: verified 2026-08-21]
-v0.1 ships `@sqlite.org/sqlite-wasm` as the embedded query substrate. `sqlite-vec` remains a decoupled optional vector layer and is deferred; the next calendar-anchored packaging revisit is 2026-11-06. See the [Tier 2 substrate synthesis](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) and [WASM-A pivot synthesis](/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/).
-:::
-
-### SQL summary from the former reference
-
-`src/tier2/schema.sql` is the canonical DDL. Tier 2 currently ships as `tier2-sqlite-v6`. The table below cites every stored column by table so additions are reviewable without copying a second SQL source that can drift.
-
-| Table/view | Current columns | Purpose |
-|---|---|---|
-| `schema_meta` | `key`, `value` | Schema and projection metadata |
-| `ontologies` | `id`, `name`, `version`, `base_path`, `upstream_url`, `recipe_id`, `imported_at`, `control_count` | One represented ontology summary |
-| `concepts` | `ontology_id`, `curie`, `vault_path`, `source_hash`, `import_set_id`, `title`, `review_cid`, `review_wording_cid`, `review_scope_cid`, `review_housekeeping_cid`, `parent_curie`, `status`, `imported_at`, `modified_at` | Canonical concept projection with explicit parent identity and current review fingerprints |
-| `mappings` | `import_set_id`, `mapping_set_id`, `subject_id`, `predicate_id`, `predicate_modifier`, `object_id`, `match_type`, `match_confidence`, `mapping_justification`, `mapping_provider`, `mapping_date`, `creator_id`, `review_status`, `source_path`, `source_hash` | One mapping occurrence with release provenance and explicit negation |
-| `junction_notes` | `vault_path`, `curie`, `subject`, `subject_curie`, `predicate`, `object`, `object_curie`, `coverage`, `reviewer`, `review_date`, `status`, `confidence`, `scope`, `expires_at`, `notes`, `reviewed_against_curie`, `reviewed_against_cid`, `reviewed_wording_cid`, `reviewed_scope_cid`, `reviewed_housekeeping_cid`, `import_set_id`, `source_hash`, `modified_at` | Evidence relationship with separate addresses and identities. The subject/whole-row pair projects together; group hashes project only as one complete three-value block (source: `src/tier2/projector.ts § upsertJunctionNote`) |
-| `junction_notes_with_freshness` | All junction columns plus computed `freshness`, `subject_baseline`, and `change_kind` | Review-age and content-drift view. `review_cid` alone gates `subject_baseline = changed`; only then does `change_kind` compare the three group hashes in priority order `wording` > `scope` > `housekeeping`. A changed legacy baseline without complete group hashes defaults conservatively to `wording`, so it cannot enter the housekeeping dismissal path (source: `src/tier2/schema.sql § junction_notes_with_freshness`) |
-| `closure_cache` | `subject_id`, `predicate_id`, `object_id`, `shortest_depth`, `computed_at` | Cached transitive answers |
-| `closure_cache_state` | `subject_id`, `predicate_id`, `computed_max_depth`, `computed_at` | Proof that a closure partition was computed through a depth, including empty results |
-| `concept_embeddings` | Reserved virtual-table shape | Optional future vector projection; not authoritative |
-
-The mapping primary key includes `mapping_set_id`, the subject/predicate/modifier/object assertion, and `source_path`. Separate releases and duplicate source occurrences therefore do not overwrite one another. Endpoint indexes cover mapping subjects/objects and junction `subject_curie`/`object_curie`.
-
-### Projection rules (Tier 1 → Tier 2)
-
-1. Read only notes with valid `_crosswalker` provenance; canonical Markdown remains the authority.
-2. Project `_crosswalker.import_set.id` to nullable `import_set_id` on concepts, mappings, and junction notes. Legacy unstamped records project `NULL`.
-3. Project concept `parent_curie` directly. Never derive it from the `parent` wikilink.
-4. Project junction `subject_curie` and `object_curie` directly. Never derive them from wikilink text.
-5. Normalize mapping-set identifiers and predicate modifiers through the shared provenance helpers, then store each mapping occurrence with its source path.
-6. Reconcile an ontology's displayed version deterministically across projected concepts using binary lexical order, so file traversal order cannot change the result.
-7. Exclude `predicate_modifier = 'NOT'` from effective graph edges, including symmetric and inverse expansion. Direct `crosswalkBetween()` queries retain negated rows and their provenance.
-8. Invalidate mapping-dependent closure rows and depth-coverage state together whenever mappings change.
-9. Prune unseen rows only during a complete `full` projection. Filters, projection errors, or unreadable-but-present frontmatter suppress pruning.
-10. Project `review_groups` only when all three schema-defined hashes are present. Compare them only after the whole-row `review_cid` differs; apply `wording` > `scope` > `housekeeping` so one attestation receives exactly one change kind.
+As of 2026-08-21, v0.1 used `@sqlite.org/sqlite-wasm` as the embedded query substrate. The team deferred `sqlite-vec` and scheduled a packaging review for 2026-11-06. See the [Tier 2 substrate synthesis](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) and [WASM-A pivot synthesis](/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/).
 
 ### Schema-version migration
 
-Tier 2 now ships `tier2-sqlite-v6`. Because Tier 2 is derived, opening any other schema version drops and recreates the sidecar, then reprojects canonical Tier 1 Markdown. v6 adds current and recorded wording/scope/housekeeping hashes and the computed `change_kind`; v5 introduced the whole-row `review_cid` gate and baseline pair. It preserves the v4 ownership projection and the v3 mapping-occurrence, negation, endpoint-identity, and depth-safe closure-cache model.
+The v3 index introduced mapping occurrences, negation, endpoint identity and depth-aware closure caching. The v4 index added ownership; v5 introduced the whole-row `review_cid` check and review baseline pair. The v6 change added current and recorded wording, scope and housekeeping hashes and the computed `change_kind`. See [current migration behavior](/agent-context/v0-1-schema-spec/#schema-version-migration).
 
 ## §8 Cross-schema invariants & constraints
 
-These are the rules the projector and import paths both respect:
+**Historical.** Current reference: [contract boundaries](/agent-context/v0-1-schema-spec/#contract-inventory).
+
+The earlier reference proposed these shared rules for projection and import:
 
 1. **Contracts stay distinct:** the Recipe Schema Contract governs ImportRecipe intent; the Tier 1 Schema Contract governs canonical member records.
 2. **Tier 1 is canonical local managed authority:** every Tier 2 column has a Tier 1 source. No authoritative managed knowledge lives only in Tier 2.
@@ -1318,6 +1297,8 @@ These are the rules the projector and import paths both respect:
 
 ## §9 Build sequence
 
+**Historical.** Current reference: [contract versions](/agent-context/v0-1-schema-spec/#contract-versions).
+
 The original v0.1 implementation plan decomposed the governing contracts and representations in this order:
 
 1. **`_crosswalker` metadata v2**: extend existing `src/generation/generation-engine.ts` to write the v2 fields. Lowest-risk: this is just a frontmatter shape change.
@@ -1325,14 +1306,16 @@ The original v0.1 implementation plan decomposed the governing contracts and rep
 3. **ImportRecipe v2**: refactor `src/types/config.ts` to the v2 shape. Migration script for existing v1 saved configs.
 4. **Tier 2 sidecar SQL projector**: new module in `packages/core/`. Auto-runs on vault load. Lazy closure cache + sqlite-vec embedding integration.
 
-Each step has a corresponding test:
+Each step had a proposed test:
 - Round-trip test: write Tier 1 frontmatter, project to Tier 2 SQL, query, confirm semantic equivalence to source data.
 - Idempotency test: project twice; second projection is a no-op.
 - Recovery test: delete the .sqlite, reload, confirm reprojection produces byte-identical state.
 
 ## §10 Open sub-decisions (deferred from this spec)
 
-Items flagged in [Ch 07's "remaining open sub-decisions"](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and elsewhere that this spec does **not** lock in:
+**Historical.** Current reference: [known gaps](/agent-context/v0-1-schema-spec/#known-gaps-between-descriptions-and-enforcement).
+
+Items flagged in [Ch 07's "remaining open sub-decisions"](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and elsewhere that the original spec did **not** settle:
 
 1. **UUID enterprise resilience scope**: Ch 09 settled UUIDv7 + sha256 + CURIEs; the *enterprise* scope (cross-tenant ID stability) needs a separate design pass.
 2. **Multi-editor conflict resolution**: when two users edit the same junction note simultaneously, what does the merge look like? Out of v0.1 scope; v1.0+ collaboration story.
