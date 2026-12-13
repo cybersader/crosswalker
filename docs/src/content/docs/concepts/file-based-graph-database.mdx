@@ -1,303 +1,64 @@
 ---
-title: File-based graph databases
-description: How markdown vaults function as property graph databases — formal model, trade-offs, and patterns for storing structured relationships in files.
+title: How vault files form a graph
+description: Follow a mapping from its note or table row into Obsidian’s graph, Crosswalker queries and exports, and see why those views can differ.
 sidebar:
   order: 25
 tags: [data-model-graph, data-model-consistency, architecture]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**A line in Obsidian's graph means a file links to another file. A Crosswalker mapping says how the things in those files relate.** A mapping can exist without a visible line, and a line can exist without a mapping.
 
-<Aside type="tip">For the full system architecture (how this layer fits with the import, cache projection, query, export, and audit layers), see the [system architecture page](/crosswalker/concepts/system-architecture/). For the distinction between canonical artifacts, live views, materialized snapshots, serializations, and carriers, see [artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/).</Aside>
+**Status last verified:** 2026-12-13 — verified against `spec/tier1.schema.json`, `src/import/sssom-importer.ts`, `src/mappings/mapping-table.ts`, `src/tier2/projector.ts`, `src/tier2/queries.ts` and `src/export/vault-reader.ts`.
 
-## What kind of database is an Obsidian vault?
+## Follow a mapping through the vault
 
-When Crosswalker generates folders and notes with frontmatter properties and WikiLinks, it's building a **file-based graph database**. Understanding this helps explain both the power and the limitations of the approach.
+A graph consists of nodes (things) and edges (relationships). Suppose a reviewer says control `alpha:A` means the same thing as `beta:B`. Each control is a [concept](/concepts/terminology/#concept), an entry in a catalog. Its [CURIE](/concepts/terminology/#curie) is the compact identifier that stays with it when its file moves.
 
-An Obsidian vault is a hybrid data model combining concepts from three database paradigms: property graphs, document stores, and file-based databases.
+Here are the relationship fields of a [crosswalk-edge note](/concepts/terminology/#crosswalk-edge), a Markdown file for the claim itself. These are example fields, not a complete note (`spec/tier1.schema.json`, `src/import/sssom-importer.ts`).
 
-## Property graph model
-
-A property graph is a directed, labeled multigraph where both nodes and edges can have key-value properties.
-
-**Formal structure:**
-```
-G = (V, E, ρ, λ, σ)
-where:
-  V = set of vertices (nodes)
-  E = set of edges
-  ρ: E → V × V (edge endpoint mapping)
-  λ: V ∪ E → Σ (labeling function)
-  σ: V ∪ E → Properties (property assignment)
-```
-
-**Crosswalker's implementation:**
-- **Nodes (V)**: Markdown files in generated folders (one per imported concept — e.g. a framework control, technique, or safeguard)
-- **Edges (E)**: WikiLinks between notes (crosswalk relationships, hierarchy links)
-- **Properties (σ)**: YAML frontmatter on each file
-- **Labels (λ)**: Folder location + the top-level `kind` frontmatter field (absent = concept note; `junction-note`; `crosswalk-edge`) + `tags` tag paths. Note that `_crosswalker` is the provenance block only — it is `additionalProperties: false` and carries no node-type field, so labels never come from inside it.
-
-<style>{`
-  .fg-graph {
-    position: relative;
-    width: 100%;
-    max-width: 720px;
-    height: 420px;
-    margin: 2rem auto;
-    background: #1e1e2e;
-    border-radius: 12px;
-    border: 1px solid #313244;
-    overflow: hidden;
-    font-family: system-ui, -apple-system, sans-serif;
-  }
-  .fg-graph-title {
-    position: absolute;
-    top: 12px;
-    left: 16px;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    color: #6c7086;
-  }
-  .fg-node {
-    position: absolute;
-    border-radius: 8px;
-    padding: 10px 14px;
-    font-size: 0.78rem;
-    line-height: 1.4;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    transition: transform 0.2s ease;
-    z-index: 2;
-  }
-  .fg-node:hover {
-    transform: scale(1.05);
-  }
-  .fg-node-framework {
-    background: #0d3d33;
-    border: 1.5px solid #00d4aa;
-    color: #a6e3d1;
-  }
-  .fg-node-evidence {
-    background: #2a3525;
-    border: 1.5px solid #98c379;
-    color: #c8dbb5;
-  }
-  .fg-node-name {
-    font-weight: 700;
-    color: #e0e0e0;
-    margin-bottom: 4px;
-  }
-  .fg-node-meta {
-    font-size: 0.65rem;
-    opacity: 0.75;
-    font-family: 'SF Mono', 'Fira Code', monospace;
-  }
-  .fg-edge-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1;
-    pointer-events: none;
-  }
-  .fg-edge-line {
-    stroke: #585b70;
-    stroke-width: 1.5;
-    fill: none;
-  }
-  .fg-edge-line-crosswalk {
-    stroke: #00d4aa;
-    stroke-width: 2;
-    stroke-dasharray: 6 3;
-    fill: none;
-  }
-  .fg-edge-label {
-    font-size: 0.6rem;
-    fill: #a6adc8;
-    font-family: 'SF Mono', 'Fira Code', monospace;
-  }
-  .fg-edge-badge {
-    font-size: 0.55rem;
-    fill: #00d4aa;
-    font-family: 'SF Mono', 'Fira Code', monospace;
-  }
-  .fg-legend {
-    position: absolute;
-    bottom: 10px;
-    right: 14px;
-    display: flex;
-    gap: 14px;
-    font-size: 0.6rem;
-    color: #6c7086;
-    z-index: 2;
-  }
-  .fg-legend-dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    margin-right: 4px;
-    vertical-align: middle;
-  }
-  @media (max-width: 640px) {
-    .fg-graph { height: 520px; max-width: 100%; }
-    .fg-node { font-size: 0.68rem; padding: 8px 10px; }
-    .fg-n1 { top: 40px !important; left: 10px !important; }
-    .fg-n2 { top: 40px !important; left: 55% !important; }
-    .fg-n3 { top: 210px !important; left: 5% !important; }
-    .fg-n4 { top: 210px !important; left: 52% !important; }
-    .fg-n5 { top: 380px !important; left: 25% !important; }
-  }
-`}</style>
-
-<div class="fg-graph" role="img" aria-label="Property graph diagram showing Obsidian notes as nodes connected by labeled, metadata-carrying edges">
-  <div class="fg-graph-title">An Obsidian vault as a property graph</div>
-
-  {/* Edges drawn as SVG */}
-  <svg class="fg-edge-svg" viewBox="0 0 720 420" preserveAspectRatio="xMidYMid meet">
-    {/* AC-2 → MFA-Policy (junction-note fields) */}
-    <line class="fg-edge-line" x1="160" y1="130" x2="240" y2="290" />
-    <text class="fg-edge-label" x="100" y="195">has_evidence</text>
-    <text class="fg-edge-badge" x="100" y="209">coverage: partial</text>
-    <text class="fg-edge-badge" x="100" y="223">status: approved</text>
-
-    {/* MFA-Policy → T1078 (covers) */}
-    <line class="fg-edge-line" x1="320" y1="270" x2="510" y2="130" />
-    <text class="fg-edge-label" x="430" y="195">covers</text>
-
-    {/* AC-2 → T1078 (maps_to — crosswalk) */}
-    <line class="fg-edge-line-crosswalk" x1="200" y1="90" x2="480" y2="90" />
-    <text class="fg-edge-label" x="310" y="80" style={{ fill: '#00d4aa' }}>maps_to</text>
-
-    {/* IR-Plan → AC-2 (references) */}
-    <line class="fg-edge-line" x1="530" y1="290" x2="180" y2="130" />
-    <text class="fg-edge-label" x="370" y="235">references</text>
-
-    {/* MFA-Policy → IG1 (satisfies) */}
-    <line class="fg-edge-line" x1="270" y1="330" x2="370" y2="380" />
-    <text class="fg-edge-label" x="280" y="368">satisfies</text>
-  </svg>
-
-  {/* Nodes */}
-  <div class="fg-node fg-node-framework fg-n1" style={{ top: '55px', left: '60px' }}>
-    <div class="fg-node-name">AC-2.md</div>
-    <div class="fg-node-meta">type: control</div>
-    <div class="fg-node-meta">framework: NIST 800-53</div>
-  </div>
-
-  <div class="fg-node fg-node-framework fg-n2" style={{ top: '55px', left: '430px' }}>
-    <div class="fg-node-name">T1078.md</div>
-    <div class="fg-node-meta">type: technique</div>
-    <div class="fg-node-meta">framework: MITRE ATT&CK</div>
-  </div>
-
-  <div class="fg-node fg-node-evidence fg-n3" style={{ top: '250px', left: '130px' }}>
-    <div class="fg-node-name">MFA-Policy.md</div>
-    <div class="fg-node-meta">type: evidence</div>
-    <div class="fg-node-meta">status: approved</div>
-  </div>
-
-  <div class="fg-node fg-node-evidence fg-n4" style={{ top: '250px', left: '440px' }}>
-    <div class="fg-node-name">IR-Plan.md</div>
-    <div class="fg-node-meta">type: evidence</div>
-    <div class="fg-node-meta">reviewer: Alice</div>
-  </div>
-
-  <div class="fg-node fg-node-framework fg-n5" style={{ top: '355px', left: '320px' }}>
-    <div class="fg-node-name">IG1.md</div>
-    <div class="fg-node-meta">type: safeguard</div>
-    <div class="fg-node-meta">framework: CIS v8</div>
-  </div>
-
-  <div class="fg-legend">
-    <span><span class="fg-legend-dot" style={{ background: '#00d4aa' }}></span> Framework node</span>
-    <span><span class="fg-legend-dot" style={{ background: '#98c379' }}></span> Evidence node</span>
-    <span><span class="fg-legend-dot" style={{ background: '#00d4aa', opacity: 0.5 }}></span> Crosswalk edge</span>
-  </div>
-</div>
-
-## Comparison to established databases
-
-| Concept | Neo4j | MongoDB | Obsidian Vault |
-|---------|-------|---------|----------------|
-| **Node/Document** | Node in node store | BSON document | Markdown file |
-| **Edge/Relationship** | Relationship store | Manual references | WikiLink |
-| **Properties** | Property store | JSON fields | YAML frontmatter |
-| **Collection/Table** | Labels | Collections | Folders |
-| **Primary key** | Internal ID | `_id` field | A path locates a file. Crosswalker identifies a concept by its [CURIE](/concepts/terminology/#curie), a stable ID in frontmatter. |
-| **Foreign key** | Relationship | `$ref` / manual | `[[WikiLink]]` |
-| **Query language** | Cypher | MQL | Bases filters, formulas, and views |
-| **Index** | Native indexes | B-tree indexes | Obsidian cache + folder structure |
-| **Transactions** | ACID transactions | ACID (single doc) | None |
-| **Graph traversal** | Native O(1) | Manual joins | WikiLink following |
-
-## The denormalization tax
-
-**Denormalization** is the deliberate introduction of redundancy into a data model to optimize read performance at the cost of write complexity.
-
-In Crosswalker, the [mapping assertion](/concepts/terminology/#mapping-assertion) is the source of truth: a `crosswalk-edge` note or a mapping table row records the two concept IDs and the relationship between them. A wikilink makes a matching note clickable; Obsidian computes the backlink automatically. The [denormalization tax](/agent-context/data-model-resilience/) is keeping stored links in sync with the records they represent.
-
-## Relationship storage patterns
-
-### Forward and reverse pointers
-
-In graph databases, edges can be traversed in both directions:
-- **Forward pointer**: Source note links to target (`[[AC-2]]`)
-- **Reverse pointer**: Target note's backlinks show incoming references (Obsidian computes this)
-
-### Adjacency lists
-
-Frontmatter arrays function as adjacency lists — each note stores a list of its connections:
 ```yaml
-related_controls:
-  - "[[AC-1]]"
-  - "[[AC-3]]"
-  - "[[AC-5]]"
+kind: crosswalk-edge
+subject_id: alpha:A
+predicate_id: is_equivalent_to
+object_id: beta:B
+subject_note: "[[Alpha/A|A]]"
+object_note: "[[Beta/B|B]]"
 ```
 
-This enables efficient local queries ("what does this control relate to?") without scanning all files.
+- **The claim:** `subject_id` and `object_id` name the [endpoints](/concepts/terminology/#endpoint), the concepts being compared. The [predicate](/concepts/terminology/#stored-predicate) is the verb between them. Together they express a [mapping assertion](/concepts/terminology/#mapping-assertion), not proof that someone approved it.
+- **Navigation:** `subject_note` and `object_note` are optional [wikilinks](https://help.obsidian.md/links), clickable paths to matching notes. In [Obsidian's graph](https://help.obsidian.md/plugins/graph), the mapping note itself can appear between the controls, linked to each. There need not be a direct link from A to B.
 
-### Live views and materialized snapshots
+This distinction matters after a move. A broken wikilink may stop you opening B, but it does not change `object_id`. Conversely, fixing a clickable path does not correct a wrong identifier. See [which link problems Crosswalker detects and how to repair them](/concepts/consistency-models/#link-integrity-problems).
 
-[Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) provides **live views** over the file graph: filters, formulas, grouping, and summaries are evaluated from current vault data when the view loads. They are not materialized views because the result is not persisted.
+## What if the mapping is in a table?
 
-A **materialized snapshot** exists only when Crosswalker writes a query result to a Markdown or other durable output artifact. That snapshot can travel without the query runtime, but it can become stale and must record how and when it was produced.
+A [mapping set](/concepts/terminology/#mapping-set), a collection of claims, can instead use a [mapping table](/concepts/terminology/#mapping-table), a tab-separated file. The [storage decision](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/) keeps large sets from requiring a Markdown file per claim. The trade-off is where you can see the relationship.
 
-## Trade-offs of file-based storage
+| Where you look | Mapping note | Mapping table row |
+| --- | --- | --- |
+| [Obsidian Bases](/concepts/terminology/#bases), the built-in property viewer | Can list the note and its properties. | No individual note to list. |
+| [Backlinks](https://help.obsidian.md/plugins/backlinks) and graph | Resolved wikilinks can point back to the mapping note. | The row does not contribute native note links. |
+| [Tier 2](/concepts/terminology/#tier-2), the rebuildable query index | The source is the note path. | The source is the table path plus `#row_id`. |
+| [Mapping export](/concepts/system-architecture/#export-reads-the-vault) | Reads the note. | Reads the row through the same mapping interface. |
 
-| Advantage | Disadvantage |
-|-----------|-------------|
-| Human-readable (plain markdown) | No ACID transactions |
-| Git-friendly (version control) | No built-in constraints |
-| Portable (copy the folder) | No query optimization |
-| No server needed | Manual relationship maintenance |
-| Works offline | No referential integrity |
-| Obsidian-native (graph view, backlinks, search) | Eventual consistency only |
+[Projection](/concepts/terminology/#projection), the step that copies selected facts into SQLite, reads the active form into `mappings`. The [release record](/concepts/terminology/#release-record) describes the set and is not another edge (`src/tier2/projector.ts`, `src/tier2/schema.sql`). See [where to review each form](/concepts/mapping-sets-and-storage/#choose-where-to-review).
 
-## Why this matters for Crosswalker
+## A path is not a new assertion
 
-Crosswalker generates a file-based graph database every time it imports an ontology (e.g. a compliance framework). Understanding this model explains:
+Suppose the vault also records that `beta:B` is equivalent to `gamma:C`. What connects A to C?
 
-1. **Why re-import is complex** — updating persisted, denormalized relationship projections across hundreds of files requires careful coordination. See [ontology evolution](/crosswalker/concepts/ontology-evolution/).
-2. **Why crosswalk links can become stale** — no foreign key constraints mean broken links accumulate silently. See [constraint enforcement](/crosswalker/agent-context/constraint-enforcement/).
-3. **Why frontmatter-first is the right approach** — [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) can query frontmatter but not inline fields, making YAML properties the most queryable storage location.
-4. **Why the `_crosswalker` metadata exists** — it provides the schema versioning and provenance tracking that file-based systems lack natively.
+| Question | Answer from `src/tier2/queries.ts` |
+| --- | --- |
+| Was an A-to-C claim recorded? | `crosswalkBetween` reads stored mappings in the requested direction. The example has no such claim. Explicitly negated claims (`NOT`) remain visible in direct results. |
+| Can A reach C? | `closureFromConcept` follows positive mappings up to a depth limit. Equivalence is transitive, meaning A equivalent to B and B equivalent to C allow the walk to reach C. No A-to-C note or row is written. |
 
----
+A walk can reverse a relationship when its rules allow, but can only continue through the same transitive predicate. Overlap, for example, does not carry through a chain (`src/tier2/predicate-characteristics.ts`). Neither lookup filters to approved mappings. See [authored claims versus derived suggestions](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions).
 
-## Resources
+[Evidence links](/concepts/terminology/#evidence-link) connect controls to supporting documents. They are stored separately, so finding a path through equivalent controls does not transfer [evidence coverage](/concepts/evidence-coverage-and-review/).
 
-### Database theory
-- Robinson, Webber, Eifrem — "Graph Databases" (O'Reilly, 2015)
-- Codd, E.F. — "A Relational Model of Data for Large Shared Data Banks" (1970)
+## Related
 
-### Property graphs
-- [Neo4j Graph Data Science](https://neo4j.com/docs/graph-data-science/current/) — property graph reference implementation
-- [Apache TinkerPop](https://tinkerpop.apache.org/) — open property graph computing framework
-
-### Related pages
-- [The problem](/crosswalker/concepts/problem/) — hierarchy vs. graph tension
-- [Consistency models](/crosswalker/concepts/consistency-models/) — ACID, CAP, and eventual consistency
-- [Data model resilience](/crosswalker/agent-context/data-model-resilience/) — handling framework updates
-- [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Properties and Obsidian Bases
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — canonical data, live views, snapshots, serializations, and carriers
+- [Why the vault files are the record](/agent-context/zz-log/2026-04-03-why-obsidian-why-files/)
+- [How to read a mapping from its subject](/concepts/relationship-semantics/#read-a-mapping-from-its-subject)
+- [What a Bases view can show](/concepts/metadata-ecosystem/#obsidian-bases)
+- [Why the query index runs locally](/concepts/embedded-vs-server-substrates/)
