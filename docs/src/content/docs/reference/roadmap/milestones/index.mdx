@@ -9,14 +9,14 @@ tags: [milestone, roadmap, v0-1, planning]
 
 **The next release is still in preparation.** The open work is query insertion, export acceptance and a release test that takes the same data from import to a verified package. `0.1.6` is the latest prerelease tag, not a sign-off on the milestone with that number.
 
-**Status last verified:** 2026-12-13 — verified against the milestone pages, `src/`, `cli/`, `spec/`, the tests below, `manifest.json`, git tags, the changelog and merged changes through PR #184. This was a source and evidence review, not a new test run.
+**Status last verified:** 2026-12-13 — verified against the milestone pages, `src/`, `cli/`, `spec/`, the tests below, `manifest.json`, git tags, the changelog and merged changes through PR #184. The new Obsidian runs cover saved query results, pivot cells and OSCAL export. Other entries reflect a source and evidence review.
 
 ## Status snapshot
 
 | Milestone | Status | What remains |
 |---|---|---|
 | [v0.1.6](/reference/roadmap/milestones/v0-1-6-bases-query-layer/) Queries | In progress | Decide whether imports must insert Bases views automatically. Verify rendered answers and finish manual checks. |
-| [v0.1.7](/reference/roadmap/milestones/v0-1-7-exporters/) Portability | In progress since 2026-07-12 | Open a typed table in Excel, run OSCAL export and time a large vault in Obsidian, decide where exports go and confirm the limits of replay and interchange. |
+| [v0.1.7](/reference/roadmap/milestones/v0-1-7-exporters/) Portability | In progress since 2026-07-12 | Open a typed table in Excel and time a large vault in Obsidian. Decide where exports go and confirm the limits of replay and interchange. |
 | [v0.1-RC](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) Release | In progress since 2026-12-11 | Verify the combined workflow, coverage across interfaces, public claims, candidate build and mobile install. Choose the tag and close blocking milestones. Store submission is on hold, not required. |
 
 | Accepted milestone | Recorded completion | Boundary of sign-off |
@@ -41,8 +41,8 @@ Require passing end-to-end evidence in Obsidian before closing a milestone. A pl
 | Generation and preservation | `full-import-flow.spec.ts`, `re-import.spec.ts`, `replace-preservation.spec.ts` |
 | Relationships and iterators | `crosswalks.spec.ts`, `streaming.spec.ts` |
 | Index and persistence | `sidecar-phase-*.spec.ts`, `tier2-vfs-probe.spec.ts` |
-| Query components | `sssom-import.spec.ts`, `crosswalker-pivot-view.spec.ts`, `recipe-picker-flow.spec.ts` |
-| Portability | `recipe-library-flow.spec.ts`, `recipe-run-again.spec.ts`, `replay-proof-nist.spec.ts`, `mapping-set-envelope.spec.ts`, `export-typed-mappings.spec.ts` |
+| Query components | `sssom-import.spec.ts`, `crosswalker-pivot-view.spec.ts`, `recipe-picker-flow.spec.ts`, `saved-query-results.spec.ts`, `pivot-cells.spec.ts` |
+| Portability | `recipe-library-flow.spec.ts`, `recipe-run-again.spec.ts`, `replay-proof-nist.spec.ts`, `mapping-set-envelope.spec.ts`, `export-typed-mappings.spec.ts`, `export-oscal.spec.ts` |
 | Audit and desktop smoke | `visual-audit-trail.spec.ts`, `visual-settings.spec.ts`, `smoke-ci.spec.ts` |
 | Release | `tests/audit/acceptance.test.ts` covers a command-line chain, not the outstanding combined UI and mobile checks. |
 
