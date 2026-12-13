@@ -1,0 +1,106 @@
+---
+title: "Challenge 47: Evidence beyond vault files"
+description: "What can a coverage report claim when evidence lives in another system? Investigate what gets checked, by whom, for how long, and what Crosswalker needs to record for continuous control assurance."
+tags: [research, evidence, grc, continuous-assurance, interoperability, ch-47]
+date: 2026-12-12
+sidebar:
+  label: "Ch 47: Evidence beyond vault files"
+  order: 47
+---
+
+:::note[Status: OPEN. No research pass has run yet]
+This assignment is awaiting independent research. Accepted [deliverables](/agent-context/zz-research/) and a dated [decision log](/agent-context/zz-log/) precede [archiving the brief](/agent-context/zz-challenges/archive/).
+:::
+
+**A control's only approved evidence is a link to a SharePoint page. What can the [coverage report](/concepts/evidence-coverage-and-review/) honestly say about that control?** The reviewer read the page on Monday. On Tuesday someone replaced its contents at the same address. On Wednesday the person running the report is offline.
+
+## Why this matters now
+
+The question arose while fixing a report that counted links to missing vault files. An address outside the vault raised a wider question: what should Crosswalker be able to learn from other systems, and what should it tell the reader when it cannot learn anything new?
+
+[Governance, risk and compliance (GRC) teams](/getting-started/grc-teams/) increasingly use **continuous control assurance**, checking repeatedly whether safeguards still work. A policy, a ticket and the latest result of an hourly test can all concern the same [control](/concepts/terminology/#framework-terms) (a requirement or safeguard). They can change independently, even while Obsidian is closed. Crosswalker currently gives them one way to contribute to coverage: a reviewed [evidence link](/concepts/terminology/#evidence-link). Investigate the smallest foundation that could support this work, not just the wording of a web-link warning.
+
+## What exists today
+
+Read [evidence coverage and review](/concepts/evidence-coverage-and-review/) alongside `src/tier2/evidence-coverage.ts` (`checkEvidenceDocuments` and `webAddressEvidence`), `src/views/evidence-report-command.ts` and `src/tier2/schema.sql`. Use the code for the document check introduced by the missing-file fix.
+
+- The report starts with indexed controls. A link must match the control's [CURIE](/concepts/terminology/#curie) (stable identifier) through `subject_curie`, use `has_evidence`, be approved and claim full or partial coverage. Expiry, an old review or a changed control can disqualify it. Missing review dates or a missing baseline alone do not disqualify it.
+- For a vault file, the report checks presence, not contents. Missing and unconfirmed files do not count and have different explanations. If every attempted vault lookup is unconfirmed, the command refuses to replace the report.
+- An otherwise qualifying HTTP or HTTPS link counts without a web check. **That is the starting behavior, not a decision to keep it.** Compare a direct address with the [earlier pilot's stub note](/agent-context/zz-research/2026-08-19-challenge-45-org-rollout-readiness/), a local file pointing to a document held elsewhere. What does finding the stub establish about the document?
+
+## What is settled, not up for redesign
+
+| Boundary | What to preserve |
+|---|---|
+| [Evidence authority](/agent-context/zz-log/2026-08-21-org-rollout-readiness-synthesis/) and [relationship direction](/concepts/relationship-semantics/) | A [junction note](/concepts/terminology/#evidence-link) is a separate Markdown file for one claim: control (subject) `has_evidence` (relationship) document (object). It owns the link judgment. Neither backlinks nor a [crosswalk](/concepts/terminology/#crosswalk) between frameworks transfer approval. Partial links do not add up to full coverage. Coverage is not proof of compliance. |
+| [Re-attestation](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/) (reviewing a claim again after change) | The optional [review baseline](/agent-context/v0-1-schema-spec/#junction-note-fields) records the **control** at human approval: `reviewed_against.curie` and `review_cid`, a fingerprint computed from its content. It is not a fingerprint of the evidence. Producers must not fabricate a human review. |
+| [Files and producers](/concepts/producing-vaults-outside-obsidian/) | [Tier 1](/concepts/terminology/#tier-1-authority) (vault files) is authoritative for Crosswalker's claims. Any tool can [emit valid notes](/development/emit-tier-1/) under the same [Schema Contract](/concepts/terminology/#schema-contract) (rules for valid records). Compare `spec/tier1.schema.json` under `$defs.junction_note_frontmatter` with `src/tier2/projector.ts`: accepting a field does not imply indexing or using it. |
+| [Architecture](/concepts/system-architecture/) and [reporting](/agent-context/zz-log/2026-08-21-evidence-closeout/) | Keep the [portable recipe](/concepts/etl-and-import/) (instructions for an import), [closed layout grammar](/agent-context/zz-log/2026-05-04-target-structure-synthesis/) and [TypeScript plugin](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/). Obsidian Bases lists existing notes. [Tier 2](/concepts/terminology/#tiers), the rebuildable SQLite index, finds gaps and computes totals. Neither holds the only copy of a decision. |
+| [Artifact roles](/concepts/artifact-roles-and-authority/) and [audit decisions](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/) | An [Execution Record](/concepts/terminology/#execution-record) says what a run did. A [Package Manifest](/concepts/terminology/#package-manifest) lists what was bundled. [Package checks](/features/run-history-and-packages/#what-this-does-not-prove) distinguish inventory integrity, optional signature validity and trust in the signer. They do not establish trusted time, truth or control effectiveness. A new root artifact needs independent identity, lifecycle, authority and consumers. |
+
+## What to investigate
+
+Answer each question with evidence from named sources. Distinguish what a specification requires, what practitioners demonstrably do, what a vendor claims and what you infer or propose.
+
+### 1. What counts as evidence when it is not a file approved once?
+
+Build a typology (a table of kinds) with a real example of each: a document at a web address, a ticket or change record, a live configuration or query result, a scan or test result, a log extract, an attestation (a statement issued by another system) and a continuous monitoring signal. For each, who or what produces it, what claim could it support, which systems and period does it cover, how often can it change, and what would make it stale or false?
+
+### 2. What does “checked” mean for each kind?
+
+What would establish that it exists, that it is the same item and version someone approved, and that it still shows what the control requires? Who or what made each judgment, when, by what method and for how long is it good? Show where the answers diverge. Compare a changed document at an unchanged address with an unchanged test result after the system it tested has changed. What happens when an expected observation never arrives?
+
+### 3. What must Crosswalker record when it does not hold the evidence?
+
+For each kind, identify the minimum facts and which may be unknown. Test a locator (where to find it), stable identity, retrieval method, scope, observation time, last attempted and last successful check, checker, result, content fingerprint where possible, reviewer judgment and validity window. Which belong to the source, the observation or the control-specific review? What can be derived? How should “never checked”, “could not check”, “not found” and “checked and failed” differ? What can safely remain in a shared vault when even the address is sensitive?
+
+### 4. Who should perform the checks?
+
+Compare four arrangements: Crosswalker only records others' assertions; external collectors (tools that gather observations) emit conforming vault records; plugin connectors query outside systems; or a hybrid divides the work. For each, who initiates checks, handles access, writes results and owns failures? What works offline, on mobile and with the plugin closed? Compare plain-file portability, conformance by independent producers, privacy, maintenance by a small contributor pool and the cost of repeated checks across many controls.
+
+### 5. What can Crosswalker already exchange or reuse?
+
+- **Standards and formats.** From primary sources, trace the assessment layer of NIST's [Open Security Controls Assessment Language (OSCAL)](/reference/registry/oscal/): Assessment Plan, Assessment Results, and Plan of Action and Milestones. Where do observations, supporting evidence, automated checks, findings and follow-up fit? Distinguish this from the [earlier system security plan export target](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/). Assess the Open Cybersecurity Schema Framework (OCSF), in-toto statements, Supply-chain Levels for Software Artifacts (SLSA) attestations and Sigstore signing and verification. What does each represent, transport or verify, and what would be lost on exchange?
+- **Practice and tools.** Trace compliance as code (checks expressed as executable rules) through Open Policy Agent or comparable policy checks, cloud audit evidence services, open projects from the Cloud Native Computing Foundation or Open Source Security Foundation, and commercial continuous controls monitoring platforms. Use primary documentation and real outputs where available. How do they collect, evaluate, refresh and withdraw evidence? What happens when access lapses or a check stops running? Describe commercial practice neutrally.
+- **Gaps.** For each handoff, is there an interoperable standard, a common convention or only a product-specific interface? State where no applicable standard exists within the scope searched. Distinguish that from not finding one, and give the search limits.
+
+### 6. What is the smallest foundation that keeps future options open?
+
+Compare two or three candidate models for recording evidence held elsewhere. Consider extending the junction, linking a sibling record or referencing an external assessment result. Express each against the existing `junction-note` contract, with a small worked record and a field-by-field account of reuse, additions and omissions. Who writes which facts? What survives repeated observations, a human edit, an index rebuild and an older reader? Show implementation and maintenance costs, what each choice rules out later and what can wait. Recommend one, name its main risk and say what evidence would reverse the recommendation.
+
+### 7. What should the report say about the SharePoint link?
+
+For each model, take one control with only an approved, otherwise qualifying `full` link to a web address. What should count **today**, before any new records exist, and what changes **with the model**? Walk through approval, replacement at the same address and an offline report. Try access denied, confirmed removal, a failed content check and an expired judgment separately. Show the control's label, effect on the coverage total, explanation and next action at each step. What would change for existing vaults on upgrade?
+
+## Suggested parallel deliverables
+
+- **A. Evidence types and checks (questions 1 and 2).** Produce the example table and a check-by-check timeline. Identify who can establish each fact, when it expires and counterexamples where one check succeeds but another fails. Do not design storage.
+- **B. Standards and formats (question 5, standards and gaps).** Map primary specifications to concrete fields and example records. Follow one observation across formats, identify losses and document the limits of any claim that no standard exists. Do not survey products.
+- **C. Practice and tooling (question 5, practice and gaps).** Trace actual collection-to-review workflows across the named tool families. Compare outputs, cadence, failure handling and evidence of adoption. Label vendor-only claims and implementation-specific interfaces. Do not repeat the specification inventory.
+- **D. Crosswalker models and report behavior (questions 3, 4, 6 and 7).** Compare check ownership and record designs separately. Supply the minimum facts, worked records, candidate comparison, recommendation and before-and-after report cases. Work from the current contracts and mark assumptions that A, B or C could overturn; do not wait for their results.
+
+## Non-goals and anti-patterns
+
+- No implementation, vendor selection or redesign of the audit trail. Crosswalker is not to become a monitoring agent, scanner or hosted service. Do not depend on [future companion plugins, federation or higher audit profiles](/reference/roadmap/) or [trusted timestamp services](/reference/roadmap/milestones/v0-1-8-audit-trail/).
+- Do not restate marketing, treat a successful retrieval as approval, or equate a signature with a true or current claim.
+- Do not propose a large framework, invent a protocol where an existing format fits or promote a record to a new artifact without meeting all four [authority tests](/concepts/artifact-roles-and-authority/#what-is-not-a-root-artifact).
+- Do not assume a server, always-on connection, shared credentials or an administrator. Include one person using plain files offline. Use public examples or synthetic data, never private evidence or access tokens.
+
+## Deliverable format
+
+Follow the [research conventions](/agent-context/zz-research/#convention-notes). Return a standalone plain Markdown file per assignment, not MDX. Keep drafts in `.workspace/`. On acceptance, use `YYYY-MM-DD-challenge-47-deliverable-a-<slug>.md` through `deliverable-d` with the landing date, title, description, tags, date, sidebar label and negative date-based sidebar order. Preserve each deliverable verbatim in the research collection with its own index row. Editorial assessment and decisions belong in a separate [synthesis log](/agent-context/zz-log/), not this brief.
+
+Start each with an executive summary a non-specialist can read. Include an explicit list of decisions for the owner, with options, consequences and uncertainty stated fully enough to decide from the summary alone. If a pass is descriptive, name the decisions it informs without deciding them. In D, include the candidate comparison table in the summary. Give each claim its own citation: named source, version or date, link and section, field or code location. Mark assumptions, conflicting evidence and unverified claims separately.
+
+## Success criteria
+
+- A reader can follow every evidence kind from production to a dated judgment and explain what would invalidate it.
+- A researcher can reproduce the standards and practice comparison from the citations, including the limits of negative findings.
+- A maintainer can trace every proposed fact to an existing field, a justified addition or an external source, and tell what remains knowable offline.
+- The owner can decide the immediate web-link policy separately from the longer-term foundation, see the cost of each candidate and explain any coverage change to someone who relied on the previous report.
+
+## Related
+
+- [Product vision](/agent-context/vision/), [the underlying problem](/concepts/problem/) and [why plain files matter](/concepts/what-makes-crosswalker-unique/)
+- [Challenge 45: organizational rollout](/agent-context/zz-challenges/archive/45-org-rollout-readiness/) and [Challenge 43: what survives a release change](/agent-context/zz-challenges/archive/43-version-migration-semantic-diff/)
+- [Terminology](/concepts/terminology/), [schema walkthrough](/agent-context/v0-1-schema-spec/) and [run history and packages](/features/run-history-and-packages/)
