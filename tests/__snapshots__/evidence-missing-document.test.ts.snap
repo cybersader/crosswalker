@@ -1,0 +1,64 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`every way the evidence end of a link can be written or broken preserves the entire report for a vault with no web evidence 1`] = `
+"---
+crosswalker_generated: true
+ontology: nist-800-53
+generated_at: 2026-12-12T12:00:00.000Z
+---
+
+# Evidence coverage — nist-800-53
+
+> [!caution] This note is regenerated from scratch every time the report runs. Anything written here will be lost. Record findings in a note of your own.
+
+> [!warning] Index freshness unknown
+> This report was built from an index that has no record of when it was last rebuilt. Run a re-import or clear the fast query index to rebuild it, then regenerate this report.
+
+Generated **2026-12-12T12:00:00.000Z**.
+
+## Summary
+
+| | Controls | Share |
+|---|---:|---:|
+| Fully covered | 1 | 50% |
+| Partially covered | 0 | 0% |
+| No valid evidence | 1 | 50% |
+| **Total** | **2** | |
+
+> [!important] 1 of the links counted above has no recorded review baseline. Their subjects may have changed since approval; Crosswalker cannot tell. See [[#Links with no review baseline]].
+
+> [!important] 1 evidence link was set aside and did not count. See [[#Links that did not count]] before drawing conclusions from the numbers above.
+
+## Controls with no valid evidence
+
+| Control | Valid links |
+|---|---:|
+| [[Frameworks/nist-800-53/nist-800-53:AC-2.md\\|nist-800-53:AC-2]] | 0 |
+
+## Partially covered
+
+These controls have valid evidence, but none of it claims to cover the control fully.
+
+None.
+
+## Links with no review baseline
+
+These links count toward the numbers above. What Crosswalker cannot tell you is whether the control changed after they were approved, because no baseline was recorded.
+
+| Link | Control | Why | What to do |
+|---|---|---|---|
+| [[Evidence/here.md]] | nist-800-53:AC-1 | \`unrecorded\` | Re-approve this link to record the baseline. Links approved from now on record it automatically. |
+
+## Links whose control was superseded
+
+No links point at a control that a later release says was replaced.
+
+## Links that did not count
+
+Each of these exists in the vault but was not counted. The reason names what to change.
+
+| Link | Reason | What it means |
+|---|---|---|
+| [[Evidence/gone.md]] | \`evidence-missing\` | The evidence document this link points at is not in the vault. It may have been deleted, moved or renamed. Restore the document, or edit this link to point at where it is now. Expected: \`Policies/Gone.pdf\`. |
+"
+`;
