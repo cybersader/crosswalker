@@ -1,126 +1,82 @@
 ---
 title: Artifact roles and authority
-description: "Crosswalker's minimal artifact model: governing Schema Contracts, extensional Knowledge Sets, intensional Recipes, planned administrative envelopes, and the authority relations between them."
+description: Which record to consult for validity, a relationship claim, import instructions, a run's outcome or the contents of a package.
 tags: [architecture, ontology, recipe, schema, authority, data-model]
 sidebar:
   label: "Artifact roles and authority"
   order: 15
 ---
 
-Crosswalker manages several kinds of durable information, but they do not all have the same ontological role or authority. The governing rule is:
+A reviewer asks why a mapping appeared in a package. The mapping says what someone claimed. The import instructions say what should have happened. The run record says what happened, and the package inventory says what was sent. **Use each record only for the question it can answer.**
 
-> **Authority follows ontological role, not storage location, format, lifecycle phase, or UI model.**
+**Authority follows a record's role, not where it is stored, its format, its lifecycle stage or the screen that edits it.**
 
-This page is organized by what each artifact *means*. The [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) describes activities over time; this model describes the artifacts those activities govern, assert, specify, record, or distribute.
-
-**Crosswalker supports acquiring, shaping, connecting, understanding, sharing, and maintaining ontology-shaped knowledge over time.**
-
-## The minimal model
-
-| Role | Canonical term | Question answered | Status |
-|---|---|---|---|
-| Governing meta-artifact | **Schema Contract** | What representations are valid? | Implemented for Tier 1 and Recipes |
-| Extensional domain-artifact family | **Knowledge Set** | What concepts and assertions are claimed? | Conceptual distinction settled; no generalized machine schema yet |
-| Intensional specification family | **Recipe** | What should be done? | Implemented through the **ImportRecipe** subtype |
-| Historical administrative envelope | **Execution Record** | What actually happened? | Planned; separate contract |
-| Distribution and attestation envelope | **Package Manifest** | What was resolved and distributed? | Planned; separate contract |
-
-**Crosswalker manages schema-governed Knowledge Sets using machine-evaluable declarative Recipes.**
-
-**Crosswalker makes ontology knowledge machine-actionable through portable recipes, schemas, queries, and mappings.**
+**Status last verified:** 2026-12-13 — verified against `spec/tier1.schema.json`, `spec/recipe.schema.json`, `src/mappings/mapping-set.ts`, `src/import/recipe-document.ts`, `src/audit/contracts/validators.ts`, `src/audit/execution/store.ts`, `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts` and the [artifact roles decision](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/).
 
 ## Schema Contract: governing meta-artifact
 
-A **Schema Contract** is a normative, versioned representation contract. It validates artifacts and makes any conforming producer a first-class participant in the system.
+**Is this a valid record?** A [Schema Contract](/concepts/terminology/#schema-contract) is the versioned set of rules for a particular representation. The [contract inventory](/agent-context/v0-1-schema-spec/#contract-inventory) identifies which rules to apply. For example, validate a note's [frontmatter](/concepts/terminology/#frontmatter) (properties at the top of the file) against `spec/tier1.schema.json`, not the rules for import instructions.
 
-| Contract | Governs |
-|---|---|
-| [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) | Crosswalker's canonical managed knowledge representation |
-| [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) | Portable declarative Recipes |
-
-This is the [schema-as-primitive](/crosswalker/concepts/etl-and-import/#the-reframe--schema-is-the-primitive-etl-is-convenience) commitment: the contract is load-bearing; any particular engine, editor, or producer is replaceable.
+A valid mapping can still be wrong. The schema checks the form of the claim, not whether the requirements mean the same thing.
 
 ## Knowledge Set: what is asserted
 
-A **Knowledge Set** is the extensional family: a named, governed collection of concepts or assertions. The conceptual distinction is settled, but Crosswalker does **not** yet have one generalized `KnowledgeSet` machine schema.
-
-Potential subtypes include ontology/concept sets, evidence or implementation-link sets, and persisted change sets. The first subtype that needs explicit independent governance is the **MappingSet**.
+**Which collection makes the claim?** A [Knowledge Set](/concepts/terminology/#knowledge-set) is a named collection of [concepts](/concepts/terminology/#concept) (identifiable items) or claims managed together. It is a category, not a generic `KnowledgeSet` file format.
 
 ### MappingSet and MappingAssertion
 
-| Term | Role |
-|---|---|
-| **MappingSet** | A Knowledge Set subtype with its own identity, version, participants, membership, provenance, ownership, license, review state, integrity, and release cadence |
-| **MappingAssertion** | A member assertion relating a subject concept to an object concept through a typed predicate, with mapping evidence and confidence where available |
+A [MappingSet](/concepts/terminology/#mapping-set) is a Knowledge Set for a [crosswalk](/concepts/terminology/#crosswalk), a collection of relationships between items. Its [release record](/concepts/terminology/#release-record) identifies the collection and records its version when supplied. A [MappingAssertion](/concepts/terminology/#mapping-assertion) is an individual claim, such as “the employee review requirement is narrower than the all-accounts requirement.” [Direction matters](/concepts/relationship-semantics/#read-a-mapping-from-its-subject).
 
-A `crosswalk-edge` Tier 1 record can represent a MappingAssertion. It is not by itself the aggregate MappingSet. MappingSet storage and membership semantics remain a future machine-contract decision, independent from [ImportRecipe storage](/crosswalker/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/).
+[Storage](/concepts/mapping-sets-and-storage/) changes where to look, not who made the claim (sources: `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`):
+
+| Where to look | Release | Individual claim |
+| --- | --- | --- |
+| Notes | `kind: mapping-set` note | [Crosswalk edge](/concepts/terminology/#crosswalk-edge), a `kind: crosswalk-edge` note |
+| [Mapping table](/concepts/terminology/#mapping-table), a file of rows | `mapping_set` in the header | A row in the table |
+
+The [import set](/concepts/terminology/#import-set) identifies which import owns the local records. Its identifier is not the publisher's release identifier. [Refresh checks](/concepts/mapping-sets-and-storage/#what-survives-a-refresh) guard against replacing a release with a different one.
 
 ## Recipe: what should be done
 
-A **Recipe** is the intensional family: a portable, schema-validated declaration of intended repeatable behavior over a source or Knowledge Set.
-
-**ImportRecipe** is the implemented concrete subtype. It declares deterministic source-to-Tier-1 behavior using the closed [five-mechanism grammar](/crosswalker/concepts/hierarchy-primitives/) and pure [`render()`](/crosswalker/concepts/terminology/#render). It does not contain ontology knowledge, verified run facts, editor state, or generated output.
+**How should the source become notes?** A [Recipe](/concepts/terminology/#recipe) specifies repeatable instructions. An [ImportRecipe](/concepts/terminology/#import-recipe) describes how to read the source and lay out the result. The [editor preserves the original instructions](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) rather than treating the fields visible on screen as the whole recipe.
 
 ### Specification, template, binding, and execution
 
-These are roles around a Recipe, not new root artifact families:
+For an import, distinguish these roles from the [artifact roles decision](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/):
 
-| Role | Meaning | Example |
-|---|---|---|
-| **Specification** | The canonical machine-evaluable declaration | A validated ImportRecipe JSON document |
-| **Template** | Parameterized or default policy from which a specification or binding can be instantiated | A shape preset or reusable query template |
-| **Binding** | A Recipe reference plus selected parameters and source/Knowledge Set identities | A saved query with concrete parameters |
-| **Execution** | One run of a bound Recipe | The event whose outcome belongs in an Execution Record |
+- A [template](/concepts/terminology/#recipe-template) is a starting point, such as a suggested layout.
+- The [specification](/concepts/terminology/#recipe-specification) is the actual machine-readable instruction document.
+- A [binding](/concepts/terminology/#recipe-binding) pairs those instructions with chosen inputs, such as a particular workbook and sheet.
+- An [execution](/concepts/terminology/#recipe-execution) is a run with those choices. Saving the recipe does not mean the run succeeded.
 
-The [portable-recipe fidelity boundary](/crosswalker/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) preserves the specification: `RecipeDocument` patches the validated original rather than rebuilding it from a smaller editor projection.
+<span id="planned-administrative-envelopes"></span>
 
-## Planned administrative envelopes
+## Run records and audit packages
 
-Execution and distribution have distinct authority from specification and domain knowledge.
+**What happened?** An [Execution Record](/concepts/terminology/#execution-record) is a receipt for a run. It records inputs, timing, outcome, output details and diagnostics, including for a failed run. A note's [provenance](/concepts/terminology/#provenance) describes where that note came from, not the outcome of the whole run.
 
-| Envelope | Authoritative for | Not authoritative for |
-|---|---|---|
-| **Execution Record** | Verified inputs, exact Recipe identity/hash, bindings, actor/time, status, outputs, validation, warnings, trace identity | Intended behavior or ontology truth |
-| **Package Manifest** | Resolved package members, dependencies, compatibility, hashes, licenses, attribution, release identity, signatures, installation rules | The semantics of each packaged Knowledge Set or Recipe |
+The vault store creates `_crosswalker/executions/<execution-id>.json` and refuses to overwrite an existing receipt. The file is not individually signed. Someone with write access could change or delete it outside Crosswalker. See [run history](/features/run-history-and-packages/#look-up-a-past-run) and the [receipt contract](/agent-context/v0-1-schema-spec/#execution-record).
 
-Per-note `_crosswalker` provenance is a local child projection, not yet a complete aggregate Execution Record. A zip, directory, or repository is a physical carrier; it becomes a governed package only when a Package Manifest supplies package semantics.
+**What was sent?** The [Package Manifest](/concepts/terminology/#package-manifest) inventories the selected files in a [package](/concepts/terminology/#package), a release or audit snapshot. It lists paths and [digests](/concepts/terminology/#digest), values computed from the exact file contents. A package can include receipts. It does not recreate old files from them.
 
-## Authority relations
+[Verification](/features/run-history-and-packages/#inspect-and-verify-a-package) separates these questions (source: `src/audit/package/verifier.ts`):
 
-| Relation | Authority statement |
-|---|---|
-| **Schema Contract validates representation** | Conformance authority belongs to the governing schema |
-| **Knowledge Set asserts knowledge** | Domain authority belongs to the identified set and its governed members |
-| **Recipe specifies intent** | Instruction authority belongs to the canonical Recipe specification |
-| **Tier 1 represents managed knowledge** | Tier 1 is the canonical Crosswalker-managed representation and local authority for that managed knowledge |
-| **Execution Record records outcome** | Run authority belongs to verified execution facts, not to the Recipe's compatibility declaration |
-| **Package Manifest resolves a release** | Distribution authority belongs to the manifest's identified selection and attestations |
-| **Projection or export derives a rendition** | A reproducible derivative does not gain independent semantic authority merely because it is stored elsewhere |
+- Do the files match the inventory, without missing or extra files?
+- Does the optional signature on the manifest verify with the supplied public key?
+- Is that signing key on the recipient's trusted list?
 
-“Canonical” must therefore name its scope: canonical Recipe representation, canonical Crosswalker-managed Tier 1 representation, upstream publisher authority, or derived rendition.
+A valid signature can coexist with a changed file. Even if every check passes, the reviewer must still assess the mapping. The [certification draft](/features/run-history-and-packages/#prepare-a-certification-draft) describes the checks for a qualified person to review, complete and sign. Signing the manifest does not sign that statement.
 
 ## What is not a root artifact
 
-| Candidate | Correct role |
-|---|---|
-| **Tier 1** | Canonical Crosswalker-managed representation/authority tier, not a root artifact family |
-| **Tier 2** | Deletable, reproducible projection/cache |
-| `ImportMapping`, `RecipeDocument`, `WizardDraft`, `SavedConfig` | Editor projection, preservation boundary, workflow state, or legacy convenience state |
-| `ParsedData`, `ConceptIdentity`, `Address`, render/generation reports | Runtime values and results |
-| `concept`, `crosswalk-edge`, `junction-note` | Member-record validation shapes within Knowledge Sets |
-| CSV, SSSOM, STRM/OLIR TSV, OSCAL JSON, Markdown | Serializations or representations |
-| Zip, directory, git repository | Physical carriers |
-| Import, query, export, migrate, maintain, share | [Lifecycle](/crosswalker/concepts/ontology-lifecycle/) activities |
-| Blueprint / lifecycle manifest | Rejected umbrella language: no non-overlapping semantics established |
+[Tier 1](/concepts/terminology/#tier-1-authority) is the authoritative **local representation** of managed knowledge. It does not replace the upstream publisher. [Tier 2](/concepts/terminology/#tier-2) is a rebuildable query index. An export is a copy in another form. A ZIP is a [carrier](/concepts/terminology/#carrier), the container that transports the files.
 
-Do not promote a new noun until it proves independent identity, lifecycle, authority, consumers, and relations not already covered by a subtype, member, template, binding, workflow state, derivative, serialization, or carrier. Public **Blueprint** or **lifecycle-manifest** language remains rejected unless genuinely new semantics appear.
+Editor and wizard state (`ImportMapping`, `RecipeDocument`, `WizardDraft`, `SavedConfig`), runtime values (`ParsedData`, `ConceptIdentity`) and record shapes (`concept`, `crosswalk-edge`, `junction-note`) are not categories either. Neither are formats such as CSV, SSSOM, STRM or OSCAL.
+
+None gains independent authority just because it has a filename. The [decision rule](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) requires a distinct identity, lifecycle, authority and consumers before adding a new category. A [Blueprint or lifecycle manifest](/concepts/terminology/#blueprint) did not meet that test.
 
 ## Related
 
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — acquiring, shaping, connecting, understanding, sharing, and maintaining knowledge over time
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — schema-as-primitive and the two producer modes
-- [System architecture](/crosswalker/concepts/system-architecture/) — tiers, layers, and data flow
-- [Terminology](/crosswalker/concepts/terminology/) — Recipe, `RecipeDocument`, `render()`, and Tier definitions
-- [Data morphology](/crosswalker/agent-context/zz-log/2026-06-04-data-morphology/) — the operating model for data shapes and operations
-- [Portable ImportRecipe fidelity](/crosswalker/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) — canonical Recipe preservation
-- [Artifact roles and authority synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) — the decision record for this model
+- [System architecture](/concepts/system-architecture/): where the records live and how the index is rebuilt.
+- [Schema evolution](/development/schema-evolution/): how the validation rules change.
+- [Audit decisions](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): why receipts, signatures and trust are separate.
