@@ -128,11 +128,11 @@ console.log(r2.valid, r2.errors)
 
 **Expected**: both `r1` and `r2` are `valid: false` with descriptive error messages.
 
-### Scenario 5: `bun run codegen` regenerates types correctly — automated
+### Scenario 5: Check generated types locally
 
-You don't need to run this manually. The agent runs `bun run codegen` after any spec change and verifies zero drift before pushing. The CI gate at `.github/workflows/lint-and-validate.yml` (Phase 1.5) re-runs codegen on every PR and fails if `src/types/generated/` drifts from the schema.
+After a schema change, run `bun run codegen -- --check` locally to detect drift in `src/types/generated/`. CI runs `bun run check` (`.github/workflows/quality-gate.yml`) and the static checks (`.github/workflows/static-checks.yml`). Neither regenerates the types or checks them for drift.
 
-**If you do want to verify locally:**
+**To regenerate and inspect changes:**
 
 ```bash
 bun run codegen

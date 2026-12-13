@@ -50,7 +50,7 @@ Implementation-only objects such as `ImportMapping`, `RecipeDocument`, `SavedCon
 ## Conventions
 
 - **JSON Schema 2020-12.** Use `$schema`, `$id`, and `$defs`. Prefer `$ref` over inlining for reusable shapes.
-- **Stable URIs.** Every `$id` is `https://crosswalker.dev/spec/<name>.json`. These URLs are canonical identifiers used by validation and provenance.
+- **Stable URIs.** Use the exact `$id` declared in each file. The stack schema uses `https://crosswalker.dev/spec/stack/v0`; the other schemas use `https://crosswalker.dev/spec/<name>.schema.json`. These URLs are canonical identifiers used by validation and provenance.
 - **Versioning.** Breaking changes bump the major version in the URI. Additive optional fields do not require a URI bump.
 - **Examples.** Every Schema Contract includes valid examples.
 - **Separate authority.** Recipe validity never substitutes for Tier 1 record validity, and Tier 1 validity never reconstructs or authorizes a Recipe.
