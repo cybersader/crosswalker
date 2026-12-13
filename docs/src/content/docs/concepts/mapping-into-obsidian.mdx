@@ -154,7 +154,7 @@ Crosswalker's **front half** is a morph: take disparate external data — a NIST
 This page covers that front side: **from a source row to a note on disk**. The hard part isn't writing files — it's doing the morph **systematically and modularly**, so the same source can land in different shapes, the rules are reusable across frameworks, and re-imports are safe. To make that possible we built a **named convention at each step**.
 
 <Aside type="tip" title="This is the front half of the stack">
-For the *whole pipeline end to end* — parse, morph, store, cache, query, output, export — see [Conventional systems in the stack](/concepts/system-architecture/#the-pipeline). For the *component + data-flow* view see [system architecture](/crosswalker/concepts/system-architecture/). For the *target primitives themselves* see [the four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/).
+For the *whole pipeline end to end* — parse, morph, store, cache, query, output, export — see [the pipeline](/concepts/system-architecture/#the-pipeline). For the *component + data-flow* view see [system architecture](/crosswalker/concepts/system-architecture/). For the *target primitives themselves* see [the four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/).
 </Aside>
 
 ## The targets — Obsidian's primitives
@@ -312,7 +312,7 @@ Missing or corrupt originals, conflicting assertion revisions and wholly unstamp
 
 ## Related
 
-- [Conventional systems in the stack](/concepts/system-architecture/#the-pipeline) — the whole pipeline end to end (this page is its front half)
+- [the pipeline](/concepts/system-architecture/#the-pipeline) — the whole pipeline end to end (this page is its front half)
 - [The four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/) — the structural target mechanisms (folder · heading · tag · wikilink), in depth
 - [ETL and import](/crosswalker/concepts/etl-and-import/) — schema-as-primitive + the transformation-primitive catalog
 - [Target-structure synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — the recipe grammar + `render()` decision (commitment #2)
