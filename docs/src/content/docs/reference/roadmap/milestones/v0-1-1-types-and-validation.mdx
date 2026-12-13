@@ -1,122 +1,63 @@
 ---
 title: "v0.1.1 — Type system + validation foundation"
-description: "Generate TypeScript types from spec/*.schema.json; wire AJV validator at plugin startup; validate fixtures in CI."
+description: "Generate types from the schemas and validate recipes and note properties at runtime."
 sidebar:
   order: 11
-  label: "v0.1.1 · Types + validation"
+  label: "v0.1.1: Types + validation"
 tags: [milestone, v0-1, foundation, schema, ajv, typescript]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: Done 2026-05-04 for the accepted scope.** Generate types from the schemas and validate recipes and note properties at runtime. [Delivery details in Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v011--type-system--validation-foundation-2026-05-04--done).
 
-## Goal
-
-Make the schema artifacts [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) and [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) the *active* source of truth for plugin types and runtime validation, replacing the ad-hoc TypeScript types in `src/types/config.ts`. This is the load-bearing implementation step for the [schema-as-primitive](/crosswalker/concepts/etl-and-import/#the-reframe--schema-is-the-primitive-etl-is-convenience) architectural commitment — the [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) becomes the contract any producer must satisfy, not just the bundled engine.
-
-## Status
-
-✅ Done (2026-05-04). 27 unit tests + 5 validation E2E tests passing. AJV (Ajv2020) + ajv-formats wired into plugin startup; validator handles exposed on plugin instance for E2E reachability; spec/*.schema.json compiled at load with fail-fast on schema malformation. `CrosswalkerConfig` interface renamed to `ImportRecipe` across the codebase (4 source files); semantic migration to the spec-shape `ImportRecipe` deferred to v0.1.2 where `render()` lands.
-
-**Status last verified:** 2026-09-05 — scoped to the validation/type foundation at commit `30aee63b`: `package.json` still exposes `codegen`, generated recipe and Tier 1 types remain under `src/types/generated/`, `src/validation/validator.ts` still initializes Ajv2020 with `strict: false` and exports both validators, and `src/main.ts` still initializes the validator at plugin load. The 2026-05-04 acceptance counts above are historical delivery evidence and were not rerun in this documentation-only check.
-
-**Open question status (decided 2026-05-04)**:
-- ✅ Q1: Generated TS types **committed** to `src/types/generated/` for PR-diff visibility on schema impact
-- ⏸ Q2: AJV **strict mode deferred** — current setup is `strict: false`; revisit at v0.2 once we have more spec experience
-- ✅ Q3: Type rename done now (`CrosswalkerConfig` → `ImportRecipe`); semantic migration via Phase-0 compat shim deferred to v0.1.2 where the engine refactor naturally absorbs it
-
-## Dependencies
-
-- ✅ [v0.1 design phase commitments](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) — settled
-- ✅ [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) + [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) — published
-- ✅ [`bun run fixtures`](/crosswalker/development/testing/#fixtures) — running
-
-**Blocks**: v0.1.2 needs typed `Recipe` interface; v0.1.3 needs typed `Tier1ConceptNote` interface for the generation engine refactor.
-
-## Scope
-
-**In:**
-- TS type generation pipeline (`json-schema-to-typescript` or equivalent)
-- AJV validator instance loaded at plugin startup
-- Recipe validation on `loadRecipe()` (reject malformed early; show line+column errors to user)
-- Tier 1 frontmatter validation before write (`generation-engine.ts`)
-- CI step: `bun run fixtures` then validate every generated `.md` against `spec/tier1.schema.json`
-
-**Out:**
-- AJV strict-mode opt-in (defer; could be a v0.1.5+ refinement)
-- Custom format validators beyond what `ajv-formats` provides
-- Schema migration tooling (deferred to v0.1 phase 2 of the 4-phase migration plan)
-
-## Concrete tasks
-
-- [ ] Add `json-schema-to-typescript` and `ajv` + `ajv-formats` to `devDependencies`
-- [ ] Add `bun run codegen` script: generates `src/types/generated/tier1.ts` and `src/types/generated/recipe.ts` from `spec/*.schema.json`
-- [ ] Replace `src/types/config.ts` `CrosswalkerConfig` interface with the generated `ImportRecipe` type (rename ripples — see Ch 22 §10.7 4-phase migration plan)
-- [ ] Phase-0 compatibility shim: legacy `hierarchy` column-role still loads as syntactic sugar for the new `target.layout` form
-- [ ] New `src/validation/validator.ts` — exports `validateRecipe(obj)`, `validateTier1Frontmatter(obj)` using AJV instances loaded from spec
-- [ ] Wire validator into plugin startup (`main.ts`); fail-fast with clear error if a recipe is malformed
-- [ ] CI workflow step: run `bun run fixtures`, then validate every emitted markdown's frontmatter against `tier1.schema.json`
-- [ ] Unit tests in `tests/validation.test.ts` covering: valid recipe, missing required field, bad mechanism enum value, malformed CURIE, mechanism-heading-without-level_depth
+**Status last verified:** 2026-12-13 — verified against `spec/recipe.schema.json`, `spec/tier1.schema.json`, `tools/codegen-types.ts`, `src/validation/validator.ts`, `src/main.ts`, `tests/validation.test.ts` and `tests/e2e/validation.spec.ts`, the changelog and commit history. Dates refer to delivery or recorded decisions, not a fresh test run.
 
 ## Success criteria
 
-- [ ] `bun run build` produces output with **zero `any`** referring to recipe / Tier 1 frontmatter types
-- [ ] AJV catches malformed recipes with line + column error messages users can act on
-- [ ] CI fails (red) if any fixture violates `tier1.schema.json`
-- [ ] Re-running `bun run codegen` after a schema bump regenerates types deterministically (no manual edits needed)
-- [ ] **E2E**: `tests/e2e/validation.spec.ts` passes (`bun run e2e`) — load a malformed recipe via the import wizard; assert that an AJV error surfaces in a user-facing Notice rather than silently corrupting Tier 1 output (see [testing-patterns](/crosswalker/agent-context/agent-tooling/) skill)
+- [x] 2026-05-04: Generate and commit TypeScript types for recipes and [Tier 1](/concepts/terminology/) (the vault files). Compile the schemas at startup with AJV and the formats plugin. A malformed schema must stop initialization.
+- [x] 2026-05-04: Accept valid examples and reject missing fields, invalid identifiers, unknown mechanisms and headings without depth. Exercise the validator through the plugin in Obsidian.
+- [x] 2026-05-05: Translate legacy hierarchy roles to layout entries in [generation](/reference/roadmap/milestones/v0-1-3-generation-engine-integration/).
 
-## Files to touch
+### Original targets not established by that sign-off
 
-- `package.json` — new devDeps + `codegen` script
-- `src/types/config.ts` — replaced by generated types; legacy types removed
-- `src/types/generated/` — new (generated, gitignored OR committed for diff visibility — pick one)
-- `src/validation/validator.ts` — new
-- `src/main.ts` — wire validator at startup
-- `src/generation/generation-engine.ts` — call `validateTier1Frontmatter()` before write
-- `src/import/import-wizard.ts` — call `validateRecipe()` on save
-- `.github/workflows/*.yml` — fixture validation step
-- `tests/validation.test.ts` — new
-- `docs/src/content/docs/development/testing.mdx` — document the new CI step
-
-## Estimated effort
-
-1–2 days
+- [ ] Replace the separate legacy `ImportRecipe` interface entirely and prove no recipe or note type uses `any` (`src/types/config.ts`).
+- [ ] Give line and column diagnostics and demonstrate a malformed recipe in a wizard Notice. AJV reports property paths; the validation spec calls the plugin directly.
+- [ ] Prove CI rejects every invalid generated fixture, not just file drift. Check deterministic regeneration after schema changes with the code generator's comparison mode.
 
 ## Open questions
 
-- [ ] Commit generated types to git or gitignore? (Pro-commit: easier code review of schema impact. Pro-gitignore: no drift risk.)
-- [ ] AJV strict mode now or defer? (Strict catches more bugs; can be noisy initially.)
+- [x] 2026-05-04: Commit generated types for review rather than ignoring them.
+- [x] 2026-05-04: Defer AJV strict mode. Revisit for v0.2; `strict: false` is separate from the engine's decision to reject a bad row.
 
 ## Related
 
 **Concept pages:**
-- [ETL and import (the schema-as-primitive pillar)](/crosswalker/concepts/etl-and-import/) — why schema is the load-bearing primitive
-- [Terminology](/crosswalker/concepts/terminology/) — definitions: recipe, Tier 1, CURIE, producer, validator
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — schema-as-primitive distinguishes Crosswalker from ad-hoc importers
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — why schema validation is non-negotiable
+- [ETL and import (the schema-as-primitive pillar)](/concepts/etl-and-import/)
+- [Terminology](/concepts/terminology/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
+- [Ontology evolution](/concepts/ontology-evolution/)
 
 **Agent context:**
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — the build target this milestone makes runtime
-- [Vision](/crosswalker/agent-context/vision/) — runtime-agnostic recipe schema is the central modularity commitment
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — strict vs. lenient validation tradeoffs
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/)
+- [Vision](/agent-context/vision/)
+- [Tradeoffs](/agent-context/tradeoffs/)
 
 **Design decisions (synthesis logs):**
-- [v0.1 import-engine design (2026-05-04)](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) — the design phase that produced the spec
-- [Ch 22 synthesis (target-structure expressivity)](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — recipe shape; §9 has the 4-phase migration plan that frames the legacy `hierarchy` shim
-- [Ch 23 synthesis (bundle/engine/language)](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) — §6 commits to JSON Schema + AJV + JSONata
-- [v0.1 stack pivot (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
-- [v0.1.1 delivery log (2026-05-04)](/crosswalker/agent-context/zz-log/2026-05-04-v0-1-1-validation-foundation-shipped/) — what shipped + system-design diagram
+- [v0.1 import-engine design (2026-05-04)](/agent-context/zz-log/2026-05-04-import-engine-design/)
+- [Ch 22 synthesis (target-structure expressivity)](/agent-context/zz-log/2026-05-04-target-structure-synthesis/)
+- [Ch 23 synthesis (bundle/engine/language)](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/)
+- [v0.1 stack pivot (2026-05-02)](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
+- [v0.1.1 delivery log (2026-05-04)](/agent-context/zz-log/2026-05-04-v0-1-1-validation-foundation-shipped/)
 
 **Research deliverables:**
-- [Ch 22 deliverable (target-structure expressivity)](/crosswalker/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/)
-- [Ch 23 deliverable (bundle/engine/language)](/crosswalker/agent-context/zz-research/2026-05-04-challenge-23-bundle-engine-language/)
-- [Ch 20 deliverable a (T1TMA primitives)](/crosswalker/agent-context/zz-research/2026-05-03-challenge-20-deliverable-a-t1tma/)
+- [Ch 22 deliverable (target-structure expressivity)](/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/)
+- [Ch 23 deliverable (bundle/engine/language)](/agent-context/zz-research/2026-05-04-challenge-23-bundle-engine-language/)
+- [Ch 20 deliverable a (T1TMA primitives)](/agent-context/zz-research/2026-05-03-challenge-20-deliverable-a-t1tma/)
 
 **Spec & schema files:**
-- [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — Tier 1 frontmatter contract
-- [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) — recipe shape
+- [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json)
+- [`spec/recipe.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json)
 - [JSON Schema 2020-12](https://json-schema.org/draft/2020-12/schema)
 
 **Other milestones:**
-- [v0.1.2 — render() v1](/crosswalker/reference/roadmap/milestones/v0-1-2-render/) — what this milestone unblocks
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.2 — render() v1](/reference/roadmap/milestones/v0-1-2-render/)
+- [Milestone hub](/reference/roadmap/milestones/)

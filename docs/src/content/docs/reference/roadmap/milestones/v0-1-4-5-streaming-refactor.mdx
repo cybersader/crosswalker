@@ -1,124 +1,60 @@
 ---
 title: "v0.1.4.5 — Iterator-ready engine boundary"
-description: "Historical streaming milestone that added an AsyncIterable<Row> engine boundary and CSV row-queue backpressure. The current wizard still uses an eager parser path; the queue bound is not a whole-parser or source-memory guarantee."
+description: "Accept rows from an async iterator or an array. This milestone does not promise bounded memory in the wizard."
 sidebar:
   order: 14.5
-  label: "v0.1.4.5 · Streaming"
+  label: "v0.1.4.5: Streaming"
 tags: [milestone, v0-1, streaming, async-iterable, papaparse, oom-fix, two-mode-architecture]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: Done 2026-05-05 for the accepted scope.** Accept rows from an async iterator or an array. This milestone does not promise bounded memory in the wizard. [Delivery details in Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v0145--streaming-refactor-2026-05-05--done).
 
-## Historical goal
+**Status last verified:** 2026-12-13 — verified against `src/types/config.ts`, `src/import/parsers/csv-parser.ts`, `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `tests/streaming-async-iter.test.ts` and `tests/e2e/streaming.spec.ts`, the changelog and commit history. Dates refer to delivery or recorded decisions, not a fresh test run.
 
-The 2026-05-05 goal was to make the bundled engine **streaming-by-design**: refactor `generateFromRecipe` and `generateNotes` to consume an `AsyncIterable<Row>` rather than requiring an in-memory `ParsedData.rows[]` array, then feed that boundary from a CSV API with bounded emitted-row queue backpressure.
+## Success criteria
 
-That goal came from the [2026-05-05 two-mode architecture decision](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/). The iterator-ready engine boundary shipped. Automatic large-source wizard ingestion did not.
+- [x] 2026-05-05: Accept both row forms through the legacy and native recipe entry points. Provide `parseCSVFileStream` with pause and resume for its row queue.
+- [x] 2026-05-05: Exercise ordered iteration, file generation and array compatibility. The Obsidian example uses 100 synthetic rows (`tests/e2e/streaming.spec.ts`), not a large CSV.
+- [x] 2026-05-05: The [delivery log](/agent-context/zz-log/2026-05-05-v0-1-4-5-streaming-shipped/) records that the existing end-to-end tests passed without changes.
 
-## Status
+### Original performance goals, not demonstrated
 
-✅ Done (2026-05-05) for the **iterator-ready engine boundary**. `ParsedData.rows: Row[] | AsyncIterable<Row>` shipped with backwards compatibility. `parseCSVFileStream()` exposes async row iteration with a 100-row high-water and 10-row low-water emitted-row queue, and the engine consumes sync or async iterators. That backpressure limits the row queue only; it is not a bound on parser carry, decoded records, the source, or total application memory.
+- [ ] Use the iterator all the way through wizard import without collecting rows first. Verify parser ordering and compare all resulting notes with the eager path.
+- [ ] Measure the original million-row, roughly 50 MB growth target, the wizard smoke test above 100 MB and output counts (`tests/e2e/streaming.spec.ts` has no memory assertion).
 
-The original completion note recorded 153 passing tests (116 unit + 37 E2E across 8 spec files). Those historical counts were not rerun for this verification.
-
-**Status last verified:** 2026-09-05 — scoped to the streaming API, engine boundary, wizard call site, and committed E2E source: the iterator and eager-array paths still exist, but the wizard remains eager and the E2E contains no memory measurement.
-
-**Current limitation:** the wizard's current `>5 MB` branch detects streaming mode but calls `parseCSVFile(..., { streaming: true })`; that function still accumulates every row before returning. `tests/e2e/streaming.spec.ts` uses 100 synthetic async rows to prove iterator consumption and eager-array compatibility. It does not prove bounded wizard memory, a one-million-row import, or a memory ceiling.
-
-**Current delivery posture:** a correct, usable eager workflow may precede broader performance work. Advanced streaming remains staged rather than an automatic blocker for v0.1.7, but silent data loss, supported-input crashes, and false completion are never deferrable performance issues. See [ingestion safety and staged performance](/crosswalker/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
-
-## Dependencies
-
-- [v0.1.4 — Junction notes + crosswalk edges](/crosswalker/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/) (engine + Path A native recipe entry shipped)
-- [2026-05-05 two-mode architecture decision](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/) (commits to streaming-by-design)
-
-**Blocks**: [v0.1.5 — Tier 2 sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) (sidecar projector also iterates the vault streaming-style; cleanest if engine streaming foundation is in place first)
-
-## Original scope (historical)
-
-The checklist below preserves the 2026-05-05 plan. It is not a statement that every item received the proposed scale or memory proof.
-
-**In:**
-- `ParsedData.rows: Row[] | AsyncIterable<Row>` — streaming-friendly union; backwards-compatible with existing array consumers
-- `parseCSVStream(file)` — returns `AsyncIterable<Row>` directly via PapaParse step callback piped to async generator (no `results.data[]` accumulation)
-- `generateFromRecipe` and `generateNotes` accept either form via `for await` iteration
-- Historical E2E target — feed a large synthetic CSV (~1M rows or memory-budget-equivalent), confirm RAM does not grow with input size, and confirm Tier 1 output. The committed spec instead uses 100 synthetic rows and has no memory oracle
-- Wizard preview unchanged — still loads first ~50 rows into a small `ParsedData` for preview UX
-- Wizard detects sources >5 MB with `shouldUseStreaming()`; binding its generation run to `parseCSVFileStream()` remains open, as noted under Current limitation
-
-**Out:**
-- CLI pipe interface (external producer piped into a future Crosswalker CLI) — defer to v0.5+
-- XML / RDF streaming parsers — defer to v0.2+
-- Web Worker offload of parse — Ch 23 §9.5 says workers are unreliable for this; main-thread cooperative-yield is the v0.1 path
-- Programmatic AsyncIterable callers (advanced composition pattern) — exposed via `plugin.runImportFromRecipe` API; doc page on it deferred to v0.2
-
-## Historical task plan
-
-These unchecked items preserve the original plan; they are not current completion indicators. The Status section above is authoritative about what shipped and what remains open.
-
-- [ ] Update `ParsedData` type in `src/types/config.ts` — `rows: Row[] | AsyncIterable<Row>`
-- [ ] New `src/import/parsers/csv-parser-stream.ts` — `parseCSVStream(file): AsyncIterable<Row>`; PapaParse `step` callback writes into a queue; async generator pulls from the queue
-- [ ] Refactor `generateFromRecipe` (in `src/generation/generation-engine.ts`) — change row loop from `for (let i = 0; i < parsedData.rows.length; i++)` to `for await (const row of asyncRowsOf(rowSource))`; helper `asyncRowsOf` normalizes either array or iterator into AsyncIterable
-- [ ] Refactor `generateNotes` similarly (legacy column-role path)
-- [ ] Update `runImport` and `runImportFromRecipe` plugin handles to accept the streaming-friendly form
-- [ ] Wizard: detect `shouldUseStreaming(file)`; if yes, use `parseCSVStream` directly without intermediate `ParsedData.rows[]` accumulation
-- [ ] Tests:
-  - Unit: streaming parser yields rows in order
-  - Unit: engine consumes AsyncIterable and produces same output as it does for an array
-  - E2E (`tests/e2e/streaming.spec.ts`): synthetic 1M-row CSV via streaming path; confirm import succeeds; confirm RAM growth stays bounded; confirm output count matches input row count
-  - Existing E2E (full-import-flow, crosswalks, etc.) all still pass — the array-as-iterator path is the degenerate case
-
-## Original acceptance goals (historical and unmeasured)
-
-These were the proposed 2026-05-05 targets. They are not newly passed tests, and the committed streaming E2E does not establish the scale or memory targets below.
-
-- [ ] All 33 existing E2E tests pass unchanged
-- [ ] New `streaming.spec.ts` passes; RAM ceiling confirmed bounded (heap snapshot before/after import on 1M-row CSV stays within ~50 MB)
-- [ ] Wizard import-run on >100MB CSV completes without OOM (manual smoke test)
-- [ ] No backwards-incompatible API changes — existing callers (passing `ParsedData` with array `rows`) keep working without modification
-
-## Files to touch
-
-- `src/types/config.ts` — `ParsedData.rows` type union
-- `src/import/parsers/csv-parser.ts` — keep existing path; add `parseCSVStream` export
-- `src/import/parsers/csv-parser-stream.ts` — NEW (or extend csv-parser.ts)
-- `src/generation/generation-engine.ts` — `for await` loop; `asyncRowsOf()` helper
-- `src/main.ts` — `runImport` + `runImportFromRecipe` signature compatibility
-- `src/import/import-wizard.ts` — wizard import-run uses streaming path for large files
-- `tests/csv-parser.test.ts` — extend with streaming test cases
-- `tests/e2e/streaming.spec.ts` — NEW
+These are staged performance goals, not exceptions to [ingestion safety](/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/). A supported input must not crash, silently lose data or report false completion.
 
 ## Open questions
 
-- [ ] Should `AsyncIterable` be the *only* shape going forward, with arrays auto-promoted? Lean: keep both for zero-friction backwards compat
-- [ ] Wizard progress UX when `rowCountHint` is unknown (true streaming case) — show "N rows processed" without a percentage? Lean yes
-- [ ] When the parser fails mid-stream (malformed row 500K of 1M), do we abort the import or continue past the bad row? Lean: configurable; default abort with clear error pointing at row N
+- [x] 2026-05-05: Retain array compatibility instead of requiring every producer to return an async iterator.
+- [ ] For unknown totals, show a processed row count without a percentage?
+- [ ] On a malformed row, stop by default or allow an explicit continue policy? Require an actionable row number either way.
 
 ## Related
 
 **Concept pages:**
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — two-mode architecture; streaming is at the engine boundary
-- [Terminology](/crosswalker/concepts/terminology/) — ParsedData (now streaming-friendly), AsyncIterable, streaming projector
+- [ETL and import](/concepts/etl-and-import/)
+- [Terminology](/concepts/terminology/)
 
 **Agent context:**
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/)
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/)
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/)
+- [Tradeoffs](/agent-context/tradeoffs/)
 
 **Design decisions (synthesis logs):**
-- [2026-09-05 ingestion safety and staged performance](/crosswalker/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/) — current functional-first sequencing and non-claims
-- [2026-05-05 two-mode architecture decision](/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/) — what triggered this milestone
-- [2026-05-05 ETL pipeline clarification](/crosswalker/agent-context/zz-log/2026-05-05-etl-pipeline-clarification/) — earlier framing
-- [Ch 22 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — render() purity makes streaming safe
-- [Ch 23 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) — §9.5 main-thread cooperative-yield
+- [2026-09-05 ingestion safety and staged performance](/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/)
+- [2026-05-05 two-mode architecture decision](/agent-context/zz-log/2026-05-05-two-mode-architecture/)
+- [2026-05-05 ETL pipeline clarification](/agent-context/zz-log/2026-05-05-etl-pipeline-clarification/)
+- [Ch 22 synthesis](/agent-context/zz-log/2026-05-04-target-structure-synthesis/)
+- [Ch 23 synthesis](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/)
 
 **Research challenges:**
-- [Ch 25 — Two-mode architecture and streaming (resolved)](/crosswalker/agent-context/zz-challenges/archive/25-two-mode-architecture-and-streaming/) — option-space + decision
+- [Ch 25 — Two-mode architecture and streaming (resolved)](/agent-context/zz-challenges/archive/25-two-mode-architecture-and-streaming/)
 
 **External producer ecosystem (Mode 1 feeders this enables):**
 - Streaming CSV/JSON cleanup tools — natural feeders for row-iterator inputs
 - dbt / Polars / DuckDB — Mode 1 feeders for SQL-shaped sources
 
 **Other milestones:**
-- [v0.1.4 — Junction notes + crosswalk edges](/crosswalker/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/) — dependency
-- [v0.1.5 — Tier 2 sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) — what this unblocks
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.4 — Junction notes + crosswalk edges](/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/)
+- [v0.1.5 — Tier 2 sidecar](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)
+- [Milestone hub](/reference/roadmap/milestones/)

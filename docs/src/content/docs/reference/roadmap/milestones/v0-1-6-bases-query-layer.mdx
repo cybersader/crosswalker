@@ -1,225 +1,127 @@
 ---
 title: "v0.1.6 — Bases query layer"
-description: "Emit Bases-shaped queries instead of Dataview-style queries. Replace the old generation-engine query templates with Bases-friendly equivalents."
+description: "Distinguish saved Bases queries from automatic query insertion into imported notes. Track outstanding acceptance checks."
 sidebar:
   order: 16
-  label: "v0.1.6 · Bases queries"
+  label: "v0.1.6: Bases queries"
 tags: [milestone, v0-1, bases, query-layer]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: In progress.** The remaining decision is whether imports must add working [Bases](/concepts/metadata-ecosystem/) views directly to concept notes for v0.1. A [saved query](/features/saved-queries/) inserted by hand does not satisfy that requirement. Stack builds already write standalone `.base` query files and a Start here note (stack `query` step, `src/import/stack/stack-browser-build.ts`). Wizard imports write none, and no generated concept note contains a view. [Query delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v016-phase-47--3-command-ux-split-embed-existing--browse-queries-2026-05-18--done) and [workbench delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#frameworks-arrive-furnished-2026-07-11-third-batch) in Unreleased.
 
-Move the v0.1 output query layer from Dataview to [Bases](/crosswalker/concepts/metadata-ecosystem/) (Obsidian's official structured-data query system). Update the templates that the plugin emits — [concept-note](/crosswalker/concepts/terminology/) query examples, [evidence-link](/crosswalker/concepts/terminology/) aggregations, coverage-matrix views — so they work natively in Bases without requiring users to install Dataview. Per the [project memory commitment](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) (saved 2026-05-04).
-
-## Status
-
-🚧 In progress — Phases 1 through 6.4 ✅ done. A **shape-workbench side-arc** (2026-07-05 → 2026-07-11, tracked below as **Phase 7**) also landed inside this milestone's active window — the import-wizard rebuild, connected-output mandate, recognized-source fast path, settings hub, and workspace-tab shell are wizard/import-wizard work, not Bases/query-layer work, but shipped concurrently and are recorded here for continuity. **Phase 7 delivery detail lives in `CHANGELOG.md` `[Unreleased]`, not on this page** (see [the anti-duplication convention](/crosswalker/agent-context/zz-log/2026-07-11-docs-sync-and-anti-duplication-convention/) — this page tracks status/structure only). [v0.1.7 is active](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/).
-
-**Status last verified:** 2026-09-05 — scoped to static declarations and delivery records at commit `30aee63b`: the registered `crosswalker-pivot` view, SSSOM parser/importer, per-query `_crosswalker/queries/` state, join/bind/set/diff primitives, XLSX/JSON parsers, and workspace view remain in source, while `CHANGELOG.md` `[Unreleased]` records the later phase deliveries. The phase table's real-Obsidian and manual-test claims remain dated historical evidence; no current UI behavior was rerun or newly verified in this slice.
-
-| Phase | What ships | Build | Manual test |
-|---|---|---|---|
-| **Phase 1** — Recipe `query:` block schema | Both A/B discriminator styles + 5 reference recipes + 23 unit tests | ✅ 2026-05-09 | ✅ Signed off 2026-05-15 (scenarios 1-5 + edge cases) |
-| **Phase 1.5** — Test infrastructure | Deterministic fixtures + drift CI gate + Phase 2-5 test scaffolds | ✅ 2026-05-09 | ✅ Covered by CI |
-| **Phase 2** — SSSOM TSV import + materialized closure | Parser + importer + modal UX + eager closure precompute + 25 new tests | ✅ 2026-05-10 | ⏸ E2E only — manual scenarios in `tests/manual/TEST_PHASE2_SSSOM_IMPORT.md` not yet walked |
-| **Phase 3** — `crosswalkerPivot` registered Bases view | One custom view (Component subclass) + pure pivot-grid helper + reference `.base` file + 8 view options + heatmap mode + 37 new tests | ✅ 2026-05-10 | ⏸ E2E only — manual scenarios in `tests/manual/TEST_PHASE3_PIVOT_VIEW.md` not yet walked |
-| **Phase 3.5a** — Wide-event NDJSON logger | Severity methods + span helper + trace correlation + size rotation + 18 unit tests | ✅ 2026-05-11 | ⏸ Inferred working (other phases rely on it). New commands/settings unexercised. |
-| **Phase 3.5b** — Logger settings UI + commands | Category filters + verbose toggle + Open/Export/Clear commands | ✅ 2026-05-11 | ⏸ Commands not yet invoked from palette; category filters unexercised |
-| **Phase 3.5c** — Call-site sweep | Migrated 30+ call sites from legacy shim to `info/warn/error(category, op, msg)` + threaded `trace_id` through wizard / SSSOM importer / Tier 2 projector entry points; backward-compat shim removed | ✅ 2026-05-15 | ⏸ Inferred working via 241/241 unit tests; manual smoke pending |
-| **Phase 3.6** — Wizard draft sessions | DraftStore module + auto-save on column-config changes + Step 1 always-visible drafts section + 3 commands + 3 settings + 17 unit tests | ✅ 2026-05-15 | ✅ Signed off 2026-05-15 (full end-to-end flow verified: save, abandon, resume, complete, auto-delete) |
-| **Phase 4** — Recipe-picker UX (codeblock-only — superseded by 4.5) | Command palette → modal → inline editor. Original syntax: inline `\`\`\`base` codeblock at cursor. **Superseded by Phase 4.5** (correct `![[file.base]]` syntax). Codeblocks from Phase 4 still work; no auto-migration. | ⚠️ Superseded 2026-05-15 |  |
-| **Phase 4.5** — Frontmatter-driven query notes + `.base` file generation + `![[embed]]` | Architecturally-correct flow per [Obsidian Bases docs](https://help.obsidian.md/Plugins/Bases): canonical query in note frontmatter, plugin-generated `.base` file at `_crosswalker/views/q-ID.base`, Bases-native `![[VIEW_FILE]]` embed at cursor. AJV-validated frontmatter schema. UPDATE-mode auto-detected when frontmatter already present. New `Crosswalker: Refresh query views` command + onLayoutReady auto-refresh. 49 new tests. **Re-homed by Phase 4.6** — canonical state moves from host-note frontmatter to per-query folder; not reverted, relocated. | ✅ 2026-05-15 (re-homed by 4.6) | ⏸ Manual smoke test superseded by Phase 4.6 |
-| **Phase 4.6** — Query-state-location refactor (Layout B+) | Per-query folders at `_crosswalker/queries/SLUG/` with `index.md` as canonical state + `view.base` sibling + reserved derivative subfolders (`materialized/`, `exports/`, `snapshots/` for Phase 5+/v0.1.7/v0.1.8). Explicit `![[SLUG/view.base]]` embed format (no folder-note magic — works in vanilla Obsidian + Mobile). Slug-collision: refuse-and-prompt (picker) + `-HEX4` (programmatic). `query_id` is durable identity; slug is rename-safe. One-shot `Crosswalker: Migrate queries to folder layout` command. ~20-case edge-case policy table in [synthesis log](/crosswalker/agent-context/zz-log/2026-05-18-query-state-location-synthesis/). ~+40 tests. Schema bump 1 → 2. | ✅ 2026-05-18 | ⏸ Manual smoke + migration test pending |
-| **Phase 4.7** — 3-command UX split: Embed existing + Browse queries | New `Crosswalker: Embed existing query into note` (lightweight picker over `_crosswalker/queries/`, inserts `![[SLUG/view.base]]` at cursor — zero scan) + `Crosswalker: Browse my queries` (discovery surface with per-row Open / Embed here / Delete actions). Completes the synthesis-log §3 "create / embed / browse" command split. Pure read via new `query-scanner.ts` module. +12 tests. | ✅ 2026-05-18 | ⏸ Manual smoke pending |
-| **Phase 5** — Join primitive substrate + materialization + sparse-pivot HARD guard | Establishes the join primitive layer that powers all view shapes (pivot today; table/list/hierarchy/timeline downstream). New `src/views/join-primitives.ts` with 5 pure-function primitives: `innerJoin` (default), `leftOuterJoin`, `rightOuterJoin`, `fullOuterJoin`, `antiJoin` (Layer A primitive #6). Recipe schema's `Join.kind` enum extended with `"anti"`. Pivot view: HARD guard at 250K cells; explicit empty-state diagnostic explaining likely causes (missing SSSOM imports, filter scope, confidence threshold) instead of silent empty grid. Materialization writer (`materialize.ts`) writes `SLUG/materialized/result.json` per Layout B+. Opt-in `Crosswalker: Materialize this query (snapshot)` command. Shape-agnostic — reusable for v0.1.7 (table/list) + v0.1.8 (audit snapshots). +28 tests (20 join primitives + 8 materialize). | ✅ 2026-05-18 | ⏸ Manual smoke pending |
-| **Phase 6** — Layer A primitive expansion (bind / set-op / diff) | Closes the [Ch 29 8-primitive set](/crosswalker/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/). Three new pure-function primitives: `bind(rows, name, fn)` adds derived columns (computed-dimension queries — "evidence > 1 year old"); `setOp(left, right, (keyOf, mode, conflictStrategy))` for union/intersection/difference ("controls in BOTH NIST and CIS" — inexpressible from anti-join alone); `diff(before, after, (keyOf, ignoreFields, equalsFn))` returns `(added, removed, changed)` with per-field deltas (load-bearing for v0.1.8 audit-trail). Concept page `query-primitives.mdx` rewritten to lock the 8-primitive set + 3 worked examples. Engine-neutral, no Obsidian dep. +47 tests (12 bind + 15 set-op + 20 diff). | ✅ 2026-05-18 | n/a (pure logic) |
-| **Phase 6.1** — Integration tests over realistic fixtures | New `tests/helpers/fixture-loader.ts` loads 9 realistic fixtures (NIST CSF, 800-53 AC, ISO 27001, SOC 2, CIS v8, MITRE ATT&CK + 3 crosswalks). New `tests/integration/primitives-on-realistic-data.test.ts` exercises every Layer A primitive against real-shape data: filter / bind / aggregate / anti-join / join modes / set-op / diff / cross-fixture composition. Closes the testing-infrastructure gap surfaced by user audit. +30 integration tests; 31 suites / 509 tests / all pass. | ✅ 2026-05-19 | ✅ Real data |
-| **Phase 6.2** — Streaming Layer A primitives (iterable-first) | User direction: optimize join logic from beginning; streaming ETL pattern. Refactor primitives to iterable-first BEFORE wiring recipe runtime. Hash-build right side; stream left. New `filter-primitive.ts` explicit module. New `*Stream` variants: `filterStream`, `bindStream`/`bindManyStream`, `innerJoinStream`/`leftOuterJoinStream`/`antiJoinStream`/`executeJoinStream`, `intersectionStream`/`differenceStream`/`unionStream`/`setOpStream`. Array overloads preserved (backward compat). Streamability matrix documented per primitive. Ch 34 deliverable queued for spill-to-disk + chunked-merge research. +15 tests (array/stream parity + lazy-evaluation probe + hash-build-shape probe + pipelined composition); 32 suites / 524 tests / all pass. | ✅ 2026-05-19 | ✅ Streaming verified |
-| **Phase 6.3** — Benchmark + bundled-fixture import (testable surface) | User direction: testable surface + perf logging. New `Crosswalker: Run primitives benchmark (perf)` command synthesizes data at 100/1k/10k scales, times every primitive (array + stream) via `performance.now()`, emits NDJSON `perf` events into debug log + copies formatted summary to clipboard. New `Crosswalker: Import bundled test fixture (dev)` command — modal lists 2 bundled SSSOM crosswalks (ISO→SOC2 10 mappings; CSF→ATT&CK 13 mappings), one-click import via existing `importSssom()`. Lets user populate vault with realistic data without manual file copying — pivot views finally render with real data. +6 tests; 33 suites / 530 tests / all pass. | ✅ 2026-05-19 | ✅ User-testable |
-| **Phase 6.4** — Ingestion-corpus sprint + wizard XLSX/JSON parity (2026-06-12) | Side-channel tooling sprint folded into the milestone record: harness JSON iterator reader (`--iterator`/`--where`, format-agnostic `--where`); CIS v8.1.2 (153+18) + SCF 2026.1.1 (1,468) ingests; CSF→CRI triangle edges (154); SKOS→STRM direction fix (test-pinned); navigable edges (`--depad` + `subject_note`/`object_note` wikilinks, 23.4k links, 99.8% resolve); `crosswalk-from-melt.ts` SCF hub (5,675 edges / 7 frameworks); **wizard XLSX (sheet picker + header row) + JSON (iterator + row filter) parsing** closing [UI-parity gap #1](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/); GRC analysis view suite. +30 tests (576 total) + 2 visual E2E specs | ✅ 2026-06-12 | ✅ wdio E2E (parse → generate full loop) + screenshots; consolidated manual checklist in `tests/manual/TEST_HANDS_ON_TOUR.md` |
-| **Phase 7** — Shape-workbench side-arc: import wizard rebuild, connected output, discoverability (2026-07-05 → 2026-07-11) | A concurrent, adjacent arc — the **import wizard**, not the Bases query layer — recorded here because it shipped inside this milestone's active window. Full architectural record: [shape-workbench synthesis](/crosswalker/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/). **Delivery detail lives in `CHANGELOG.md` `[Unreleased]`** — see the "Frameworks arrive furnished," "The workspace tab, everywhere entry points, and one vocabulary," and "Settings hub, recognized sources, and enrichment everywhere" sections for the day-by-day breakdown (shape workbench, render report, variadic folders, connectedness mandate, recognized-source fast path, settings hub, workspace tab, entry points, folder-note-as-default, per-import root folders, hierarchy hub/home notes, vault file picker). Known UI-parity gap: the classic Step-2 column-table wizard path (workbench off) still doesn't set an enrichment block — [UI-parity audit's 2026-07-11 addendum](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/#2026-07-11-addendum-workbench-fast-path-and-workspace-view). | ✅ 2026-07-11 | ✅ Manual pass folded into `tests/manual/TEST_HANDS_ON_TOUR.md`; visual E2E screenshots (incl. dark theme, post-generation, no-horizontal-overflow) — remaining gaps tracked in the [UI-parity audit's 2026-07-11 addendum](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/#2026-07-11-addendum-workbench-fast-path-and-workspace-view) |
-
-### Known issues captured but not yet fixed (filed in `.workspace/`)
-
-| Issue | Severity | Where surfaced |
-|---|---|---|
-| `curie` resolves to `unknown:AC-1` instead of `FRAMEWORK_ID:AC-1` — `frameworkId` not threaded to CURIE builder | Low (queryable frontmatter still works) | Phase 1 manual test 2026-05-15 |
-| `related_controls` renders comma-separated string as ONE wikilink (`[[AC-2, AC-3, PM-9]]`) instead of N wikilinks | Medium (links don't resolve) | Phase 1 manual test 2026-05-15 |
-
-## Dependencies
-
-- [v0.1.5 — Tier 2 sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) (transitive queries route through the sidecar; simple frontmatter queries route through Bases natively) ✅
-- **[Ch 27 research challenge — Bases query layer architecture](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/)** — **PRE-REQUISITE.** Three deliverables landed 2026-05-07 ([A](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/), [B](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [C](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)). Convergent verdict: Hybrid (Bases default + SQL escape hatch) with Pattern B+D from deliverable C as the leading recommendation.
-- **[Ch 28 research challenge — Bases query layer follow-on stress test](/crosswalker/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/)** — **PRE-REQUISITE.** Three deliverables landed 2026-05-07 ([A](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-a-bases-first-hybrid/), [B](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-b-stress-test-matrix/), [C](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-c-narrow-and-defer/)). A and C agree on `registerBasesView` as primary mechanism, single `crosswalkerCoverageMatrix` view, `_crosswalker/` underscore folder convention, manifest-first OpenTimestamps audit model, junctions-as-audit-truth, mobile/Publish parity as binding constraint. They diverge on materialization-in-v0.1.6 (A: opt-in command; C: defer entirely to v0.1.8). Synthesis log will resolve.
-
-<Aside type="caution">
-This milestone's scope (translate Dataview-shaped templates → Bases-shaped) understates the architectural design work. Bases CAN'T do joins, recursion, anti-joins, or multi-file aggregation — exactly the queries users want for compliance/crosswalk views. **Resolve [Ch 27](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/) + [Ch 28](/crosswalker/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/) first**; the consolidating synthesis log will refine v0.1.6 scope before code starts.
-</Aside>
-
-**Blocks**: v0.1.7 (some exporters reuse the same query layer)
-
-## Scope
-
-This milestone is the **v0.1.6 instance of Crosswalker's general [ontology-web query engine](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies)**. Per the [synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/), the engine separates concerns into three layers: [query primitives](/crosswalker/concepts/query-primitives/), [view shapes](/crosswalker/concepts/view-shapes/), and recipes. v0.1.6 ships the Bases mechanism + the pivot view shape + the launch-market Coverage Matrix recipe. v0.1.7 adds codeblock processor; v0.1.8 adds materialized snapshot output.
-
-**In:**
-- Bases-shaped query templates the plugin emits in concept-note bodies (e.g., "Controls in this family", "Evidence covering this control")
-- **Single custom Bases view: `crosswalkerPivot`** registered via `registerBasesView` — pivot shape parameterized by recipe; "Coverage Matrix" is the launch-market recipe instance (renamed from `crosswalkerCoverageMatrix` for ontology-web alignment)
-- **Reference `.base` file** shipped to `_crosswalker/views/coverage-matrix.base` on first plugin run (idempotent; never overwrites user edits)
-- **Recipe loader** with JSON Schema validation (`.crosswalker/recipes/*.yaml`); recipes drive `.base` emission
-- **Recipe schema `query:` block** — additive bump to `recipe.schema.json` per [Ch 31](/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/) deliverables. **Ship BOTH schema styles** behind a dev/advanced setting (locked 2026-05-09): default = A (`oneOf`+`const` discriminator); advanced setting flips to B (`if`/`then`/`else`). Both are semantically equivalent; users can A/B-test.
-- **5 reference recipes** (one per v0.1 view shape) ship with the plugin — coverage matrix, crosswalk density, orphan controls, hierarchy view, list view
-- **`crosswalker-bases` SKILL.md** (per [kepano/obsidian-skills](https://github.com/kepano/obsidian-skills)) — LLM-assisted recipe authoring guidance shipped in plugin
-- **Recipe-picker UX** (per [Ch 32](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-b-embedded-blocks-no-mat-default/)): command palette → modal recipe picker → inline parameter editor → embedded `\`\`\`base` block in note
-- **Embedded `base` block default** — query results render via embedded `base` blocks in canonical query notes; NO separate file emission for browse experience (per [Ch 32](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-b-embedded-blocks-no-mat-default/))
-- **Opt-in materialization command** — `Crosswalker: Materialize this recipe` (manual, not auto-refresh) for audit/share/Publish use case (per [D1 lock](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018))
-- **SSSOM TSV import** — read `.sssom.tsv` files (open-standard mapping format used across BioPortal/OxO/OBO Foundry/Biomappings); generate one junction note per row in `_crosswalker/mappings/SOURCE-to-TARGET/`. **Locked 2026-05-09 (per Ch 35 + user direction "might as well do it earlier")**
-- **Materialized `crosswalk_index` table** in sqlite cache — pre-computed `(subject_id, object_id, predicate_id, confidence)` joined table per ontology pair, with `(subject_id, object_id)` index. Built on import; refreshed incrementally on SSSOM file change. **Locked 2026-05-09 (per Ch 35)**
-- **Materialized `concept_closure` table** — pre-computed `(ancestor, descendant, depth)` per concept scheme the user opts in. The standard closure-table pattern; far faster than repeated recursive CTE at query time. **Locked 2026-05-09 (per Ch 35)**
-- **Sparse-pivot rendering helper** — suppresses empty rows/columns; warns the user at >100K cells (forces pair-selection / triple-selection upfront per BioPortal/OxO/OLIR UI precedent). **Locked 2026-05-09 (per Ch 35)**
-- **`_crosswalker/` folder convention** with first-run prompt: "Add `_crosswalker/views/` to Excluded Files? [Yes/No]"
-- **Bases-disabled fallback Notice** — detect `registerBasesView` returning `false` and show a Notice with one-click enable for the core Bases plugin
-- Updated docs / starter recipes referencing Bases (not Dataview)
-- Compatibility check: Tier 1 frontmatter shapes (concept_note, junction_note, crosswalk_edge) are queryable in Bases without restructure
-
-**Out (deferred to v0.1.7):**
-- `crosswalker-query` codeblock processor (deferred indefinitely per D2 — steps on plugin-ecosystem toes)
-- `sqlite-wasm` user-facing surface (kept internal in v0.1.6 — `crosswalkerPivot` calls `plugin.queryClosure` etc. under the hood; no user-facing SQL per D5)
-- Full recipe wizard UI (multi-step form for complex parameter sets — recipes hand-authored YAML or via picker in v0.1.6)
-- Second custom Bases view: `crosswalkerHierarchy` (per [Ch 30](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09))
-- Per-ontology partitioning + tripwire estimation + bounded LRU closure cache + mobile-mode constraints (per [Ch 37](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-37--tier-2-scale-rerun-ch-18-2026-05-09))
-
-**Out (deferred to v0.1.8 — audit-trail milestone):**
-- ~~Materialization (`Reports/_generated/` or `_crosswalker/audit/`)~~ — **MOVED INTO v0.1.6** (opt-in command + ontology-data materialization both ship in v0.1.6 per D1 lock)
-- OpenTimestamps integration (cryptographic timestamping of audit snapshots)
-- Audit-snapshot manifests
-- Deterministic Markdown writer + golden-file tests
-- Datalog-shaped `derivations:` sub-DSL inside recipe YAML (for SSSOM provenance, per [Ch 36](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-36--query-language-rerun-ch-12-2026-05-09))
-- Tier 3 SPARQL referral mechanism (Oxigraph + Fuseki; per [Settled #16](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#1-settled--locked-architectural-commitments))
-
-**Out (out of scope, may never ship):**
-- Building a Bases plugin / extension — Bases is upstream Obsidian; we just emit queries that Bases can run
-- Datacore as backup option
-- Cross-vault federation (anti-pattern per Ch 27/28)
-- Reintroducing Dataview
-
-## Concrete tasks
-
-**Bases query templates:**
-- [ ] Audit existing query templates in `src/generation/` and `recipes/starter/` for Dataview-style notation; list every occurrence
-- [ ] Translate each query template to Bases-shape (covered in `.claude/skills/obsidian-bases/`)
-- [ ] Verify Tier 1 frontmatter keys (`tags.contains()`, `file.hasTag()`) work as expected with Bases — note Obsidian's Bases querying nested-tag-prefix via `file.hasTag()` per Ch 22 §1.3
-- [ ] Update generation-engine templates that get inserted into concept-note bodies on import
-
-**Custom Bases view (`crosswalkerPivot`) — Phase 3 ✅ Done 2026-05-10:**
-- [x] Implement `CrosswalkerPivotView extends Component` (Obsidian 1.10+ public API). Read TaskNotes v4 source code as reference — `src/views/crosswalker-pivot-view.ts`
-- [x] Register via `plugin.registerBasesView('crosswalker-pivot', ...)` wrapped through `src/views/bases-api.ts` — gates on Obsidian 1.10.0+; idempotent re-register
-- [x] View renders pivot shape via `src/views/pivot-grid.ts` pure helper (rows × cols × cells); reads `controller.entries` (filtered `BasesEntry[]`); plugin.queryCrosswalk/queryClosure available for view-side enrichment via factory closure
-- [x] View options panel: 8 controls — `rowsBy` (property), `colsBy` (property), `cellOp` (dropdown), `cellOf` (property), `empty` (dropdown), `heatmap` (toggle), `rowSort` (dropdown), `colSort` (dropdown)
-- [x] Ship reference `.base` file to `_crosswalker/views/coverage-matrix.base` on first plugin run (idempotent; user-edit-safe) — `src/views/reference-base-files.ts` + `templates/coverage-matrix.base`
-- [x] Bases-disabled fallback: structured `RegistrationResult` with `reason` discriminant; meaningful Notices for `no-public-api` / `bases-disabled` / `error` paths
-- [x] CSS styling — `.crosswalker-pivot-grid` + heatmap CSS custom property (theme-aware)
-- [x] 37 unit tests (31 pivot-grid + 6 reference-base-files)
-
-**Recipe loader + schema bump:**
-- [ ] Implement BOTH schema styles in `spec/recipe.schema.json` (per Ch 31): style A (`oneOf`+`const` discriminator — default) + style B (`if`/`then`/`else` discriminator — advanced setting)
-- [ ] Add plugin setting "Recipe schema style" with `A` (default) / `B` (advanced) toggle; both validators ship; users A/B test which feels better
-- [ ] Implement recipe loader in `src/import/recipe-loader.ts` with AJV validation against the active style
-- [ ] Recipe → `.base` emission pipeline (recipes drive `.base` file generation)
-- [ ] Ship 5 reference recipes (one per v0.1 view shape: pivot/table/list/cards/hierarchy)
-- [ ] Ship `crosswalker-bases` SKILL.md per kepano/obsidian-skills (LLM-authoring guide)
-
-**Recipe-picker UX (per Ch 32):**
-- [ ] Command palette: `Crosswalker: Insert query into note`
-- [ ] Modal recipe-picker (lists shipped + user recipes; "Raw YAML escape" option for power users)
-- [ ] Inline parameter editor (only the recipe's exposed parameters; not full schema editing)
-- [ ] On confirm: insert embedded `\`\`\`base` block at cursor position in note
-
-**SSSOM TSV import + materialization (locked 2026-05-09 per Ch 35) — Phase 2 ✅ Done 2026-05-10:**
-- [x] Implement `.sssom.tsv` parser per [SSSOM 0.15+ spec](https://w3id.org/sssom/) (subject_id, predicate_id, object_id, mapping_justification, confidence, mapping_set_id, etc.) — `src/import/sssom-parser.ts` + 19 unit tests
-- [x] Generate one junction note per TSV row in `_crosswalker/mappings/SOURCE-to-TARGET/` with frontmatter mirroring SSSOM columns — `src/import/sssom-importer.ts` builds synthetic crosswalk-edge recipe + delegates to `generateFromRecipe`; SKOS→STRM predicate normalization preserves original SSSOM predicate as `sssom_predicate`
-- [x] `mappings` table populated via existing v0.1.5 P3 projector path (`mappings` table is already SSSOM-shaped from P3; importer triggers projection after junction notes land)
-- [x] Eager `concept_closure` materialization on import — `precomputeClosureForOntologyPair(db, source, target)` in `src/tier2/queries.ts`; exposed as `plugin.precomputeClosure`
-- [x] User-facing import UX: file picker → SSSOM validation → preview row count + ontology pair detected → confirm — `src/import/sssom-import-modal.ts` + `Crosswalker: Import SSSOM mapping file` command
-- [ ] Incremental refresh on SSSOM file change (rebuild only affected pair) — DEFERRED: idempotent re-imports work via `overwriteMode: 'replace'`; per-file watcher deferred to v0.1.7
-- [ ] Sparse-pivot rendering helper (warn at >100K cells; force pair-selection) — DEFERRED to Phase 5 (lives at the rendering layer)
-
-**Materialization command (per D1 lock):**
-- [ ] Command palette: `Crosswalker: Materialize this recipe` (manual; no auto-refresh)
-- [ ] Output to `_crosswalker/audit/RECIPE_ID/TIMESTAMP.md`
-- [ ] Frontmatter flags: `crosswalker.materialized: true`, `do_not_edit: true`
-- [ ] Default `.gitignore` entry for `_crosswalker/audit/` (user opts in to commit)
-- [ ] Timestamped new files; never overwrite (`.latest.md` symlink-style alias pointer)
-
-**`_crosswalker/` folder convention:**
-- [ ] First-run flow: prompt "Add `_crosswalker/views/` to Excluded Files? [Yes/No]"
-- [ ] Document the namespace convention in user-facing docs
-
-**Documentation updates:**
-- [ ] Update KB pages — [`concepts/metadata-ecosystem`](/crosswalker/concepts/metadata-ecosystem/), [`getting-started/grc-teams`](/crosswalker/getting-started/grc-teams/), [`features/import-wizard`](/crosswalker/features/import-wizard/) — to show Bases examples + reference new concept pages
-- [ ] Add a "Querying your imported framework" page under `features/` showing common Bases queries against Tier 1 output
-- [ ] Reference [`concepts/query-primitives`](/crosswalker/concepts/query-primitives/), [`concepts/view-shapes`](/crosswalker/concepts/view-shapes/), [`what-makes-crosswalker-unique` § Beyond compliance](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) from import wizard + recipe docs
+**Status last verified:** 2026-12-13 — verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/`, `src/import/sssom-importer.ts`, `src/generation/`, `recipes/v0-1/`, `tests/recipe-query-block.test.ts`, `tests/materialize.test.ts`, `tests/e2e/`, the changelog and commit history.
 
 ## Success criteria
 
-- [ ] Every emitted concept-note body that contains a query renders as a working Bases view in Obsidian
-- [ ] No Dataview-specific syntax (`dv.pages()`, `inline:: value`, `WHERE`, `FROM`) appears in plugin-emitted output
-- [ ] User can answer the canonical questions ("What evidence covers AC-2?", "Which ISO controls map to NIST AC family?") via Bases without installing extra plugins
-- [ ] Coverage matrix view (one row per control, columns showing crosswalks to other frameworks) renders in Bases
+- [ ] Generate working Bases views inside concept notes during import, or record a scope decision to defer this. Verify every emitted query in Obsidian, including the absence of legacy query syntax.
+- [ ] Answer “What evidence covers AC-2?” and “Which ISO controls map to the NIST AC family?” in Bases with no extra plugins. A separate report is not proof of those queries.
+- [ ] Demonstrate a rendered control-by-framework matrix with the expected cells. `tests/e2e/crosswalker-pivot-view.spec.ts` checks registration and file contents, not rendered results.
 
-## Files to touch
+## Phase status
 
-- `src/generation/templates/` — Bases-shaped query templates
-- `src/generation/generation-engine.ts` — body-template rendering
-- `recipes/starter/*.json` — updated emitted-body templates (if applicable)
-- `docs/src/content/docs/concepts/metadata-ecosystem.mdx` — Bases focus
-- `docs/src/content/docs/features/import-wizard.mdx` — Bases examples
-- `docs/src/content/docs/getting-started/grc-teams.mdx` — example workflows
+Build dates are historical. A test file, a screenshot or inclusion in `tests/manual/TEST_HANDS_ON_TOUR.md` does not constitute manual sign-off.
+
+| Phase | Scope | Build | Manual acceptance |
+|---|---|---|---|
+| 1 | Query schema | Done 2026-05-09 | Signed off 2026-05-15 |
+| 1.5 | Fixtures and test infrastructure | Done 2026-05-09 | Automated scope |
+| 2 | SSSOM mapping import and reachability | Done 2026-05-10 | Walkthrough pending |
+| 3 | Pivot view | Done 2026-05-10 | Walkthrough pending |
+| 3.5a, b | Debug log, controls and commands | Done 2026-05-11 | Filters and commands pending |
+| 3.5c | Trace correlation | Done 2026-05-15 | Smoke check pending |
+| 3.6 | Wizard drafts | Done 2026-05-15 | Signed off 2026-05-15 |
+| 4 | Inline code block | Superseded 2026-05-15 | Not a release target |
+| 4.5 | Query note and view file | Done 2026-05-15 | Use 4.6 layout |
+| 4.6, 4.7 | Per-query folder, migration, browse and embed | Done 2026-05-18 | Migration and smoke checks pending |
+| 5 | Joins, settings snapshot and pivot guard | Done for that scope 2026-05-18 | Smoke check pending |
+| 6 | Bind, set operations and differences | Done 2026-05-18 | Automated scope |
+| 6.1, 6.2 | Fixture integration and iterable inputs | Done 2026-05-19 | Automated scope |
+| 6.3 | Benchmark and fixture import | Done 2026-05-19 | Sign-off not recorded |
+| 6.4 | Workbook and JSON import | Done 2026-06-12 | Automated coverage, not manual sign-off |
+| 7 | Import workbench, not query emission | Done 2026-07-11 | Tour listed, sign-off not established |
+
+## Concrete tasks
+
+- [x] 2026-05-09: Validate both query schema variants (`tests/recipe-query-block.test.ts`). The proposed style selector was retired 2026-07-11; the plugin selects A (`src/main.ts`).
+- [x] 2026-05-10: Test SSSOM parsing, preview, mapping edge creation, projection and precomputation when the index is ready. Mapping edges are not evidence junctions (`tests/e2e/sssom-import.spec.ts`).
+- [x] 2026-05-10: Register the pivot, expose field, aggregation, sorting and heatmap controls, handle unavailable Bases and preserve edits to the example file. See `src/views/bases-api.ts`, `src/views/crosswalker-pivot-view.ts` and `tests/reference-base-files.test.ts`.
+- [x] 2026-05-15: Load and validate built-in and user recipes, provide the authoring guide, picker, parameter editor and desktop raw YAML option. Verify template coverage against `src/views/recipe-templates.ts` and `tests/recipe-loader.test.ts`, not one distinct renderer per recipe.
+- [x] 2026-05-18: Create, browse and embed a saved `.base` view from a supported template. [Query location decision](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/).
+- [x] 2026-05-18: Guard large pivots. The 100,000-cell signal in `src/views/pivot-grid.ts` is not a forced pair picker; `src/views/crosswalker-pivot-view.ts` stops display above 250,000 cells.
+- [x] 2026-05-18: Save query settings manually. `materialized/result.json` is replaced, not a history of displayed data (`src/views/materialize.ts`).
+- [x] 2026-12-13: Document query folders, templates, examples and snapshots in [Saved queries](/features/saved-queries/).
+- [ ] Verify the full template inventory, generated examples and links from the import, recipe, metadata and GRC guides.
+- [ ] Confirm the original first-run exclusion prompt for `_crosswalker/views/` or retire it explicitly. `tests/e2e/materialize-command.spec.ts` contains placeholders, not passing assertions.
+- [ ] Decide whether to retain the original result snapshot proposal: timestamped Markdown, generated-file flags, an ignore rule for `_crosswalker/audit/` and a latest pointer. Neither the settings snapshot nor a release package implements it.
+- [ ] Incrementally refresh only affected mapping pairs after a source change. Explicit re-import is not a file watcher.
 
 ## Open questions
 
-- [ ] Bases's nested-tag-prefix support — `file.hasTag('framework/nist/ac')` matches `framework/nist/ac/ac-2`? Confirm at implementation; if not, may need to emit fully-enumerated tag arrays
-- [ ] Does Bases handle wikilink-array frontmatter (`parent: [[A]]`) cleanly, or do we need to use the modern `links:` property for crosswalks?
+- [ ] Does `file.hasTag()` match nested tag prefixes, or must we emit every parent tag?
+- [ ] Can Bases query arrays of parent wikilinks reliably, or is a separate links property needed?
+- [ ] Retest the 2026-05-15 examples: an unexpected `unknown:` identifier prefix and a comma-separated `related_controls` value treated as one link. Do not assume the old symptoms still reproduce.
+
+Hierarchy rendering, a full query wizard, bounded per-ontology caches, derivation rules, external timestamps and federation are outside the current acceptance checks. See the [query decisions](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/).
 
 ## Related
 
 **Concept pages:**
-- [Query primitives](/crosswalker/concepts/query-primitives/) — Layer A vocabulary (filter / project / traversal / closure / anti-join / pivot / aggregate)
-- [View shapes](/crosswalker/concepts/view-shapes/) — Layer B forms; this milestone ships the **pivot** shape
-- [Ontology-web querying](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) — positioning page; general engine + GRC launch market
-- [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Bases as the v0.1 query layer mechanism
-- [Terminology](/crosswalker/concepts/terminology/) — Bases, query layer, frontmatter projection, three-layer architecture vocabulary
-- [File-based graph database](/crosswalker/concepts/file-based-graph-database/) — Tier 1 frontmatter as the queryable graph
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) — `file.hasTag()` nested-tag-prefix semantics ([Ch 22 §1.3](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/))
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — query layer is upstream Obsidian, not a custom plugin
+- [Query primitives](/concepts/query-primitives/)
+- [View shapes](/concepts/view-shapes/)
+- [Ontology-web querying](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies)
+- [Metadata ecosystem](/concepts/metadata-ecosystem/)
+- [Terminology](/concepts/terminology/)
+- [File-based graph database](/concepts/file-based-graph-database/)
+- [Hierarchy primitives](/concepts/hierarchy-primitives/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
 
 **Agent context:**
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — frontmatter shapes that Bases queries against
-- [Vision](/crosswalker/agent-context/vision/)
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — Bases vs. Dataview vs. Datacore
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/)
+- [Vision](/agent-context/vision/)
+- [Tradeoffs](/agent-context/tradeoffs/)
 
 **Design decisions (synthesis logs):**
-- [Shape-workbench architecture synthesis (2026-07-11)](/crosswalker/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/) — Phase 7's full record (wizard rebuild, connectedness mandate, testing doctrine)
-- [UI-parity audit (2026-06-12, + 2026-07-11 addendum)](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/) — what still lacks a UI face after Phase 7
-- [Docs anti-duplication convention (2026-07-11)](/crosswalker/agent-context/zz-log/2026-07-11-docs-sync-and-anti-duplication-convention/) — why this page's Phase 7 row links to CHANGELOG instead of restating it
-- [v0.1 import-engine design (2026-05-04)](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) — query layer commitment to Bases (Dataview removed)
-- [Ch 22 synthesis (target-structure expressivity)](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — §1.3 nested-tag-prefix semantics; tag mechanism deferred to v0.2
-- [v0.1 stack pivot (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
-- [Obsidian internals research (2026-04-04)](/crosswalker/agent-context/zz-log/2026-04-04-obsidian-internals-research/) — Bases capability survey
+- [Shape-workbench architecture synthesis (2026-07-11)](/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/)
+- [UI-parity audit (2026-06-12, + 2026-07-11 addendum)](/agent-context/zz-log/2026-06-12-ui-parity-audit/)
+- [Docs anti-duplication convention (2026-07-11)](/agent-context/zz-log/2026-07-11-docs-sync-and-anti-duplication-convention/)
+- [v0.1 import-engine design (2026-05-04)](/agent-context/zz-log/2026-05-04-import-engine-design/)
+- [Ch 22 synthesis (target-structure expressivity)](/agent-context/zz-log/2026-05-04-target-structure-synthesis/)
+- [v0.1 stack pivot (2026-05-02)](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
+- [Obsidian internals research (2026-04-04)](/agent-context/zz-log/2026-04-04-obsidian-internals-research/)
 
 **Research deliverables:**
-- [Ch 10 deliverable (graph + tabular)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-10-graph-tabular/) — query-layer fit for crosswalk data
-- [Ch 12 deliverable a (Datalog vs. SQL)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-12-deliverable-a-datalog-vs-sql/) — query-language tradeoffs
+- [Ch 10 deliverable (graph + tabular)](/agent-context/zz-research/2026-05-02-challenge-10-graph-tabular/)
+- [Ch 12 deliverable a (Datalog vs. SQL)](/agent-context/zz-research/2026-05-02-challenge-12-deliverable-a-datalog-vs-sql/)
 
 **Spec & schema files:**
-- [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — frontmatter shapes Bases queries against
-- [Obsidian Bases (official)](https://help.obsidian.md/Plugins/Bases) — upstream documentation
+- [`spec/tier1.schema.json`](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json)
+- [Obsidian Bases (official)](https://help.obsidian.md/Plugins/Bases)
 
 **Skills:**
-- [`obsidian-bases` skill](https://github.com/cybersader/crosswalker/tree/main/.claude/skills/obsidian-bases) — Bases query authoring patterns
+- [`obsidian-bases` skill](https://github.com/cybersader/crosswalker/tree/main/.claude/skills/obsidian-bases)
 - [`obsidian-markdown` skill](https://github.com/cybersader/crosswalker/tree/main/.claude/skills/obsidian-markdown)
 
 **Other milestones:**
-- [v0.1.5 — Tier 2 sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) — dependency (transitive queries route through sidecar)
-- [v0.1.7 — Exporters](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) — what this unblocks (some exporters reuse the query layer)
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.5 — Tier 2 sidecar](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)
+- [v0.1.7 — Exporters](/reference/roadmap/milestones/v0-1-7-exporters/)
+- [Milestone hub](/reference/roadmap/milestones/)
+
+**Decision and research references:**
+
+- [Ch 27: Bases query architecture](/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/)
+- [Ch 28: stress test of the query design](/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/)
+- [Settled query architecture decisions](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#1-settled--locked-architectural-commitments)
+- [Ch 30: view shapes](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09)
+- [Ch 36: query languages](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-36--query-language-rerun-ch-12-2026-05-09)
+- [Ch 37: query index scale](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-37--tier-2-scale-rerun-ch-18-2026-05-09)
+- [D1: snapshot timing](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018)
+- [Workbench and workspace addendum (2026-07-11)](/agent-context/zz-log/2026-06-12-ui-parity-audit/#2026-07-11-addendum-workbench-fast-path-and-workspace-view)
+- [Ch 27a: Crosswalker requirements](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/)
+- [Ch 27b: the vault as a database](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/)
+- [Ch 27c: snapshots and code blocks](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)
+- [Ch 28a: a Bases-first hybrid](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-a-bases-first-hybrid/)
+- [Ch 28b: stress test matrix](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-b-stress-test-matrix/)
+- [Ch 28c: what to narrow or defer](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-c-narrow-and-defer/)
+- [Ch 31a: data selected by view shape](/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/)
+- [Ch 32b: embedded blocks without automatic snapshots](/agent-context/zz-research/2026-05-08-challenge-32-deliverable-b-embedded-blocks-no-mat-default/)
+- [Ch 29: validating query verbs across ontologies](/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/)

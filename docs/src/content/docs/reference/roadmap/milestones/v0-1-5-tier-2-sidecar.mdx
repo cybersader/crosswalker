@@ -3,313 +3,84 @@ title: "v0.1.5 — Tier 2 sqlite-wasm sidecar projector"
 description: "Bundle @sqlite.org/sqlite-wasm; project Tier 1 frontmatter into queryable SQL on vault load; lazy closure cache; recover-on-missing semantics. sqlite-vec remains deferred."
 sidebar:
   order: 15
-  label: "v0.1.5 · Tier 2 sidecar"
+  label: "v0.1.5: Tier 2 sidecar"
 tags: [milestone, v0-1, tier-2, sqlite, sidecar, projection, sqlite-vec]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: Done 2026-05-06 for the SQLite index.** Rebuild the [query index](/concepts/system-architecture/) from vault files. Vector search is separate. [Index delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v015--tier-2-sqlite-wasm-sidecar-projector-2026-05-06--done--all-6-phases), [persistence correction](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#fixed-the-search-index-now-persists-between-launches-2026-10-03) and [recovery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#fixed-the-search-index-can-recover-during-a-session-2026-12-10) in Unreleased.
 
-## Goal
-
-Implement the [Tier 2](/crosswalker/concepts/terminology/) [sidecar projector](/crosswalker/concepts/embedded-vs-server-substrates/) — the deletable, recoverable SQLite projection of [Tier 1](/crosswalker/concepts/terminology/) frontmatter. Auto-projects on vault load; lazy closure cache for transitive [crosswalk](/crosswalker/concepts/terminology/) queries; if `.crosswalker.sqlite` is missing/corrupted/stale, reproject from canonical Tier 1 on next load. The current v0.1.5 delivery uses plain `@sqlite.org/sqlite-wasm`; the [Ch 24 substrate synthesis](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) keeps sqlite-vec as a separately sequenced commitment while libSQL/Turso/Limbo remain rejected.
-
-## Status
-
-✅ **Done (2026-05-06).** All 6 phases complete; sqlite-vec deferred via WASM-A pivot with calendar-anchored 2026-11-06 revisit. Tier 2 sidecar projector + query API + closure cache + plugin integration all green; realistic-framework integration tests pass for NIST 800-53 / NIST CSF 2.0 / ISO 27001:2022 / MITRE ATT&CK with cross-framework closure queries. See [delivery log](/crosswalker/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/) for the full delivery summary + system-design integration diagram.
-
-**Status last verified:** 2026-09-05 — scoped to the shipped substrate and static integration at commit `30aee63b`: `package.json` contains `@sqlite.org/sqlite-wasm` and no sqlite-vec package; `src/tier2/sidecar.ts` identifies WASM-A and the deferred 2026-11-06 revisit; projector and three query helpers remain exported; and `src/main.ts` still wires layout-ready projection plus the clear-sidecar command. Historical test counts and real-Obsidian behavior were not rerun.
-
-**Persistence correction, verified 2026-10-03** (scoped to where sqlite runs and whether the index persists; verified by `tests/e2e/tier2-vfs-probe.spec.ts` on desktop Obsidian and `bun run e2e:openclast` under a browser-native host): the shipped v0.1.5 sidecar installed the `opfs-sahpool` VFS on the main thread, where Chromium does not expose `createSyncAccessHandle`. It fell back to `:memory:` on every host, so the index never persisted and every launch reprojected. Since 2026-10-03 sqlite runs in a dedicated Worker built from code inlined in `main.js`, the index opens on `opfs-sahpool` with `persistent: true`, and a marker row survives a full restart (desktop) and a tab reload (browser-native). Settings reports the mode. Measured numbers are in [CHANGELOG.md `[Unreleased]`](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md).
-
-<Aside type="note">
-The option-space, phased checklist, success criteria, and rollback sections below preserve the milestone's planning and decision history, including the attempted WASM-B path. They are not a current claim that sqlite-vec ships. For delivered state, use the Status above and the dated delivery log.
-</Aside>
-
-<Aside type="note" title="Packaging mechanism updated 2026-09-12">
-The wdio harness workaround described in the delivery log below (staging loose `sqlite3.wasm`/`sqlite3.mjs` files into the test vault before launch) has been replaced: the plugin now embeds the SQLite engine directly inside `main.js` at build time, verified byte-for-byte. Isolated real-Obsidian tests passed with the standard three distribution assets and no separate SQLite files. The test installation also contained harness/configuration files; release and BRAT installation remain untested. A related startup-readiness fix also replaced a fixed-event-count heuristic with predicate polling. Both were exercised in an isolated real-Obsidian runtime pass on 2026-09-13 (seeded vault 29/29 declarations, empty vault 1/1). Full detail: [inline SQLite distribution synthesis](/crosswalker/agent-context/zz-log/2026-09-12-inline-sqlite-distribution-synthesis/) and the dated `CHANGELOG.md` entry it links to. This does not change the Status or Status-last-verified line above; it is a scoped packaging/startup update that merged 2026-09-14 (PR #2) and was released in prerelease 0.1.0.
-</Aside>
-
-## Dependencies
-
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/) (typed Tier 1 output to project from)
-- [v0.1.4 — Junction notes + crosswalk edges](/crosswalker/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/) (all three frontmatter shapes flowing through)
-
-**Blocks**: v0.1.6 (Bases query layer reads from sidecar for transitive queries); v0.1.7 (exporters use sidecar for join-heavy queries)
-
-## WASM bundling option-space (decided 2026-05-05)
-
-The substrate commitment from [Ch 24 §4](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) is `@sqlite.org/sqlite-wasm` + `sqlite-vec` (canonical, foundation-governed). The schema spec [§7 line 733](https://github.com/cybersader/crosswalker/blob/main/docs/src/content/docs/agent-context/v0-1-schema-spec.mdx) clarifies vector embeddings are a "v0.1+ optional add-on" — concrete DDL deferred until the embedding feature ships.
-
-**Critical constraint** (per [Ch 24 deliverable §2 + §4.4](/crosswalker/agent-context/zz-research/2026-05-04-challenge-24-turso-libsql-evaluation/)): WASM SQLite does **not support dynamic extension loading** (no `sqlite3_load_extension` over a host filesystem from a WASM sandbox). To use `sqlite-vec` from any WASM SQLite, the extension **must be statically compiled in at build time**. Neither `@sqlite.org/sqlite-wasm` nor `sqlite-vec` as-shipped on npm composes them; runtime extension loading is unavailable in WASM.
-
-This collapses the practical option space to three:
-
-| # | Approach | sqlite-vec support? | Effort | Bundle | Status |
-|---|---|---|---|---|---|
-| **WASM-A** | Plain `@sqlite.org/sqlite-wasm` (defer sqlite-vec to later milestone) | ❌ deferred | None — `bun add @sqlite.org/sqlite-wasm` | ~600 KB | Considered, rejected for v0.1.5 — postpones substrate commitment unnecessarily. |
-| **WASM-B** | Vendor `sqlite-vec-wasm-demo` pre-built artifact ([Alex Garcia's static-linked WASM](https://github.com/asg017/sqlite-vec)) into the plugin | ✅ Now | None — vendor `.wasm` file | ~600 KB | **✅ CHOSEN for v0.1.5.** Substrate commitment satisfied immediately; rollback path is cheap; migration to WASM (npm) trigger documented. |
-| **WASM (npm-installable)** | Upstream-shipped `sqlite-vec-wasm` npm package that composes cleanly with sqlite-wasm | ✅ Now | None — `bun add` both | ~600 KB | Doesn't exist as of 2026-05-05. Migration target — see "Migration trigger" below. |
-| **WASM-C** | Custom static-link build via emcc + autotools (the formal Ch 24 §4 lock interpretation) | ✅ Now | High — build script + CI choreography | ~600 KB | Reserved for v1.0+ if WASM-B doesn't satisfy a concrete need (custom flags, patches, size trim). |
-
-### Path history — WASM-B attempted, reverted to WASM-A (2026-05-05 → 2026-05-06)
-
-**2026-05-05 user decision**: ship WASM-B (`bun add sqlite-vec-wasm-demo`) with vec from day 1. Acknowledged size overrun (~2 MB compressed vs Ch 24 §2.2 ~600 KB target).
-
-**2026-05-06 integration discovery + revert to WASM-A**: during Phase 1 substrate scaffolding, the WASM-B artifact (`sqlite-vec-wasm-demo` v0.1.9) hit a chain of 5 emscripten env-detection issues in succession when loaded inside Obsidian's Electron renderer:
-
-1. **Build target mismatch**: artifact uses BigInt literals (ES2020+); esbuild was set to ES2018 → bumped to ES2020
-2. **wdio service file copy**: obsidian-launcher hardcodes copying `manifest.json` + `main.js` + `styles.css` only → added a wdio `before` hook to copy `.wasm` + `.mjs`
-3. **Env-detection throw**: artifact built with `-sENVIRONMENT=web`; checks `typeof process !== 'undefined' && process.versions?.node` and throws "not compiled for this environment". Obsidian's Electron renderer exposes Node integration → patched the .mjs string to bypass
-4. **`new URL('.', blobURL)`**: artifact's `import.meta.url` becomes a Blob URL when loaded via Blob; Chromium rejects relative URL parent computation → patched `import.meta.url` references to a placeholder HTTPS URL
-5. **`Module.postRun already processed`**: emscripten init order issue surfaced after the prior fixes — final unresolved blocker
-
-The `sqlite-vec-wasm-demo` is fundamentally **a demo build for plain web browsers, not Electron's hybrid `window`+`process` renderer**. Each fix revealed the next layer of mismatch. The user-approved "we revert later" trigger fired sooner than expected.
-
-**Reverted to WASM-A**: plain `@sqlite.org/sqlite-wasm` (the official build by the SQLite team) loads cleanly in Obsidian via the Blob URL workaround — no env-detection traps, well-established Obsidian-plugin precedent. All 6 Phase 1 smoke tests pass on the WASM-A path.
-
-| Change | Before (WASM-B attempt) | After (WASM-A revert) |
-|---|---|---|
-| Substrate package | `sqlite-vec-wasm-demo@0.1.9` | `@sqlite.org/sqlite-wasm@3.53.0-build1` |
-| sqlite-vec | Compiled in (didn't load) | Deferred — see "Revisit checkpoint" below |
-| Bundle size (.wasm gzipped) | 1.8 MB | ~400 KB |
-| Plugin total compressed | ~2 MB (over Ch 24 §2.2 budget) | ~700 KB (within budget) |
-| Phase 1 smoke tests | 2/6 (4 blocked by emscripten issues) | **6/6** |
-
-### Revisit checkpoint — 2026-11-06 (6 months out) or earlier signal
-
-**Hard checkpoint**: re-evaluate sqlite-vec integration by **2026-11-06** (6 months from the WASM-A pivot). This is in addition to (not a replacement for) the [Ch 24 §5 Q4 trigger conditions](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit). Even if no signal fires, we re-check the upstream tooling state on that date.
-
-What "re-evaluate" looks like at the checkpoint:
-- Has `@sqlite.org/sqlite-wasm` shipped sqlite-vec compiled in?
-- Has Alex Garcia (sqlite-vec maintainer) shipped a production-quality `sqlite-vec-wasm` (not the demo build)?
-- Has anyone in the Obsidian-plugin ecosystem shipped a hardened wrapper?
-- Has `@sqlite.org/sqlite-wasm` enabled runtime extension loading?
-
-If any are yes → sequence the migration into the next milestone. If all are no → push the checkpoint another 6 months OR commit to WASM-C (custom build).
-
-This checkpoint is **calendar-anchored**, not just trigger-anchored, so it can't be silently postponed indefinitely. Anchored in:
-- This milestone page ("Revisit checkpoint" section above)
-- [Ch 24 synthesis log §5 Q4](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit)
-- Project memory (`project_wasm_vendoring_migration_trigger.md`)
-- v0.1.5 delivery log (when written) — must include the checkpoint in its Related section
-
-**Reasoning:**
-- **Substrate commitment satisfied immediately** — Ch 24 §4 locks `@sqlite.org/sqlite-wasm + sqlite-vec`. WASM-B ships both starting v0.1.5; no two-stage migration.
-- **Decoupling is preserved** — vector layer (`sqlite-vec`) is portable across substrates by design ([Ch 24 §3](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#3-the-deepest-insight--vector-layer-decoupling-as-a-modularity-principle)). Vendoring a static-linked artifact doesn't violate the modularity property — it's still sqlite-vec data, portable to any future substrate.
-- **WASM-B IS the formal Ch 24 §4 lock** — the synthesis text says "Custom static-link build of `@sqlite.org/sqlite-wasm` with `sqlite-vec` compiled in." Vendoring `sqlite-vec-wasm-demo` IS a static-linked build; we've delegated the build step to upstream rather than running emcc ourselves. The result is identical (statically-linked WASM artifact). Commitment satisfied.
-- **Rollback is cheap** (see below) — vec layer is purely additive in the schema; `concepts` / `mappings` / `junction_notes` don't depend on it. Rip-out is ~30 min of code if needed.
-- **Forward migration is locked-in** (see migration trigger below) — when upstream ships an npm-installable build OR sqlite-wasm gains runtime extension loading, we migrate from vendored binary to npm dep.
-
-### Migration trigger — when to move from `sqlite-vec-wasm-demo` to a smaller / better-packaged build
-
-This is the **6th migration trigger** in addition to the [5 already locked in Ch 24 §5](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit). Re-evaluate the WASM bundling approach when ANY of:
-
-1. **Bundle-size pressure surfaces** — community plugin reviewers push back on plugin size, mobile load times degrade noticeably, OR users report sub-1MB plugins as preferable. **This is the trigger most likely to fire.** v0.1.5 ships at ~2 MB compressed (vs Ch 24 §2.2's ~600 KB target); reducing this is high-value when the demand is concrete.
-2. **`sqlite-vec` upstream ships a production-quality npm-installable WASM package** — size-optimized (debug symbols stripped, `-Os` + LTO, feature trim), distinct from the demo artifact
-3. **`@sqlite.org/sqlite-wasm` gains runtime extension loading support** in WASM (currently disabled for browser security; if upstream adds it, we can `bun add` both packages and load vec at runtime)
-4. **Concrete need for a custom build** that `sqlite-vec-wasm-demo` doesn't satisfy:
-   - Custom compile flags (e.g., trim unused SQLite features for size)
-   - Patches to upstream SQLite or sqlite-vec
-   - Reproducible builds for compliance environments
-   - SQLite version mismatch with what the demo artifact ships
-5. **Demo artifact is abandoned upstream** — no release for 12+ months AND no community fork has gained traction
-
-Any one of those signals → migrate to WASM-C (custom build) or whatever the new upstream offering is. The npm `sqlite-vec-wasm-demo` package is the v0.1 default, NOT a permanent commitment.
-
-**Migration target**: most likely **WASM-C custom build** (size-optimized: `-Os` + LTO + feature trim — target ~600 KB compressed per Ch 24 §2.2 original commitment). Real engineering investment in a build script + CI integration, but unavoidable for production-quality vec packaging since upstream ships a demo build.
-
-### Rollback path — if we have to pull sqlite-vec entirely
-
-If sqlite-vec proves problematic (mobile incompatibility surfaces, vendor abandonment, security CVE without timely fix, etc.), removing it is straightforward because vec is **purely additive** in the schema:
-
-| Step | What changes |
-|---|---|
-| 1 | Delete `src/tier2/vendor/sqlite-vec.wasm` |
-| 2 | Swap import to plain `@sqlite.org/sqlite-wasm` from npm (`bun add @sqlite.org/sqlite-wasm`) |
-| 3 | Remove `CREATE VIRTUAL TABLE ... USING vec0(...)` from migrations + remove vec-specific query helpers |
-| 4 | Bump `schema_meta.schema_version` from `tier2-sqlite-v1` to `tier2-sqlite-v1-no-vec`; existing sidecars auto-reproject without vec tables |
-| 5 | Update `_crosswalker_settings.enableVectorEmbeddings` toggle to default false; UI surfaces "vector search unavailable" |
-
-Total estimated work: ~30 minutes of code, full reversibility, zero data loss for non-vector tables (`concepts`, `mappings`, `junction_notes` are unaffected). Tier 1 vault is canonical and complete; Tier 2 reprojects.
-
-This rollback property is what makes vendoring acceptable. We're not betting v0.1 on a single binary's stability; we're using it for convenience with a clean exit.
-
-## Scope
-
-**In:**
-- Vendor `sqlite-vec-wasm-demo` artifact (WASM-B path) into `src/tier2/vendor/sqlite-vec.wasm` — substrate is sqlite-wasm + sqlite-vec statically linked from day 1 of v0.1.5
-- Project Tier 1 frontmatter on vault load — populate `ontologies`, `controls`, `mappings`, `junction_notes` tables (DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection))
-- `closure_cache` table created (empty until first transitive query)
-- `control_embeddings` virtual table via `vec0` — DDL present but unused until vector-embedding feature lands (UI/embedding-generation deferred to a later milestone)
-- Recovery on missing/stale sidecar — reproject from Tier 1; abort + warn if Tier 1 itself is malformed
-- OPFS persistence via `opfs-sahpool` VFS (works on Capacitor without COOP/COEP — the mobile-portable path). *Corrected 2026-10-03: as shipped this never persisted, because sahpool cannot install on the main thread; see the persistence correction under Status.*
-- Runs on main thread with cooperative yielding (Web Workers unreliable per [Ch 23 §9.5](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/)). *Narrowed 2026-10-03: the projector still runs on the main thread, but sqlite itself now runs in a dedicated Worker.*
-- `Platform.isDesktopApp` gate where needed
-- `clear-sidecar` command in palette
-- Lazy closure cache materialization (recursive CTE on first transitive query; mtime-based invalidation)
-- Streaming projector — walks vault file-by-file via the [v0.1.4.5 streaming foundation](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/) (no full-vault-in-RAM accumulation)
-- VENDORING readme/notice in `src/tier2/vendor/README.md` documenting the artifact source, version pin, license, and migration trigger
-
-**Out (deferred to later milestones):**
-- **Vector-search UI** — query input, similarity threshold tuning, results rendering (when first vector query use case is concrete)
-- **Vector embedding generation** — local embedding model integration; OpenAI/Anthropic/Ollama API wiring (when first user requests semantic search)
-- **DuckDB-WASM / Oxigraph / Nemo** (researched back-pocket per [v0.1 stack pivot](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/))
-- **Tier 3 server** (deployment-guide concern; v2.0+)
-- **libSQL / Turso / Limbo** (rejected per [Ch 24 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/); 5 migration triggers locked)
-- **Custom emcc build (WASM-C)** — reserved for v1.0+ if WASM-B doesn't satisfy a concrete need
-
-## Phased execution plan
-
-Six phases, each commit-able independently. Streaming foundation from [v0.1.4.5](/crosswalker/reference/roadmap/milestones/v0-1-4-5-streaming-refactor/) is leveraged so the projector iterates vault files lazily.
-
-### Phase 1: Substrate scaffolding (WASM-B path via npm)
-
-- [ ] `bun add sqlite-vec-wasm-demo@0.1.9` — pin to a specific version
-- [ ] Update `esbuild.config.mjs` to copy `node_modules/sqlite-vec-wasm-demo/sqlite3.wasm` into the plugin distribution at build time
-- [ ] New `src/tier2/sidecar.ts` — `openSidecar(app)` — initializes sqlite-wasm with `opfs-sahpool` VFS via the npm package; opens `.crosswalker.sqlite` at vault root; returns handle with `db` + `close()`
-- [ ] New `src/tier2/schema.sql` — DDL per [v0.1 schema spec §7](/crosswalker/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection): `schema_meta`, `ontologies`, `controls`, `mappings`, `junction_notes`, `closure_cache` + indexes + `junction_notes_with_freshness` view + (deferred-until-feature) `control_embeddings` virtual table commented out
-- [ ] New `src/tier2/migrations.ts` — `applyMigrations(db, schemaVersion)`; if version mismatch or missing, drop tables + recreate
-- [ ] Smoke test: open sidecar in test-vault, run `SELECT 1`, run `SELECT vec_version()` to confirm sqlite-vec is loaded, verify success
-- [ ] Bundle-size measurement (before/after — record actual size; documented as ~2 MB compressed in v0.1.5; flag for the 6th migration trigger when reduction becomes priority)
-
-### Phase 2: Projector ✅ Done (2026-05-06)
-
-- [x] New `src/tier2/projector.ts` — `projectFromTier1(app, db, options?)` walks `app.vault.getMarkdownFiles()` lazily; cooperative yield every 50 files (`await new Promise(setTimeout)`)
-- [x] Per-file: read frontmatter via `app.metadataCache.getFileCache(file)?.frontmatter`; dispatch by `kind` (default `concept` → `concepts` table; `junction-note` → `junction_notes`; `crosswalk-edge` → `mappings`)
-- [x] Ontology population: kind-aware — concept-notes register their own ontology (from `fm.curie` prefix); crosswalk-edges register both subject + object ontologies (from `subject_id` and `object_id` prefixes). Recipe-discovery walk deferred to a future milestone (placeholder name/version/recipe_id for now)
-- [x] Idempotent upsert (`INSERT OR REPLACE`) keyed on `vault_path` for concepts/junctions; `source_path` UNIQUE for mappings
-- [x] Source-hash via FNV-1a non-cryptographic hash (cryptographic hashes for audit trail are v0.1.8 concern); excludes `_crosswalker.produced_at` so re-imports of unchanged source produce stable hashes
-- [x] Skips files without `_crosswalker` block (silently, counted as `skipped`)
-- [x] Closure cache invalidated after any mappings write
-- [x] `plugin.runProjection()` exposed — primary E2E entry; cached sidecar handle reused
-- [x] E2E: `tests/e2e/sidecar-phase-2-projection.spec.ts` — 7 tests, all pass (counts; concept projection; crosswalk projection; junction projection; ontology upsert; idempotency; skip-non-crosswalker)
-
-### Phase 3: Query API ✅ Done (2026-05-06)
-
-- [x] New `src/tier2/queries.ts` — typed helpers:
-  - [x] `getConceptsByOntology(db, ontologyId)` — flat list of concepts in the given ontology, ordered by curie
-  - [x] `crosswalkBetween(db, subjectOntology, objectOntology, predicateId?)` — direct edges between two ontologies, optionally filtered by STRM predicate
-  - [x] `closureFromConcept(db, startCurie, predicateId?, maxDepth?)` — transitive closure via recursive CTE per [Ch 18 §2 deliverable](/crosswalker/agent-context/zz-research/2026-05-02-challenge-18-tier-2-lite-rule-subset/) patterns: path-string anti-join cycle detection + `MIN(depth)` aggregation + predicate filter in both base + recursive arms
-  - [ ] `findCoverageGaps(ontologyId)` — deferred (requires wikilink resolution against junction_notes.subject string-matching; future milestone)
-- [x] Closure cache lazy materialization (Ch 18 §2.5):
-  - First call computes the recursive CTE, populates closure_cache (subject_id=start_curie, predicate_id=predicate_filter, object_id=target_curie, shortest_depth=N)
-  - Subsequent calls hit the cache directly via `WHERE subject_id = $start AND predicate_id = $pred`
-  - Projector clears closure_cache after any mappings change (`DELETE FROM closure_cache` in `projector.ts`)
-- [x] `plugin.queryConcepts(ontologyId)` + `plugin.queryCrosswalk(subj, obj, pred?)` + `plugin.queryClosure(start, pred?, maxDepth?)` exposed as instance handles
-- [x] E2E: `tests/e2e/sidecar-phase-3-queries.spec.ts` — 9 tests, all pass:
-  1. queryConcepts returns all concepts in ontology
-  2. queryCrosswalk returns direct edges (no predicate filter)
-  3. queryCrosswalk with predicate filter returns only matching edges
-  4. queryClosure (no filter) computes full reachability — verifies shortest-path semantics with multiple competing paths
-  5. queryClosure with predicate filter — verifies filter applied in both base + recursive arms; verifies shortest path correctly skips filtered-out edges
-  6. closure_cache empty after fresh projection
-  7. closure_cache populated after first closure call
-  8. Second closure call returns cached rows (same shape as first)
-  9. runProjection invalidates closure_cache (mappings-change → cache cleared)
-
-### Phase 4: Plugin integration ✅ Done (2026-05-06)
-
-- [x] `src/main.ts` — `app.workspace.onLayoutReady()` triggers `autoProjectOnLayoutReady()` which lazy-runs `projectFromTier1`. Per Ch 24 §2 recovery property — onLayoutReady is the canonical entry point that makes "if .crosswalker.sqlite is missing, the projector reprojects" real
-- [x] Settings-toggleable via `enableTier2Projection` (default true); auto-projection skipped silently if disabled
-- [x] Errors during auto-projection don't block plugin lifecycle — Tier 1 vault is still functional; user sees a Notice if errors > 0
-- [x] `plugin.openTier2()` + `plugin.runProjection()` + `plugin.queryConcepts/Crosswalk/Closure` all exposed as instance handles (shipped in Phases 1-3; verified usable in Phase 4)
-- [x] Palette command `crosswalker:clear-tier-2-sidecar` — closes handle, deletes sidecar, next access reprojects
-- [x] Settings tab: new "Tier 2 sidecar" heading section with `enableTier2Projection` toggle + `tier2SidecarPath` text input (defaults `.crosswalker.sqlite`)
-- [x] `openTier2()` now respects `settings.tier2SidecarPath`; `clearSidecar()` uses the same path
-- [x] E2E: `tests/e2e/sidecar-phase-4-integration.spec.ts` — 5/5 tests pass:
-  1. Settings include tier2 fields with sane defaults
-  2. clear-tier-2-sidecar command is registered
-  3. openTier2() respects settings.tier2SidecarPath
-  4. clear-sidecar palette command closes handle + reprojects (recovery property verified)
-  5. enableTier2Projection=false setting doesn't disable manual runProjection (only controls auto-trigger on vault load)
-
-### Phase 5: Tests
-
-- [ ] Unit `tests/tier2-projection.test.ts` — round-trip projection (project a fixture vault → query → assert rows match Tier 1 facts)
-- [ ] Unit `tests/tier2-recovery.test.ts` — delete sidecar handle, reproject, verify same data
-- [ ] E2E `tests/e2e/sidecar.spec.ts` (milestone gate):
-  1. Plugin opens sidecar in test-vault
-  2. Run `plugin.runProjection()` → verify `controls`, `mappings`, `junction_notes` populated
-  3. Query API: `getControlsByOntology`, `crosswalkBetween` return expected rows
-  4. Delete `.crosswalker.sqlite` via vault adapter → re-project → verify same results
-  5. `clear-sidecar` command works
-
-### Phase 6: Delivery log + milestone status flip + commit
-
-- [ ] Write `docs/src/content/docs/agent-context/zz-log/2026-05-NN-v0-1-5-tier-2-sidecar-shipped.mdx` with system-design integration diagram
-- [ ] Flip milestone status to ✅
-- [ ] Note WASM-A → WASM-B sequencing for the future vec milestone
-- [ ] Commit + push
+**Status last verified:** 2026-12-13 — verified against `src/tier2/`, `src/main.ts`, `src/settings/`, `package.json`, `tests/e2e/sidecar-phase-*.spec.ts`, `tests/e2e/tier2-vfs-probe.spec.ts`, `tests/tier2-*.test.ts`, the changelog and merged changes through PR #184.
 
 ## Success criteria
 
-- [ ] Sidecar opens cleanly in Electron-based desktop Obsidian via `opfs-sahpool` VFS
-- [ ] sqlite-vec is loaded and queryable (`SELECT vec_version()` succeeds)
-- [ ] Projector handles a 100-row test vault in under 5 seconds with cooperative yielding (no UI freeze)
-- [ ] Deleting `.crosswalker.sqlite` and reloading the plugin cleanly reprojects without user action
-- [ ] Recursive-CTE transitive closure query returns results consistent with Tier 1 facts
-- [ ] Bundle size measured + documented (expected ~2 MB compressed; over Ch 24 §2.2 budget; tracked for 6th migration trigger)
-- [ ] All v0.1.4.5 prior tests still pass (153 tests across 8 spec files)
-- [ ] New `sidecar.spec.ts` E2E passes (milestone gate)
-- [ ] 6th migration trigger documented in [Ch 24 synthesis log §5](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit) — when to migrate from `sqlite-vec-wasm-demo` to a smaller / better-packaged build
+| Phase | Acceptance check | Status |
+|---|---|---|
+| 1. Storage | Open SQLite, run a smoke query and migrate the schema (`schema.sql`, `migrations.ts`). | Done 2026-05-06, persistence verified separately 2026-10-03 |
+| 2. Projection | Read vault facts in batches. Index concepts, evidence links, mappings and ontology prefixes. Skip unrelated notes, handle repeat passes, hash content without the production timestamp and invalidate cached reachability. | Done 2026-05-06 |
+| 3. Queries | Retrieve concepts, direct mappings and paths through the graph. Compare recursive results with the fixture and reuse cached results. | Done 2026-05-06 |
+| 4. Plugin | Refresh after layout and indexing, respect the opt-out and database location, report problems without blocking the vault, and offer an index reset. | Done 2026-05-06, startup readiness revised 2026-11-14 |
+| 5. Recovery and integration | Test startup, projection, queries, clearing and rebuilding in Obsidian. Use the phase specs, not a combined `sidecar.spec.ts`. | Original checks 2026-05-06, worker restart proof 2026-10-03, crash recovery tests 2026-12-10 |
+| 6. Sign-off | Record the packaging decision, bundle measurement, milestone status and [delivery log](/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/). | Done 2026-05-06 |
 
-## Files to touch
+- [x] 2026-05-06: The [delivery log](/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/) records that the existing end-to-end tests passed without changes.
+- [x] 2026-10-03: Verify desktop persistence across restarts on the worker-backed `opfs-sahpool` filesystem. The database is not an ordinary vault file to delete by hand.
+- [x] 2026-12-11: Recheck production size and the desktop persistence probe ([build comparison](https://github.com/cybersader/crosswalker/pull/144)).
+- [ ] Retain the original unverified benchmark: project 100 rows in under five seconds without freezing input. Cooperative yields in `src/tier2/projector.ts` are not a timing result.
+- [ ] Compare query results before deleting the index and after rebuilding it on reload. Reset and restart tests alone do not establish exact equality.
+- [ ] Decide whether to add `findCoverageGaps` to `src/tier2/queries.ts`. The [coverage report](/concepts/evidence-coverage-and-review/) is a separate surface.
 
-- `src/tier2/sidecar.ts` — NEW (lifecycle + OPFS sahpool VFS init + sqlite-vec load via npm package)
-- `src/tier2/schema.sql` — NEW (DDL per spec §7; vec0 virtual table commented out until vec feature lands)
-- `src/tier2/migrations.ts` — NEW (schema-version + drop-and-recreate)
-- `src/tier2/projector.ts` — NEW (Tier 1 → sidecar table mapping; streaming-friendly)
-- `src/tier2/queries.ts` — NEW (typed query helpers; closure cache logic)
-- `src/main.ts` — wire `onLayoutReady` projection trigger + `tier2` instance handle + `clear-sidecar` command
-- `src/settings/settings-data.ts` + `src/settings/settings-tab.ts` — `enableTier2Projection` toggle
-- `package.json` — add `sqlite-vec-wasm-demo@0.1.9` dep (provides sqlite-wasm + sqlite-vec statically linked from upstream)
-- `esbuild.config.mjs` — WASM asset copy config
-- `tests/tier2-projection.test.ts` — NEW
-- `tests/tier2-recovery.test.ts` — NEW
-- `tests/e2e/sidecar.spec.ts` — NEW (milestone gate)
+## WASM bundling options
+
+### Path history — WASM-B attempted, reverted to WASM-A (2026-05-05 → 2026-05-06)
+
+- [x] 2026-05-06: Choose plain SQLite (WASM-A). The combined SQLite and vector build (WASM-B) was **rejected**, not selected. The demo dependency, separate binary copy, vector table, `vec_version()` check and rollback procedure are not current requirements. [Pivot decision](/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/).
+- [x] 2026-09-12: [Inline packaging decision](/agent-context/zz-log/2026-09-12-inline-sqlite-distribution-synthesis/).
+- [x] 2026-10-03: [Worker persistence decision](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/).
 
 ## Open questions
 
-- [ ] Which OPFS VFS variant — `opfs` (requires SharedArrayBuffer/COOP-COEP) or `opfs-sahpool` (works without)? Ch 24 §2.3 says `opfs-sahpool` is the pragmatic path
-- [ ] Closure cache invalidation — file-mtime tracking, recipe-hash tracking, or full reproject on any vault change?
-- [ ] Should we expose a `clear-sidecar` command in the command palette for users? (Useful for debugging; minimal cost.)
+- [ ] **Overdue since 2026-11-06:** recheck vector packaging. Is there a production package, a hardened wrapper or runtime extension loading? If not, choose another review date or a custom build (WASM-C). No decision was found in the log through 2026-12-13.
+- [ ] Reconsider the vector build if size pressure, a smaller upstream build, loader support, custom flags, patches, reproducibility, version conflicts or upstream abandonment change the trade-off. Keep [vector storage independent](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#3-the-deepest-insight--vector-layer-decoupling-as-a-modularity-principle) and check the [migration triggers](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/#5-migration-triggers--when-to-revisit) before adopting it.
+- [x] 2026-10-03: Use `opfs-sahpool` in a worker when available; allow a temporary in-memory fallback.
+- [x] 2026-05-06: Expose a reset command and invalidate the closure cache (saved paths through the graph) on projection. See `tests/e2e/sidecar-phase-3-queries.spec.ts`.
+- [ ] For incremental refresh, should modification times or content hashes replace full refresh and cache clearing? How should changes outside a projection trigger it?
 
 ## Related
 
 **Concept pages:**
-- [Embedded vs server substrates](/crosswalker/concepts/embedded-vs-server-substrates/) — why Tier 2 is embedded (sqlite-wasm), not server-backed
-- [Terminology](/crosswalker/concepts/terminology/) — Tier 2, sidecar, projector, closure cache, OPFS
-- [File-based graph database](/crosswalker/concepts/file-based-graph-database/) — Tier 1 is the truth; Tier 2 is a projection
-- [Consistency models](/crosswalker/concepts/consistency-models/) — projection eventual consistency, recovery semantics
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — deletable substrate is the architectural differentiator
+- [Embedded vs server substrates](/concepts/embedded-vs-server-substrates/)
+- [Terminology](/concepts/terminology/)
+- [File-based graph database](/concepts/file-based-graph-database/)
+- [Consistency models](/concepts/consistency-models/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
 
 **Agent context:**
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — §7 Tier 2 SQL DDL (mappings, junction_notes, concepts, ontologies tables)
-- [Vision](/crosswalker/agent-context/vision/) — runtime-agnostic recipe schema; Tier 2 is one consumer
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — embedded substrate vs. portability constraints
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/)
+- [Vision](/agent-context/vision/)
+- [Tradeoffs](/agent-context/tradeoffs/)
 
 **Design decisions (synthesis logs):**
-- [Ch 24 synthesis (Tier 2 substrate)](/crosswalker/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) — sqlite-wasm + sqlite-vec; libSQL/Turso/Limbo all rejected
-- [Ch 23 synthesis (bundle/engine/language)](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) — mobile portability (`isDesktopOnly: false`); §9.5 web-worker rationale
-- [v0.1 stack pivot (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) — Tier 2 as deletable sidecar
-- [Architectural direction exploration (2026-04-03)](/crosswalker/agent-context/zz-log/2026-04-03-architectural-direction-exploration/) — embedded-substrate decision context
+- [Ch 24 synthesis (Tier 2 substrate)](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/)
+- [Ch 23 synthesis (bundle/engine/language)](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/)
+- [v0.1 stack pivot (2026-05-02)](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
+- [Architectural direction exploration (2026-04-03)](/agent-context/zz-log/2026-04-03-architectural-direction-exploration/)
 
 **Research deliverables:**
-- [Ch 18 deliverable (Tier 2-Lite scale ceiling)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-18-tier-2-lite-rule-subset/) — 100K mapping ceiling
-- [Ch 24 deliverable (libSQL/Turso evaluation)](/crosswalker/agent-context/zz-research/2026-05-04-challenge-24-turso-libsql-evaluation/) — why rejected
-- [Ch 11 deliverable a (engine survey)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-11-deliverable-a-engine-survey/) · [b](/crosswalker/agent-context/zz-research/2026-05-02-challenge-11-deliverable-b-engine-survey/) · [c](/crosswalker/agent-context/zz-research/2026-05-02-challenge-11-deliverable-c-engine-survey/) — comparative substrate survey
-- [Ch 12 deliverable b (engine landscape beyond)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-12-deliverable-b-beyond-engine-landscape/)
-- [Ch 14 deliverable (missed engines)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-14-missed-engines/)
-- [Ch 16 deliverable (Tier 3 reconsideration)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-16-tier-3-reconsideration/)
-- [Ch 19 deliverable (overengineering stress test)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-19-overengineering-stress-test/)
+- [Ch 18 deliverable (Tier 2-Lite scale ceiling)](/agent-context/zz-research/2026-05-02-challenge-18-tier-2-lite-rule-subset/)
+- [Ch 24 deliverable (libSQL/Turso evaluation)](/agent-context/zz-research/2026-05-04-challenge-24-turso-libsql-evaluation/)
+- [Ch 11 deliverable a (engine survey)](/agent-context/zz-research/2026-05-02-challenge-11-deliverable-a-engine-survey/), [b](/agent-context/zz-research/2026-05-02-challenge-11-deliverable-b-engine-survey/), [c](/agent-context/zz-research/2026-05-02-challenge-11-deliverable-c-engine-survey/)
+- [Ch 12 deliverable b (engine landscape beyond)](/agent-context/zz-research/2026-05-02-challenge-12-deliverable-b-beyond-engine-landscape/)
+- [Ch 14 deliverable (missed engines)](/agent-context/zz-research/2026-05-02-challenge-14-missed-engines/)
+- [Ch 16 deliverable (Tier 3 reconsideration)](/agent-context/zz-research/2026-05-02-challenge-16-tier-3-reconsideration/)
+- [Ch 19 deliverable (overengineering stress test)](/agent-context/zz-research/2026-05-02-challenge-19-overengineering-stress-test/)
 
 **External references:**
 - [SQLite WASM official](https://sqlite.org/wasm/doc/trunk/index.md)
-- [sqlite-vec](https://github.com/asg017/sqlite-vec) — vector extension
+- [sqlite-vec](https://github.com/asg017/sqlite-vec)
 - [OPFS sahpool VFS](https://sqlite.org/wasm/doc/trunk/persistence.md#opfs-sahpool)
 
 **Other milestones:**
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/) — dependency (typed Tier 1 output)
-- [v0.1.4 — Junction notes + crosswalk edges](/crosswalker/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/) — dependency (all 3 frontmatter shapes flowing)
-- [v0.1.6 — Bases query layer](/crosswalker/reference/roadmap/milestones/v0-1-6-bases-query-layer/) — what this unblocks
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.3 — Generation engine integration](/reference/roadmap/milestones/v0-1-3-generation-engine-integration/)
+- [v0.1.4 — Junction notes + crosswalk edges](/reference/roadmap/milestones/v0-1-4-junction-notes-and-crosswalks/)
+- [v0.1.6 — Bases query layer](/reference/roadmap/milestones/v0-1-6-bases-query-layer/)
+- [Milestone hub](/reference/roadmap/milestones/)

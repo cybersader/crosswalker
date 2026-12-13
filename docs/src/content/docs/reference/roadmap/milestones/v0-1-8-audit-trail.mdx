@@ -1,145 +1,90 @@
 ---
 title: "v0.1.8 — Execution records, audit, and package manifests"
-description: "Record what happened in each run, link provenance and audit events to that receipt, then attest separately inventoried release packages."
+description: "Track the accepted run-history and package checks separately from guarantees that still need release evidence."
 sidebar:
   order: 18
-  label: "v0.1.8 · Records + manifests"
+  label: "v0.1.8: Records + manifests"
 tags: [milestone, v0-1, execution-record, audit, package-manifest, git, ed25519, fre-902, compliance]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: Done 2026-12-11 for recorded runs and package verification.** A [run record](/features/run-history-and-packages/) is unsigned history. Crosswalker refuses to overwrite it, but someone with file access can change it. Optional signatures cover the package manifest, not a loose receipt. [Audit delivery in Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-v018-execution-recording-package-signing-and-verification-run-history-and-package-ui-cli-audit-commands-and-logging-hardening-2026-12-11).
 
-Make every run inspectable before adding stronger attestation around it. The primary artifact is an **Execution Record**: one schema-valid receipt answering what actually happened for one bound run. Per-note provenance and durable log events link to that record. Existing git, Ed25519 signing, and FRE 902(13) mechanisms consume the record rather than reconstructing run facts independently. A **Package Manifest** is separate: it inventories, hashes, and optionally attests the artifacts distributed in one release. See the [artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) and [artifact-role synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/).
-
-## Status
-
-✅ Done (2026-12-11) — all 4 implementation slices (PRs #138 to #141) and real-Obsidian 1.15.1 WDIO E2E verification (PR #142) shipped; unit, CLI, acceptance, static gates, and real-Obsidian E2E for Run History, Package Inspector/Creator, tamper detection, and opt-in Audit settings verified.
-
-**Status last verified:** 2026-12-11 — Gate 3 (D7, D8, default receipt path and isolated stack rule, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) was ratified in the [Gate 3 ratification log](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/). PR 1 (#138) froze `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, optional `_crosswalker.execution_id` on `spec/tier1.schema.json`, and browser-safe contracts/ports in `src/audit/contracts/`. PR 2 (#140) shipped execution recording (`src/audit/execution/`, `tools/lib/audit-execution-store.ts`) across all five operation families and additive `_crosswalker.execution_id` provenance. PR 3 (#139) shipped package manifest assembly/verification (`src/audit/package/`), WebCrypto plus `@noble/ed25519` strict RFC 8032 signing/verification, deterministic Git commit message formatting, and FRE 902(13) Markdown/plain-text draft builders (`src/audit/attestation/`). PR 4 (#141) added the Obsidian run-history and package-inspector/creator UI (`src/audit/ui/`), opt-in audit settings, CLI `cw runs` / `cw package` / `cw stack build --receipt-out`, and production logging hardening (`__DEBUG__` stripping, `MAX_LOG_LINES` rotation, `logLevel`, and redacted bug-report log slice copy). Real-Obsidian 1.15.1 WDIO E2E verification (PR #142: `tests/e2e/visual-audit-trail.spec.ts`, alongside `smoke-ci.spec.ts` and `visual-settings.spec.ts`) passed under Xvfb with zero console or page errors, confirming live execution receipt creation, Run History inspection, opt-in Audit settings defaults, intact and 1-byte tampered package verification, and Create Package modal behavior alongside layout fixes in `styles.css`, `src/audit/ui/`, and `src/settings/settings-tab.ts`.
-
-## Dependencies
-
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/) (terminal run and write-event hooks)
-- [v0.1.7 — Portability](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) (portable recipes, source/run bindings, MappingSet identity, and integrity facts)
-
-## Scope
-
-**In:**
-- Execution Record contract — one terminal receipt per run, including status, timing, recipe reference/hash, exact source-byte hash, parser selectors, destination/parameters, output inventory/hashes, validation outcomes, warnings/deviations, and trace identity
-- Execution-linked provenance — generated Tier 1 notes and durable NDJSON events carry the same execution ID without pretending either is the complete aggregate receipt
-- Run-history UI — browse, filter, inspect, and export prior Execution Records; both UI and programmatic import paths use the same recorder
-- Git audit consumer: any run can produce a deterministic Git commit message summarizing its Execution Record. Runs that did not succeed require an explicit choice. Crosswalker never runs Git.
-- Ed25519 signing and FRE 902(13) certification consumers — attest a Package Manifest and its referenced execution evidence instead of signing an underspecified folder
-- Package Manifest contract — separately inventory a distributed release's Knowledge Sets/MappingSets, reusable configurations, relevant Execution Records, dependencies, licenses/attribution, versions, paths, and content hashes
-- Package-inspection UI — inspect inventory, verify hashes/signatures, and export the manifest before distribution or installation
-- **Logging-infrastructure production-hardening sub-phase** — retain one wide-event NDJSON substrate, but separate rotating debug output from non-stripped execution/audit events
-
-**Out:**
-- T2 / T3 audit profiles (OpenTimestamps, RFC 3161, Sigstore Rekor v2 + in-toto, eIDAS QTSA + W3C VC) — opt-in compliance-export mode for v1.0+
-- Community package discovery/install/update lifecycle — later Community phase
-- PQC dual-sign migration — 2027+ work per [NIST IR 8547 timeline](/crosswalker/reference/roadmap/#performance--v10-companion-plugins)
-
-## Concrete tasks
-
-### Execution Record first
-
-- [x] Define and validate the versioned Execution Record contract (`spec/execution-record.schema.json`, `src/audit/contracts/`); keep it distinct from per-note `_crosswalker` provenance, debug logs, and Package Manifests
-- [x] Write exactly one terminal record for success, failure, or cancellation through both UI and programmatic run paths
-- [x] Correlate output notes, validation results, warnings, and durable log events by execution ID
-- [x] Add run-history browse/filter/inspect/export UI (`src/audit/ui/run-history-modal.ts`, `cw runs`)
-- [x] Test deterministic record serialization, terminal-status coverage, source/recipe hash capture, and output inventory integrity
-
-### Audit and attestation consumers
-
-- [x] Git integration — consume a successful Execution Record and produce one deterministic commit message with recipe/run identity, concept count, and summary diff (`formatExecutionGitCommitMessage`, Run History UI copy, `cw runs commit-message`)
-- [x] Ed25519 sign/verify helper — use a per-operation ephemeral key handle (browser/Obsidian/OpenClast) or external key file (`cw`); signatures attest the canonical UTF-8 Package Manifest bytes
-- [x] FRE 902(13) certification draft template — derive deterministic Markdown, plain-text, and JSON certification drafts from the verified Package Manifest plus referenced Execution Records without adding a PDF library dependency (`buildFre90213CertificationDraftFromReader`, Package Inspector UI, `cw package fre-902-13`)
-- [x] Settings UI — explicit opt-in Git/signing controls and per-operation key-source selector under Advanced settings; signing remains off by default
-- [x] Tests — commit message determinism, sign/verify round-trip, 1-byte tamper detection, and FRE 902(13) draft rendering and tamper refusal
-
-### Package Manifest separately
-
-- [x] Define the versioned Package Manifest contract (`spec/package-manifest.schema.json`, `package_kind: "release" | "audit-snapshot"`) independently from the Execution Record contract
-- [x] Inventory every distributed artifact with role, identity/version, path, byte hash, dependencies, provenance/license, and optional execution-record reference
-- [x] Verify inventory completeness and hashes before signing, exporting, or installing a package
-- [x] Add package inspect/verify/export/create UI (`src/audit/ui/package-inspector-modal.ts`) and equivalent CLI/programmatic APIs (`cw package`, `src/audit/package/`)
-
-### Logging-infrastructure production-hardening sub-phase
-
-**Rationale**: the debug logger and execution/audit event streams can share plumbing without becoming the same artifact. Phase 3.5a/b/c shipped the NDJSON wide-event logger (`src/utils/debug.ts`, trace correlation via `withTrace`, categories, levels). v0.1.8 closes the production gaps while preserving the Execution Record as the aggregate run receipt:
-
-- [x] **Bundle stripping** — add esbuild `define` flag (`__DEBUG__`) with syntax dead-code elimination; strip debug-only trace/info emit sites from production while retaining execution/audit and error/warn paths
-- [x] **Log rotation** — cap rotating debug output at `MAX_LOG_LINES` alongside `MAX_LOG_BYTES`; durable execution/audit records are governed separately
-- [x] **Settings surface** — expose `logLevel: 'error' | 'warn' | 'info' | 'trace'`; default `info`
-- [x] **"Copy redacted log slice for bug report" command** — scrub absolute POSIX/Windows paths, usernames, email-shaped strings, and secrets before copying (`redactLogSlice`)
-- [x] **Execution/audit event stream** — emit non-stripped NDJSON events keyed by execution ID for record-written, commit-written, package-verified, signed, and manifest-published outcomes (`src/audit/execution/audit-events.ts`)
+**Status last verified:** 2026-12-13 — verified against `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, `src/audit/`, `src/main.ts`, `cli/crosswalker.ts`, `tests/audit/`, `tests/cli/audit-cli.test.ts`, `tests/e2e/visual-audit-trail.spec.ts`, the changelog and [desktop verification](https://github.com/cybersader/crosswalker/pull/142).
 
 ## Success criteria
 
-- [x] Every terminal UI or programmatic run produces exactly one schema-valid Execution Record, including failed and cancelled runs
-- [x] Execution Record recipe/source hashes and output inventory verify against the bound reusable configuration, exact source bytes, and generated files
-- [x] Per-note provenance and durable log events resolve to the same execution ID without duplicating the aggregate contract
-- [x] Run-history UI can inspect/export records and clearly surface failures, warnings, validation outcomes, and source drift
-- [x] Successful-run git commit summaries are deterministic consumers of Execution Records; disabling commit/sign controls causes no hidden audit side effects
-- [x] Package Manifest inventory is complete, byte hashes verify, tampering fails verification, and Ed25519 signatures attest the manifest bytes
-- [x] Package-inspection UI and programmatic/CLI verification report the same three-axis result (`inventory_intact`, `signature_valid`, `signer_trusted`)
-- [x] FRE 902(13) certification draft derives from verified package/run evidence, segregates blank human-attested fields, and refuses tampered packages (Markdown/plain-text/JSON drafts shipped; standalone binary PDF export deferred without adding `pdf-lib`)
-- [x] No Tier 2/Tier 3 audit dependencies in v0.1.8
-- [x] **Logging sub-phase**: production debug code shrinks measurably; rotation bounds debug logs; log-level controls work; redacted slices contain no absolute paths, usernames, email addresses, or secrets
+### Execution records
 
-## Files to touch
+- [x] 2026-12-10: Validate the [execution and package contracts](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-v018-audit-contracts-browser-safe-ports-and-gate-3-decision-log-2026-12-10) separately from per-note provenance and debug logs.
+- [x] 2026-12-11: Serialize one terminal receipt per recorded run, guard against a second finalization, and cover success, failure, cancellation and partial writes. Check source and recipe digests where supplied and inventory the outputs (`tests/audit/execution/`).
+- [x] 2026-12-11: Match newly written notes and record-written events to the execution ID. An unchanged replay need not restamp existing notes.
+- [x] 2026-12-11: Browse, filter, inspect and export records with status, warnings and validation results. Check the corresponding `cw runs` operations.
 
-- `spec/` — versioned Execution Record and Package Manifest contracts
-- `src/audit/` — record writer, git consumer, signing, manifest verification, FRE 902(13)
-- `src/generation/` and import orchestration — terminal run hooks + execution correlation
-- `src/settings/settings-tab.ts` — commit/sign/log controls
-- run-history and package-inspection UI modules
-- unit + real-Obsidian E2E coverage for UI and programmatic paths
+### Packages and attestation
+
+- [x] 2026-12-11: Inventory selected payloads with roles, paths and byte hashes. Validate paths, detect changed, missing or extra files, and retain declared identity, dependency, attribution, license and execution metadata where supplied.
+- [x] 2026-12-11: Create, inspect, verify and export manifests via the package UI and `cw package`. Report inventory integrity, signature validity and signer trust separately (`src/audit/package/verifier.ts`, `tests/audit/acceptance.test.ts`).
+- [x] 2026-12-11: Check deterministic Git summaries, opt-in Ed25519 signing of canonical manifest bytes and signature verification. Keep signing and Git summaries off by default.
+- [x] 2026-12-11: Derive FRE 902(13) drafts from verified evidence, leave human attestations blank and refuse damaged packages. Keep the process independent of the query database and timestamp services (`tests/audit/attestation/`).
+
+### Logging
+
+- [x] 2026-12-11: Check production stripping of debug-only paths, byte and line limits on rotating logs, level selection and redaction of tested path, personal data and secret patterns (`tests/audit/logging-hardening.test.ts`). Review the text before sharing; a pattern test cannot establish removal of every secret.
+- [x] 2026-12-11: Keep execution events separate from debug logging. Check record creation and the package creator's signing and manifest events (`src/audit/execution/recorder.ts`, `src/audit/ui/package-inspector-modal.ts`).
+
+### Broader acceptance claims still to verify
+
+- [ ] Prove terminal coverage on every promised entry point. Direct callers may omit recording, `cw export` does not use the vault recorder and isolated CLI builds require `--receipt-out`. Do not infer universal receipt coverage from the desktop import test.
+- [ ] Check live source drift in run history itself, not just [Run again](/reference/roadmap/milestones/v0-1-7-exporters/). The history view displays recorded inputs.
+- [ ] Verify production event emission for package checks and define who could report an actual Git commit. Event helper definitions are not evidence that those operations emit events.
+- [ ] At [release acceptance](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/), check the intended distribution against the inventory and review dependencies, licenses and attribution. Integrity of selected bytes does not establish permission to distribute them. Installation is a later community workflow.
 
 ## Open questions
 
-- [x] Canonical vault paths and retention policy for Execution Records — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): default bound runs write `_crosswalker/executions/<execution-id>.json` (kept after set deletion, no automatic expiry, no source-file copies); isolated stack builds select a separate receipt destination before execution
-- [x] Do we shell out to system git, or use a JS library? `simple-git` exists but adds a dependency — Resolved: neither. Per Gate 3 D8 and browser/OpenClast parity, v0.1.8 emits deterministic Git commit messages directly from validated Execution Records (`formatExecutionGitCommitMessage`, Run History UI copy, `cw runs commit-message`) with zero `simple-git` dependency and no automatic background `git` shelling.
-- [x] Key management policy floor — settled in [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/): opt-in only; `cw` may read an external key file; Obsidian and OpenClast use per-operation explicitly selected keys only and never persist private keys in vault files, settings, or logs
-- [x] FRE 902(13) PDF — fully programmatic via `pdf-lib`, or a templated approach? — Resolved: deterministic templated Markdown, plain-text, and JSON certification drafts (`buildFre90213CertificationDraftFromReader`, Package Inspector UI, `cw package fre-902-13`) with zero `pdf-lib` dependency, keeping machine-verified fields strictly separate from blank human-attested fields so users can review, complete, and print/export to PDF through standard tools.
+[Gate 3 decisions](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/):
+
+- [x] 2026-12-10: Keep vault receipts under `_crosswalker/executions/` after set deletion, without automatic expiry. Keep isolated build receipts separate.
+- [x] 2026-12-10: Format Git messages without running Git. No shell or Git library is needed.
+- [x] 2026-12-10: Require explicit per-operation keys in the plugin or an external key file for `cw`. Do not store private keys in the vault.
+- [x] 2026-12-11: Use templated Markdown, plain text and structured draft data instead of adding a PDF dependency. Binary PDF generation, external timestamps and [future signature migrations](/reference/roadmap/#performance--v10-companion-plugins) remain out of scope.
 
 ## Related
 
 **Concept pages:**
-- [Terminology](/crosswalker/concepts/terminology/) — audit trail, T1/T2/T3 audit profiles, Ed25519, FRE 902(13), in-toto, RFC 3161
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — git commits as the lifecycle audit
-- [Institutional landscape](/crosswalker/concepts/institutional-landscape/) — who consumes audit artifacts (regulators, attesters)
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — provenance + versioning context
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — git-native audit trail differentiates from db-backed competitors
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — distinction between Execution Records, per-note provenance, log events, and Package Manifests
+- [Terminology](/concepts/terminology/)
+- [Ontology evolution](/concepts/ontology-evolution/)
+- [Institutional landscape](/concepts/institutional-landscape/)
+- [Ontology lifecycle](/concepts/ontology-lifecycle/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
+- [Artifact roles and authority](/concepts/artifact-roles-and-authority/)
 
 **Agent context:**
-- [Vision](/crosswalker/agent-context/vision/) — file-based canonical state enables git-native audit
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — T1 (git) vs. T2 (OpenTimestamps/RFC 3161) vs. T3 (Sigstore Rekor + in-toto, eIDAS QTSA)
-- [Decisions](/crosswalker/agent-context/decisions/)
+- [Vision](/agent-context/vision/)
+- [Tradeoffs](/agent-context/tradeoffs/)
+- [Decisions](/agent-context/decisions/)
 
 **Design decisions (synthesis logs):**
-- [Gate 3 ratification (2026-12-10)](/crosswalker/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/) — D7 (`package_kind: "audit-snapshot"`), default receipts and isolated stack rule, D8 opt-in Git/signing, WebCrypto Ed25519 + strict fallback strategy
-- [Direction research wave (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-direction-research-wave-and-roadmap-reshape/) — Ch 08 synthesis lives here; audit-trail tenability call
-- [v0.1 stack pivot §8 (audit trail floor)](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
-- [Direction third-wave architectural shifts (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-direction-third-wave-architectural-shifts/) — T1/T2/T3 model emerges
-- [Direction commitments TLDR (2026-05-02)](/crosswalker/agent-context/zz-log/2026-05-02-direction-commitments-tldr/)
-- [Artifact roles and authority synthesis (2026-07-21)](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) — execution-receipt and distribution-envelope boundary
+- [Gate 3 ratification (2026-12-10)](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/)
+- [Direction research wave (2026-05-02)](/agent-context/zz-log/2026-05-02-direction-research-wave-and-roadmap-reshape/)
+- [v0.1 stack pivot §8 (audit trail floor)](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/)
+- [Direction third-wave architectural shifts (2026-05-02)](/agent-context/zz-log/2026-05-02-direction-third-wave-architectural-shifts/)
+- [Direction commitments TLDR (2026-05-02)](/agent-context/zz-log/2026-05-02-direction-commitments-tldr/)
+- [Artifact roles and authority synthesis (2026-07-21)](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/)
 
 **Research deliverables:**
-- [Ch 08 deliverable (audit trail tenability)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-08-git-audit-trail/) — git audit trail viability assessment
-- [Ch 15 deliverable (non-git audit trail / 4-tier model)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-15-non-git-audit-trail/) — T2/T3 alternatives for v1.0+
-- [Ch 13 deliverable a (modern attestation primitives)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-13-deliverable-a-attestation-primitives/) — Sigstore, in-toto, eIDAS
+- [Ch 08 deliverable (audit trail tenability)](/agent-context/zz-research/2026-05-02-challenge-08-git-audit-trail/)
+- [Ch 15 deliverable (non-git audit trail / 4-tier model)](/agent-context/zz-research/2026-05-02-challenge-15-non-git-audit-trail/)
+- [Ch 13 deliverable a (modern attestation primitives)](/agent-context/zz-research/2026-05-02-challenge-13-deliverable-a-attestation-primitives/)
 
 **External references:**
-- [FRE 902(13) statutory text](https://www.law.cornell.edu/rules/fre/rule_902) — self-authenticating electronic records
-- [NIST IR 8547 PQC migration timeline](https://csrc.nist.gov/pubs/ir/8547/ipd) — context for 2027+ dual-sign work
+- [FRE 902(13) statutory text](https://www.law.cornell.edu/rules/fre/rule_902)
+- [NIST IR 8547 PQC migration timeline](https://csrc.nist.gov/pubs/ir/8547/ipd)
 - [Ed25519 RFC 8032](https://datatracker.ietf.org/doc/html/rfc8032)
 - [in-toto specification](https://in-toto.io/)
 - [Sigstore Rekor v2](https://docs.sigstore.dev/logging/overview/)
 
 **Other milestones:**
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/) — dependency (terminal run + write-event hooks)
-- [v0.1.7 — Portability](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) — dependency (recipes, source bindings, MappingSet identity/integrity)
-- [v0.1-RC — Artifact-chain acceptance, bundle, polish, ship](/crosswalker/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) — what this unblocks
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.3 — Generation engine integration](/reference/roadmap/milestones/v0-1-3-generation-engine-integration/)
+- [v0.1.7 — Portability](/reference/roadmap/milestones/v0-1-7-exporters/)
+- [v0.1-RC — Artifact-chain acceptance, bundle, polish, ship](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/)
+- [Milestone hub](/reference/roadmap/milestones/)
