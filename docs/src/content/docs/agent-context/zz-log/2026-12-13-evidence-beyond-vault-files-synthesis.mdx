@@ -25,7 +25,6 @@ The question arose while [fixing the coverage report](https://github.com/cybersa
 | 2026-12-13 | Show **approved** and **confirmed** separately wherever both facts are available. | **Approved** means a person judged the evidence sufficient for the stated claim and that judgment has not expired. **Confirmed** means a recent check found the evidence present and unchanged from what was approved. Neither implies the other. |
 | 2026-12-13 | Explain the vault check as a **presence check only**. | Crosswalker resolves the link and looks for a file. Replacing its contents at the same path does not stop the link counting. A note containing only a web link proves nothing about the remote page. |
 | 2026-12-13 | Recommend saving a dated copy of web evidence in the vault at approval, where permitted. | A reader can inspect what was approved offline, not what the live page says now. Check who can read a shared vault before copying sensitive material. |
-| 2026-12-13 | Keep checks against outside systems outside Crosswalker. No built-in connectors. | People or [external tools](/concepts/producing-vaults-outside-obsidian/) would write plain records for the plugin to read. They could check while Obsidian is closed and keep access to the source under their control. This is a direction, not a built feature. |
 
 **Why not stop counting web links now?** [Deliverable D](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-d-models-and-report-behavior/#executive-summary) recommended excluding them immediately without a recorded check. The independent assessment disagreed. Requiring proof of the approved version for a web page would hold it to a higher standard than a file in the vault, where the same replacement goes undetected. The owner chose to make the limitation visible without changing the measure.
 
@@ -70,6 +69,7 @@ The owner first requested a **pilot design**, then on 2026-12-13 approved runnin
 
 The following decisions remain with the owner:
 
+- **Who performs checks:** the research and the independent assessment both recommend that Crosswalker should not query outside systems itself and should gain no built-in connectors. People or [external tools](/concepts/producing-vaults-outside-obsidian/) would write plain records for the plugin to read, so checks can run while Obsidian is closed and access to the source stays under their control. The owner has not ruled on this; it is the working direction for the pilot, not a decision.
 - **Storage:** keep checks inside each evidence link, write a separate note per check as D recommends, keep a log per source, or refer to an outside assessment result. Sharing an observation need not mean sharing an approval.
 - **Coverage:** decide what happens when a check fails, goes quiet or is inconclusive. D's proposal to suspend credit after an inconclusive attempt is not adopted.
 - **Headline total:** decide whether confirmation should ever be required to count a control.
