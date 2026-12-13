@@ -1,425 +1,143 @@
 ---
-title: "System model — the whole thing, in pictures"
-description: "The illustrative, high-level map of Crosswalker: how source data becomes a canonical Markdown vault and then queryable answers, the three storage tiers, the producers, the render() coupling point, and the query/output layers — each piece linked to its deep page. Start here for the big picture, then follow any thread."
+title: "System model: how a row becomes a vault"
+description: Follow one control into a family folder, a Markdown note and a set of links. See which choices a recipe can change without changing the source.
 sidebar:
   label: "System model (start here)"
   order: 1
-tags: [concept, architecture, overview, system-model, diagram, pipeline, tiers]
+tags: [concept, architecture, overview, system-model, diagram, recipe]
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-**Status last verified:** 2026-09-04 — verified against `src/` module layout (`config/`, `export/`, `generation/`, `import/`, `render/`, `settings/`, `source/`, `tier2/`, `types/`, `ui/`, `utils/`, `validation/`, `views/`) and the [roadmap](/crosswalker/reference/roadmap/)'s locked architectural commitments.
+A spreadsheet can list controls without a row for each family. Crosswalker can still give you a family note to open, a list of its controls and a link back from each control. **One source record can produce several notes.** A [recipe](/concepts/terminology/#recipe) is the set of instructions that decides what gets a note and what goes inside it.
+
+**Status last verified:** 2026-12-13, verified against `recipes/import/nist-800-53-linked.json`, `src/import/recipe-registry.ts`, `src/render/index.ts`, `src/generation/enrich.ts`, `tests/framework-linked-defaults.test.ts` and the sources below.
 
 <style>{`
-:root{
-  --cw-surf:var(--sl-color-gray-6);
-  --cw-surf-2:var(--sl-color-gray-5);
-  --cw-text:var(--sl-color-white);
-  --cw-mut:var(--sl-color-gray-2);
-  --cw-line:#343b47;
-  --cw-line-2:#2a303b;
-  --cw-shadow:0 3px 12px rgba(0,0,0,.30);
-  --cw-fold:#e0a458;--cw-leaf:#7fb5ff;--cw-tag:#34d399;--cw-head:#c4a7f5;--cw-link:#f0a3c0;
-}
-:root[data-theme='light']{
-  --cw-line:#ccd3dd;
-  --cw-line-2:#dfe3ea;
-  --cw-shadow:0 2px 8px rgba(15,23,42,.10);
-  --cw-fold:#8a5a0b;--cw-leaf:#1a5cb8;--cw-tag:#0b7a5b;--cw-head:#6737bb;--cw-link:#a83263;
-}
-.cw-sm-pipe{display:flex;flex-wrap:wrap;align-items:stretch;gap:.45rem;margin:1.4rem 0;}
-.cw-sm-pipe.cw-mid{align-items:center;}
-.cw-sm-col{display:flex;flex-direction:column;gap:.5rem;}
-.cw-sm-chev{display:flex;align-items:center;color:var(--cw-mut);font-size:1.5rem;flex:0 0 auto;}
-.cw-sm-or{display:flex;align-items:center;justify-content:center;color:var(--cw-mut);font-size:.78rem;font-style:italic;}
-.cw-sm-stage{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;width:128px;padding:.85rem .6rem;border-radius:14px;border:1px solid var(--bd,var(--cw-line));background-color:var(--cw-surf);background-image:linear-gradient(165deg,var(--g,transparent),transparent);box-shadow:var(--cw-shadow);text-decoration:none;color:var(--cw-text);justify-content:flex-start;}
-a.cw-sm-stage:hover{border-color:var(--c);}
-.cw-sm-stage b{font-size:.85rem;line-height:1.2;color:var(--cw-text);display:block;}
-.cw-sm-stage small{display:block;font-size:.7rem;color:var(--cw-mut);line-height:1.32;}
-.cw-sm-badge{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;color:var(--c,var(--cw-mut));background:var(--bb,rgba(127,127,127,.12));border:1px solid var(--bd,var(--cw-line));}
-.cw-sm-ico{width:24px;height:24px;display:block;}
-.cw-t0{--c:#a78bfa;--g:rgba(167,139,250,.13);--bb:rgba(167,139,250,.16);--bd:rgba(167,139,250,.4);}
-.cw-t1{--c:#34d399;--g:rgba(52,211,153,.13);--bb:rgba(52,211,153,.16);--bd:rgba(52,211,153,.4);}
-.cw-t2{--c:#e0a458;--g:rgba(224,164,88,.13);--bb:rgba(224,164,88,.16);--bd:rgba(224,164,88,.4);}
-.cw-io{--c:#60a5fa;--g:rgba(96,165,250,.13);--bb:rgba(96,165,250,.16);--bd:rgba(96,165,250,.4);}
-.cw-eng{--c:#34d399;--g:rgba(52,211,153,.2);--bb:rgba(52,211,153,.22);--bd:rgba(52,211,153,.5);}
-.cw-gate{--c:#a78bfa;--g:rgba(167,139,250,.2);--bb:rgba(167,139,250,.22);--bd:rgba(167,139,250,.5);}
-:root[data-theme='light'] .cw-t0{--c:#6d3fd6;--g:rgba(109,63,214,.10);--bb:rgba(109,63,214,.11);--bd:rgba(109,63,214,.38);}
-:root[data-theme='light'] .cw-t1{--c:#0b7a5b;--g:rgba(11,122,91,.10);--bb:rgba(11,122,91,.11);--bd:rgba(11,122,91,.38);}
-:root[data-theme='light'] .cw-t2{--c:#8a5a0b;--g:rgba(138,90,11,.10);--bb:rgba(138,90,11,.11);--bd:rgba(138,90,11,.38);}
-:root[data-theme='light'] .cw-io{--c:#1a5cb8;--g:rgba(26,92,184,.10);--bb:rgba(26,92,184,.11);--bd:rgba(26,92,184,.38);}
-:root[data-theme='light'] .cw-eng{--c:#0b7a5b;--g:rgba(11,122,91,.15);--bb:rgba(11,122,91,.15);--bd:rgba(11,122,91,.5);}
-:root[data-theme='light'] .cw-gate{--c:#6d3fd6;--g:rgba(109,63,214,.15);--bb:rgba(109,63,214,.15);--bd:rgba(109,63,214,.5);}
-.cw-sm-doors{border:1px dashed var(--cw-line);border-radius:13px;padding:.7rem .8rem;background:transparent;}
-.cw-sm-doors-h{font-size:.78rem;color:var(--cw-mut);text-align:center;margin-bottom:.55rem;}
-.cw-sm-card{width:200px;border-radius:12px;border:1px solid var(--cw-line);background:var(--cw-surf);box-shadow:var(--cw-shadow);overflow:hidden;}
-.cw-sm-card-fn{display:flex;align-items:center;gap:.4rem;padding:.45rem .65rem;background:var(--cw-surf-2);border-bottom:1px solid var(--cw-line);font-weight:600;font-size:.8rem;color:var(--cw-text);}
-.cw-sm-card-fn .cw-sm-ico{width:15px;height:15px;color:var(--cw-leaf);}
-.cw-sm-card-body{padding:.55rem .65rem;font-family:var(--sl-font-mono,ui-monospace,monospace);font-size:.74rem;line-height:1.75;}
-.cw-sm-card-body .k{color:var(--cw-mut);}.cw-sm-card-body .v{color:var(--cw-text);}
-.cw-sm-hr{height:1px;background:var(--cw-line-2);margin:.45rem -.65rem;}
-.cw-sm-card-body .bd{font-family:var(--sl-font-body,inherit);color:var(--cw-mut);font-style:italic;font-size:.76rem;}
-.cw-sm-lab{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin:1.4rem 0;}
-.cw-sm-lab .col{display:flex;flex-direction:column;gap:.55rem;}
-.cw-sm-panel{width:262px;border-radius:12px;border:1px solid var(--cw-line);background:var(--cw-surf);box-shadow:var(--cw-shadow);overflow:hidden;}
-.cw-sm-panel-wide{width:276px;}
-.cw-sm-panel-h{display:flex;align-items:center;gap:.4rem;padding:.45rem .65rem;font-size:.76rem;font-weight:600;color:var(--cw-text);background:var(--cw-surf-2);border-bottom:1px solid var(--cw-line);}
-.cw-sm-panel-h .cw-sm-ico{width:15px;height:15px;color:var(--cw-mut);}
-.cw-sm-panel-h small{font-weight:400;color:var(--cw-mut);}
-.cw-sm-kv{padding:.45rem .65rem;font-family:var(--sl-font-mono,ui-monospace,monospace);font-size:.72rem;line-height:1.5;}
-.cw-sm-kv .row{display:flex;align-items:center;gap:.45rem;padding:.14rem 0;}
-.cw-sm-kv .k{color:var(--cw-mut);}
-.cw-sm-kv .v{color:var(--cw-text);}
-.cw-sm-kv .tpl{color:var(--cw-text);}
-.cw-sm-kv .lnk{color:var(--cw-leaf);}
-.cw-sm-kv hr{border:0;border-top:1px solid var(--cw-line-2);margin:.4rem -.65rem;}
-.cw-sm-kv .mech{border-radius:5px;padding:.05rem .42rem;font-size:.95em;flex:0 0 auto;}
-.cw-sm-kv .mech-folder{color:var(--cw-fold);background:rgba(224,164,88,.16);}
-.cw-sm-kv .mech-file{color:var(--cw-leaf);background:rgba(96,165,250,.16);}
-.cw-sm-kv .mech-tag{color:var(--cw-tag);background:rgba(52,211,153,.16);}
-.cw-sm-kv .mech-note{color:var(--cw-head);background:rgba(167,139,250,.18);}
-.cw-sm-kv .mech-link{color:var(--cw-link);background:rgba(240,163,192,.18);}
-.cw-sm-kv .fx{color:var(--cw-head);background:rgba(167,139,250,.18);border-radius:4px;padding:.02rem .32rem;font-size:.9em;flex:0 0 auto;}
-.cw-sm-kv .fn{color:var(--cw-head);}
-.cw-sm-kv .small-note{display:block;color:var(--cw-mut);font-size:.92em;font-style:italic;padding:.25rem 0 0;}
-.cw-sm-bc{display:flex;align-items:center;gap:.28rem;flex-wrap:wrap;padding:.45rem .65rem;background:var(--cw-surf-2);border-bottom:1px solid var(--cw-line);font-family:var(--sl-font-mono,ui-monospace,monospace);font-size:.73rem;color:var(--cw-text);}
-.cw-sm-bc .cw-sm-ico{width:14px;height:14px;}
-.cw-sm-bc .fold{color:var(--cw-fold);}.cw-sm-bc .leaf{color:var(--cw-leaf);}
-.cw-sm-bc b{color:var(--cw-text);font-weight:600;}
-.cw-sm-shapes{display:flex;flex-wrap:wrap;gap:.55rem;margin:1.1rem 0;}
-.cw-sm-shape{flex:1 1 174px;min-width:174px;border-radius:11px;border:1px solid var(--cw-line);background:var(--cw-surf);overflow:hidden;}
-.cw-sm-shape-h{display:flex;align-items:center;gap:.35rem;padding:.4rem .6rem;font-size:.74rem;font-weight:600;border-bottom:1px solid var(--cw-line);background:var(--cw-surf-2);}
-.cw-sm-shape-h .cw-sm-ico{width:14px;height:14px;}
-.cw-sm-shape-h small{font-weight:400;color:var(--cw-mut);font-size:.88em;}
-.cw-sm-shape-b{padding:.5rem .6rem;font-family:var(--sl-font-mono,ui-monospace,monospace);font-size:.7rem;line-height:1.7;color:var(--cw-text);}
-.cw-sm-shape-b .row{display:flex;align-items:center;gap:.32rem;white-space:nowrap;}
-.cw-sm-shape-b .cw-sm-ico{width:14px;height:14px;}
-.cw-sm-shape-b .i1{padding-left:1rem;}.cw-sm-shape-b .i2{padding-left:2rem;}.cw-sm-shape-b .i3{padding-left:3rem;}
-.cw-sm-shape-b .fold{color:var(--cw-fold);}.cw-sm-shape-b .leaf{color:var(--cw-leaf);}
-.cw-sm-shape-b .tg{color:var(--cw-tag);}.cw-sm-shape-b .hd{color:var(--cw-head);}.cw-sm-shape-b .lk{color:var(--cw-leaf);}.cw-sm-shape-b .mut{color:var(--cw-mut);}
-.cw-sm-mech{display:flex;flex-wrap:wrap;gap:.45rem;margin:.6rem 0 0;}
-.cw-sm-mech span{display:inline-flex;align-items:center;gap:.35rem;border:1px solid var(--cw-line);border-radius:8px;padding:.3rem .55rem;font-size:.8rem;font-family:var(--sl-font-mono,ui-monospace,monospace);background:var(--cw-surf);color:var(--cw-text);}
-.cw-sm-mech .cw-sm-ico{width:15px;height:15px;color:var(--cw-mut);}
-.cw-sm-tierwrap{display:flex;flex-direction:column;align-items:center;gap:.3rem;max-width:520px;}
-.cw-sm-tierlabel{font-size:.78rem;color:var(--cw-mut);text-align:center;}
-.cw-sm-tierlabel b{color:var(--cw-text);}
+  .cw-model {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+    padding: 1rem;
+    background: var(--sl-color-gray-6, #f6f4ef);
+    border-inline-start: 3px solid var(--sl-color-text-accent, #365a94);
+    color: var(--sl-color-text, #242424);
+    overflow-wrap: anywhere;
+  }
+  .cw-model strong { display: block; margin-bottom: .45rem; color: var(--sl-color-white, #242424); }
+  .cw-model .sample { font: .875rem/1.65 var(--sl-font-mono, monospace); white-space: pre-wrap; }
 `}</style>
 
-<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
-<symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 10h18M3 14.5h18M9.5 4.5v15M15 4.5v15"/></symbol>
-<symbol id="i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 4v3M3 5.5h3M18.5 16v3M17 17.5h3M13.5 4.2l2 5.3 5.3 2-5.3 2-2 5.3-2-5.3-5.3-2 5.3-2z"/></symbol>
-<symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M13 15h4"/></symbol>
-<symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.4"/><path d="M12 3v2.2M12 18.8V21M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M3 12h2.2M18.8 12H21M5.2 18.8l1.6-1.6M17.2 6.8l1.6-1.6"/></symbol>
-<symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7.5A1.8 1.8 0 0 0 5.7 5.3v13.4A1.8 1.8 0 0 0 7.5 20.5h9a1.8 1.8 0 0 0 1.8-1.8V8z"/><path d="M14 3.5V8h4.3M9 13h6M9 16.5h4"/></symbol>
-<symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8v-13M4.5 12c0 1.55 3.36 2.8 7.5 2.8s7.5-1.25 7.5-2.8"/></symbol>
-<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20.5 20.5l-4.7-4.7"/></symbol>
-<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.3"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.3"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.3"/></symbol>
-<symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V12M9 20V6M14 20v-5M19 20V9M3 20.5h18"/></symbol>
-<symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21.5s7.2-3.3 7.2-9V5.2L12 2.5 4.8 5.2v7.3c0 5.7 7.2 9 7.2 9z"/><path d="M8.8 12l2.3 2.3 4.1-4.6"/></symbol>
-<symbol id="i-braces" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5H8a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h.5M15.5 3.5h.5a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-.5"/></symbol>
-<symbol id="i-server" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="6.5" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.5"/><path d="M7 7.2h.01M7 16.8h.01"/></symbol>
-<symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A1.6 1.6 0 0 1 5.1 5.9h3.6l1.9 2.1h8.3A1.6 1.6 0 0 1 20.5 9.6v8.3a1.6 1.6 0 0 1-1.6 1.6H5.1a1.6 1.6 0 0 1-1.6-1.6z"/></symbol>
-<symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7.5A1.8 1.8 0 0 0 5.7 5.3v13.4A1.8 1.8 0 0 0 7.5 20.5h9a1.8 1.8 0 0 0 1.8-1.8V8z"/><path d="M14 3.5V8h4.3"/></symbol>
-<symbol id="i-hash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 4l-2 16M16.5 4l-2 16M5 9h15M4 15h15"/></symbol>
-<symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.2V5.1a1.6 1.6 0 0 1 1.6-1.6h7.1a1.6 1.6 0 0 1 1.13.47l6.6 6.6a1.6 1.6 0 0 1 0 2.26l-7.1 7.1a1.6 1.6 0 0 1-2.26 0l-6.6-6.6A1.6 1.6 0 0 1 3.5 12.2z"/><circle cx="7.8" cy="7.8" r="1.1"/></symbol>
-<symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 14.5a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 1 0-6-6l-1.2 1.2M14.5 9.5a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 1 0 6 6l1.2-1.2"/></symbol>
-<symbol id="i-graph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6.5" r="2.3"/><circle cx="18" cy="7.5" r="2.3"/><circle cx="12" cy="17.5" r="2.3"/><path d="M7.8 7.8l3 8M16.2 9l-3 7M8.2 6.6l7.6 1.2"/></symbol>
-</defs></svg>
+<span id="the-ingest-tools"></span>
 
-<Aside type="tip" title="What this page is">
-The **picture-first** overview of the whole system. Every box below links to the page that explores it in depth.
+## Start with a control, not a family
 
-The model is **domain-neutral**: Crosswalker represents an *ontology* — a set of concepts and the typed relationships between them — as canonical, queryable Markdown. Compliance frameworks are the launch use case, not the model; where something is compliance-specific it's flagged as such. For the detailed reference (component-to-tier matrix, read/write flows), continue to [system architecture](/crosswalker/concepts/system-architecture/).
-</Aside>
+Here is an invented row using the field names of the [bundled NIST 800-53 linked recipe](https://github.com/cybersader/Crosswalker/blob/main/recipes/import/nist-800-53-linked.json) for [framework stacks](/concepts/terminology/#framework-stack). Assume a fresh vault and another row for `AC-1`. There is no `AC` row.
 
-## Your data goes in, answers come out
-
-Crosswalker takes whatever shape your data ships in — a control spreadsheet, a crosswalk export, a JSON ontology — and turns it into **ordinary Markdown notes in your vault**. Then it makes those notes answerable. Everything else on this page is detail on that one spine:
-
-<div class="not-content cw-sm-pipe">
-  <a class="cw-sm-stage cw-t0" href="/crosswalker/concepts/etl-and-import/#data-input-requirements--what-crosswalker-can-ingest"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-table"/></svg></span><b>Sources</b><small>any structured<br/>data</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-io" href="#how-you-ingest--two-doors-one-engine"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-wand"/></svg></span><b>Ingest</b><small>wizard or<br/>harness</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-t1" href="/crosswalker/concepts/system-architecture/#layer-2--storage-tier-1--canonical"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-doc"/></svg></span><b>Tier 1 vault</b><small>canonical<br/>Markdown</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-t2" href="/crosswalker/concepts/embedded-vs-server-substrates/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-db"/></svg></span><b>Tier 2 cache</b><small>sqlite,<br/>derived</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-io" href="/crosswalker/concepts/query-primitives/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-search"/></svg></span><b>Query</b><small>Bases<br/>+ pivot</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-io" href="#from-vault-to-answers"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-chart"/></svg></span><b>Output</b><small>views ·<br/>exports</small></a>
-</div>
-
-In one line each: **[Sources](/crosswalker/concepts/etl-and-import/#data-input-requirements--what-crosswalker-can-ingest)** are your raw records → **Ingest** applies an [ImportRecipe](/crosswalker/concepts/terminology/#import-recipe) (the rules for turning rows into notes) → **[Tier 1](/crosswalker/concepts/system-architecture/#layer-2--storage-tier-1--canonical)** is the real copy, plain Markdown on disk → **[Tier 2](/crosswalker/concepts/embedded-vs-server-substrates/)** is a throwaway SQLite cache that makes queries fast → **[Query](/crosswalker/concepts/query-primitives/)** + **[output](#from-vault-to-answers)** give you live views, snapshots, reports, and exports.
-
-## Two ways in — a wizard, or a recipe file <span id="how-you-ingest--two-doors-one-engine"></span>
-
-There are **two doors, and you pick whichever fits — you don't use both.** Either door runs the *same* engine and produces the *identical* vault.
-
-<div class="not-content cw-sm-pipe cw-mid">
-  <div class="cw-sm-stage cw-t0"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-table"/></svg></span><b>Your source file</b><small>CSV · XLSX · JSON</small></div>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-doors">
-    <div class="cw-sm-doors-h"><b>Pick one door</b> — either works</div>
-    <div class="cw-sm-col">
-      <a class="cw-sm-stage cw-io" style="width:200px;flex-direction:row;text-align:left;justify-content:flex-start;" href="/crosswalker/features/import-wizard/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-wand"/></svg></span><span><b>Door A · Import wizard</b><small>point &amp; click, in Obsidian</small></span></a>
-      <div class="cw-sm-or">— or —</div>
-      <a class="cw-sm-stage cw-io" style="width:200px;flex-direction:row;text-align:left;justify-content:flex-start;" href="#the-ingest-tools"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-term"/></svg></span><span><b>Door B · Headless harness</b><small>recipes / CLI, automation</small></span></a>
-    </div>
-  </div>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-gate" href="/crosswalker/concepts/terminology/#import-recipe"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-braces"/></svg></span><b>ImportRecipe</b><small>your rules,<br/>in one file</small></a>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-stage cw-eng"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-gear"/></svg></span><b><code>render()</code> engine</b><small>applies the<br/>recipe</small></div>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-t1" href="/crosswalker/concepts/system-architecture/#layer-2--storage-tier-1--canonical"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-shield"/></svg></span><b>Schema check</b><small>every note must<br/>be valid</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-t1" href="/crosswalker/agent-context/v0-1-schema-spec/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-doc"/></svg></span><b>Tier 1 vault</b><small>plain Markdown<br/>notes on disk</small></a>
-</div>
-
-Most people use **Door A** (the wizard). **Door B** exists for automation, bulk runs, and agents. Both run the same [ImportRecipe](/crosswalker/concepts/terminology/#import-recipe) through the same generation engine ([UI first, config as escape hatch](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/)).
-
-**In the formal vocabulary:** the ImportRecipe is a [Recipe](/crosswalker/concepts/terminology/#recipe) artifact *adjacent* to generation — its Recipe [Schema Contract](/crosswalker/concepts/terminology/#schema-contract) governs the instruction, and the Tier 1 Schema Contract governs the generated records. The recipe is never stored inside the vault as ontology content.
-
-## What's the real copy, and what's just a cache
-
-The single most important rule: **the Markdown in your vault is the real thing.** Everything else is either upstream of it or rebuilt from it. Here's an actual note it produces:
-
-<div class="not-content cw-sm-tierwrap">
-  <div class="cw-sm-stage cw-t0" style="width:auto;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-table"/></svg></span><span><b>Tier 0 · Source</b><small>the spreadsheet or export you started from</small></span></div>
-  <div class="cw-sm-or">↓ &nbsp;import&nbsp; ↓</div>
-  <div class="cw-sm-card">
-    <div class="cw-sm-card-fn"><svg class="cw-sm-ico"><use href="#i-file"/></svg> DE.AE-02.md</div>
-    <div class="cw-sm-card-body"><span class="k">title:</span> <span class="v">Adverse events analyzed</span><br/><span class="k">function:</span> <span class="v">DE</span><br/><span class="k">category:</span> <span class="v">DE.AE</span><div class="cw-sm-hr"></div><span class="bd">Potentially adverse events are analyzed…</span></div>
-  </div>
-  <div class="cw-sm-tierlabel"><b>Tier 1 · your vault</b> — plain Markdown, git-trackable, the authoritative copy</div>
-  <div class="cw-sm-or">↓ &nbsp;project&nbsp; ↓</div>
-  <div class="cw-sm-stage cw-t2" style="width:auto;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-db"/></svg></span><span><b>Tier 2 · sqlite sidecar</b><small>a query cache — deletable · rebuilds from Tier 1 · never the source</small></span></div>
-</div>
-
-- **Delete the cache and nothing is lost** — the sidecar rebuilds from the Markdown. If it's missing, stale, or corrupt, the projector regenerates it.
-- **Nothing authoritative lives only in Tier 2.** That's what makes the vault portable and the plugin optional.
-- **The rules are written down, not implied** — a [Schema Contract](/crosswalker/concepts/terminology/#schema-contract) governs what a valid note looks like, and a separate one governs what a valid recipe looks like.
-
-Detail: [system architecture · representation tiers](/crosswalker/concepts/system-architecture/).
-
-## Anything can write the notes — not just this plugin
-
-The wizard and the engine are conveniences, not gatekeepers. Because the **note format itself** is the contract, any tool that writes conforming notes is a first-class producer.
-
-<div class="not-content cw-sm-pipe cw-mid">
-  <div class="cw-sm-col">
-    <div class="cw-sm-stage cw-io" style="width:210px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-wand"/></svg></span><b>Plugin wizard</b></div>
-    <div class="cw-sm-stage cw-io" style="width:210px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-term"/></svg></span><span><b>Headless harness</b><small>this repo's tools/</small></span></div>
-    <div class="cw-sm-stage cw-io" style="width:210px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-braces"/></svg></span><span><b>External producer</b><small>Python, dbt, …</small></span></div>
-    <div class="cw-sm-stage cw-io" style="width:210px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-server"/></svg></span><b>Agent / MCP server</b></div>
-  </div>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-stage cw-gate"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-shield"/></svg></span><b>Tier 1 Schema Contract</b><small>governs emitted<br/>record validity</small></div>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-t1" href="/crosswalker/agent-context/v0-1-schema-spec/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-doc"/></svg></span><b>Tier 1 vault</b></a>
-</div>
-
-This is the **schema-as-primitive** commitment — the whole reason the system is modular. Deep dive: [ETL and import](/crosswalker/concepts/etl-and-import/).
-
-## One row in, one note out <span id="from-source-to-structure--render--the-5-mechanisms"></span>
-
-This is the engine room. You give it two things and it hands back a finished note — *where* it lives and *what's written* in it:
-
-- **one record** — a row from your source, pinned to a stable id. Below it's a biological species; it could just as easily be a security control, a product, or a city. (Formally: a [ConceptIdentity](/crosswalker/concepts/terminology/#conceptidentity).)
-- **your rules** — which source field becomes the folder, the filename, the tags, the properties, the links. (Formally: an [ImportRecipe](/crosswalker/concepts/terminology/#import-recipe).)
-
-The function that does it is [`render()`](/crosswalker/concepts/terminology/#render) — one pure function, `render(Recipe, ConceptIdentity) → Address`, and the only place layout decisions live.
-
-<div class="not-content cw-sm-lab cw-mid">
-  <div class="col">
-    <div class="cw-sm-panel">
-      <div class="cw-sm-panel-h"><svg class="cw-sm-ico"><use href="#i-table"/></svg> Concept <small>· one source record</small></div>
-      <div class="cw-sm-kv">
-        <div class="row"><span class="k">common_name:</span><span class="v">Lion</span></div>
-        <div class="row"><span class="k">lineage:</span><span class="v" style="color:var(--cw-fold)">Mammalia;Carnivora;Felidae</span></div>
-        <div class="row"><span class="k">species:</span><span class="v">Panthera leo</span></div>
-        <div class="row"><span class="k">family:</span><span class="v">Felidae</span></div>
-        <div class="row"><span class="k">status:</span><span class="v">Vulnerable</span></div>
-        <div class="row"><span class="k">habitat:</span><span class="v">Savanna</span></div>
+<div class="not-content">
+  <div class="cw-model">
+    <div>
+      <strong>Control row</strong>
+      <div class="sample">
+        {`identifier    AC-2
+name          Guest accounts
+control_text  Set an expiry date.
+discussion    Check guest access monthly.
+related       AC-1.`}
       </div>
     </div>
-    <div class="cw-sm-panel">
-      <div class="cw-sm-panel-h"><svg class="cw-sm-ico"><use href="#i-gear"/></svg> Recipe <small>· your rules</small></div>
-      <div class="cw-sm-kv">
-        <div class="row"><span class="mech mech-folder">folder</span><span class="fx">&fnof;</span><span class="tpl"><span class="fn">split</span>(lineage, ";")</span></div>
-        <span class="small-note">&#8627; split a packed key into parts</span>
-        <div class="row"><span class="mech mech-file">file</span><span class="tpl">&#123;common_name&#125;.md</span></div>
-        <div class="row"><span class="mech mech-tag">tag</span><span class="tpl">habitat/&#123;habitat|lower&#125;</span></div>
-        <div class="row"><span class="mech mech-note">note</span><span class="tpl">species · status</span></div>
-        <div class="row"><span class="mech mech-link">link</span><span class="tpl">&#91;&#91;&#123;family&#125;&#93;&#93;</span></div>
+    <div>
+      <strong>What the recipe reads from AC-2</strong>
+      <div class="sample">
+        {`AC          → family folder
+AC-2        → control folder
+AC-2.md     → note in that folder`}
       </div>
     </div>
   </div>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-stage cw-eng"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-gear"/></svg></span><b>render()</b><small>applies the<br/>recipe</small></div>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-panel cw-sm-panel-wide">
-    <div class="cw-sm-bc"><svg class="cw-sm-ico fold"><use href="#i-folder"/></svg> Mammalia / <svg class="cw-sm-ico fold"><use href="#i-folder"/></svg> Carnivora / <svg class="cw-sm-ico fold"><use href="#i-folder"/></svg> Felidae / <svg class="cw-sm-ico leaf"><use href="#i-file"/></svg> <b>Lion.md</b></div>
-    <div class="cw-sm-kv">
-      <div class="row"><span class="k">species:</span><span class="v">Panthera leo</span></div>
-      <div class="row"><span class="k">status:</span><span class="v">Vulnerable</span></div>
-      <div class="row"><span class="k">tags:</span><span class="v">&#91;habitat/savanna&#93;</span></div>
-      <hr/>
-      <div class="row"><span class="k">family:</span><span class="lnk">&#91;&#91;Felidae&#93;&#93;</span></div>
+</div>
+
+<span id="from-source-to-structure--render--the-5-mechanisms"></span>
+
+## Open the result
+
+The recipe's [layout](/concepts/terminology/#layout-mechanism) takes the family from the part before the hyphen, the control from the part before any opening parenthesis, and the filename from the full identifier. The [renderer](/concepts/terminology/#render) uses those rules to calculate the note's [address](/concepts/terminology/#address), its location relative to the destination folder.
+
+<div class="not-content">
+  <div class="cw-model">
+    <div>
+      <strong>Inside the destination folder</strong>
+      <div class="sample">
+        {`AC/
+├── AC.md
+├── AC-1/
+│   └── AC-1.md
+└── AC-2/
+    └── AC-2.md`}
+      </div>
+    </div>
+    <div>
+      <strong>Selected properties of AC.md</strong>
+      <div class="sample">
+        {`curie: nist-800-53:AC
+children:
+  - "[[AC-1]]"
+  - "[[AC-2]]"`}
+      </div>
+    </div>
+    <div>
+      <strong>Selected properties of AC-2.md</strong>
+      <div class="sample">
+        {`curie: nist-800-53:AC-2
+title: Guest accounts
+family: AC
+parent: "[[AC]]"
+parent_curie: nist-800-53:AC`}
+      </div>
     </div>
   </div>
 </div>
 
-One row just got used **five different ways at once** — folder depth from the `lineage` column, the filename from `common_name`, a tag from `habitat`, two properties, and a `[[wikilink]]` from `family`. **Structure comes from whatever you point at it, not from one magic id column.** The five things a rule can produce:
+- **Why is there an `AC.md`?** The folder rule declares `implied_concept: true`. The family becomes an [implied concept](/concepts/terminology/#implied-concept), an item with its own identifier even without a row. The controls share it. [Enrichment](/agent-context/v0-1-schema-spec/#batch-enrichment) adds the navigation links after looking at the group. The picture shows just the `AC` branch.
+- **Why isn't `AC-1` the parent of `AC-2`?** The `related` cell supplies a separate `[[AC-1]]` link under **Related controls**. It doesn't decide the folder or the parent. [Follow that cell into the note](/concepts/mapping-into-obsidian/).
 
-<div class="not-content cw-sm-mech">
-  <span><svg class="cw-sm-ico"><use href="#i-folder"/></svg> folder</span>
-  <span><svg class="cw-sm-ico"><use href="#i-file"/></svg> file</span>
-  <span><svg class="cw-sm-ico"><use href="#i-hash"/></svg> heading</span>
-  <span><svg class="cw-sm-ico"><use href="#i-tag"/></svg> tag</span>
-  <span><svg class="cw-sm-ico"><use href="#i-link"/></svg> wikilink</span>
-</div>
+<span id="hierarchy-is-a-choice-not-a-default"></span>
 
-**Most rules are just fill-in-the-blank templates** — `{field}` with a small closed filter set (`{habitat|lower}`, plus `slug · tagsafe · fs-safe · truncate`). The `folder` rule above does one thing more: <code>split(lineage, ";")</code> is a **transformation expression** ([JSONata](/crosswalker/concepts/etl-and-import/)) that breaks *one* packed field into *three parts*. That's the everyday case for coded taxonomies — a lineage string, a Dewey number, `AC-2`, `DE.AE-02` — where the hierarchy is hiding inside a single column. Anything past the closed filters (conditionals, lookups, concatenation) escapes the same way.
+## The same source, other shapes
 
-### Folders, or not — you pick the shape <span id="hierarchy-is-a-choice-not-a-default"></span>
+You can change how you browse these controls without changing the spreadsheet. Compare the linked recipe above with the [flat recipe](https://github.com/cybersader/Crosswalker/blob/main/recipes/import/nist-800-53-flat.json):
 
-Splitting a column gives you **parts**. It says nothing about nesting. **You choose whether those parts become folders at all** — the same `[Mammalia, Carnivora, Felidae]` renders four different ways, and you pick the one your team actually works in:
-
-<div class="not-content cw-sm-shapes">
-  <div class="cw-sm-shape">
-    <div class="cw-sm-shape-h" style="color:var(--cw-fold)"><svg class="cw-sm-ico"><use href="#i-folder"/></svg> folder <small>· nested dirs</small></div>
-    <div class="cw-sm-shape-b">
-      <div class="row fold"><svg class="cw-sm-ico"><use href="#i-folder"/></svg> Mammalia/</div>
-      <div class="row i1 fold"><svg class="cw-sm-ico"><use href="#i-folder"/></svg> Carnivora/</div>
-      <div class="row i2 fold"><svg class="cw-sm-ico"><use href="#i-folder"/></svg> Felidae/</div>
-      <div class="row i3 leaf"><svg class="cw-sm-ico"><use href="#i-file"/></svg> Lion.md</div>
-    </div>
-  </div>
-  <div class="cw-sm-shape">
-    <div class="cw-sm-shape-h" style="color:var(--cw-tag)"><svg class="cw-sm-ico"><use href="#i-tag"/></svg> tag <small>· flat facets</small></div>
-    <div class="cw-sm-shape-b">
-      <div class="row leaf"><svg class="cw-sm-ico"><use href="#i-file"/></svg> Lion.md</div>
-      <div class="row tg">&#35;clade/mammalia</div>
-      <div class="row tg">&#35;clade/carnivora</div>
-      <div class="row tg">&#35;clade/felidae</div>
-    </div>
-  </div>
-  <div class="cw-sm-shape">
-    <div class="cw-sm-shape-h" style="color:var(--cw-head)"><svg class="cw-sm-ico"><use href="#i-hash"/></svg> heading <small>· one-file outline</small></div>
-    <div class="cw-sm-shape-b">
-      <div class="row hd">&#35; Mammalia</div>
-      <div class="row i1 hd">&#35;&#35; Carnivora</div>
-      <div class="row i2 hd">&#35;&#35;&#35; Felidae</div>
-      <div class="row i3 mut">Lion</div>
-    </div>
-  </div>
-  <div class="cw-sm-shape">
-    <div class="cw-sm-shape-h" style="color:var(--cw-leaf)"><svg class="cw-sm-ico"><use href="#i-link"/></svg> wikilink <small>· graph edges</small></div>
-    <div class="cw-sm-shape-b">
-      <div class="row lk">&#91;&#91;Mammalia&#93;&#93;</div>
-      <div class="row i1 mut">&rarr; &#91;&#91;Carnivora&#93;&#93;</div>
-      <div class="row i2 mut">&rarr; &#91;&#91;Felidae&#93;&#93;</div>
-      <div class="row i3 mut">&rarr; Lion</div>
-    </div>
+<div class="not-content">
+  <div class="cw-model">
+    <div><strong>Flat layout: file</strong><div class="sample">AC-2.md</div>Open a control directly from the destination folder.</div>
+    <div><strong>Linked layout: folder, folder, file</strong><div class="sample">AC/AC-2/AC-2.md</div>Browse the family first. An enhancement such as AC-2(1) sits beside its control in the same folder.</div>
   </div>
 </div>
 
-**Folder** = browse it in the file explorer. **Tag** = flat and faceted, so one note can sit under many axes at once. **Heading** = one reference document with an outline. **Wikilink** = parent/child as graph edges, no folders at all.
+Other shapes depend on what the source contains. These are recipe choices, not extra outputs of the NIST recipe above.
 
-And you don't have to choose only one: `also_emit` runs mechanisms **in parallel**, so an import can be a folder tree *and* a tag facet at the same time — folders to browse, tags to slice ([Ranganathan-style faceted classification](/crosswalker/concepts/hierarchy-primitives/)). Because the mechanism set is closed at five and [`render()`](/crosswalker/concepts/terminology/#render) is the only place *(level + mechanism) → address* is decided, re-pointing the mechanisms re-shapes the whole vault without touching the engine.
+| If the source includes… | The recipe can… | What you open |
+| --- | --- | --- |
+| A value shared by controls across families | Group tagged members with `target.enrichment.facet_notes: notes` and `facet_source: tag_template` | A [facet note](/concepts/terminology/#facet-note) listing those members, without moving their files. |
+| Child records inside a control | Use `source.nest` with `leaf: section` and a `heading` layout entry | [Sections inside the parent note](/features/import-wizard/#put-child-records-inside-a-control-note), not separate notes for those children. |
+| A column of references to another framework | Declare the target and relationship in `target.crosswalks` | Separate [crosswalk notes](/concepts/mapping-sets-and-storage/#other-ways-mappings-arrive) recording the comparisons. |
 
-<Aside type="note" title="Status — variable-depth (ragged) hierarchy">
-**Shipped:** variadic folder expansion + the tail rule, so ragged ids (`T1055` alongside `T1055.011`) nest correctly — see the [2026-07-11 shape-workbench synthesis](/crosswalker/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/).
-
-**Still open** for tag / heading / graph-edge layouts and the materialize-as-own-note question: [Challenge 42](/crosswalker/agent-context/zz-challenges/42-variable-depth-hierarchy-generation/) · [original open-question log](/crosswalker/agent-context/zz-log/2026-06-14-variable-depth-hierarchy-open-question/).
+<Aside type="note" title="Reserved in the schema, not built">
+`tag` and `wikilink` are reserved as **layout levels**. You can still add tags and links to notes with `target.also_emit`. The separate `target.graph_edges` field is also reserved and does not generate links. See the [layout rules](/agent-context/v0-1-schema-spec/#target-and-layout) and [hierarchy examples](/concepts/hierarchy-primitives/).
 </Aside>
 
-**Where this is written down:** [terminology](/crosswalker/concepts/terminology/) (what *Concept*, *Recipe*, *Address* mean) · [`recipe.schema.json` → `$defs.layout_entry`](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) (the machine contract — `mechanism`, `template`, ordered `layout`) · [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) (the same, in prose) · [hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) (the 5 mechanisms) · [conventions](/concepts/system-architecture/#the-pipeline) (template + filter naming rules) · [mapping into Obsidian](/crosswalker/concepts/mapping-into-obsidian/) (source → vault) · [target-structure synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) (why `render()` is the single coupling point).
+<span id="how-you-ingest--two-doors-one-engine"></span>
 
-## The readers — one per shape your data arrives in <span id="the-ingest-tools"></span>
+## Run an import
 
-A reader is a *front-end* to `render()`, never a second engine — and the same readers back the wizard's parsers (*one reader, two doors*). Between them they produce the only two things a vault holds: **concepts** (the notes) and **relationships** (the links between them):
+The [Obsidian wizard](/features/import-wizard/) and `cw import` [share generation code](/concepts/system-architecture/#two-hosts-one-import-engine). They don't offer interchangeable workflows. For example, the wizard can scan the vault for framework sources; the command line needs an explicit source. Check [UI and CLI parity](/reference/ui-cli-parity/) before scripting a workflow.
 
-| Source shape | What a reader does | Produces |
-|---|---|---|
-| **Flat table** — rows in a CSV or spreadsheet | one row → one concept | concept notes |
-| **Nested document** — records inside a tree (JSON, at an iterator path) | one record → one concept | concept notes |
-| **Mapping table** — one source id against many target ids | each pair → one typed edge | relationship (crosswalk) notes |
-
-The *shapes* are general. The current named implementations in `tools/` — `generate-fixtures` plus the `crosswalk-from-*` extractors — happen to target the compliance launch corpus; see the [ingestion dev log](/crosswalker/agent-context/zz-log/2026-06-02-ingestion-tooling-dev/) for those specifics and the [readiness board](/crosswalker/agent-context/zz-log/2026-06-12-urm-ingestion-readiness/) for status.
-
-## Getting answers back out <span id="from-vault-to-answers"></span>
-
-A vault is just **notes and the typed links between them** — a graph, in plain Markdown. You query that graph with a small closed set of operations, then draw the result in whatever shape answers the question:
-
-<div class="not-content cw-sm-pipe">
-  <div class="cw-sm-stage cw-t1"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-graph"/></svg></span><b>Concepts<br/>+ edges</b><small>the graph</small></div>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-io" href="/crosswalker/concepts/query-primitives/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-search"/></svg></span><b>8 primitives</b><small>filter · traverse<br/>aggregate · diff …</small></a>
-  <span class="cw-sm-chev">→</span>
-  <a class="cw-sm-stage cw-io" href="/crosswalker/concepts/view-shapes/"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-grid"/></svg></span><b>view shapes</b><small>table · pivot<br/>graph · timeline</small></a>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-stage cw-gate"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-chart"/></svg></span><b>views &amp; reports</b><small>tables · graphs<br/>exports</small></div>
-</div>
-
-- **[Query primitives](/crosswalker/concepts/query-primitives/)** — the closed 8-verb set every view is composed from.
-- **[View shapes](/crosswalker/concepts/view-shapes/)** — how the same data draws as a table, pivot, graph, etc. (the "[four dials](/crosswalker/agent-context/zz-log/2026-06-03-four-dials-join-shape-layout-view/)": join × shape × layout × view).
-
-A [Bases](/crosswalker/concepts/metadata-ecosystem/)-backed answer is a **[live view](/crosswalker/concepts/terminology/#live-view)** over current data. A saved point-in-time result is a **[materialized snapshot](/crosswalker/concepts/terminology/#materialized-snapshot)**. Neither changes which copy is authoritative — the Markdown still is.
-
-**What an answer *means* is domain-specific — that's the application layer, not the system model.** The same primitives produce a coverage matrix, a gap list, a dependency graph, or a standard-format export, depending on the question you ask. *Example (compliance launch use case):* they compose into the [Control / Assurance / Risk lenses](/crosswalker/agent-context/zz-log/2026-06-04-urm-questions-data-morphology/) — a [data-morphology](/crosswalker/agent-context/zz-log/2026-06-04-data-morphology/) move (traverse → summarize → reshape → draw). A different domain frames its own.
-
-## The same power from the UI or a recipe file
-
-Every step of the active Shape workflow is reachable from both surfaces by design; later lifecycle capabilities still have named parity gaps ([UI parity audit](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/)):
-
-<div class="not-content cw-sm-pipe cw-mid">
-  <div class="cw-sm-col">
-    <div class="cw-sm-stage cw-io" style="width:240px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-wand"/></svg></span><span><b>UI surface (Obsidian)</b><small>wizard · query commands · crosswalk import · reset</small></span></div>
-    <div class="cw-sm-or">both reach…</div>
-    <div class="cw-sm-stage cw-t2" style="width:240px;flex-direction:row;text-align:left;justify-content:flex-start;"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-term"/></svg></span><span><b>Recipe / CLI (escape hatch)</b><small>ImportRecipe JSON · tools · automation</small></span></div>
-  </div>
-  <span class="cw-sm-chev">→</span>
-  <div class="cw-sm-stage cw-eng"><span class="cw-sm-badge"><svg class="cw-sm-ico"><use href="#i-gear"/></svg></span><b>same engine<br/>+ schema</b></div>
-</div>
-
-The recipe file is the portable path for automation, agents, and power users. The UI **edits that same file** rather than keeping a second, private configuration model — which is why anything you can click, you can also script. Principle: [UI first, config as escape hatch](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/).
-
-## Four words that get mixed up
-
-Crosswalker's vocabulary describes four different dimensions. Keeping them separate stops a Recipe, a Tier, a layer, and a lifecycle capability being read as the same kind of thing.
-
-| Dimension | Question answered | Examples |
-|---|---|---|
-| **[Artifact role](/crosswalker/concepts/artifact-roles-and-authority/)** | What kind of governed thing is this? | [Schema Contract](/crosswalker/concepts/terminology/#schema-contract) (the rules); [Knowledge Set](/crosswalker/concepts/terminology/#knowledge-set) (the content); [Recipe](/crosswalker/concepts/terminology/#recipe) (the instructions); later [Execution Record](/crosswalker/concepts/terminology/#execution-record) and [Package Manifest](/crosswalker/concepts/terminology/#package-manifest) |
-| **[Representation tier](/crosswalker/concepts/terminology/#tiers)** | Where does knowledge live, and which copy wins? | Tier 0 source; Tier 1 canonical Markdown; Tier 2 derived SQLite cache |
-| **Logical layer** | Which part of the system is doing the work? | Import, storage, projection, query, export, audit |
-| **[Lifecycle capability](/crosswalker/concepts/ontology-lifecycle/)** | What is the user actually trying to do? | Acquire, Shape, Connect, Understand, Share, Maintain |
-
-Tier 1 is therefore a **representation and authority tier**, not the root artifact. The [ImportRecipe](/crosswalker/concepts/terminology/#import-recipe) sits *beside* generation: its Recipe Schema Contract governs the instruction, the Tier 1 Schema Contract governs the generated records.
-
-## Follow any thread
-
-This page is the hub; each concept goes as deep as you want:
-
-- **Foundations** — [the problem](/crosswalker/concepts/problem/) · [what makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) · [vision](/crosswalker/agent-context/vision/)
-- **Architecture** — [system architecture (detailed)](/crosswalker/concepts/system-architecture/) · [embedded vs server substrates](/crosswalker/concepts/embedded-vs-server-substrates/) · [file-based graph database](/crosswalker/concepts/file-based-graph-database/)
-- **Ingest** — [ETL and import](/crosswalker/concepts/etl-and-import/) · [hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) · [mapping into Obsidian](/crosswalker/concepts/mapping-into-obsidian/) · [conventions](/concepts/system-architecture/#the-pipeline)
-- **Query + output** — [query primitives](/crosswalker/concepts/query-primitives/) · [view shapes](/crosswalker/concepts/view-shapes/) · [metadata ecosystem (Bases)](/crosswalker/concepts/metadata-ecosystem/)
-- **Lifecycle + landscape** — [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) · [operational landscape](/crosswalker/concepts/operational-landscape/)
-- **Vocabulary** — [terminology](/crosswalker/concepts/terminology/) · [the schema spec](/crosswalker/agent-context/v0-1-schema-spec/)
+<span id="from-vault-to-answers"></span>
 
 ## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — separates governed artifacts from tiers, derivatives, runtime values, and carriers
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — the six recurring capabilities this system supports
-- [System architecture](/crosswalker/concepts/system-architecture/) — the detailed reference this page illustrates (component matrix, read/write flows, codebase map)
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — schema-as-primitive, the two-mode architecture, the input floor
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) — the 5 vault mechanisms `render()` composes
-- [Mapping into Obsidian](/crosswalker/concepts/mapping-into-obsidian/) — source row → note on disk, and the two kinds of link Crosswalker creates
-- [Query primitives](/crosswalker/concepts/query-primitives/) + [view shapes](/crosswalker/concepts/view-shapes/) — the answer side
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — the Tier 1 and ImportRecipe Schema Contracts
-- [Roadmap](/crosswalker/reference/roadmap/) — how the implementation maps onto this model
+- [Mapping into Obsidian](/concepts/mapping-into-obsidian/): see which parts of the control note you can edit.
+- [Import ownership and refresh](/concepts/import-ownership-and-refresh/): how Crosswalker finds the right control after a move.
+- [System architecture](/concepts/system-architecture/#the-pipeline): follow the full path from input to stored records, queries and exports.
+- [Relationship semantics](/concepts/relationship-semantics/): distinguish hierarchy, crosswalks and evidence.

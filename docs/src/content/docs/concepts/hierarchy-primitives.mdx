@@ -1,181 +1,93 @@
 ---
-title: "The four Obsidian primitives — folder, heading, tag, wikilink"
-description: "The four orthogonal structural primitives Obsidian gives you for representing hierarchy and relationships — folder, heading, tag, wikilink. Real recipes compose them; the target-structure choice determines how a source ontology lands in Tier 1. (File and frontmatter are the other two building blocks — see Mapping into Obsidian.)"
+title: "How to show hierarchy in Obsidian"
+description: Choose folders for browsing, headings for reading, tags for overlapping categories and links for navigation. See how each fits a Crosswalker recipe.
 sidebar:
   order: 17
-  label: "Obsidian primitives"
+  label: "Hierarchy in Obsidian"
 tags: [vault, obsidian, hierarchy, polyhierarchy, target-structure, primitives]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+A control can belong to the `AC` family, have several parts and matter to both privacy and operations. You don't need copies of the control in different folders. Use its folder for the family, headings for the parts, tags for the teams and a link back to the family note.
 
-Obsidian (and any plain-text Markdown vault) gives Crosswalker **four orthogonal mechanisms** for representing hierarchy. The same source ontology can be projected through any of them — or through compositions of them — and the choice is the import recipe author's. These four mechanisms are the load-bearing structural primitives that the import side of Crosswalker has to compose. STRM, SSSOM, junction notes, and the ontology diff primitives all operate on *concept identity* and don't care which mechanism a recipe chooses; the choice only affects how concept identities render as wikilink addresses ([Challenge 22](/crosswalker/agent-context/zz-challenges/archive/22-target-structure-expressivity/)). For how a recipe actually morphs external data onto these primitives, layer by layer, see [Mapping into Obsidian](/crosswalker/concepts/mapping-into-obsidian/).
+**Status last verified:** 2026-12-13, verified against `spec/recipe.schema.json`, `src/render/index.ts`, `src/render/mechanisms/`, `src/generation/enrich.ts` and `src/import/mapping/view-model.ts`.
 
-## The four primitives
+## Choose how to browse
 
-### 1. Folder hierarchy
+A [hierarchy carrier](/concepts/terminology/#hierarchy-carrier) is a way to show how items nest or connect in a vault. The four carriers below come from the [target structure decision](/agent-context/zz-log/2026-05-04-target-structure-synthesis/). The examples illustrate choices, not the output of a single default recipe.
 
-Path-based. The vault filesystem carries the hierarchy.
+| Carrier | Use it when you want to… | Trade-off |
+| --- | --- | --- |
+| **Folder** | Browse from a family to a control in the file explorer. | A file has one path. A second classification needs another carrier. |
+| **Heading** | Read a control and its parts together in one note. | A section shares its note's properties. It is not a separate record for review. |
+| **Tag** | Find notes under several categories, regardless of folder. | A tag groups notes but does not give the category its own note. |
+| **Wikilink** | Jump from a control to a parent or from an index to its children. | A link alone doesn't tell you why the notes are related. Give the property a meaningful name. |
 
+How the source describes a hierarchy is a separate choice. For example, [`source.outline`](/agent-context/v0-1-schema-spec/#source-outline) reads depth from the filled column in each row and finds parents from row order. It does not choose the folders for you (source: `src/source/outline.ts`).
+
+### Folders for one browsing path
+
+```text
+AC/
+├── AC.md
+└── AC-2/
+    ├── AC-2.md
+    └── AC-2(1).md
 ```
-Frameworks/
-  NIST 800-53 r5/
-    AC - Access Control/
-      AC-1.md
-      AC-2.md
-      AC-2(1).md
-```
 
-| Property | Value |
-|---|---|
-| Cardinality | Mono-hierarchical (each note has exactly one folder path) |
-| Native Obsidian affordance | Sidebar tree navigation, file explorer |
-| Wikilink target shape | `[[Frameworks/NIST 800-53 r5/AC - Access Control/AC-2]]` (or just `[[AC-2]]` if globally unique) |
-| Diff-friendliness | Excellent — `git diff` shows file-level changes clearly |
-| Failure modes | Filesystem path-length limits (Windows MAX_PATH); rename cascades break wikilinks; can't represent polyhierarchy |
+In the [linked control example](/concepts/system-model/), `AC-2.md` shares a folder with its enhancement. `AC.md` is an [implied concept](/concepts/terminology/#implied-concept): the recipe gives the family its own identity even if no row describes it. A [hub note](/concepts/terminology/#hub-note) can also serve simply as a folder index without representing a family in the source.
 
-**When right**: deep semi-stable hierarchies with low cross-referencing density. The default for compliance frameworks where a control belongs to exactly one family.
-
-### 2. Markdown heading hierarchy
-
-Within-file. A single Markdown note encodes hierarchy through nested headings.
+### Headings for parts of a note
 
 ```markdown
-# NIST 800-53 r5
-
-## AC - Access Control
-
-### AC-1 - Policy and Procedures
-[control text...]
-
-### AC-2 - Account Management
-[control text...]
-
-#### AC-2(1) - Automated System Account Management
-[enhancement text...]
+# Guest accounts
+## Request access
+Record who requested the account.
+## Close access
+Record when access ended.
 ```
 
-| Property | Value |
-|---|---|
-| Cardinality | Mono-hierarchical within a file |
-| Native Obsidian affordance | Heading anchor wikilinks (`[[NIST 800-53 r5#AC-2]]`); outline view |
-| Wikilink target shape | `[[NIST 800-53 r5#AC-2]]` or `[[NIST 800-53 r5#AC-2(1)]]` |
-| Diff-friendliness | Good but coarser — rename of one heading shows as multiple line changes |
-| Failure modes | Hard to give per-concept frontmatter (one frontmatter per file); harder for AI agents to extract specific concepts (need section parsing); less effective for cross-vault sharing of individual concepts |
+A link such as `[[AC-2#Close access]]` can point into a note. For [nested source records](/concepts/terminology/#nested-record-level), `leaf: section` and a `heading` layout entry place a child under its nearest note-bearing ancestor. That [section record](/concepts/terminology/#section-record) gets no separate identifier. If a part needs its own assessment, [give it a note instead](/features/import-wizard/#put-child-records-inside-a-control-note).
 
-**When right**: very deep ontologies where one-file-per-concept produces too many files (MITRE ATT&CK has thousands of nodes); shallow ontologies where many leaf concepts share metadata; printable / single-document export use cases.
-
-### 3. Tag hierarchy
-
-Cross-cutting. Tags carry a parallel hierarchy that doesn't depend on file location.
+### Tags for overlapping categories
 
 ```yaml
----
-title: AC-2 — Account Management
 tags:
-  - framework/nist-800-53-r5
-  - framework/nist-800-53-r5/ac-access-control
-  - framework/nist-800-53-r5/ac-access-control/ac-2
-  - cross-cutting/access-control
-  - cross-cutting/identity-management
----
+  - team/privacy
+  - team/operations
 ```
 
-| Property | Value |
-|---|---|
-| Cardinality | **Polyhierarchical** — a concept can carry many tag paths simultaneously |
-| Native Obsidian affordance | Nested-tag panel; tag-based search |
-| Wikilink target shape | Tags are not wikilink targets (they're a parallel index) |
-| Diff-friendliness | Good — frontmatter line changes |
-| Failure modes | [Bases queryability](/crosswalker/concepts/metadata-ecosystem/) is good but inconsistent; tag conventions vary across communities; can't carry edge metadata (the link from MFA-Policy → AC-2 needs more than a tag) |
+The same control can appear under both branches of `team` without moving. This is **polyhierarchy**, membership in more than one branch. A recipe can add the tags through `target.also_emit.tags`. To open an index of controls sharing a value, use [facet notes](/concepts/terminology/#facet-note) with [tag-based enrichment](/agent-context/v0-1-schema-spec/#batch-enrichment).
 
-**When right**: when the user wants polyhierarchy (the same concept legitimately belongs to multiple categories at once); cross-cutting concerns (tagging by domain, not just by framework family); building parallel views over the same flat file set.
-
-This is exactly what [SEACOW](https://github.com/cybersader/cyberbase) and [folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync) (Crosswalker project owner's prior tools) explore — the "primary folder + parallel tag hierarchy" UX pattern where folders carry the canonical path and tags carry parallel polyhierarchical views.
-
-### 4. Wikilink-graph hierarchy
-
-Edge-based. Flat files (no folders, no headings as hierarchy); the hierarchy emerges from explicit `[[parent]]` / `[[child]]` wikilinks.
+### Wikilinks for direct navigation
 
 ```yaml
----
-title: AC-2 — Account Management
-parent: "[[AC - Access Control]]"
+parent: "[[AC]]"
+parent_curie: nist-800-53:AC
 children:
-  - "[[AC-2(1) - Automated System Account Management]]"
-  - "[[AC-2(2) - Automated Temporary and Emergency Account Management]]"
----
+  - "[[AC-2(1)]]"
 ```
 
-| Property | Value |
-|---|---|
-| Cardinality | **Maximally polyhierarchical and graph-shaped** — multiple parents, multiple children, arbitrary relations |
-| Native Obsidian affordance | Graph view; backlinks panel; canvas |
-| Wikilink target shape | `[[AC-2]]` flat |
-| Diff-friendliness | Excellent — wikilink edges are line-level frontmatter changes |
-| Failure modes | No filesystem affordance (no folder navigation); user loses sidebar tree; requires explicit parent/child edge maintenance; Tier 2 sidecar must materialize the hierarchy from edges to make it queryable |
+These are selected properties of `AC-2.md` in the folder example. `parent` is clickable. `parent_curie` identifies the family. `children` points to the enhancement. The [linked recipe](https://github.com/cybersader/Crosswalker/blob/main/recipes/import/nist-800-53-linked.json) requests children lists. A link to a parent is not a [crosswalk](/concepts/terminology/#crosswalk) or a claim of [evidence](/concepts/terminology/#evidence-link).
 
-**When right**: when the source ontology IS a graph rather than a tree; heavily cross-referenced material; many-to-many parents; PKM-shaped workflows where the user already thinks in wikilinks rather than folders.
+## Why a recipe counts differently
 
-## Composition — real recipes mix these
+A [layout mechanism](/concepts/terminology/#layout-mechanism) tells the renderer where to put a source level. The [recipe schema](https://github.com/cybersader/Crosswalker/blob/main/spec/recipe.schema.json) names **five layout mechanisms** in `$defs.mechanism`: the four carriers above plus `file`. A file matters because the recipe must be able to name the Markdown document itself. It isn't another way to express parentage.
 
-The mechanisms are orthogonal, so a single import recipe can use multiple at once. Common compositions:
+| In the recipe | What works today |
+| --- | --- |
+| `folder`, `file`, `heading` | Implemented layout levels. They add a directory, name a Markdown file or add a heading anchor. A `variadic` folder rule can split a value into a variable number of directory levels. |
+| `tag`, `wikilink` | **Reserved as layout levels.** To put tags or links on notes now, use `target.also_emit.tags` or `target.also_emit.frontmatter.managed_links`. |
+| [Properties](/concepts/terminology/#frontmatter) | Separate from layout. For example, keep `family: AC` in the note's YAML to filter by family in [Obsidian Bases](/concepts/terminology/#bases). |
 
-| Composition | Example |
-|---|---|
-| **Folder + tag (parallel)** | `Frameworks/NIST/AC/AC-2.md` with frontmatter `tags: [framework/nist/ac/ac-2, cross-cutting/auth]` — primary folder for canonical path, tags for polyhierarchical views. The SEACOW pattern. |
-| **Folder (top) + heading (within)** | Top 2 levels as folders (`Frameworks/NIST/`), then leaf concepts as files, then enhancements as headings within those files (`AC-2.md` with `## AC-2(1)`, `## AC-2(2)`). Reduces file count without losing folder navigation. |
-| **Flat files + wikilink-graph** | All concepts as flat files in `Concepts/`; hierarchy carried entirely in `parent:` / `children:` frontmatter wikilinks. Maximally graph-shaped; loses folder navigation. |
-| **Folder + wikilink-graph (hybrid)** | Folders for organizational chunks (frameworks, evidence, people); wikilinks within frontmatter for typed cross-cutting relationships (a concept's `mapped_to:` set — in a GRC vault, a control's crosswalk targets). |
-| **Tag-only flat** | All concepts as flat files in `Concepts/` (e.g. `Controls/` in a GRC vault); hierarchy carried entirely in nested tags. Best for vaults that prioritize Bases queryability over filesystem navigation. |
-
-The right composition depends on:
-- Vault size (heading-heavy keeps file count low)
-- Query layer preferences (tag-heavy maximizes [Bases](/crosswalker/concepts/metadata-ecosystem/) queryability)
-- Workflow style (folder-heavy matches GRC consultant filesystem habits)
-- Cross-referencing density (wikilink-heavy fits PKM workflows)
-- Whether the source ontology is genuinely a tree (folders fine) or a graph (wikilinks needed)
-
-These mechanisms are the output side. The input side, meaning how a source states its hierarchy (a path in the ID, a parent column, nested records, an outline), is covered in [How sources encode hierarchy](/crosswalker/concepts/etl-and-import/#how-sources-encode-hierarchy).
-
-## Why this matters for Crosswalker
-
-Crosswalker is fundamentally an *ingestion target* — its load-bearing primitive is the [Tier 1 schema](/crosswalker/agent-context/v0-1-schema-spec/) (Markdown + YAML frontmatter + folder layout + wikilinks). Whether a recipe author uses one mechanism or composes all four, the **concept identity is invariant** — `nist:AC-2` refers to the same concept whether it's stored at `Frameworks/NIST/AC/AC-2.md`, as a `## AC-2` heading inside `NIST.md`, as a flat `AC-2.md` with tags, or as an edge `[[AC-2]]` from a parent.
-
-The [edge-level primitives](/crosswalker/concepts/terminology/#matching--alignment-terms) (STRM predicate vocabulary, SSSOM envelope, junction-note 13-field schema, ontology diff atoms) all operate on **concept identity** and don't care which hierarchy mechanism a recipe chose. The single coupling point between the hierarchy mechanism and the edge layer is the **address-rendering function**: given a concept identity and a recipe's target-structure choice, the function returns the wikilink target string that STRM, SSSOM, and junction notes emit into frontmatter and body.
-
-The full target-structure expressivity question — including how a recipe declares which mechanism applies at which level, and how compositions are spelled — is the subject of [Challenge 22: Target-structure expressivity in import recipes](/crosswalker/agent-context/zz-challenges/archive/22-target-structure-expressivity/).
+The [workbench cards](/features/import-wizard/#map-the-shapes) group actions by what you want to see, not by schema field. **Folders**, **File names** and **One file** concern placement. **Tags**, **Links** and **Properties** add information. **Crosswalks** creates separate notes for comparisons (source: `src/import/mapping/view-model.ts`, `SHAPE_CARDS`). This [vocabulary distinction](/agent-context/zz-log/2026-08-19-primitives-vocabulary-adversarial-review/) is why the **Links** card works even though the `wikilink` layout level is reserved.
 
 ## Identity vs address
 
-The architectural property that makes the four-primitive composition work is the separation between *identity* and *address*:
-
-| Layer | Stable across target-structure choices? |
-|---|---|
-| Concept identity (CURIE: `nist:AC-2(1)`; sha256 CID) | ✅ Stable |
-| Edge semantics (STRM predicates, SSSOM rows, junction notes, diff atoms) | ✅ Stable — operate on identity, not address |
-| Address rendering (wikilink target string) | ❌ Recipe-controlled |
-| Vault layout (folder / heading / tag / wikilink mix) | ❌ Recipe-controlled |
-
-Two recipes that import the same NIST 800-53 catalog with completely different hierarchy primitives produce vaults whose **STRM edges, SSSOM rows, and junction notes are semantically identical** — only the wikilink targets and folder/heading/tag layouts differ.
-
-This is why Crosswalker can sit on top of any of the four mechanisms (or any composition) without changing its edge-level commitments. The address-rendering function is the entire interface between target structure and edge semantics.
-
-## Prior art and related concepts
-
-The polyhierarchy problem — how to layer multiple parallel hierarchies on a single substrate — has been worked on extensively in two relevant prior tools by the Crosswalker project owner:
-
-- **[SEACOW](https://github.com/cybersader/cyberbase)** is a meta-framework for knowledge organization inside filesystem primitives. It articulates the vocabulary for combining folder + tag hierarchies and the "primary + parallel" composition pattern.
-- **[folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync)** is a working Obsidian plugin that bidirectionally synchronizes folder hierarchy with tag hierarchy via regex rules. It is a live implementation of one composition rule: folder→tag mirroring.
-
-Crosswalker reuses these patterns. The [Foundation roadmap](/crosswalker/reference/roadmap/) tracks SEACOW + folder-tag-sync prior-art integration as an explicit research item.
+A [CURIE](/concepts/terminology/#curie) is a compact identifier such as `nist-800-53:AC-2`. An [address](/concepts/terminology/#address) tells you where to open it, for example `AC/AC-2/AC-2.md`. Changing the path does not establish a new identity, and reusing a path does not prove you have the same control. To update an import, [choose the set that owns the notes](/concepts/import-ownership-and-refresh/).
 
 ## Related
 
-- [The problem](/crosswalker/concepts/problem/) — where polyhierarchy is first introduced as the hierarchy-vs-graph tension
-- [File-based graph database](/crosswalker/concepts/file-based-graph-database/) — Obsidian vault as a graph substrate
-- [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — frontmatter, Dataview, Bases, tags
-- [Terminology](/crosswalker/concepts/terminology/) — definitions for related terms (typed link, hierarchy column, etc.)
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — the Tier 1 schema these primitives compose into
-- [Challenge 22 — Target-structure expressivity](/crosswalker/agent-context/zz-challenges/archive/22-target-structure-expressivity/) — the open research question on how recipes compose these mechanisms
-- [Schema matching](/crosswalker/concepts/schema-matching/) — adjacent: how *concepts* are matched across ontologies (orthogonal to how they're laid out in the vault)
+- [How sources encode hierarchy](/concepts/etl-and-import/#how-sources-encode-hierarchy): distinguish how the source expresses nesting from how the vault displays it.
+- [Mapping into Obsidian](/concepts/mapping-into-obsidian/): follow a value into properties and a note body.
+- [Recipe layout reference](/agent-context/v0-1-schema-spec/#target-and-layout): layout entries, folder expansion and reserved fields.
+- [Relationship semantics](/concepts/relationship-semantics/): when a link needs a record of its own.
