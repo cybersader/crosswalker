@@ -9,6 +9,8 @@ sidebar:
 
 A reviewer asks why a mapping appeared in a package. The mapping says what someone claimed. The import instructions say what should have happened. The run record says what happened, and the package inventory says what was sent. **Use each record only for the question it can answer.**
 
+**Authority follows a record's role, not where it is stored, its format, its lifecycle stage or the screen that edits it.**
+
 **Status last verified:** 2026-12-13 — verified against `spec/tier1.schema.json`, `spec/recipe.schema.json`, `src/mappings/mapping-set.ts`, `src/import/recipe-document.ts`, `src/audit/contracts/validators.ts`, `src/audit/execution/store.ts`, `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts` and the [artifact roles decision](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/).
 
 ## Schema Contract: governing meta-artifact
@@ -68,6 +70,8 @@ A valid signature can coexist with a changed file. Even if every check passes, t
 ## What is not a root artifact
 
 [Tier 1](/concepts/terminology/#tier-1-authority) is the authoritative **local representation** of managed knowledge. It does not replace the upstream publisher. [Tier 2](/concepts/terminology/#tier-2) is a rebuildable query index. An export is a copy in another form. A ZIP is a [carrier](/concepts/terminology/#carrier), the container that transports the files.
+
+Editor and wizard state (`ImportMapping`, `RecipeDocument`, `WizardDraft`, `SavedConfig`), runtime values (`ParsedData`, `ConceptIdentity`) and record shapes (`concept`, `crosswalk-edge`, `junction-note`) are not categories either. Neither are formats such as CSV, SSSOM, STRM or OSCAL.
 
 None gains independent authority just because it has a filename. The [decision rule](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) requires a distinct identity, lifecycle, authority and consumers before adding a new category. A [Blueprint or lifecycle manifest](/concepts/terminology/#blueprint) did not meet that test.
 

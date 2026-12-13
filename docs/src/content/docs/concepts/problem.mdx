@@ -8,6 +8,8 @@ sidebar:
 
 An auditor asks, “You reviewed employee access last quarter. Did that review cover contractors too?” The same report appears next to both requirements in your spreadsheet. **You can find the file, but can you tell what someone actually reviewed and approved?**
 
+In plain files, a note sits in one folder, but a control belongs to several frameworks, topics and teams at once. An Obsidian link says two notes are related, not how. Crosswalker keeps one note per control with a stable identifier, shows other groupings with [folders, headings, tags and links](/concepts/hierarchy-primitives/), and records each relationship with a named type, such as a mapping or an evidence link.
+
 **Status last verified:** 2026-12-13 — verified against `src/main.ts`, `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `src/graph/connections-query.ts`, `src/views/evidence-link.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql` and `src/views/evidence-report.ts`.
 
 ## One report, different requirements
@@ -38,11 +40,11 @@ Run **Evidence: create coverage report** to find partial coverage and gaps. If y
 
 ## What happens when something changes?
 
-**The file changes.** [Approved is not the same as confirmed](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed). Approval records a person's judgment. Confirmation would require a recent check that the file is present and unchanged. Crosswalker checks for the vault file, not its contents. A missing file stops counting, but next quarter's report at the same path can still count. Review it yourself.
+**The file changes.** [Approved is not the same as confirmed](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed). Approval records a person's judgment. Confirmation would require a recent check that the file is present and unchanged. Crosswalker checks for the vault file, not its contents. A missing file stops counting, but next quarter's report at the same path can still count. Review it yourself. An evidence link to a web address counts without any check; the report lists controls that rest only on web links.
 
 **The requirement changes.** Supply the new release and choose whether to [refresh](/concepts/terminology/#refresh) (update the notes that import owns) or [keep both releases](/concepts/import-ownership-and-refresh/). Suppose the internal control keeps its identifier but now includes contractors.
 
-On refresh, Crosswalker calculates a [review fingerprint](/concepts/terminology/#digest), a value that summarizes the control's identity and source data. If it differs from the [approval baseline](/concepts/terminology/#approval-baseline) saved at review, the link stays but stops counting. Without a comparable baseline it can still count. Check the report's baseline warnings.
+Each import records a [review fingerprint](/concepts/terminology/#digest) on the control, a value that summarizes its identifier and source data and ignores formatting-only changes. On refresh it is recalculated. If it differs from the [approval baseline](/concepts/terminology/#approval-baseline) saved at review, the link stays but stops counting. Without a comparable baseline it can still count. Check the report's baseline warnings.
 
 **Planned, not available today:** [automatic release discovery and a guided review of changes between versions](/concepts/change-and-migration/). A person still decides which evidence applies when a requirement changes or splits.
 
