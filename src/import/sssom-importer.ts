@@ -168,6 +168,10 @@ export interface SssomImportResult {
 	reviewCarried?: number;
 	/** Table refresh only: rows in the old file the new source no longer produces. */
 	rowsDropped?: number;
+	/** Removed rows with a recorded decision, a subset of rowsDropped. */
+	reviewsDropped?: number;
+	/** Local custom values retained over an incoming value for the same key. */
+	extraCollisions?: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
 	/** Persisted receipt location when `executionRecording` was enabled. */
@@ -877,6 +881,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 	});
 	let rows: MappingTableRow[] = assignMappingRowIds(facts, header.mapping_set_id);
 
+	let merged: ReturnType<typeof mergeReviewColumns> | undefined;
 	let path = mappingTablePath(input.folder, input.source, input.target);
 	if (refresh) {
 		const owned = (await readMappingTables(app)).filter((table) => {
@@ -899,10 +904,8 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
-		const merged = mergeReviewColumns(rows, existing.rows);
+		merged = mergeReviewColumns(rows, existing.rows, input.parsed.rows);
 		rows = merged.rows;
-		result.reviewCarried = merged.carried;
-		result.rowsDropped = merged.dropped;
 		path = existing.path;
 	} else if (app.vault.getAbstractFileByPath(path)) {
 		// Two sets for the same framework pair are legitimate (release isolation is
@@ -963,6 +966,22 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		return failedGeneration(importSet.id, retainedPath
 			? 'The original mapping recipe was saved, but the table write did not finish. A partial table may remain. Check that the destination is writable and inspect it before importing into a new set; saved files were not rolled back.'
 			: error instanceof Error ? error.message : String(error));
+	}
+	if (merged) {
+		const { carried, dropped, reviewsDropped, extraCollisions } = merged;
+		result.reviewCarried = carried;
+		result.rowsDropped = dropped;
+		result.reviewsDropped = reviewsDropped;
+		result.extraCollisions = extraCollisions;
+		if (dropped) {
+			const removed = dropped === 1
+				? `The removed row had ${reviewsDropped ? 'a' : 'no'} review decision.`
+				: `${reviewsDropped} of ${plural(dropped, 'removed row')} had a review decision.`;
+			result.summary.unshift(reviewsDropped ? `Warning: ${removed}` : removed);
+		}
+		if (extraCollisions) {
+			result.summary.push(`Kept ${plural(extraCollisions, 'custom value')} instead of the ${extraCollisions === 1 ? 'value' : 'values'} in the source.`);
+		}
 	}
 	result.tablePath = path;
 	result.rowsWritten = rows.length;

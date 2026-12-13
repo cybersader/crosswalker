@@ -62,7 +62,7 @@ The [release record](/agent-context/zz-log/2026-10-03-mapping-set-release-record
 | If the source drops the GV.OC-01 claim | What happens on refresh? |
 | --- | --- |
 | **Notes** | The missing note stays in the vault as an [orphan](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note) with its review, and the mapping import results do not list it. On the remaining notes, review status, reviewer and any property whose name contains `notes` are kept even if the source changed the relationship, because a mapping note is identified by its subject and object. Check approved mappings after a refresh that changes relationships. |
-| **Table** | The row and its review leave the file. Only `review_status`, `reviewer` and `crosswalker_notes` carry forward, by matching `row_id`. A row whose subject, relationship, object or negation changed gets a new `row_id`, so its review is dropped too. Columns in `crosswalker_extra` are not carried. The importer reports reviews carried and rows dropped, not reviews lost. |
+| **Table** | The row and its review leave the file. The results show how many rows were removed and warn how many had a review decision. A matching `row_id` keeps the review and custom properties in `crosswalker_extra`. If the source supplies a column with the same name, the vault value wins and the results count the collision. A changed relationship or negation creates a new `row_id`, so the review is dropped too. |
 
 Unreadable rows block table refresh and review saves. If a row disappears while you are reviewing, the editor reports dropped pending edits.
 

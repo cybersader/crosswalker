@@ -82,6 +82,28 @@ function makeVault(): { app: App; written: Map<string, string>; folders: Set<str
 }
 
 describe('importSssom with mappingForm table', () => {
+	it.each([
+		['owner', 'Publisher'],
+		['crosswalker_extra', '"{""owner"":""Publisher""}"'],
+	])('keeps custom fields despite a collision in %s and warns when one of two removed rows had a review decision', async (column, value) => {
+		const { app, written } = makeVault();
+		const options = { runTier2Projection: false, mappingForm: 'table' as const };
+		const first = await importSssom(app, sssom([ROW_1, ROW_2, ROW_3]), null, null, { ...options, importSet: 'new-set-qualified' });
+		const before = parseMappingTable(written.get(TABLE)!);
+		const extra = { owner: 'Local team', details: { flags: [false, 0, null] } };
+		written.set(TABLE, serializeMappingTable(before.header, before.rows.map(row => {
+			if (row.subject_id === 'demo-a:X-1') return { ...row, extra };
+			return { ...row, review_status: row.subject_id === 'demo-a:X-2' ? 'approved' : 'proposed' };
+		})));
+		const source = sssom([`${ROW_1}\t${value}`]).replace('confidence\n', `confidence\t${column}\n`);
+		const result = await importSssom(app, source, null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
+		expect(result.generation?.errors).toEqual([]);
+		expect(parseMappingTable(written.get(TABLE)!).rows[0].extra).toEqual(extra);
+		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 1, extraCollisions: 1, reviewCarried: 0 });
+		expect(result.summary[0]).toContain('Warning: 1 of 2 removed rows had a review decision.');
+		expect(result.summary.join(' ')).toContain('Kept 1 custom value instead of the value in the source.');
+	});
+
 	it('writes one mapping table, no notes, and a set discovery reports with its row count', async () => {
 		const { app, written } = makeVault();
 		const result = await importSssom(app, sssom([ROW_1, ROW_2, ROW_3]), null, null, {

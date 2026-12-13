@@ -16,6 +16,7 @@
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
 import { serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
+import { hasMappingReview } from './mapping-review-refresh';
 import { MAPPING_TABLE_SUFFIX } from './mapping-table-reader';
 
 export interface MappingTableWritePlan {
@@ -27,8 +28,23 @@ export interface MappingTableWritePlan {
 	rows: MappingTableRow[];
 }
 
-/** The review columns a person owns. Everything else is rebuilt from the source. */
+/** Custom fields are preserved separately and do not count as reviews. */
 const REVIEW_COLUMNS = ['review_status', 'reviewer', 'notes'] as const;
+
+/** A source may supply a custom value as a column or inside a JSON cell.
+ * Only compare names; source metadata cannot inject review or identity keys. */
+function incomingKeys(row: MappingTableRow, source?: Record<string, unknown>): Set<string> {
+	const keys = new Set([...Object.keys(row.extra ?? {}), ...Object.keys(source ?? {})]);
+	if (typeof source?.crosswalker_extra === 'string') {
+		try {
+			const extra: unknown = JSON.parse(source.crosswalker_extra);
+			if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
+				for (const key of Object.keys(extra)) keys.add(key);
+			}
+		} catch { /* A non-JSON source column supplies no nested keys. */ }
+	}
+	return keys;
+}
 
 function slugStem(value: string): string {
 	return value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -56,7 +72,7 @@ export function mappingTablePath(folder: string, sourceFramework?: string, targe
 
 /**
  * Carry the review columns of `existing` onto the matching `next` rows, by
- * `row_id`. Existing wins for `review_status`, `reviewer` and `notes` only;
+ * `row_id`. Existing wins for `review_status`, `reviewer`, `notes` and custom fields;
  * every managed column comes from `next`, because the source is the authority
  * for what a mapping asserts.
  *
@@ -71,14 +87,23 @@ export function mappingTablePath(folder: string, sourceFramework?: string, targe
 export function mergeReviewColumns(
 	next: MappingTableRow[],
 	existing: MappingTableRow[],
-): { rows: MappingTableRow[]; carried: number; dropped: number } {
+	// Original columns, in the same order as assignMappingRowIds returns. Only
+	// check for conflicts: arbitrary source columns must not become vault properties.
+	sourceRows: readonly Record<string, unknown>[] = [],
+) {
 	const byId = new Map(existing.map((row) => [row.row_id, row]));
 	const nextIds = new Set(next.map((row) => row.row_id));
 	let carried = 0;
-	const rows = next.map((row) => {
+	let extraCollisions = 0;
+	const rows = next.map((row, index) => {
 		const previous = byId.get(row.row_id);
 		if (!previous) return row;
 		const merged: MappingTableRow = { ...row };
+		if (previous.extra) {
+			merged.extra = { ...row.extra, ...previous.extra };
+			const supplied = incomingKeys(row, sourceRows[index]);
+			for (const key of Object.keys(previous.extra)) if (supplied.has(key)) extraCollisions++;
+		}
 		for (const column of REVIEW_COLUMNS) delete merged[column];
 		if (previous.review_status !== undefined) merged.review_status = previous.review_status;
 		if (previous.reviewer !== undefined) merged.reviewer = previous.reviewer;
@@ -87,8 +112,13 @@ export function mergeReviewColumns(
 		return merged;
 	});
 	let dropped = 0;
-	for (const id of byId.keys()) if (!nextIds.has(id)) dropped++;
-	return { rows, carried, dropped };
+	let reviewsDropped = 0;
+	for (const [id, row] of byId) {
+		if (nextIds.has(id)) continue;
+		dropped++;
+		if (hasMappingReview(row.review_status)) reviewsDropped++;
+	}
+	return { rows, carried, dropped, reviewsDropped, extraCollisions };
 }
 
 /** UTF-8 byte length without TextEncoder, which some test runtimes lack. */

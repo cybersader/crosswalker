@@ -53,6 +53,16 @@ describe('mappingTablePath', () => {
 });
 
 describe('mergeReviewColumns', () => {
+	it('merges extras by key, counting collisions without overwriting local values', () => {
+		const [row] = rows();
+		const previous = { ...row, extra: { local: ['a'], priority: 0, flag: false } };
+		const incoming = { ...row, extra: { fresh: 'new', priority: 3, flag: true } };
+		const merged = mergeReviewColumns([incoming], [previous]);
+		expect(merged.rows[0].extra).toEqual({ local: ['a'], priority: 0, flag: false, fresh: 'new' });
+		expect(merged).toMatchObject({ extraCollisions: 2, reviewsDropped: 0, carried: 0 });
+		expect(previous.extra).not.toHaveProperty('fresh');
+	});
+
 	it('carries review columns by row id, drops absent rows, and keeps managed columns from the new rows', () => {
 		const next = rows();
 		const existing: MappingTableRow[] = [
