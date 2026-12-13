@@ -23,6 +23,18 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 - An approved link to a missing vault file no longer counts. The report lists the link and the path it expected. You can still save a link before adding its document. The editor warns you that it will not count, and the link note says so too. Evidence given as a web address still counts as before, without a check.
 - If Crosswalker cannot confirm a file, for example while the vault is loading, it sets the link aside and warns at the top of the report that coverage may be understated. If every vault file lookup is inconclusive, Crosswalker keeps the previous report instead of writing a new one. Wait for the vault to finish loading, then run the report again.
 
+### Fixed: note properties keep line breaks and backslashes (2026-12-11)
+
+- Multiline lists, paths, quotes and control characters in imported properties and evidence links no longer break the note's YAML. The preview escapes them too. Refreshing unchanged multiline values no longer requires rewriting the note.
+
+### Changed: smaller release download (2026-12-11)
+
+- The production build minifies the plugin and its SQLite worker and compresses the embedded database engine. The release files together measured 1,158,948 bytes with gzip, below the 1.20 MB target, in [the production build comparison](https://github.com/cybersader/crosswalker/pull/144). This is a download-size measurement, not the installed size or memory use.
+
+### Fixed: run history and package checks are easier to read (2026-12-11)
+
+- Run history rows no longer clip their text, export controls wrap, and Advanced settings stay open when you change signing options. The package creator updates the selected receipt count as you choose records. The inspector highlights a damaged inventory or invalid signature.
+
 ### Added: v0.1.8 execution recording, package signing and verification, run-history and package UI, CLI audit commands, and logging hardening (2026-12-11)
 
 - **Execution recording and execution-linked provenance (PR 2):** Added create-once execution receipt stores (`VaultExecutionStore`, `SeparateReceiptDestinationStore`, `FsExecutionStore`), `ExecutionRecorder` across `import`, `replay`, `crosswalk-import`, `export`, and `stack-build`, durable non-stripped NDJSON audit events (`src/audit/execution/audit-events.ts`), and additive `_crosswalker.execution_id` provenance stamped only on notes written during a run (unchanged replays perform zero note writes while emitting one receipt).
@@ -35,10 +47,26 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 - Froze the two governing JSON Schema 2020-12 audit contracts in `spec/execution-record.schema.json` (terminal receipts for `import`, `replay`, `crosswalk-import`, `export`, and `stack-build`, distinguishing `outputs.state: "not_reached"` from `"recorded"` zero or partial writes) and `spec/package-manifest.schema.json` (`package_kind: "release" | "audit-snapshot"` with safe relative artifact paths, detached signature metadata over canonical UTF-8 manifest bytes, and manifest/signature exclusion from payload inventory).
 - Extended `spec/tier1.schema.json` additively (SchemaVer 1.10.0) with optional `_crosswalker.execution_id` while keeping required keys unchanged so legacy Tier 1 notes continue validating unchanged, and updated `spec/README.md` to list both audit contracts.
 - Added browser-safe TypeScript contracts, deterministic canonical UTF-8 JSON codecs (`canonicalJsonString`, `canonicalJsonBytes`), safe relative-path and duplicate-path checks, AJV schema validators, and DI port interfaces (`ExecutionStorePort`, `ByteReaderPort`, `ClockPort`, `ExecutionIdGeneratorPort`, `SignerPort`, `VerifierPort` returning separate `inventory_intact`, `signature_valid`, and `signer_trusted` verdicts) in `src/audit/contracts/` with unit tests and fixture vectors in `tests/audit/`.
-- Recorded the ratified Gate 3 decisions (D7, default receipts and isolated stack rule, D8 opt-in Git and signing with no persisted keys in Obsidian or OpenClast, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) in `docs/src/content/docs/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification.mdx` and linked it from the v0.1.8 milestone page. Runtime execution producers, package builders, signing crypto, and UI/CLI commands remain for follow-up PRs.
+- Recorded the ratified Gate 3 decisions (D7, default receipts and isolated stack rule, D8 opt-in Git and signing with no persisted keys in Obsidian or OpenClast, WebCrypto Ed25519 plus strict fallback, and separate `0.1.7` baseline) in `docs/src/content/docs/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification.mdx` and linked it from the v0.1.8 milestone page. Runtime work followed in the 2026-12-11 entry above.
+
+### Fixed: parent links distinguish notes with the same name (2026-12-10)
+
+- Parent and child links now include enough of the path to tell same-named notes apart. On refresh, a recorded parent identifier takes priority. An ambiguous short link no longer picks the first matching parent.
+
+### Fixed: the search index can recover during a session (2026-12-10)
+
+- If the SQLite worker stops, Crosswalker tries to reopen the index and retry interrupted reads without replaying interrupted writes. If recovery keeps failing, it warns you and switches to a temporary in-memory index.
+
+### Changed: share mapping files with other tools (2026-12-10)
+
+- In Obsidian, turn on crosswalk mapping file export in **Settings → Advanced** to show the SSSOM export command. The setting starts off. It does not hide typed mapping tables, imports or `cw export --format sssom`.
+- SSSOM exports preserve declared prefix mappings, write `Not` for negation and warn about missing or nonstandard metadata instead of inventing values. The importer also accepts the older `NOT`. A complete sample passed the upstream SSSOM 1.0 schema checks and `sssom-py`; a sample missing prefix declarations did not ([validation results](https://github.com/cybersader/crosswalker/pull/136)).
+- Typed mapping tables keep the OLIR column order, quote tabs, line breaks and quotes, and bound numeric strength to the allowed scale. Explicit negation and release lineage are skipped. Approximate matches become “intersects with”; confidence is rounded. Use the companion release file to retain set identity, not to recover fields the table cannot express.
+- `cw export` leaves an earlier export alone when there are no rows. It reports partial mapping releases and removes an obsolete companion file when a typed table no longer has a release record.
 
 ### Added: preview a stack build and download a separate vault (2026-12-10)
 
+- You can now save a `.stack.json` build file back to the vault or download it without losing steps that only the command line can run. The plugin and command line share the build file contract.
 - In **Set up a framework stack**, open a `.stack.json` file and choose **Preview build**. Match full input paths under folders you choose, or select or drop a file for one named input. The checklist includes recipe and license files.
 - **Build and download** writes supported steps (`note`, `set-fields`, `license`, `query`, `start-here`, and `graph`) into a new vault zip using the same deterministic YAML serializer as `cw stack build`, emitting byte-identical files without touching the active vault. Plans containing `import`, `derived-mappings`, or `report` steps remain command line only (`cw stack build`); the preview names those steps rather than downloading a partial result.
 
@@ -76,7 +104,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - Hovering a framework in the workspace view's "Installed frameworks" list shows a copy button. It copies a plain-text summary: notes, notes with a parent, links in note properties, crosswalks to or from the framework, the folder that holds it, each property with how many notes use it, and three example ids. No note content is copied.
 - Hovering the "Installed frameworks" heading shows a copy button with a down arrow. It copies one summary of every framework below: totals (frameworks, notes, notes with a parent, links, crosswalk sides, frameworks with no parents and no links), then each framework's block.
-- Each row's count now includes crosswalks, for example "802 notes · 0 links · 1,203 crosswalks". Before, frameworks that are connected only through crosswalks read as "0 links".
+- Each row's count now includes crosswalks, for example 802 notes, 0 links and 1,203 crosswalks. Before, frameworks that are connected only through crosswalks read as "0 links".
 ### Changed: one quality gate for every change, and attested draft releases (2026-11-16)
 
 - `bun run check` runs lint, unit tests, version consistency and the production build. CI runs the same command on every pull request and push to `main`, with no path filters; before, lint never ran in CI and unit tests skipped changes outside `src/` and `tests/`.
@@ -157,7 +185,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Added: readable mapping filenames from recipe templates (2026-10-31)
 
-- New standalone mapping sets use readable endpoint names such as `T1059.001 · M1036 (a1b2c3d4).md`, with a stable short identity suffix. Naming is a recipe template, not a special mapping-only formatter: anyone writing or generating a recipe can compose `hash(N)`, `default(text)` and `name-safe` with the existing filters and any available source field. `name-safe` also drops invisible formatting characters and half characters left by a length cut. SchemaVer 1.20.0 documents these additive filters. Existing filters and recipes retain their behavior and hashes.
+- New standalone mapping sets use readable endpoint names showing both identifiers, for example `T1059.001` and `M1036`, with a stable short identity suffix. Naming is a recipe template, not a special mapping-only formatter: anyone writing or generating a recipe can compose `hash(N)`, `default(text)` and `name-safe` with the existing filters and any available source field. `name-safe` also drops invisible formatting characters and half characters left by a length cut. SchemaVer 1.20.0 documents these additive filters. Existing filters and recipes retain their behavior and hashes.
 - Existing sets keep their exact filenames and original recipe. New readable sets retain that same choice through refresh, conversion between notes and a table, and interrupted-conversion recovery. Names do not encode relationship direction or predicate; there is no rename or migration. New child link sets written by a framework recipe's crosswalk column get readable filenames; an existing child link set keeps its filenames, including when its crosswalk column is pointed at another framework.
 - **Fixed: table-form stack Run again.** Table imports stamp the normalized recipe hash, while stack run facts previously recorded the raw hash. That mismatch already blocked table refresh before this naming change. Mapping-only run choices now recognize the raw/normalized pair for the same known template, never a legacy/readable cross-pair or an unknown hash. Refresh records the selected set's actual stamp; framework guards remain unchanged.
 - Synthetic unit regressions cover readable punctuation, sanitization, lists, truncation, identity stability, legacy byte-preserving refresh, both conversion directions, collision refusal and repeated Run again. UI screenshots are a separate verification step.
@@ -340,10 +368,10 @@ A busy or slow machine could fail an import that succeeds elsewhere. The limit n
 ### Added: Command line for import, validate and export (2026-10-27)
 
 - **What it does.** `bun run cw -- <command>` runs the plugin's own import, check and export code against a plain folder, without Obsidian. Commands: `import` (any recognized source, or a named recipe, into a new or existing import set), `validate` (checks every Crosswalker note against the published schema), `export` (`csv`, `sssom` or `strm` from a folder), and `recipes` (lists the built-in recipe ids). Exit codes: 0 ok, 1 usage or runtime error, 2 validation failures. `replay` was listed but not yet available; it shipped 2026-10-28 (see above).
-- **Same result by UI, script, agent or CI.** `--deterministic` pins the clock and the new set ids, so the same command on the same file writes byte-identical notes. The command line writes through a small folder-backed stand-in for the vault (`cli/fs-app.ts`) that refuses any path leaving the folder; no `src/` file changed to support it.
+- **Same result by UI, script, agent or CI.** `--deterministic` pins the clock and the new set ids, so the same command on the same file reproduces note content apart from the execution ID. Each recorded run gets its own receipt. The command line writes through a small folder-backed stand-in for the vault (`cli/fs-app.ts`) that refuses any path leaving the folder; no `src/` file changed to support it.
 - **CSV export from the command line uses the import's recipe.** `cw export --format csv` finds each note's recipe the same way the plugin does, including the copy each import keeps with its set, so a command line import with a detected recipe (never saved to a library) exports its source columns. The export reads those copies straight from the vault even when no saved library is passed. The command prints the same lines the plugin notice shows: each column it could not rebuild and why, and any notes that exported properties only (`cli/crosswalker.ts`, `src/export/recipe-for-note.ts`, `tests/cli/recipe-copy.test.ts`). Known gap: the detected recipe stores plain text columns such as `name` only as tags, so those columns are reported as not included; storing them as properties too is a follow-up.
 - **Demo vault.** `bun run demo:build -- --out <dir>` builds a demo vault offline through the command line only: NIST CSF 2.0, NIST SP 800-53 r5 and MITRE ATT&CK samples (plus MITRE F3 when its sample is present), CSF to 800-53 and CSF to ATT&CK mappings, five synthetic evidence notes linked to controls (three approved), five Bases query files targeted at the demo's own import sets, and a `Start here.md` note. It uses committed public or synthetic samples only, refuses restricted framework content, ends by running `validate`, and fails if any note is invalid.
-- **Verified.** New tests in `tests/cli/`: the folder stand-in round trip and path refusal, parity with the plugin import path (`managedContentEquivalent` finds no differences for `nist-mini.csv`), byte-identical trees across two deterministic runs, and a demo build smoke test (vault validates, expected folders present, no restricted content).
+- **Verified.** New tests in `tests/cli/`: the folder stand-in round trip and path refusal, parity with the plugin import path (`managedContentEquivalent` finds no differences for `nist-mini.csv`), matching content across two deterministic runs after excluding receipts and audit events and ignoring `execution_id` (`tests/cli/determinism.test.ts`), and a demo build smoke test (vault validates, expected folders present, no restricted content).
 
 ### Changed: CSV export rebuilds the source columns (2026-10-27)
 
@@ -401,6 +429,10 @@ A busy or slow machine could fail an import that succeeds elsewhere. The limit n
 - **What was wrong.** The status bar and the workspace's installed list counted only frameworks the plugin itself generated. A framework written by another tool in the same note format (an external script, an agent) showed "no frameworks yet", while the import wizard listed it as an existing import. Found by driving the wizard in browser-hosted Obsidian (OpenClast) against a vault seeded by the fixture tool.
 - **What changed.** Any note stamped with a Crosswalker producer and a concept identity counts, matching the rule that any tool emitting valid notes is a first-class producer. Junction, crosswalk edge and mapping set notes still do not count as frameworks, and underscore-prefixed folders stay excluded. The count is still of frameworks, not imports: two imports of one framework show as 1.
 - Tests: `tests/workspace-view-helpers.test.ts` (3 new cases). `tests/e2e/visual-workspace-flow.spec.ts` now also captures the home screen in light theme; both themes checked.
+
+### Changed: production builds also update the test vault (2026-10-27)
+
+- After `bun run build`, the test vault has the same plugin files as the release output. You no longer need to start a watch build to copy them there.
 
 ### Fixed: a new import is stopped when its folder differs from an occupied one only by letter case (2026-10-23)
 
@@ -1290,7 +1322,7 @@ An independent senior review of the whole branch (~75 commits) reproduced its fi
 The first hands-on rounds of the shape workbench drove a fix-and-harden sweep:
 
 - **Generated vaults are graphs now.** Wikilink property values are properly quoted (an unquoted `[[X]]` parses as a YAML array, so Obsidian indexed no links at all — a whole import could render zero graph edges); tags and aliases emit into frontmatter (union-merged with hand-added values on re-import); long-text columns become real note bodies (H1 plus prose) instead of properties on an empty note; one structural mapping owns the folder path per import (two structural detections used to interleave into garbage `.md/` paths on CIS and NIST CSF shaped sources).
-- **Step 3 is a true review screen**: destination block (breadcrumb path, inline edit, "Show in file explorer" without closing the modal), the shape-map recap ("technique_id → folders · 823 notes"), stat chips including a **link-count guardrail** (a link-dead import announces itself before generate), deviation banner, and a provenance line — presets carry Built-in / Yours / Custom badges and the detection's default is explicitly tagged Recommended.
+- **Step 3 is a true review screen**: destination block (breadcrumb path, inline edit, "Show in file explorer" without closing the modal), the shape-map recap (for example, technique_id → folders, 823 notes), stat chips including a **link-count guardrail** (a link-dead import announces itself before generate), deviation banner, and a provenance line — presets carry Built-in / Yours / Custom badges and the detection's default is explicitly tagged Recommended.
 - **Drafts resume without data loss**: vault-path sources re-read and re-parse automatically (no forced re-selection) and the workbench mapping persists across sessions.
 - **Workbench UX round 1**: sticky nav chrome, labeled detection chips, inline evidence accordion, clickable preview tree (pager removed), tightened header.
 - **Testing doctrine (consumer's-view)**: every generated note round-trips through a real YAML parser; golden-vault snapshots + invariants (link resolution, orphan counts, clean paths, determinism) run over all four sample corpora with a drift gate (`bun run golden:regen`). The invariants caught the interleave bug on real corpora before any human did.
@@ -1353,7 +1385,7 @@ Completes the test loop so you can clear ad-hoc imports and re-import fast, with
 The headline value prop — turning a flat taxonomy id into a structured vault tree — is now in the **wizard**, not just hand-written recipes.
 
 - **"Folder tree (from id)" column role** — set a taxonomy-id column (e.g. `element_identifier` = `DE.AE-02`) to this role and the wizard parses it into nested folders (`DE/ → DE.AE/ → DE.AE-02.md`) by detecting the id's delimiters (`deriveIdSplitTemplates`: finds the `. - _ / :` that appear in ≥80% of values, ordered by position, emits one `{col|split(d,0)}` folder level each). The "In the vault" preview shows the exact path the id produces. **Smart defaults auto-pick this role** when the title/id column is a structured id — so NIST CPRT now nests by function/category automatically instead of dumping flat. Plumbing: `HierarchyMapping.template` (an explicit folder template overriding `{column}`) threaded through the legacy-recipe shim. +8 tests including end-to-end `generateNotes` producing the nested tree.
-- **Record picker shows a concrete example** — each JSON list card now leads with a real example record ("e.g. element_type: subcategory · element_identifier: GV.OC-01 · …", empty fields skipped) so you see *what a record is*, with the confusing raw JSON path (`response → elements → elements`) demoted to a tiny grey "found in the file at:" line.
+- **Record picker shows a concrete example** — each JSON list card now leads with a real example record (for example, element_type: subcategory, element_identifier: GV.OC-01, empty fields skipped) so you see *what a record is*, with the confusing raw JSON path (`response → elements → elements`) demoted to a tiny grey "found in the file at:" line.
 
 ### Generation engine: concurrent note writes (2026-06-13)
 
@@ -1423,7 +1455,7 @@ Driving the real crosswalk corpus through Obsidian surfaced (and fixed) a cluste
 - **Lifecycle no-ops** (`focus`, `getEphemeralState`/`setEphemeralState`, `getState`/`setState`, `onResize`) so leaf-switching + workspace-restore don't throw "x is not a function" and silently abort navigation.
 - **Rollup by default**: pivot defaults to `subject_group × object_group` (compact function×family matrix) when edges carry group fields, else leaf `subject_id × object_id`. Removed the noisy "sparse pivot" warning bar (coverage matrices are inherently sparse).
 - **Edges carry rollup axes**: `crosswalk-from-olir.ts` + `crosswalk-edge.json` emit `subject_group`/`object_group` (CSF function / 800-53 family) + `source_framework`/`target_framework`.
-- **Decision log**: four dials — layout · join · shape · view-settings (a pivot is a *shape*, not a join; the join feeding it decides whether gaps show).
+- **Decision log**: four dials — layout, join, shape and view-settings (a pivot is a *shape*, not a join; the join feeding it decides whether gaps show).
 - **Roadmap**: parked incremental Tier 2 projection (kill the load-time reproject) + a "this will be heavy — load anyway?" confirm gate.
 - Tests: 545 pass.
 
@@ -2065,7 +2097,7 @@ SQL projection layer of the Crosswalker pipeline now live: deletable-recoverable
 **Phase 1 — substrate scaffolding** (`src/tier2/sidecar.ts` + `migrations.ts` + `schema.sql`)
 
 - sqlite-wasm via Blob URL load (Obsidian app:// URL workaround)
-- OPFS sahpool VFS (mobile-portable; no COOP/COEP)
+- OPFS sahpool was requested but fell back to memory on the main thread. Persistence required the [later worker change](#fixed-the-search-index-now-persists-between-launches-2026-10-03).
 - `tier2-sqlite-v1` schema; drop-and-recreate migration on version mismatch
 - DDL per [v0.1 schema spec §7](https://cybersader.github.io/crosswalker/agent-context/v0-1-schema-spec/#7-tier-2-sidecar-sql-schema-sqlite-wasm-projection)
 - `plugin.openTier2()` instance handle exposed
@@ -2120,7 +2152,7 @@ Originally chose WASM-B (vendor `sqlite-vec-wasm-demo` to ship vec from day 1). 
 
 ### v0.1.4.5 — Streaming refactor (2026-05-05, ✅ Done)
 
-Bundled engine is now streaming-by-design. `ParsedData.rows` accepts either an eager array OR `AsyncIterable<Row>`. End-to-end streaming pipeline so multi-GB inputs work without OOM.
+Bundled engine is now streaming-by-design. `ParsedData.rows` accepts either an eager array OR `AsyncIterable<Row>`. This is an engine input contract, not an end-to-end memory guarantee. The import wizard still collects the rows before generation.
 
 - `src/types/config.ts` — `ParsedData.rows: Row[] | AsyncIterable<Row>` union; `isEagerRows()` type guard; `rowCount: -1` signals streaming/unknown
 - `src/import/parsers/csv-parser.ts` — new `parseCSVFileStream()` returns AsyncIterable rows directly via PapaParse step callback with backpressure (HIGH_WATER=100, LOW_WATER=10)

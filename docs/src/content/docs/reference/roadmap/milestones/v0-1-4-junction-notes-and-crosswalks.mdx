@@ -1,125 +1,82 @@
 ---
 title: "v0.1.4 — Junction notes + crosswalk edges"
-description: "Add the junction-note (evidence-link) and crosswalk-edge code paths to the generation engine. Test against NIST CSF → 800-53 mappings."
+description: "Generate evidence links and crosswalks with the appropriate note properties and relationship checks."
 sidebar:
   order: 14
-  label: "v0.1.4 · Junction + crosswalk"
+  label: "v0.1.4: Junction + crosswalk"
 tags: [milestone, v0-1, junction-notes, crosswalks, evidence, sssom, strm]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Status: Done 2026-05-05 for the accepted scope.** Generate evidence links and crosswalks with the appropriate note properties and relationship checks. [Delivery details in Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v014--junction-notes--crosswalk-edges-2026-05-05--done).
 
-## Goal
-
-Wire the two non-[concept-note](/crosswalker/concepts/terminology/) [Tier 1](/crosswalker/concepts/terminology/) shapes — [junction notes](/crosswalker/concepts/terminology/) (evidence links, 13-field schema per [Ch 07 synthesis](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/)) and [crosswalk edges](/crosswalker/concepts/terminology/) (between two concepts in different ontologies, with [STRM](/crosswalker/reference/registry/strm/) predicate vocabulary + [SSSOM](/crosswalker/reference/registry/sssom/)-shaped envelope) — into the generation engine. After this milestone, the plugin produces complete Tier 1 vaults that capture concepts, evidence, and crosswalks together.
-
-## Status
-
-✅ Done (2026-05-05). Recipe schema extended with `kind: concept | junction-note | crosswalk-edge` on layout entries (default `concept`, backwards-compatible). render() emits `kind` discriminator into Address.frontmatter when non-default. New native-recipe entry point `generateFromRecipe()` + `plugin.runImportFromRecipe()` runs render() against any Ch 22 recipe, validates against `spec/tier1.schema.json` pre-write (STRM predicate enforcement happens here), writes spec-conformant Tier 1 output. Three starter recipes shipped: CSF→800-53 crosswalk, ISO 27001→800-53 crosswalk, evidence junction-notes — plus a `recipes/starter/README.md` documenting that the recipe shape is generic over framework pairs (CIS↔800-53, MITRE↔800-53, CRI↔NIST CSF, etc., all use the same template; only ontology slugs + folder paths change).
-
-**Status last verified:** 2026-09-05 — scoped to static contracts at commit `30aee63b`: `spec/recipe.schema.json` still defines the three `kind` values with `concept` as default, `render()` still emits the non-default discriminator, both native-recipe entry points remain wired, and all three named starter recipes remain present. The 2026-05-05 runtime acceptance evidence remains historical and was not rerun.
-
-## Dependencies
-
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/)
-
-**Blocks**: v0.1.5 needs all three frontmatter shapes for Tier 2 SQL projection; v0.1.7 needs crosswalk edges for STRM TSV / OSCAL exports
-
-## Scope
-
-**In:**
-- Junction-note generation as a new code path — non-destructive, git-history-preserving (per [Ch 08 audit-trail synthesis](/crosswalker/agent-context/zz-log/2026-05-02-direction-research-wave-and-roadmap-reshape/))
-- Crosswalk-edge generation when sources have crosswalk columns (e.g., [NIST CSF](/crosswalker/reference/registry/nist/) → [NIST 800-53](/crosswalker/reference/registry/nist/) mapping spreadsheet from the [NIST OLIR registry](/crosswalker/reference/registry/olir/))
-- [STRM](/crosswalker/reference/registry/strm/) predicate vocabulary enforcement (closed enum: `is_equivalent_to`, `is_broader_than`, `is_narrower_than`, `is_approximate_to`, `intersects_with`, `no_relationship`)
-- [SSSOM](/crosswalker/reference/registry/sssom/)-shaped fields on crosswalk edges (`match_type`, `match_confidence`, `mapping_justification`, `mapping_provider`, `creator_id`)
-- Recipe support for junction-note + crosswalk-edge "kinds" — recipe specifies `kind: junction-note` or `kind: crosswalk-edge` in its layout (per [Ch 22 synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/))
-
-**Out:**
-- Junction-note UI (read/write evidence-link form) — that's a wizard feature; defer to v0.2
-- Auto-suggested crosswalks (LLM-assisted) — community phase
-- Multi-source crosswalk derivation (chain rules) — Tier 2 sidecar concern, v0.1.5+
-
-## Concrete tasks
-
-- [ ] Extend recipe schema (`spec/recipe.schema.json`) — `target.layout[].kind` field accepting `concept | junction-note | crosswalk-edge` (default `concept`)
-- [ ] Extend `render()` — when `kind: junction-note`, produce a junction-note `Address`; when `kind: crosswalk-edge`, produce a crosswalk-edge `Address`
-- [ ] Junction-note frontmatter writer — emits the 13-field schema; includes `subject`, `predicate`, `object`, `coverage`, `reviewer`, `review_date`, `status`, `confidence`, `scope`, `expires_at`, `notes`, `tags`, `_crosswalker`
-- [ ] Crosswalk-edge frontmatter writer — emits `subject_id`, `predicate_id` (STRM enum-validated), `object_id`, `match_type`, `match_confidence`, `mapping_justification`, `mapping_provider`, `mapping_date`, `creator_id`, `review_status`, `_crosswalker`
-- [ ] Add a NIST-CSF-to-800-53 starter recipe in `recipes/starter/` — produces concept notes for both ontologies + crosswalk edges between them
-- [ ] Add a crosswalk fixture CSV to `tools/fixtures/synthetic/` — small subset of CSF→800-53 mappings; `bun run fixtures:crosswalks` (or extend the existing fixtures script)
-- [ ] Tests against the new starter recipe + fixture — verify CIDs are stable across runs; verify STRM enum validation rejects bad predicates
+**Status last verified:** 2026-12-13 — verified against `spec/recipe.schema.json`, `spec/tier1.schema.json`, `src/render/index.ts`, `src/generation/generation-engine.ts`, `recipes/starter/`, `tests/validation.test.ts` and `tests/e2e/crosswalks.spec.ts`, the changelog and commit history. Dates refer to delivery or recorded decisions, not a fresh test run.
 
 ## Success criteria
 
-- [ ] Running the CSF→800-53 starter recipe produces concept notes for CSF + 800-53 + crosswalk-edge notes between them, all validating against `spec/tier1.schema.json`
-- [ ] STRM predicate vocabulary is enforced — invalid `predicate_id` rejected at validation
-- [ ] Junction notes carry the full 13-field schema with all required fields populated
-- [ ] Re-running the recipe produces byte-identical output (deterministic)
+- [x] 2026-05-05: Select the note kind in the layout. Validate required evidence-link fields and reject a crosswalk with an invalid [relationship](/concepts/terminology/) before a strict write. The required fields come from `spec/tier1.schema.json`, not a fixed count.
+- [x] 2026-05-05: Provide the CSF to SP 800-53 mapping recipe and `tools/fixtures/synthetic/csf-800-53-crosswalk.csv`. The starter takes mapping rows, not the two concept catalogs.
+- [x] 2026-07-11: Check repeated concept hashes on identical inputs (`tests/generation-hash.test.ts`).
 
-## Files to touch
+### Original integration targets
 
-- `spec/recipe.schema.json` — add `kind` field to LayoutEntry
-- `src/render/mechanisms/file.ts` (or new `kinds/junction-note.ts`, `kinds/crosswalk-edge.ts`)
-- `src/generation/generation-engine.ts` — kind-aware dispatch
-- `recipes/starter/nist-csf-to-800-53.json` (or .yaml) — new starter recipe
-- `tools/fixtures/synthetic/csf-800-53-crosswalk.csv` — new fixture
-- `tests/generation/junction-notes.test.ts` — new
-- `tests/generation/crosswalk-edges.test.ts` — new
+- [ ] Prove the full scenario together: import both catalogs and their mappings, validate every note, repeat the run and compare identifiers and bytes. Separate edge and junction tests do not prove a single starter can create both catalogs or that every optional junction property is present.
 
 ## Open questions
 
-- [ ] Recipe `kind` field — should it default to `concept` (least surprise) or be required (explicit)? Lean toward default `concept`
-- [ ] Crosswalk edges as separate `.md` files vs. embedded as wikilinks in concept-note frontmatter — recipe author's choice, but what's the v0.1 default?
-- [ ] Where to host the starter recipe library — `recipes/starter/` at repo root, or move to its own GitHub repo per the marketplace pattern?
+- [x] 2026-05-05: Default an omitted `kind` to `concept`.
+- [x] 2026-05-05: Default to separate mapping notes, not embedded fields. See the later [table alternative](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/).
+- [x] 2026-05-05: Keep the starters in `recipes/starter/`. A separate marketplace remains a [future decision](/reference/roadmap/#community--share-and-scale).
+
+[Audit and evidence design decisions](/agent-context/zz-log/2026-05-02-direction-research-wave-and-roadmap-reshape/).
 
 ## Related
 
 **Concept pages:**
-- [Terminology](/crosswalker/concepts/terminology/) — junction note, crosswalk edge, STRM, SSSOM, predicate, CURIE, kind discriminator
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) — the 5 mechanisms; kind dispatch composes with them
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — schema-as-primitive applies to all three Tier 1 shapes
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — first-class crosswalk-edge + evidence-link primitives differentiate the architecture
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — STRM enforcement protects schema fidelity across imports
+- [Terminology](/concepts/terminology/)
+- [Hierarchy primitives](/concepts/hierarchy-primitives/)
+- [ETL and import](/concepts/etl-and-import/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
+- [Ontology evolution](/concepts/ontology-evolution/)
 
 **Agent context:**
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — junction_note_frontmatter, crosswalk_edge_frontmatter `$defs`
-- [Vision](/crosswalker/agent-context/vision/) — open-ecosystem + standards-aligned vocabulary (STRM/SSSOM)
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — closed predicate vocabulary vs. open-ended
+- [v0.1 schema spec](/agent-context/v0-1-schema-spec/)
+- [Vision](/agent-context/vision/)
+- [Tradeoffs](/agent-context/tradeoffs/)
 
 **Design decisions (synthesis logs):**
-- [Ch 07 evidence-link edge model synthesis](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) — 13-field junction-note schema origin
-- [Ch 22 synthesis (target-structure expressivity)](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — kind dispatch is part of the closed 5-mechanism grammar
-- [v0.1 import-engine design (2026-05-04)](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) — design-phase summary
-- [Volatility and registry (2026-04-04)](/crosswalker/agent-context/zz-log/2026-04-04-volatility-and-registry/) — STRM as closed enum; SSSOM as bibliographic envelope
-- [Foundation research synthesis (2026-04-10)](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/)
-- [v0.1.4 delivery log (2026-05-05)](/crosswalker/agent-context/zz-log/2026-05-05-v0-1-4-junction-and-crosswalks-shipped/) — what shipped + system-design diagram + multi-framework story
+- [Ch 07 evidence-link edge model synthesis](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/)
+- [Ch 22 synthesis (target-structure expressivity)](/agent-context/zz-log/2026-05-04-target-structure-synthesis/)
+- [v0.1 import-engine design (2026-05-04)](/agent-context/zz-log/2026-05-04-import-engine-design/)
+- [Volatility and registry (2026-04-04)](/agent-context/zz-log/2026-04-04-volatility-and-registry/)
+- [Foundation research synthesis (2026-04-10)](/agent-context/zz-log/2026-04-10-foundation-research-synthesis/)
+- [v0.1.4 delivery log (2026-05-05)](/agent-context/zz-log/2026-05-05-v0-1-4-junction-and-crosswalks-shipped/)
 
 **Research deliverables:**
-- [Ch 22 deliverable (target-structure expressivity)](/crosswalker/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/) — recipe-shape research
-- [Ch 06 deliverable (pairwise-spine model)](/crosswalker/agent-context/zz-research/2026-05-01-challenge-06-pairwise-spine/) — crosswalk-edge as pairwise relation
-- [Ch 13 deliverable (attestation primitives)](/crosswalker/agent-context/zz-research/2026-05-02-challenge-13-deliverable-a-attestation-primitives/) — junction notes as attestation primitives
+- [Ch 22 deliverable (target-structure expressivity)](/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/)
+- [Ch 06 deliverable (pairwise-spine model)](/agent-context/zz-research/2026-05-01-challenge-06-pairwise-spine/)
+- [Ch 13 deliverable (attestation primitives)](/agent-context/zz-research/2026-05-02-challenge-13-deliverable-a-attestation-primitives/)
 
 **Spec & schema files:**
 - [`spec/tier1.schema.json` junction_note_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json)
-- [`spec/tier1.schema.json` crosswalk_edge_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) — STRM enum is enforced here
+- [`spec/tier1.schema.json` crosswalk_edge_frontmatter](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json)
 - [`spec/recipe.schema.json` layout_entry.kind](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json)
 - [NIST IR 8477 (STRM source)](https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8477.pdf)
 - [SSSOM specification (Mapping Commons)](https://mapping-commons.github.io/sssom/)
 
 **Registry references:**
-- [STRM (NIST IR 8477)](/crosswalker/reference/registry/strm/) — predicate vocabulary
-- [SSSOM](/crosswalker/reference/registry/sssom/) — envelope shape
-- [OLIR (NIST mapping registry)](/crosswalker/reference/registry/olir/) — official source of CSF↔800-53 mappings
-- [NIST](/crosswalker/reference/registry/nist/) · [ISO](/crosswalker/reference/registry/iso/) · [MITRE](/crosswalker/reference/registry/mitre/) · [CIS](/crosswalker/reference/registry/cis/) · [CRI](/crosswalker/reference/registry/cri/) · [FFIEC](/crosswalker/reference/registry/ffiec/) · [SKOS](/crosswalker/reference/registry/skos/) — same recipe shape generalizes to all
+- [STRM (NIST IR 8477)](/reference/registry/strm/)
+- [SSSOM](/reference/registry/sssom/)
+- [OLIR (NIST mapping registry)](/reference/registry/olir/)
+- [NIST](/reference/registry/nist/), [ISO](/reference/registry/iso/), [MITRE](/reference/registry/mitre/), [CIS](/reference/registry/cis/), [CRI](/reference/registry/cri/), [FFIEC](/reference/registry/ffiec/), [SKOS](/reference/registry/skos/)
 
 **Starter recipes shipped:**
 - [`recipes/starter/nist-csf-to-800-53-crosswalk.json`](https://github.com/cybersader/crosswalker/blob/main/recipes/starter/nist-csf-to-800-53-crosswalk.json)
 - [`recipes/starter/iso27001-to-800-53-crosswalk.json`](https://github.com/cybersader/crosswalker/blob/main/recipes/starter/iso27001-to-800-53-crosswalk.json)
 - [`recipes/starter/evidence-junction-notes.json`](https://github.com/cybersader/crosswalker/blob/main/recipes/starter/evidence-junction-notes.json)
-- [`recipes/starter/README.md`](https://github.com/cybersader/crosswalker/blob/main/recipes/starter/README.md) — multi-framework recipe-pattern story
+- [`recipes/starter/README.md`](https://github.com/cybersader/crosswalker/blob/main/recipes/starter/README.md)
 
 **Other milestones:**
-- [v0.1.3 — Generation engine integration](/crosswalker/reference/roadmap/milestones/v0-1-3-generation-engine-integration/) — dependency
-- [v0.1.5 — Tier 2 sidecar](/crosswalker/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/) — what this unblocks (sidecar projects all 3 kinds)
-- [v0.1.7 — Exporters](/crosswalker/reference/roadmap/milestones/v0-1-7-exporters/) — STRM TSV / OSCAL JSON exporters consume crosswalk edges
-- [Milestone hub](/crosswalker/reference/roadmap/milestones/)
+- [v0.1.3 — Generation engine integration](/reference/roadmap/milestones/v0-1-3-generation-engine-integration/)
+- [v0.1.5 — Tier 2 sidecar](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/)
+- [v0.1.7 — Exporters](/reference/roadmap/milestones/v0-1-7-exporters/)
+- [Milestone hub](/reference/roadmap/milestones/)
