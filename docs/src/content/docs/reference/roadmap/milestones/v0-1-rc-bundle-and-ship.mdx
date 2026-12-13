@@ -25,7 +25,16 @@ tags: [milestone, v0-1, release, bundle, community-plugins]
 ### Release engineering
 
 - [x] 2026-12-11: Verify desktop smoke, settings and audit workflows in Obsidian 1.15.1 ([desktop results](https://github.com/cybersader/crosswalker/pull/142)).
-- [x] 2026-12-11: Build twice, verify the inlined database assets, check lint and compare the release files against the 1.20 MB gzip target ([PR #144 measurements](https://github.com/cybersader/crosswalker/pull/144), `tests/sqlite-build-verifier.test.ts`). Measured once on the PR #144 build. Not re-measured since, and no check enforces the target.
+- [x] 2026-12-11: Build twice, verify the inlined database assets, check lint and compare the release files against the 1.20 MB gzip target ([PR #144 measurements](https://github.com/cybersader/crosswalker/pull/144), `tests/sqlite-build-verifier.test.ts`).
+- [x] 2026-12-13: Re-measure and enforce the same decimal target in the Quality gate (`.github/workflows/quality-gate.yml`). Run `bun run build && bun run check:bundle-size` on Linux with GNU gzip. The script sums separate `gzip -9c` streams for the named files in `.github/workflows/release.yml`, including filename headers. On an 8-logical-CPU desktop at `95f3c362`, the total rose **2,896 bytes**, leaving **38,156 bytes** under budget. Only `main.js` grew. Changes to evidence reporting (#168, #180), refresh identity checks (#164) and YAML escaping (#145) are plausible contributors, not measured per-change costs.
+
+  | Release file | Raw bytes | Gzip bytes |
+  | --- | ---: | ---: |
+  | `main.js` | 2,989,747 | 1,139,199 |
+  | `styles.css` | 137,684 | 22,383 |
+  | `manifest.json` | 364 | 262 |
+  | **Total** | **3,127,795** | **1,161,844** |
+
 - [ ] Repeat size, lint and desktop checks on the actual release candidate. Confirm a clean install, not just an existing development vault.
 - [ ] Complete [v0.1.7 acceptance](/reference/roadmap/milestones/v0-1-7-exporters/#remaining-before-closure) and settle [v0.1.6 query emission](/reference/roadmap/milestones/v0-1-6-bases-query-layer/). Close all release-blocking milestones before tagging.
 - [ ] Install on Obsidian Mobile, import a hierarchical CSV, verify generated notes, index projection and queries. A [portable manifest](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/#5-specific-v01-build-target-locks) is not a device test.

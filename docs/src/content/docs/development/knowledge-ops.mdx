@@ -9,7 +9,7 @@ sidebar:
 
 Knowledge operations (keeping project knowledge aligned with shipped behavior) combines mechanical gates with cross-document review. A checkable invariant belongs in CI; a contextual decision belongs in the contributor and agent checklists, following the [workflow audit](/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/).
 
-**Status last verified:** 2026-10-30 — verified against `.github/workflows/static-checks.yml`, `package.json` and the check scripts it invokes.
+**Status last verified:** 2026-12-13 — verified against `.github/workflows/static-checks.yml`, `.github/workflows/quality-gate.yml`, `package.json` and the check scripts they invoke.
 
 ## Static Checks
 
@@ -26,6 +26,10 @@ Run all **7 static checks (source: `.github/workflows/static-checks.yml`)** befo
 | `bun run check:parity` | Every plugin command and CLI verb is registered, missing sides have explicit gaps, and the generated [parity table](/reference/ui-cli-parity/) matches | `scripts/check-parity.mjs`, `tools/parity/capabilities.ts` |
 
 `bun run parity:write` regenerates the marked parity table, including its counts, after a registry change. It is a repair command, not a substitute for `check:parity` or behavior tests. Source parsing uses the existing root TypeScript dependency; frontmatter and MDX checks use docs dependencies.
+
+## Production build check
+
+The separate Quality gate (`.github/workflows/quality-gate.yml`) runs `bun run check:bundle-size` after `bun run check` builds the plugin. It checks the [compressed release files](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#release-engineering) against the byte limit in `scripts/check-bundle-size.mjs`. It is not a Static Check.
 
 ## What still needs review
 

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: compressed release size gate (2026-12-13)
+
+The Quality gate rejects production builds whose three release files exceed 1,200,000 bytes when separately compressed with GNU gzip. Current total: 1,161,844 bytes (source: `scripts/check-bundle-size.mjs`).
+
 ### Fixed: a changed mapping needs a fresh review (2026-12-13)
 
 - If an approved mapping changes from equivalent to overlapping, a [refresh](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) now marks it proposed and records the earlier decision in your review notes. The results count these resets and name examples. This also applies when the source negates the relationship. Previously, notes kept the old approval and tables lost the review.

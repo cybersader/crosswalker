@@ -42,3 +42,6 @@ jobs:
 
       - name: Lint, typecheck, test, check versions and build
         run: bun run check
+
+      - name: Check compressed release size
+        run: bun run check:bundle-size

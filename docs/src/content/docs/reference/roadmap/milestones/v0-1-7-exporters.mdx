@@ -14,15 +14,16 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 ## Remaining before closure
 
 - [ ] Open a typed mapping table (STRM TSV) in desktop Microsoft Excel. Confirm the OLIR column order and that tabs, quotes and multiline cells survive. `tests/export/strm-tsv-exporter.test.ts` checks the bytes, not Excel.
-- [ ] Time a live 10,000-mapping vault in Obsidian and check responsiveness. `tests/export/large-mapping-export.test.ts` measures a synthetic host instead.
+- [ ] Decide whether [large vault responsiveness](#large-vault-measurements) is acceptable. The table-backed pivot opened without data, and the standard OSCAL command line returned success without a file. Resolve these gaps before claiming successful large-vault coverage.
 - [ ] Resolve the [destination question](#open-questions). Keep the [release-wide replay and interchange checks](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) separate.
 
 ## Success criteria
 
 ### Exporters
 
+- [x] 2026-12-13: [Time a live 10,000-mapping vault in Obsidian](#large-vault-measurements), including renderer timer gaps. This measures the desktop host, unlike `tests/export/large-mapping-export.test.ts`.
 - [x] 2026-07-12: Read [Tier 1](/concepts/terminology/) (the vault files) without requiring a working query index. [Initial exports](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#vault-wide-connection-defaults--export-lands-2026-07-12).
-- [x] 2026-12-10: Cover CSV, typed mapping tables, SSSOM and OSCAL in Obsidian and `cw export`. Gate only the SSSOM palette command behind an opt-in setting (`tools/parity/capabilities.ts`, `tests/sssom-export-setting-gating.test.ts`).
+- [x] 2026-12-10: Cover CSV, typed mapping tables and SSSOM in Obsidian and `cw export`, and OSCAL in Obsidian. Command-line OSCAL remains open under large-vault acceptance: it returned success without writing a file for larger sets. Gate only the SSSOM palette command behind an opt-in setting (`tools/parity/capabilities.ts`, `tests/sssom-export-setting-gating.test.ts`).
 - [x] 2026-12-10: Check the OLIR header and quoting against the template, not an assumed STRM JSON schema. Validate eligible [OSCAL Mapping Collections](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-export-one-control-mapping-release-as-oscal-json-2026-12-10) against the pinned NIST schema (`tests/export/oscal-mapping-collection.test.ts`).
 - [x] 2026-12-10: Validate complete SSSOM output against the pinned upstream schema and `sssom-py`; keep incomplete inputs visible as warnings or validation failures ([external results](https://github.com/cybersader/crosswalker/pull/136), `tests/export/sssom-conformance.test.ts`).
 - [x] 2026-12-10: Check deterministic mapping exports and host responsiveness for the synthetic workload above. [Large exports](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-large-folder-exports-yield-to-the-host-2026-12-10).
@@ -46,6 +47,45 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 - [x] 2026-10-03: Identify a [mapping set](/concepts/terminology/) independently of its path. Check membership and content digests, and carry version, participants, attribution and license **when supplied**. Inspect and export the release (`tests/e2e/mapping-set-envelope.spec.ts`). [Release record decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/).
 - [x] 2026-10-03: Verify SSSOM and typed-table round trips **separately** for supported values, including the companion release file for typed tables. Assert stable table bytes and order-independent membership (`tests/mapping-set-roundtrip.test.ts`, `tests/strm-import-roundtrip.test.ts`). [Release records and recipe crosswalks](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-release-records-for-typed-mapping-tables-and-recipe-crosswalks-2026-10-03).
 - [ ] Close the broader cross-format claim only for a defined common subset. Include negative cases for negation, lineage, approximate matches, confidence rounding, labels, per-row providers and review columns. A release file cannot restore omitted assertions.
+
+## Large vault measurements
+
+**2026-12-13, `95f3c362`:** On a shared Linux desktop with 8 logical CPUs and 32 GB RAM, importing 10,000 mappings took about 2 seconds as a table and 12 seconds as notes. **The standard OSCAL command exited successfully without writing its output** in all six trials. Do not treat those exit codes as proof of export.
+
+### Obsidian desktop
+
+Run `node tools/scale/run.mjs --fixture` once, then `bun run e2e:xvfb -- --spec tools/scale/desktop.spec.ts`. The opt-in spec copies the synthetic table vault into a disposable sandbox. The generator refuses to overwrite `.workspace/scale-desktop`. Remove only that generated directory before regenerating.
+
+One run in Obsidian 1.15.1 under Xvfb, not a median. Interaction times include automation round trips. The longest gap between callbacks of a 16 ms renderer timer is a responsiveness observation, not a pass threshold.
+
+| Step | Elapsed | Longest timer gap | Observed endpoint |
+| --- | ---: | ---: | --- |
+| Plugin loaded to automatic index ready | 5,708 ms | Not sampled | 2,004 concepts and 10,000 mappings, one table, no projection errors |
+| Saved framework hierarchy | 151 ms | 82 ms | A control appeared in the [Bases](/features/saved-queries/) table |
+| Mapping coverage pivot | 72 ms | 66 ms | **Empty state**, not a populated grid. The saved filter selects mapping notes (`kind == "crosswalk-edge"` in `src/views/recipe-templates.ts`), not rows inside the table |
+| OSCAL command through both pickers to success notice | 1,706 ms | 75 ms | Parsed the sibling JSON separately and confirmed 10,000 maps |
+
+### Filesystem and Node
+
+Run `node tools/scale/run.mjs` from the repository root with Node 22.23.1, Bun 1.3.14, GNU time and `free`. The generator creates fresh vaults under the printed `.workspace/` directory. Each has two synthetic frameworks of 1,000 controls plus their hubs. Each source control maps to ten distinct targets. Refresh changes only confidence, on 100 rows (1%). The script verifies those rows in the SSSOM output.
+
+Each cell is the median **(minimum to maximum)** for three sequential runs in fresh processes. Times include startup. Memory is peak resident memory from `time -v`, rounded to MiB. These are observations, not speed requirements.
+
+| Operation | Table, ms | Table, MiB | Notes, ms | Notes, MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Import framework A | 972 (948–994) | 242 (241–246) | 1,011 (970–1,107) | 239 (234–244) |
+| Import framework B | 1,222 (1,108–1,334) | 241 (241–247) | 1,344 (1,245–1,353) | 243 (243–246) |
+| Import mappings | 2,068 (2,010–2,087) | 301 (300–305) | 12,143 (11,835–12,365) | 478 (429–479) |
+| Refresh mappings | 2,838 (2,773–2,916) | 349 (337–357) | 12,774 (12,695–13,055) | 497 (494–502) |
+| Export SSSOM | 1,364 (1,336–1,422) | 203 (199–204) | 1,504 (1,465–1,535) | 265 (264–266) |
+| Export STRM | 1,379 (1,362–1,384) | 201 (197–201) | 1,490 (1,428–1,508) | 263 (257–266) |
+| OSCAL **without output** | 1,230 (1,229–1,255) | 199 (197–199) | 1,385 (1,366–1,444) | 263 (261–263) |
+| OSCAL with process held open | 1,422 (1,356–1,445) | 202 (200–204) | 1,514 (1,448–1,550) | 266 (263–266) |
+| Rebuild index in Node | 1,178 (1,170–1,207) | 325 (262–369) | 2,083 (2,036–2,130) | 123 (123–124) |
+
+- **Import path:** `cw import --deterministic` for frameworks and mapping notes. The CLI has no table switch. `tools/scale/table.ts` calls the same SSSOM importer with table storage on the CLI filesystem adapter. Both refresh the explicitly selected set.
+- **Output:** `cw export` wrote 996,019 bytes for [SSSOM](/reference/registry/sssom/) and 637,843 for [STRM](/reference/registry/strm/) plus a 450-byte release record. A separate measurement with a timer keeping `cli/main.ts` alive wrote 1,759,007 bytes for [OSCAL](/reference/registry/oscal/), with 10,000 maps. Each output's bytes matched across runs and storage forms. The timer is a benchmark workaround, not a fix.
+- **Index:** `tools/scale/project.ts` runs migrations and a full projection into an empty in-memory Node SQLite database, not the desktop worker. Both forms indexed 2,004 concepts and 10,000 mappings without errors.
 
 ## Open questions
 
