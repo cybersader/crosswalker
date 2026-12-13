@@ -22,6 +22,7 @@ import { mappingPairDiff } from './demo-public-sources';
 import { loadStackFile } from './stack-file';
 import { derivedMappingTsv, mappingReaders } from './stack-mapping-readers';
 import { manifest, sourceSummary, type FrameworkImport, type MappingImport } from './stack-report';
+import { writeCliOutput } from './cli-output';
 import { FsExecutionStore } from './audit-execution-store';
 import {
 	validateSafeRelativePath,
@@ -257,9 +258,7 @@ export function buildStack(options: BuildOptions, io: Io): number {
 		io.out(`Building the ${noun} vault in ${out}`);
 
 		const write = (relative: string, text: string) => {
-			const target = path.join(out, relative);
-			fs.mkdirSync(path.dirname(target), { recursive: true });
-			fs.writeFileSync(target, text);
+			writeCliOutput(path.join(out, relative), text);
 		};
 		const sets = new Map<string, string | undefined>();
 		const frameworks: FrameworkImport[] = [];

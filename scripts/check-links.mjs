@@ -455,7 +455,7 @@ async function main() {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === __filename;
 if (isMain) {
-  main().catch((err) => {
+  await main().catch((err) => {
     console.error(`\n  ${c.red}Fatal:${c.reset} ${err.message}\n`);
     process.exit(1);
   });

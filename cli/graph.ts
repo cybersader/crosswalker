@@ -51,11 +51,11 @@ export async function configureGraphFromCli(vault: string, configInput: string |
 	graphConfigDirectory(vault, configDir);
 	let status;
 	try { status = await applyGraphConfiguration(app.vault.adapter, plan); }
-	catch { throw new Error('The graph settings could not be saved. Check that the vault config folder is writable, then try again.'); }
+	catch { throw new Error(`The graph settings could not be saved to ${plan.graph.path}. Check that the vault config folder is writable, then try again.`); }
 	return {
 		...plan.preview, status, applied: status === 'applied',
 		next: status === 'partial'
-			? 'Saved graph defaults changed, but color history was not saved. Check that Crosswalker settings are writable before trying again; existing colors will be kept conservatively.'
+			? `Saved graph defaults changed, but color history was not saved to ${plan.data.path}. Check that Crosswalker settings are writable before trying again; existing colors will be kept conservatively.`
 			: status === 'stale' ? 'Settings changed during configuration. Preview again before applying.'
 				: 'Saved global graph defaults updated. Open Obsidian and reopen the global graph to see them. Local graphs were not changed.',
 	};

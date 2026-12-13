@@ -370,7 +370,7 @@ async function main() {
   process.exit(violations.length > 0 ? 1 : 0);
 }
 
-main().catch((err) => {
+await main().catch((err) => {
   console.error(`\n  ${c.red}Fatal:${c.reset} ${err.message}\n`);
   process.exit(1);
 });
