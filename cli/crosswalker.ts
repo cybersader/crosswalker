@@ -21,6 +21,7 @@
  */
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
+import { writeCliOutput } from '../tools/lib/cli-output';
 import { createHash } from 'node:crypto';
 import * as yaml from 'js-yaml';
 import { TFile } from 'obsidian';
@@ -733,8 +734,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 	if (format === 'oscal') {
 		const bindings = stringFlag(flags, 'bindings', true, 'Pass --bindings with the vault-relative JSON file for this release.');
 		const result = await exportFolderAsOscal(app as never, folder, bindings);
-		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-		fs.writeFileSync(outAbs, result.json);
+		writeCliOutput(outAbs, result.json);
 		io.out(`Exported ${plural(result.rowCount, 'control mapping')} from ${folder} to ${out}.`);
 		return 0;
 	}
@@ -751,8 +751,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 			io.err(`Nothing to export from ${folder} as csv${skippedNotesSuffix(result.skipped.length)}. Check the folder holds imported concepts.`);
 			return 1;
 		}
-		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-		fs.writeFileSync(outAbs, result.csv);
+		writeCliOutput(outAbs, result.csv);
 		io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length }, out));
 		return 0;
 	}
@@ -763,8 +762,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}. Check the folder holds mappings.`);
 			return 1;
 		}
-		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-		fs.writeFileSync(outAbs, result.tsv);
+		writeCliOutput(outAbs, result.tsv);
 		for (const warning of result.warnings) io.err(`warning: ${warning}`);
 		io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
 		io.out(releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }));
@@ -781,12 +779,11 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 	if (result.record && fs.existsSync(releaseAbs) && !fs.statSync(releaseAbs).isFile()) {
 		throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again.`);
 	}
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-	fs.writeFileSync(outAbs, result.tsv);
+	writeCliOutput(outAbs, result.tsv);
 	const releaseState: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
+	if (result.record) writeCliOutput(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)));
 	io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
 	if (result.record) {
-		fs.writeFileSync(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)));
 		if (releaseState === 'recorded-partial') {
 			io.out(`${partialExportLine(result.rowCount, result.record.assertion_count)} Release file: ${releaseOut}.`);
 		} else {

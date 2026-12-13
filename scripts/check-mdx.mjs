@@ -253,7 +253,7 @@ function wrapText(text, width, indent) {
   return lines.join('\n');
 }
 
-main().catch((err) => {
+await main().catch((err) => {
   console.error(`\n  ${c.red}Fatal:${c.reset} ${err.message}\n`);
   if (err.stack && process.env.DEBUG) {
     console.error(err.stack);

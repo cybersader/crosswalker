@@ -56,6 +56,7 @@ import {
 	verifyPackageZip,
 	type PackageArtifactInput,
 } from '../../src/audit/package';
+import { writeCliOutput } from './cli-output';
 import { FsExecutionStore } from './audit-execution-store';
 
 export interface CliAuditIo {
@@ -241,9 +242,7 @@ export async function runCliRunsExport(
 		);
 	}
 	const canonical = serializeExecutionRecord(record);
-	const outAbs = nodePath.resolve(options.outFile);
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-	fs.writeFileSync(outAbs, `${canonical}\n`, 'utf8');
+	writeCliOutput(nodePath.resolve(options.outFile), `${canonical}\n`);
 	io.out(`Exported execution record ${record.execution_id} to ${options.outFile}.`);
 	return 0;
 }
@@ -585,9 +584,7 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 		...(signatureBytes ? { signatureBytes } : {}),
 	});
 
-	const outAbs = nodePath.resolve(options.outZip);
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-	fs.writeFileSync(outAbs, zipBytes);
+	writeCliOutput(nodePath.resolve(options.outZip), zipBytes);
 
 	const posture = manifest.signature
 		? `signed (Ed25519 fingerprint ${manifest.signature.public_key_fingerprint})`
@@ -705,9 +702,7 @@ export async function runCliPackageExportManifest(
 	if (!manifestRes.ok) {
 		throw new CliAuditError(`Invalid package manifest: ${manifestRes.errors.join('; ')}`);
 	}
-	const outAbs = nodePath.resolve(options.outFile);
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-	fs.writeFileSync(outAbs, `${canonicalJsonString(manifestRes.manifest)}\n`, 'utf8');
+	writeCliOutput(nodePath.resolve(options.outFile), `${canonicalJsonString(manifestRes.manifest)}\n`);
 	io.out(`Exported package manifest for ${manifestRes.manifest.package_id}@${manifestRes.manifest.package_version} to ${options.outFile}.`);
 	return 0;
 }
@@ -748,9 +743,7 @@ export async function runCliPackageSign(
 			files: payloadFiles,
 			signatureBytes: signed.signatureBytes,
 		});
-		const outAbs = nodePath.resolve(options.outZip);
-		fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-		fs.writeFileSync(outAbs, signedZip);
+		writeCliOutput(nodePath.resolve(options.outZip), signedZip);
 		io.out(
 			`Signed package ${signed.manifest.package_id}@${signed.manifest.package_version} to ${options.outZip} (fingerprint ${keyPair.publicKey.public_key_fingerprint}).`,
 		);
@@ -801,9 +794,7 @@ export async function runCliPackageFre90213(
 				human_attested: draft.human_attested,
 			}, null, 2)}\n`;
 
-	const outAbs = nodePath.resolve(options.outFile);
-	fs.mkdirSync(nodePath.dirname(outAbs), { recursive: true });
-	fs.writeFileSync(outAbs, content, 'utf8');
+	writeCliOutput(nodePath.resolve(options.outFile), content);
 	io.out(`Wrote FRE 902(13) certification draft (${format}) for ${verified.manifest.package_id}@${verified.manifest.package_version} to ${options.outFile}.`);
 	return 0;
 }

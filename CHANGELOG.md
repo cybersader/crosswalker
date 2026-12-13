@@ -29,6 +29,11 @@ The Quality gate rejects production builds whose three release files exceed 1,20
 - If a department index was missing, refreshing it could turn a control note at that path into the index while keeping the control's assessment. Crosswalker now leaves the note alone, names both identifiers and the path in the [import results](https://crosswalker.io/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control), and continues with the other indexes. Folder indexes also check the recorded identifier before reusing another index note.
 - If a shared-value index needs the same path as a control or another shared-value index, the error explains which setting to change instead of telling you to move a note that the next refresh would move back. A shared department index keeps updating when you turn **Folder indexes** off.
 
+### Fixed: large command-line exports could report success without writing a file (2026-12-13)
+
+- **Re-run command-line OSCAL exports of more than 128 mappings** (one batch in `src/export/oscal-mapping-collection.ts`). On Bun 1.3.14, `cw export --format oscal` could exit with code 0 and print nothing, leaving the file missing or an older copy in place. CSV, SSSOM and STRM exports completed in the same checks.
+- `cw` now waits for the command to finish and checks output files before reporting success. If a command stops early or a file is missing or shorter than expected, `cw` returns a nonzero exit code.
+
 ### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
 
 - If two notes from the same import exchanged file names, **Replace existing** used to write each control's generated content into the other's note, leave your assessment in place and report success. Crosswalker now refuses both rows without changing either note. The message names both notes and explains how to move them back. The check also protects generated family notes, folder indexes (level hubs) and notes created when converting a mapping table to notes.

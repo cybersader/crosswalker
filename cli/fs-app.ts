@@ -42,6 +42,7 @@
  */
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
+import { verifyCliOutput } from '../tools/lib/cli-output';
 import { TFile, TFolder, normalizePath } from 'obsidian';
 
 /**
@@ -198,7 +199,7 @@ export function createFsApp(rootDir: string): FsApp {
 		if (parent) parent.children = parent.children.filter((c) => c !== child);
 	};
 
-	const makeFile = (path: string): TFile => {
+	const makeFile = (path: string, written?: string): TFile => {
 		const file = new StandInTFile(path);
 		const name = path.split('/').pop() ?? path;
 		const dot = name.lastIndexOf('.');
@@ -206,6 +207,7 @@ export function createFsApp(rootDir: string): FsApp {
 		file.extension = dot > 0 ? name.slice(dot + 1) : '';
 		file.basename = dot > 0 ? name.slice(0, dot) : name;
 		const stat = fs.statSync(abs(path));
+		if (written) verifyCliOutput(abs(path), written, stat);
 		(file as any).stat = { ctime: stat.ctimeMs, mtime: stat.mtimeMs, size: stat.size };
 		(file as any).vault = vault;
 		return file;
@@ -217,8 +219,9 @@ export function createFsApp(rootDir: string): FsApp {
 		(folder as any).vault = vault;
 		return folder;
 	};
-	const refreshStat = (file: TFile): void => {
+	const refreshStat = (file: TFile, written: string): void => {
 		const stat = fs.statSync(abs(file.path));
+		if (written) verifyCliOutput(abs(file.path), written, stat);
 		(file as any).stat = { ctime: stat.ctimeMs, mtime: stat.mtimeMs, size: stat.size };
 	};
 
@@ -296,7 +299,7 @@ export function createFsApp(rootDir: string): FsApp {
 			ensureFolderEntry(parentPath(key));
 			fs.mkdirSync(nodePath.dirname(abs(key)), { recursive: true });
 			fs.writeFileSync(abs(key), content, 'utf8');
-			const file = makeFile(key);
+			const file = makeFile(key, content);
 			entries.set(key, file);
 			attach(file);
 			return file;
@@ -304,13 +307,13 @@ export function createFsApp(rootDir: string): FsApp {
 		modify: async (file: { path: string }, content: string) => {
 			const target = requireFile(file, 'modify');
 			fs.writeFileSync(abs(target.path), content, 'utf8');
-			refreshStat(target);
+			refreshStat(target, content);
 		},
 		process: async (file: { path: string }, fn: (data: string) => string) => {
 			const target = requireFile(file, 'process');
 			const next = fn(fs.readFileSync(abs(target.path), 'utf8'));
 			fs.writeFileSync(abs(target.path), next, 'utf8');
-			refreshStat(target);
+			refreshStat(target, next);
 			return next;
 		},
 		createFolder: async (path: string) => {
@@ -375,10 +378,13 @@ export function createFsApp(rootDir: string): FsApp {
 			fs.mkdirSync(nodePath.dirname(abs(key)), { recursive: true });
 			fs.writeFileSync(abs(key), text);
 			const existing = entries.get(key);
-			if (existing instanceof TFile) { refreshStat(existing); return; }
-			if (isHidden(key)) return;
+			if (existing instanceof TFile) { refreshStat(existing, text); return; }
+			if (isHidden(key)) {
+				if (text) verifyCliOutput(abs(key), text);
+				return;
+			}
 			ensureFolderEntry(parentPath(key));
-			const file = makeFile(key);
+			const file = makeFile(key, text);
 			entries.set(key, file);
 			attach(file);
 		},

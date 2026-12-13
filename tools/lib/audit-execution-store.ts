@@ -11,6 +11,7 @@
 import * as fs from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import * as path from 'node:path';
+import { verifyCliOutput } from './cli-output';
 import {
 	DEFAULT_EXECUTIONS_DIR,
 	ExecutionAlreadyExistsError,
@@ -142,6 +143,7 @@ export class FsExecutionStore implements SyncExecutionStorePort {
 		await fsPromises.mkdir(path.dirname(target.absPath), { recursive: true });
 		try {
 			await fsPromises.writeFile(target.absPath, canonical, { encoding: 'utf8', flag: 'wx' });
+			verifyCliOutput(target.absPath, canonical);
 		} catch (error) {
 			if (isEexist(error)) {
 				throw new ExecutionAlreadyExistsError(record.execution_id);
@@ -161,6 +163,7 @@ export class FsExecutionStore implements SyncExecutionStorePort {
 		fs.mkdirSync(path.dirname(target.absPath), { recursive: true });
 		try {
 			fs.writeFileSync(target.absPath, canonical, { encoding: 'utf8', flag: 'wx' });
+			verifyCliOutput(target.absPath, canonical);
 		} catch (error) {
 			if (isEexist(error)) {
 				throw new ExecutionAlreadyExistsError(record.execution_id);

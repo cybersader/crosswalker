@@ -15,6 +15,22 @@ import { plugin, type PluginBuilder } from 'bun';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+// Bun 1.3.14 can drain after a timer while a Web Crypto digest is pending.
+// Remove this CLI-only workaround when Bun keeps its own digest jobs alive.
+// Each digest gets a fresh referenced timer, not one deadline for the export.
+// Let the handle expire on a lost callback so main's drain check can still fail.
+const digestGuard = Symbol.for('crosswalker.cli.digestGuard');
+const subtle = crypto.subtle;
+if (!Object.prototype.hasOwnProperty.call(subtle, digestGuard)) {
+	const digest = subtle.digest.bind(subtle);
+	subtle.digest = async (...args: Parameters<SubtleCrypto['digest']>): Promise<ArrayBuffer> => {
+		const handle = setTimeout(() => {}, 60_000);
+		try { return await digest(...args); }
+		finally { clearTimeout(handle); }
+	};
+	Object.defineProperty(subtle, digestGuard, { value: true });
+}
+
 const ROOT = resolve(import.meta.dir, '..');
 const MAP: Record<string, string> = {
 	obsidian: resolve(ROOT, 'tests/__mocks__/obsidian.ts'),
