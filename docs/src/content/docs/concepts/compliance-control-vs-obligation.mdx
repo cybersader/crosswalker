@@ -1,50 +1,50 @@
 ---
 title: Control-centric vs obligation-centric compliance
-description: Two distinct jobs both called "compliance" — control-centric (maintain a control library + framework crosswalks) vs obligation-centric (track laws and their changes). They need different tools. An informal-but-useful distinction (not a formal standard, and not the IIA Three Lines Model).
+description: An informal way to distinguish what a team does from what it owes, using an access review as an example. Research, not a product specification.
 tags: [compliance, control-centric, obligation-centric, grc, tooling, reference]
 sidebar:
   order: 20
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+**Research, not an adopted Crosswalker model.** “What do we do?” and “What are we required to do?” are different starting points for a compliance review. The distinction helps a team frame its questions. It does not describe plugin modes or a regulatory monitoring service.
 
-<Aside type="caution">
-**This is an informal framing, not a formal standard.** It's a practical distinction for choosing tools — coined to separate two jobs the word "compliance" blurs together. It is **not** the [IIA Three Lines Model](#what-this-is-not) (that's an accountability structure — 1st/2nd/3rd line), and the older "Lane 1 / Lane 2" shorthand was dropped precisely because the numbering invited that confusion.
-</Aside>
+**Status last verified:** 2026-12-13 — verified against the [foundations log](/agent-context/zz-log/2026-06-01-unified-control-model-ontological-foundations/), the research briefs on [shared structure](/agent-context/zz-challenges/39-unified-model-spine/), [organizing the model](/agent-context/zz-challenges/40-backbone-entity/) and [audit's role](/agent-context/zz-challenges/41-audit-role-and-naming/), and `spec/tier1.schema.json`.
 
-## The distinction
+## Start with the question
 
-"Compliance management" is really **two different jobs**, distinguished by their *atomic unit*:
+**Control-centric:** Start with a [control](/concepts/terminology/#framework-terms), here the safeguard a team actually operates. Which requirements does it address? What evidence shows it worked during the period under review?
 
-| | **Control-centric compliance** | **Obligation-centric compliance** |
-|---|---|---|
-| **Atomic unit** | a **control** (you point the tool at requirements) | a **regulatory obligation** (the tool points you at what *changed*) |
-| **The job** | maintain a control library; map controls to many frameworks at once; collect evidence once + reuse; stay audit-ready | track laws + regulatory changes; maintained reg-content feeds; obligation library; policy mapping; complaint + exam management |
-| **Typical owner** | GRC / risk engineer | compliance officer |
-| **Example questions** | "Which controls satisfy CRI + ISO 27001 + 800-53 at once?" · "Which controls have no evidence?" | "What did the CFPB just change in Reg E, and which policies are now stale?" |
-| **Representative tools** | Hyperproof, Anecdotes, Vanta, Drata, CISO Assistant, RegScale, **Crosswalker** | Ncontracts/Ncomply, 360factors Predict360, Quantivate, SBS TRAC |
+**Obligation-centric:** Start with a duty. Who imposed it, whom does it bind and what exactly does it require? If the wording changes, which procedures need another look?
 
-## Why it matters
+A duty can come from a law, a contract or an internal policy. The [source of the duty](/agent-context/zz-log/2026-06-01-unified-control-model-ontological-foundations/#obligation--compliance-the-source-dimension) matters: a team that can revise its own policy cannot rewrite a customer's contract on its own.
 
-You generally need **one tool in each** — they don't substitute. A control-centric tool, however good at crosswalks and evidence reuse, won't watch the Federal Register for you or maintain consumer-regulation content. And an obligation-centric reg-CMS won't give you a relatable control library mapped across frameworks.
+## The same review, seen from either end
 
-The two connect at the **control**: an obligation maps *down* to the control(s) that satisfy it. That down-map is what lets a reg change surface exactly which controls and evidence are affected — the join a [unified risk model](/crosswalker/examples/unified-risk-model/) provides.
+Suppose a contract requires quarterly access reviews for everyone who can see customer records. Managers already review employee access each quarter.
 
-## The grey area: control-shaped regulations
+| Starting point | What to check | What you might learn |
+| --- | --- | --- |
+| Control | Whose accounts appear in the review report? | Managers reviewed all employees. The report excludes contractors. |
+| Obligation | Does anyone else have access to customer records? | Contractors do. The contract covers them too. |
 
-Some regulatory expectations are *control-shaped* — "you must have these safeguards" (e.g. GLBA 501(b) Safeguards, FFIEC IT examination expectations, NCUA cyber guidance). Those express cleanly as controls + evidence, so a control-centric tool handles them well. The *consumer/transactional* regulatory pile (lending, deposits, disclosures) is not control-shaped and stays in the obligation-centric system. So the boundary isn't "cyber vs not" — it's "control-shaped vs obligation-shaped."
+The team may have operated the employee review exactly as designed **and still have a gap**. Look for a separate contractor review before concluding that nobody performed one.
 
-## Where Crosswalker sits
+Even when a contract names the exact safeguard, keep the duty and the work distinct. If the contract changes from quarterly to monthly reviews, the old reports still describe what happened. They cannot establish that the new schedule was met.
 
-**Crosswalker is control-centric.** Its atomic unit is a control/concept, related to many authorities via typed [crosswalk edges](/crosswalker/reference/registry/strm/). It does **not** do obligation-centric compliance (no maintained regulatory-change content). It's in the company of [CISO Assistant](/crosswalker/concepts/related-tooling/#named-roster) (OLIR-based) and the [SCF](/crosswalker/reference/registry/scf/) (STRM-based); its differentiator is plain-text ownership in your own knowledge base.
+## What this is not
 
-## What this is *not*
+- **Not a division of responsibilities.** The [IIA Three Lines Model](/examples/unified-risk-model/#how-this-relates-to-formal-governance-models) concerns who is accountable for what. The same reviewer can ask both questions here.
+- **Not a choice of software or a formal standard.** The distinction does not imply that each job needs its own application.
+- **Not a decision to organize all records around controls.** A risk review might start with what could go wrong. An auditor might start with a claim and ask what supports it.
 
-- **Not the IIA Three Lines Model.** That's a formal *accountability* structure — 1st line (operational management), 2nd line (risk + compliance oversight), 3rd line (internal audit / assurance). It answers *who is responsible*; this distinction answers *what a tool's atomic unit is*. They're orthogonal — a 2nd-line compliance function can use either a control-centric or an obligation-centric tool (usually both). See [how the unified risk model relates to governance models](/crosswalker/examples/unified-risk-model/#how-this-relates-to-formal-governance-models).
-- **Not a published taxonomy.** No standards body defines "control-centric / obligation-centric." It's a pragmatic lens; treat it as such.
+## Where the research stands
+
+The [foundations log](/agent-context/zz-log/2026-06-01-unified-control-model-ontological-foundations/#emerging-direction-from-ch-3941--not-yet-locked) records research received, not a decision to adopt the proposed unified model. The briefs ask whether the model needs a common organizing structure, whether any kind of record should take priority and how audit findings fit. They do not define required fields or automatic decisions about compliance.
+
+For current behavior, see [what a mapping asserts](/concepts/relationship-semantics/) and [what counts toward evidence coverage](/concepts/evidence-coverage-and-review/). Neither a recorded relationship nor an approval establishes that a legal duty has been met.
 
 ## Related
 
-- [Related tooling (GRC, audit, compliance, risk)](/crosswalker/concepts/related-tooling/) — the named tools in each category
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — where the two connect (at the control)
-- [For regulatory compliance](/crosswalker/examples/for-regulatory-compliance/) · [For GRC / risk](/crosswalker/examples/for-grc-isrm/) — the audience entry points
+- [The problem](/concepts/problem/): follow the access review through a real Crosswalker workflow.
+- [Unified risk model](/examples/unified-risk-model/): a proposed way to connect these questions.
+- [Schema reference](/agent-context/v0-1-schema-spec/): the record formats in use today.
