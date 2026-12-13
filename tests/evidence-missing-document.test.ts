@@ -288,13 +288,22 @@ describe('controls covered only by web links', () => {
 	});
 	afterEach(() => db.close());
 
-	it('identifies the control and address below unchanged totals, without an exclusion or warning', async () => {
-		addLink(db, 'Evidence/web.md', AC1, url);
+	it('shows the site and evidence note, never the full address or private details anywhere in the report', async () => {
+		const example = new URL('https://intranet.example:8443/private-path?token=test-only-value#private-section');
+		example.username = 'sample-login';
+		example.password = 'sample-pass';
+		const address = example.href;
+		addLink(db, 'Evidence/web.md', AC1, address);
 		const text = await report(db, vaultWith([]));
 		expect(text).toContain('| Fully covered | 1 | 100% |\n| Partially covered | 0 | 0% |\n| No valid evidence | 0 | 0% |');
-		expect(text).toContain(`| **Total** | **1** | |\n\n1 covered control relies only on web links. ${explanation}\n`);
+		expect(text).toContain(`| **Total** | **1** | |\n\n1 control with coverage relies only on web links. ${explanation}\n`);
 		expect(text).toContain(heading);
-		expect(text).toContain(`| ${control(AC1)} | \`${url}\` |`);
+		expect(text).toContain('| Control | Evidence links | Site |');
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
+		for (const detail of [address, 'https://', 'sample-login', 'sample-pass', ':8443', 'private-path', 'token=', 'test-only-value', 'private-section']) {
+			expect(text).not.toContain(detail);
+		}
+		expect(text).toContain('Open an evidence link note to see the full address.');
 		expect(text).toContain('save a copy in the vault and link to that copy');
 		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
 		expect(text).not.toContain('Some evidence could not be checked');
@@ -331,8 +340,8 @@ describe('controls covered only by web links', () => {
 		addLink(db, 'Evidence/gone.md', AC1, '[[Gone.pdf]]');
 		const text = await report(db, vaultWith([]));
 		expect(text).toContain('| Fully covered | 1 | 100% |');
-		expect(text).toContain('1 covered control relies only on web links.');
-		expect(text.split(heading)[1]).toContain(`| ${control(AC1)} | \`${url}\` |`);
+		expect(text).toContain('1 control with coverage relies only on web links.');
+		expect(text.split(heading)[1]).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
 		expect(text.split('## Links that did not count')[1]).toMatch(/\[\[Evidence\/gone.md\]\] \| `evidence-missing` .*Expected: `Gone.pdf`/);
 	});
 
@@ -349,12 +358,12 @@ describe('controls covered only by web links', () => {
 		expect(text).not.toContain(heading);
 	});
 
-	it('counts controls once, listing only their qualifying addresses across full and partial coverage', async () => {
+	it('lists every counting note but each site only once per control across full and partial coverage', async () => {
 		const [partial, mixed, gap] = ['AC-2', 'AC-3', 'AC-4'].map(id => `${ONTOLOGY}:${id}`);
 		for (const id of [partial, mixed, gap]) addConcept(db, id);
 		addLink(db, 'Evidence/a.md', AC1, url);
 		addLink(db, 'Evidence/b.md', AC1, `[Backup](${backup})`);
-		addLink(db, 'Evidence/c.md', AC1, url);
+		addLink(db, 'Evidence/c.md', AC1, 'https://archive.example/records');
 		addLink(db, 'Evidence/old.md', AC1, 'https://intranet.example/expired');
 		db.exec("UPDATE junction_notes SET expires_at = '2000-01-01' WHERE vault_path = 'Evidence/old.md'");
 		addLink(db, 'Evidence/partial.md', partial, backup);
@@ -365,11 +374,11 @@ describe('controls covered only by web links', () => {
 		expect(text).toContain('| Fully covered | 2 | 50% |\n| Partially covered | 1 | 25% |\n| No valid evidence | 1 | 25% |\n| **Total** | **4** | |');
 		expect(text).toContain(`| ${control(partial)} | 1 |`);
 		expect(text).toContain(`| ${control(gap)} | 0 |`);
-		expect(text).toContain(`2 covered controls rely only on web links. ${explanation}`);
+		expect(text).toContain(`2 controls with coverage rely only on web links. ${explanation}`);
 		const section = text.split(heading)[1].split('\n## ')[0];
 		expect(section.split('\n').filter(line => line.startsWith('| [['))).toEqual([
-			`| ${control(AC1)} | \`${url}\`; \`${backup}\` |`,
-			`| ${control(partial)} | \`${backup}\` |`,
+			`| ${control(AC1)} | [[Evidence/a.md]]; [[Evidence/b.md]]; [[Evidence/c.md]] | \`intranet.example\`; \`archive.example\` |`,
+			`| ${control(partial)} | [[Evidence/partial.md]] | \`intranet.example\` |`,
 		]);
 	});
 
@@ -379,7 +388,8 @@ describe('controls covered only by web links', () => {
 		app.files.set('Evidence/j.md', `---\nkind: junction-note\nobject: "${url}"\n---\n`);
 		const text = await report(db, app);
 		expect(text).toContain('| Fully covered | 1 | 100% |');
-		expect(text).toContain(`| ${control(AC1)} | \`${url}\` |`);
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/j.md]] | \`intranet.example\` |`);
+		expect(text).not.toContain(url);
 		expect(text).not.toContain('evidence-missing');
 	});
 
@@ -394,8 +404,50 @@ describe('controls covered only by web links', () => {
 		expect(text).not.toContain(heading);
 	});
 
-	it('keeps other external schemes counting without describing them as web pages', async () => {
-		addLink(db, 'Evidence/reference.md', AC1, 'urn:example:policy');
+	it.each(['HTTPS://INTRANET.example/mfa', `[Policy](<${url}>)`])('lists partial web evidence written as %s', async (object) => {
+		addLink(db, 'Evidence/web.md', AC1, object);
+		db.exec("UPDATE junction_notes SET coverage = 'partial'");
+		const text = await report(db, vaultWith([]));
+		expect(text).toContain('| Fully covered | 0 | 0% |\n| Partially covered | 1 | 100% |');
+		expect(text).toContain(`1 control with coverage relies only on web links. ${explanation}`);
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
+	});
+
+	it('keeps a malformed address counted, with a neutral label and no leaked address', async () => {
+		addLink(db, 'Evidence/web.md', AC1, 'https://[invalid-host/private-data');
+		const text = await report(db, vaultWith([]));
+		expect(text).toContain('| Fully covered | 1 | 100% |');
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | web address |`);
+		expect(text).not.toContain('invalid-host');
+		expect(text).not.toContain('private-data');
+	});
+
+	it('lists web coverage alongside an unapproved link to a present vault file', async () => {
+		addLink(db, 'Evidence/web.md', AC1, url);
+		addLink(db, 'Evidence/proposed.md', AC1, '[[MFA.pdf]]');
+		db.exec("UPDATE junction_notes SET status = 'proposed' WHERE vault_path = 'Evidence/proposed.md'");
+		const text = await report(db, vaultWith(['MFA.pdf']));
+		expect(text).toContain('| Fully covered | 1 | 100% |');
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
+		expect(text).toContain('`not-approved`');
+	});
+
+	it('lists web coverage when other vault links expired or the control changed since approval', async () => {
+		addLink(db, 'Evidence/web.md', AC1, url);
+		addLink(db, 'Evidence/expired.md', AC1, '[[Old.pdf]]');
+		addLink(db, 'Evidence/changed.md', AC1, '[[MFA.pdf]]');
+		db.exec("UPDATE concepts SET review_cid = 'current'");
+		db.exec("UPDATE junction_notes SET expires_at = '2000-01-01' WHERE vault_path = 'Evidence/expired.md'");
+		db.exec("UPDATE junction_notes SET reviewed_against_curie = subject_curie, reviewed_against_cid = 'old' WHERE vault_path = 'Evidence/changed.md'");
+		const text = await report(db, vaultWith(['Old.pdf', 'MFA.pdf']));
+		expect(text).toContain('| Fully covered | 1 | 100% |');
+		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
+		expect(text).toContain('`expired`');
+		expect(text).toContain('`subject-changed`');
+	});
+
+	it.each(['urn:example:policy', 'obsidian://open?vault=example', 'file://archive/policy', 'mailto:review'])('counts %s without calling it a web page', async (object) => {
+		addLink(db, 'Evidence/reference.md', AC1, object);
 		const text = await report(db, vaultWith([]));
 		expect(text).toContain('| Fully covered | 1 | 100% |');
 		expect(text).not.toContain(explanation);
