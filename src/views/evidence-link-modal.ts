@@ -25,11 +25,14 @@ import {
 import { readNoteFrontmatterState } from '../export/vault-reader';
 import {
 	buildEvidenceLink,
+	EVIDENCE_NOT_CONFIRMED_TITLE,
+	EVIDENCE_NOT_FOUND_TITLE,
 	evidenceLinkCurie,
 	type EvidenceCoverage,
 	type EvidenceStatus,
 } from './evidence-link';
 import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
+import { evidenceStateForEditor } from '../tier2/evidence-documents';
 import { readReviewGroupCids, type ReviewGroupCids } from '../generation/hash';
 // AM-17. The same door the engine passes through, not a second copy of it.
 import { addressRefusal, crossSetAddressMessage } from '../generation/generation-engine';
@@ -1010,13 +1013,6 @@ export class EvidenceLinkModal extends Modal {
 			return;
 		}
 
-		// Warn but do not block: evidence may legitimately be added before the
-		// document lands in the vault, and refusing would push the user back to
-		// hand-writing the note, which is what this command exists to replace.
-		if (!this.app.vault.getAbstractFileByPath(evidencePath)) {
-			new Notice(`No note found at ${evidencePath}. Creating the link anyway.`);
-		}
-
 		// AM-51. THE LOCK. The control dropdown and the evidence field are the two
 		// controls `applyPairState` leaves live, because they are what changes the
 		// pair; that is exactly why the write must disable them. Submit joins them so
@@ -1032,6 +1028,24 @@ export class EvidenceLinkModal extends Modal {
 			this.evidenceText?.setDisabled(true);
 			this.submitButton?.setDisabled(true);
 			const { index, existing, current } = resolution;
+
+			// Warn but do not block: evidence may legitimately be added before the
+			// document lands in the vault, and refusing would push the user back to
+			// hand-writing the note, which is what this command exists to replace.
+			// The coverage report does not count the link until the document exists
+			// (2026-12-12), so the warning says so rather than leaving it a surprise.
+			// Asked by the SAME rules the report uses, so the two cannot disagree: an
+			// exact-path lookup here gave false alarms for a name typed without `.md`.
+			const evidenceDocument = evidenceStateForEditor(
+				this.app,
+				evidencePath,
+				resolution.existing?.file.path ?? control.path,
+			);
+			if (evidenceDocument === 'missing') {
+				new Notice(`No file found at ${evidencePath}. The link is created, but it will not count toward coverage until that document is in the vault.`);
+			} else if (evidenceDocument === 'unknown') {
+				new Notice(`Crosswalker could not confirm a file at ${evidencePath} yet. The link is created, but it will not count toward coverage until the document can be found. Run the coverage report again once the vault has finished loading.`);
+			}
 
 			// AM-41. `reviewed_against` is written only
 			// when the person set `status` in THIS window: to `approved`, against the
@@ -1145,6 +1159,7 @@ export class EvidenceLinkModal extends Modal {
 				controlReviewCid,
 				controlReviewGroups,
 				evidencePath,
+				evidenceDocument,
 				coverage,
 				status,
 				scope: scope || undefined,
@@ -1312,6 +1327,11 @@ export class EvidenceLinkModal extends Modal {
 			controlReviewCid: against && typeof against.review_cid === 'string' ? against.review_cid : null,
 			controlReviewGroups: against ? readReviewGroupCids(against.review_groups) : null,
 			evidencePath: wikilinkTarget(fm.object) ?? fallbackEvidencePath,
+			// Re-rendered with the callout the note was written with, so a note
+			// carrying the "not found" warning still reads as our own output.
+			evidenceDocument: current.body.includes(`[!warning] ${EVIDENCE_NOT_FOUND_TITLE}`)
+				? 'missing'
+				: current.body.includes(`[!warning] ${EVIDENCE_NOT_CONFIRMED_TITLE}`) ? 'unknown' : undefined,
 			coverage,
 			status,
 			scope: typeof fm.scope === 'string' && fm.scope !== '' ? fm.scope : undefined,

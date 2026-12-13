@@ -433,15 +433,39 @@ export function createFsApp(rootDir: string): FsApp {
 			const links = frontmatterLinksOf(frontmatter);
 			return { frontmatter, ...(links.length > 0 ? { frontmatterLinks: links } : {}) };
 		},
-		getFirstLinkpathDest: (linkpath: string, _source: string) => {
-			const target = linkpath.endsWith('.md') ? linkpath : `${linkpath}.md`;
-			const exact = entries.get(target);
-			if (exact instanceof TFile) return exact;
-			const base = target.split('/').pop();
-			const matches = [...entries.values()]
-				.filter((e): e is TFile => e instanceof TFile && e.path.split('/').pop() === base)
+		// Obsidian's link rules, so a command line answer agrees with the app
+		// (2026-12-12): letter case is ignored; a name with an extension is
+		// tried as written and with `.md`, one without only with `.md`; a `./`
+		// or `../` link is resolved from the folder of the note it is written
+		// in and must match exactly; any other link matches a file whose path
+		// ENDS with it at a folder boundary, so `Wrong/Policy` never matches
+		// `Policies/Policy.md`. Ties go to the first path in sorted order.
+		// Scans every file per call (tracked: a name index would make it cheap).
+		getFirstLinkpathDest: (linkpath: string, source: string) => {
+			let link = linkpath.trim();
+			const relative = link.startsWith('./') || link.startsWith('../');
+			if (relative) {
+				const slash = (source ?? '').lastIndexOf('/');
+				link = nodePath.posix.normalize(nodePath.posix.join(slash === -1 ? '' : source.slice(0, slash), link));
+				if (link === '..' || link.startsWith('../')) return null;
+			}
+			link = link.replace(/^\/+/, '');
+			if (link === '') return null;
+			const name = link.split('/').pop() ?? '';
+			const forms = (/\.[^.]+$/.test(name) ? [link, `${link}.md`] : [`${link}.md`]).map((f) => f.toLowerCase());
+			const files = [...entries.values()]
+				.filter((e): e is TFile => e instanceof TFile)
 				.sort((a, b) => a.path.localeCompare(b.path));
-			return matches[0] ?? null;
+			for (const form of forms) {
+				const exact = files.find((f) => f.path.toLowerCase() === form);
+				if (exact) return exact;
+			}
+			if (relative) return null;
+			for (const form of forms) {
+				const suffix = files.find((f) => `/${f.path.toLowerCase()}`.endsWith(`/${form}`));
+				if (suffix) return suffix;
+			}
+			return null;
 		},
 	}, 'metadataCache', new Set(['on', 'off', 'offref', 'resolvedLinks', 'unresolvedLinks']));
 
