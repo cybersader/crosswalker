@@ -1,177 +1,63 @@
 ---
-title: Schema matching & alignment
-description: How systems discover correspondences between different data structures — the formal foundation for column detection and framework crosswalking. Also called ontology matching, ontology alignment, crosswalking, data integration, and schema mediation.
+title: Schema matching and alignment
+description: Why recognizing a spreadsheet is different from deciding whether its requirements match another framework.
 tags: [frameworks-mapping, data-model-evolution]
 sidebar:
   order: 24
 ---
 
-:::note[Also known as — aliases across fields and literature]
-The same broad concept of "finding correspondences between structured datasets" goes by many names depending on the field:
+**Matching columns is not matching requirements.** Two workbooks can both have an `ID` and a `Title` column without sharing a single requirement. Conversely, different column names can describe the same practice.
 
-- **Schema matching / schema alignment** — database community (Rahm & Bernstein 2001 is the canonical survey)
-- **Ontology matching / ontology alignment** — Semantic Web community (Euzenat & Shvaiko 2013 is the canonical textbook)
-- **Crosswalking** — library science, metadata interoperability (Woodley 2008)
-- **Data integration** — data warehousing and ETL
-- **Schema mediation / schema mapping** — federated databases and AI
-- **Framework mapping** — the compliance / GRC practitioner term Crosswalker uses
-- **Synthetic spine / hub-and-spoke mapping / meta-framework** — the architectural pattern when each source maps once to a canonical intermediate (see [the interlingua / pivot section below](#the-interlingua--pivot-approach))
-
-Within a single field these terms have precise distinct meanings — see the [terminology distinctions table](#terminology-distinctions) immediately below, which is deliberately pedantic about scope differences. But **across fields they're routinely used interchangeably**, and Crosswalker straddles all of them: it's a database-style importer (schema matching vocabulary) that produces ontology-aligned crosswalk edges (Semantic Web vocabulary) for compliance frameworks (GRC practitioner vocabulary) in a library-science-flavored file-first vault (crosswalking vocabulary). Which term you see in any given KB page depends on which community that page is drawing from.
-:::
-
-## What is schema matching?
-
-Schema matching finds correspondences between elements of two different schemas. When Crosswalker's import wizard detects that a column named "Control Family" should be a hierarchy level, it's performing a simple form of schema matching. When NIST maps CSF subcategories to 800-53 controls, that's [ontology alignment](/crosswalker/concepts/ontology-evolution/).
+**Status last verified:** 2026-12-13 — verified against `src/import/recipe-registry.ts`, `recipes/import/nist-csf-2-linked.json`, `recipes/import/crosswalks/`, `src/import/strm-importer.ts`, `src/import/sssom-importer.ts` and the NIST, SSSOM and OAEI sources below.
 
 ## Terminology distinctions
 
-These terms are often used interchangeably but have distinct meanings in the literature:
+| Question | Task | Example result |
+| --- | --- | --- |
+| Which fields correspond? | [Schema matching](/concepts/terminology/#matching--alignment-terms) | `Control ID` in the old file corresponds to `Identifier` in the new one. |
+| How should the values be transformed? | [Schema mapping](/concepts/terminology/#matching--alignment-terms) | Split a combined identifier and title at the first colon. |
+| Which requirements correspond? | [Ontology alignment](/concepts/terminology/#matching--alignment-terms), also called ontology matching | A claim that one requirement covers a narrower subject than another. |
 
-| Term | Scope | Output | Example |
-|------|-------|--------|---------|
-| **Schema matching** | Find corresponding elements between schemas | Set of element pairs | "Column A maps to Column B" |
-| **Schema mapping** | Define how to transform data between schemas | Executable transformation | "Split Column A by comma, map each to Column B" |
-| **Ontology alignment** | Find corresponding concepts between ontologies | Alignment (set of correspondences with confidence) | "CSF PR.AC-1 corresponds to 800-53 AC-1 (0.85 confidence)" |
-| **Ontology matching** | The process of finding an alignment | Algorithm + heuristics | OAEI competition entries |
-| **Ontology merging** | Combine two ontologies into one | Unified ontology | SCF combining 175+ frameworks |
+### Recognizing a file
 
-## Matching strategies
+An [import recipe](/concepts/terminology/#import-recipe) describes how to turn source rows into notes. The [CSF recipe](https://github.com/cybersader/crosswalker/blob/main/recipes/import/nist-csf-2-linked.json) uses the part of `Subcategory` before the colon to name a file. If that column disappears, matching the other headers cannot rescue the filename rule.
 
-### String-based
-Compare element names using string similarity metrics:
-- **Edit distance** (Levenshtein) — "Access Control" ↔ "Access Ctrl" = 4 edits
-- **Token-based** — split into words, compare sets: {"Access", "Control"} ∩ {"Access", "Management"}
-- **Prefix/suffix** — "AC-2" matches "AC-2(1)" by prefix
+Crosswalker's `matchScore` compares normalized column names against the ones a recipe uses. Missing required columns rule out a confident match. The score does not inspect row values (source: `src/import/recipe-registry.ts`). [Check the worksheet and sample identifiers](/reference/framework-data-sources/#silent-failure-checklist) even after recognition.
 
-This is what Crosswalker's column analysis does when suggesting column types based on header names.
+## Framework crosswalking as ontology alignment
 
-### Structure-based
-Use the hierarchical structure of schemas:
-- **Graph matching** — compare the shape of two taxonomies
-- **Children similarity** — if children match, parents likely correspond
-- **Path similarity** — "Function > Category > Subcategory" in CSF ≈ "Family > Control > Enhancement" in 800-53
-
-### Instance-based
-Compare actual data values:
-- **Value overlap** — columns sharing values like "AC-2" are likely related
-- **Distribution similarity** — columns with similar statistical profiles
-- **Pattern matching** — regex patterns in values (e.g., `\w{2}-\d+` for control IDs)
-
-Crosswalker uses this approach in its fingerprinting system for [config matching](/crosswalker/features/config-system/).
-
-### Semantic
-Use external knowledge to find correspondences:
-- **Thesaurus/dictionary lookup** — "safeguard" ≈ "control" ≈ "requirement"
-- **Embedding similarity** — vector representations of concepts
-- **Taxonomic distance** — how far apart concepts are in a shared hierarchy
-
-## Key algorithms and tools
-
-| Algorithm/Tool | Approach | Key Innovation |
-|----------------|----------|---------------|
-| **COMA++** | Composite matcher, combines multiple strategies | Reuse of previous match results |
-| **Similarity Flooding** | Graph-based propagation of similarity | Similarity "flows" through schema graphs |
-| **Cupid** | Linguistic + structural matching | Tree-based schema comparison |
-| **AgreementMaker** | Extensible framework of matchers | Combines any number of matching strategies |
-| **LogMap** | Large-scale ontology matching | Handles biomedical ontologies with 100K+ concepts |
-
-### The OAEI initiative
-
-The [Ontology Alignment Evaluation Initiative](http://oaei.ontologymatching.org/) runs annual competitions where matching systems are evaluated against benchmark datasets. Tracks include:
-- **Conference** — aligning conference organization ontologies
-- **Anatomy** — matching adult mouse anatomy to human anatomy (large-scale)
-- **Knowledge graphs** — aligning cross-lingual knowledge graphs
-
-The OAEI results provide the best objective comparison of matching approaches. Relevant to Crosswalker because framework matching is a specialized form of the problems OAEI evaluates.
-
-## The interlingua / pivot approach
-
-> Also called: **spine**, **hub**, **canonical intermediate ontology**, **hub-and-spoke mapping**. The compliance-mapping community (SCF, UCF, NIST OLIR) tends to say *spine* or *hub*; the schema-matching / ontology-alignment literature says *pivot* or *interlingua*. Same pattern.
-
-Instead of creating pairwise mappings between every framework combination (N² problem), map each framework to a single **pivot ontology**:
-
-```
-Framework A ──→ Pivot ←── Framework B
-Framework C ──→ Pivot ←── Framework D
-```
-
-With N frameworks and a pivot, you need only N mappings instead of N×(N-1)/2.
-
-### Real-world pivot approaches
-
-| Pivot System | Frameworks Covered | Methodology |
-|-------------|-------------------|-------------|
-| [SCF (Secure Controls Framework)](https://securecontrolsframework.com/) | 175+ | [STRM (Set Theory Relationship Mapping)](https://securecontrolsframework.com/set-theory-relationship-mapping-strm/) |
-| [NIST OLIR](https://csrc.nist.gov/projects/olir/informative-reference-catalog) | ~50 | Submission-based informative references |
-| [NIST CSF](https://www.nist.gov/cyberframework) | ~30 | Community profiles and crosswalks |
-| [HITRUST CSF](https://hitrustalliance.net/hitrust-framework) | ~50 | Commercial mappings |
-
-SCF's STRM is the most comprehensive — it uses set theory to define relationships between controls: subset, superset, intersection, and equivalence. This mathematical rigor makes mappings more precise than simple "maps to" relationships.
+A [crosswalk](/concepts/terminology/#crosswalk) compares entries in different [frameworks](/concepts/terminology/#framework), or collections of guidance. For example, the [bundled mapping file](https://github.com/cybersader/crosswalker/blob/main/recipes/import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv#L11-L12) relates `GV.OC-01` to `PM-11`. That connection comes from a mapping row, not the resemblance of the workbooks. [Supply the relationships](/concepts/mapping-sets-and-storage/#other-ways-mappings-arrive) as well as the catalogs.
 
 ### NIST OLIR's formal relationship types
 
-NIST's OLIR program uses [Set Theory Relationship Mapping](https://csrc.nist.gov/glossary/term/set_theory_relationship_mapping) with five formal relationship types and 1-10 strength ratings:
+[NIST's Online Informative References program](https://csrc.nist.gov/projects/olir) (OLIR) publishes comparisons. One method, [set theory relationship mapping](/concepts/terminology/#strm), compares scope: does one requirement include the other, or do they only overlap? [NIST IR 8477, section 4.3](https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8477.pdf) defines the relations. [Read them from the subject](/concepts/relationship-semantics/#read-a-mapping-from-its-subject).
 
-| Relationship | Meaning | Example |
-|-------------|---------|---------|
-| **Subset** | Source is fully contained in target | CSF subcategory is a subset of an 800-53 control |
-| **Intersects** | Partial overlap | CIS safeguard partially covers a CSF subcategory |
-| **Equal** | Exact equivalence | Two frameworks describing the same requirement |
-| **Superset** | Source fully contains target | 800-53 control is broader than a CSF subcategory |
-| **Not related** | No meaningful correspondence | Explicitly documented non-relationships |
+A strength rating is separate from the relation. [NIST IR 8278A Rev. 1, section 3.2.12](https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8278Ar1.pdf) makes it optional, with integers from 0 to 10 for comparable documents and `N/A` for documents that are not peers. Crosswalker's [typed table](/reference/registry/strm/) accepts a blank or an integer from 0 to 10, not `N/A` (source: `src/import/strm-importer.ts`). Don't turn “not applicable” into zero.
 
-This is the domain-specific instantiation of [ontology alignment](/crosswalker/concepts/ontology-evolution/) for cybersecurity — and the formal model that Crosswalker's crosswalk metadata should eventually support.
+### SSSOM: a standard for sharing mappings
+
+[SSSOM](/concepts/terminology/#sssom) carries the comparison in a [tab-separated file](https://mapping-commons.github.io/sssom/dev/spec-formats-tsv/). Crosswalker [imports mapping rows](/reference/registry/sssom/#what-import-normalizes) and translates the relationship names into its own vocabulary. Check warnings: an unrecognized relationship becomes `intersects_with`, not an exact match.
+
+## The interlingua / pivot approach
+
+A [mapping pivot](/concepts/terminology/#mapping-pivot) (also called a spine, hub or interlingua) is a shared vocabulary. A new framework can connect to the others through that vocabulary instead of requiring a separate comparison with each one. [Direct comparisons remain the source of record](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#21-pairwise--optional-inheritable-pivot-challenge-06-resolution).
+
+Suppose “issue credentials” and “revoke credentials” both map to “manage credentials.” They share a topic but describe different work. Use the [indirect path](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions) to find candidates for review, not to declare the tasks equivalent.
+
+## Key algorithms and tools
+
+A matching method can compare wording, examples or position in a hierarchy. Ask what it compared and how someone checked the answer.
+
+### The OAEI initiative
+
+The [Ontology Alignment Evaluation Initiative](https://oaei.ontologymatching.org/) ([OAEI](/concepts/terminology/#matching--alignment-terms)) compares matching methods in controlled experiments. A score on a benchmark is not an accuracy estimate for your crosswalk.
 
 ### Formal Concept Analysis (FCA)
 
-[Formal Concept Analysis](https://en.wikipedia.org/wiki/Formal_concept_analysis) uses lattice theory to algorithmically identify structural correspondences between concept hierarchies. Applied to frameworks: if two framework hierarchies share similar "formal concepts" (sets of objects sharing properties), FCA can discover mappings without relying on string similarity.
+[Formal Concept Analysis](/concepts/terminology/#matching--alignment-terms) groups items by shared attributes. Grouping tasks by the accounts they affect could surface both credential tasks above. To distinguish them, include the action as well as the account type.
 
-## How this applies to Crosswalker
+## Related
 
-### Column detection as schema matching
-When a user imports a CSV, Crosswalker analyzes columns to suggest types (hierarchy, frontmatter, link, body). This is a lightweight schema matching problem:
-- **String analysis** of header names
-- **Instance analysis** of column values (unique counts, patterns)
-- **Structural hints** from column ordering
-
-The [config fingerprinting system](/crosswalker/features/config-system/) extends this by comparing new files against previously matched schemas.
-
-### Framework crosswalking as ontology alignment
-When Crosswalker generates links between imported frameworks, it's performing [ontology alignment](/crosswalker/concepts/ontology-evolution/). The matching methods (exact, array-contains, regex) in the [crosswalks system](/crosswalker/agent-context/framework-crosswalks/) are specialized schema matching strategies.
-
-### Future: automated crosswalk generation
-Currently, crosswalk mappings must be provided (from NIST, SCF, or user-defined). A future version could use schema matching algorithms to *suggest* crosswalk mappings between arbitrary imported frameworks — similar to how COMA++ or AgreementMaker work.
-
-Recent [OAEI evaluations](http://oaei.ontologymatching.org/) show LLM-based systems (MILA, GenOM) achieving F1 scores of 0.83-0.95 on ontology matching benchmarks. This opens the possibility of using LLMs within Crosswalker to suggest crosswalk correspondences between arbitrary imported frameworks — a significant capability leap.
-
-### SSSOM: a standard for sharing mappings
-[SSSOM (Simple Standard for Sharing Ontology Mappings)](https://mapping-commons.github.io/sssom/) represents mappings as TSV/CSV with standardized metadata columns — essentially the same format Crosswalker already works with. Adopting SSSOM as an export format would make Crosswalker's crosswalk data interoperable with the broader [ontology evolution](/crosswalker/concepts/ontology-evolution/) ecosystem.
-
----
-
-## Resources
-
-### Surveys and foundational papers
-- Rahm & Bernstein, "A survey of approaches to automatic schema matching" (2001) — the foundational survey
-- Euzenat & Shvaiko, "Ontology Matching" (2013) — comprehensive textbook
-- Shvaiko & Euzenat, "Ontology matching: state of the art and future challenges" (2013) — IEEE survey
-
-### Tools and initiatives
-- [OAEI](http://oaei.ontologymatching.org/) — Ontology Alignment Evaluation Initiative (annual competition)
-- [AgreementMaker](https://agreementmaker.github.io/) — open-source ontology matching framework
-- [LogMap](https://www.cs.ox.ac.uk/isg/tools/LogMap/) — large-scale ontology matching (Oxford)
-
-### Framework-specific mapping tools
-- [SCF STRM](https://securecontrolsframework.com/set-theory-relationship-mapping-strm/) — Set Theory Relationship Mapping methodology
-- [NIST OLIR Catalog](https://csrc.nist.gov/projects/olir/informative-reference-catalog) — official framework crosswalks
-- [NIST CPRT](https://csrc.nist.gov/Projects/Cybersecurity-Framework/Filters) — interactive framework reference tool
-- [ATT&CK Mappings Explorer](https://center-for-threat-informed-defense.github.io/mappings-explorer/external/) — cross-framework technique mappings
-- [Apptega](https://www.apptega.com/platform/framework-crosswalking) — commercial crosswalking platform
-
-### Related pages
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/)
-- [Framework versioning](/crosswalker/concepts/framework-versioning/)
-- [Framework crosswalks](/crosswalker/agent-context/framework-crosswalks/)
-- [Framework standards & tools](/crosswalker/concepts/framework-standards/)
-- [Data model resilience](/crosswalker/agent-context/data-model-resilience/)
+- [Framework standards and exchange formats](/concepts/framework-standards/): choose a file to send.
+- [Framework versioning](/concepts/framework-versioning/): check the editions behind a comparison.
+- [Evidence coverage](/concepts/evidence-coverage-and-review/): why a comparison is not proof of implementation.

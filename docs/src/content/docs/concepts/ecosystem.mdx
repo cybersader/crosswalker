@@ -1,51 +1,47 @@
 ---
-title: Ecosystem
-description: Crosswalker's own integration ecosystem — the Obsidian plugins it complements and the import/export bridges it offers. For adjacent GRC/audit/compliance platforms, see Related tooling.
+title: Crosswalker in the Obsidian ecosystem
+description: What you can read in a note, list in Obsidian Bases, review as a table or hand to another tool.
 tags: [obsidian-plugins, integrations, frameworks]
 sidebar:
   order: 18
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Crosswalker writes files into an [Obsidian vault](https://obsidian.md/help/data-storage), a folder of notes. **Start with what you want to read.** An editor can open the notes, a view can list their properties, and Crosswalker can check which requirements still lack evidence.
 
-<Aside type="note">
-This page is **Crosswalker's own integration ecosystem** — the Obsidian plugins it works alongside and the data bridges it offers. Looking for the GRC / internal-audit / compliance **platforms** Crosswalker is related to (Tandem, CISO Assistant, RegScale, Archer, etc.)? Those are [related tooling](/crosswalker/concepts/related-tooling/). For the shared data model teams operate on, see [unified risk model](/crosswalker/examples/unified-risk-model/).
-</Aside>
+**Status last verified:** 2026-12-13 — verified against [Obsidian's Properties](https://obsidian.md/help/properties) and [Bases](https://obsidian.md/help/bases) documentation, `spec/tier1.schema.json`, `src/main.ts`, `src/mappings/mapping-table.ts`, `src/tier2/evidence-coverage.ts` and `cli/crosswalker.ts`.
 
-## Obsidian plugins Crosswalker complements
+## What another tool can read
 
-Crosswalker generates plain-text notes that other Obsidian plugins can read, query, and render — it doesn't replace them, it feeds them.
+| If you open… | Look for… |
+| --- | --- |
+| A [control](/concepts/terminology/#framework-terms) note describing a safeguard | Its [frontmatter](/concepts/terminology/#frontmatter), the properties at the top of the Markdown file. Its [CURIE](/concepts/terminology/#curie) is a compact identifier, distinct from the file path. |
+| A [crosswalk](/concepts/terminology/#crosswalk) comparing requirements | A [mapping note](/concepts/terminology/#crosswalk-edge) or a row in a [mapping table](/concepts/terminology/#mapping-table). Read the identifiers on either side and the [verb between them](/concepts/terminology/#stored-predicate). |
+| An [evidence link](/concepts/terminology/#evidence-link) saying a document supports a control | A [junction note](/concepts/terminology/#junction-note), a separate file about that relationship. It holds the review status, not the document itself. |
 
-| Plugin | What Crosswalker provides it | What it does for you | Required? |
-|---|---|---|---|
-| **[Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/)** | concept + junction notes with structured frontmatter | table / card / pivot views over framework data (the v0.1 query layer) | Recommended (core plugin) |
-| **[Dataview](/crosswalker/concepts/metadata-ecosystem/)** | the same frontmatter | alternative query language for users already on Dataview | Optional |
-| **Folder Notes** | framework folder hierarchy | turn framework folders into navigable index notes | Optional |
-| **Templater** | generated note structure | customize note templates beyond Crosswalker's defaults | Optional |
-| **QuickAdd** | concept + evidence notes | macros for evidence linking / capture workflows | Optional |
+A tool that reads only Markdown will miss mappings stored as rows in `.mapping-table.tsv`. Use [Review a mapping table](/reference/commands/#import-and-review-mappings) to inspect those rows, or [choose notes for a new set](/concepts/mapping-sets-and-storage/#choose-where-to-review) if you want each mapping to appear as a file.
 
-<Aside type="tip">
-For how Obsidian's structured-metadata landscape is evolving (Properties, Dataview, Bases, Datacore) and what it means for Crosswalker's query layer, see [Obsidian metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/).
-</Aside>
+## List existing evidence or find missing evidence?
 
-## Data bridges (import / export)
+Suppose the same access review report supports several controls. A reviewer approves its use for one but has not reviewed the others.
 
-Crosswalker is a knowledge-layer complement, not a GRC platform — it moves framework data in and out as portable files:
+**To see the recorded decisions**, use [Obsidian Bases](/concepts/terminology/#bases), the built-in views over files and properties. In a [Bases table](https://obsidian.md/help/bases) each row represents a file. Filter for `kind` equal to `junction-note` and `predicate` equal to `has_evidence`. Show `subject`, `object` and `status` to see which control, document and decision go together. See the [Bases example](/concepts/metadata-ecosystem/#obsidian-bases).
 
-- **Import from**: [NIST](/crosswalker/reference/registry/nist/), [CIS](/crosswalker/reference/registry/cis/), [MITRE](/crosswalker/reference/registry/mitre/), [ISO](/crosswalker/reference/registry/iso/), [CRI](/crosswalker/reference/registry/cri/), [FFIEC](/crosswalker/reference/registry/ffiec/), and any CSV/XLSX/JSON source
-- **Export to**: planned [OSCAL](/crosswalker/reference/registry/oscal/) export for interoperability (see the [crosswalk edge semantics commitment](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish) and the [evidence-link edge model synthesis](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) for the two edge-type export targets)
-- **Bridge**: plain-text notes that can feed into any system — delete the plugin and your data remains
+**To find controls with no qualifying evidence**, run [Evidence: create coverage report](/reference/commands/#link-evidence-and-report-coverage). A missing link has no file to appear in the filtered list. The [coverage report](/concepts/evidence-coverage-and-review/) starts from the controls and checks which links count, including whether they were approved.
 
-## Design philosophy
+## What stays with a saved view?
 
-1. **Plain text first** — everything in markdown, YAML, and JSON
-2. **Framework agnostic** — easy to add new frameworks
-3. **Tool-agnostic outputs** — works with Bases, Dataview, or nothing
-4. **No lock-in** — standard Obsidian files; delete the plugin and your data remains
+A [saved query](/concepts/terminology/#saved-query) keeps the instructions for a view. When you [embed it in another note](/features/saved-queries/#embed-or-browse-saved-queries), that note points to the [live view](/concepts/terminology/#live-view), which reads current data. Even the [query snapshot](/concepts/terminology/#materialized-snapshot) saves the settings and time, not the displayed rows (source: `src/main.ts`). For a dated review, [keep the results separately](/features/saved-queries/#share-a-view-or-save-a-snapshot).
+
+## Send files outside the vault
+
+- **Recreate the import:** share an [import recipe](/concepts/terminology/#import-recipe), the instructions for building notes, and identify the [source edition and worksheet](/reference/framework-data-sources/). The recipient needs access to the source too.
+- **Exchange comparisons:** choose an [exchange format](/concepts/framework-standards/) the recipient reads. Export the mapping folder, not a screenshot of the view.
+- **Run without Obsidian:** the [command-line tool](/concepts/producing-vaults-outside-obsidian/) `cw` can import and export against a vault folder. [Check command support](/reference/ui-cli-parity/) before scripting a workflow.
+
+Check the [right to redistribute the source content](/reference/framework-corpus/) and the recipient's permission to see any supporting documents. A readable file is not automatically a shareable one.
 
 ## Related
 
-- [Related tooling (GRC, audit, compliance, risk)](/crosswalker/concepts/related-tooling/) — the adjacent platforms across these problem domains + where Crosswalker fits
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — the shared data model teams operate on around a tool like Crosswalker
-- [Obsidian metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Properties / Dataview / Bases / Datacore landscape
-- [Framework standards](/crosswalker/concepts/framework-standards/) · [Framework data sources](/crosswalker/reference/framework-data-sources/)
+- [Related tooling](/concepts/related-tooling/#obsidian-plugins-evaluated-april-2026): other ways to navigate and edit notes.
+- [Relationship semantics](/concepts/relationship-semantics/): how to read a connection in either storage form.
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/): what stays in the files.
