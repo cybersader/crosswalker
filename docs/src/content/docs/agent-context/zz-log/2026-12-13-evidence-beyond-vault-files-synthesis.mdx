@@ -1,0 +1,84 @@
+---
+title: "Evidence beyond vault files: approval is not confirmation"
+description: "Approved web evidence keeps counting. The report will identify controls that rely on it alone, while a pilot is proposed to test how to record and use later checks."
+tags: [decision, synthesis, evidence, grc, continuous-assurance, ch-47]
+date: 2026-12-13
+sidebar:
+  label: "12-13 · Evidence beyond vault files"
+  order: -20261213
+---
+
+:::tip[Challenge 47: reporting decision made, pilot pending]
+An approved web link still counts toward [evidence coverage](/concepts/terminology/#coverage) if it meets the other rules. That tells you what a reviewer accepted, not what the page says today. The [brief](/agent-context/zz-challenges/47-evidence-beyond-vault-files/) stays open. The research covered [kinds of evidence](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-a-evidence-types-and-checks/), [standards](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-b-standards-and-formats/), [practice](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-c-practice-and-tooling/) and [possible designs](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-d-models-and-report-behavior/).
+:::
+
+## The verdict
+
+On Monday a reviewer reads a SharePoint policy and approves it as evidence for a [control](/concepts/terminology/#framework-terms), a requirement or safeguard. On Tuesday someone replaces the policy at the same address. On Wednesday a reader working offline sees the same [evidence link](/concepts/terminology/#evidence-link) either way. The review is real. The reader has no way to know about the replacement.
+
+The question arose while [fixing the coverage report](https://github.com/cybersader/Crosswalker/pull/168) so a link to a missing vault document no longer counted. That fix deliberately left web addresses unchanged pending research.
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-12 | Keep counting otherwise qualifying web addresses without checking them. | A vault lookup cannot tell us whether a remote document exists. Treating it as missing would be wrong. |
+| 2026-12-13 | Retain that rule for now. The report **will show separately how many controls rely only on web evidence Crosswalker cannot check**. No total changes. | Readers need to see how much of the result rests on unchecked links without mistaking a reporting change for a change in their controls. |
+| 2026-12-13 | Show **approved** and **confirmed** separately wherever both facts are available. | **Approved** means a person judged the evidence sufficient for the stated claim and that judgment has not expired. **Confirmed** means a recent check found the evidence present and unchanged from what was approved. Neither implies the other. |
+| 2026-12-13 | Explain the vault check as a **presence check only**. | Crosswalker resolves the link and looks for a file. Replacing its contents at the same path does not stop the link counting. A note containing only a web link proves nothing about the remote page. |
+| 2026-12-13 | Recommend saving a dated copy of web evidence in the vault at approval, where permitted. | A reader can inspect what was approved offline, not what the live page says now. Check who can read a shared vault before copying sensitive material. |
+| 2026-12-13 | Keep checks against outside systems outside Crosswalker. No built-in connectors. | People or [external tools](/concepts/producing-vaults-outside-obsidian/) would write plain records for the plugin to read. They could check while Obsidian is closed and keep access to the source under their control. This is a direction, not a built feature. |
+
+**Why not stop counting web links now?** [Deliverable D](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-d-models-and-report-behavior/#executive-summary) recommended excluding them immediately without a recorded check. The independent assessment disagreed. Requiring proof of the approved version for a web page would hold it to a higher standard than a file in the vault, where the same replacement goes undetected. The owner chose to make the limitation visible without changing the measure.
+
+## What the studies agreed on
+
+| Finding | Strongest evidence |
+|---|---|
+| **A review has a date. An address can outlive its contents.** A judgment can expire even if the document never changes, and the reverse is also possible. | [Azure Policy's manual assessment record](https://learn.microsoft.com/en-us/azure/governance/policy/concepts/attestation-structure) separates the assessment date, expiry and evidence addresses. [HTTP validators](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.8) compare representations, not a reviewer's judgment. |
+| **Keep different answers distinct.** Not checked means no attempt is recorded here. Could not check means an attempt was inconclusive. Not found requires a reliable lookup establishing absence. Checked and failed means a test ran and its criterion was not met. | [Gemara's evaluation log](https://github.com/gemaraproj/gemara/blob/v1.6.0/evaluationlog.cue) distinguishes not run, unknown and failed. [Drata's test states](https://help.drata.com/en/articles/13392089-filter-and-search-tests-in-monitoring-new-experience) distinguish insufficient data from failure. [HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.4) allow a server to conceal a refusal behind a not-found response. |
+| **Silence is neither a pass nor a failure.** Record what was due separately from what arrived. A missed reporting deadline can establish a delivery gap, not the condition of the system. | In a deliberate [OSCAL Compass comparison](https://github.com/oscal-compass/compliance-to-policy/blob/1f874820a6c3bd5b35d8c38bcf611460e8be7819/docs/end-to-end/WALKTHROUGH.md), a [failing control](https://raw.githubusercontent.com/oscal-compass/compliance-to-policy/1f874820a6c3bd5b35d8c38bcf611460e8be7819/docs/end-to-end/out/posture.json) became [not assessed](https://raw.githubusercontent.com/oscal-compass/compliance-to-policy/1f874820a6c3bd5b35d8c38bcf611460e8be7819/docs/end-to-end/out-vap/posture.json) with fewer tools. A separate definition listed the expected checks. The second run did not show a fix. |
+| **An observation and a conclusion are separate records.** What a tool saw, when it saw it and how long the result is usable do not say whether a person accepted it for this control. | [NIST's shared assessment model](https://github.com/usnistgov/OSCAL/blob/v1.2.3/src/metaschema/oscal_assessment-common_metaschema.xml) puts `collected` and optional `expires` on the observation. A finding records the assessor's conclusion about an objective and can cite the observation. |
+| **Reuse depends on the audit rules.** Do not hard-code a single expiry rule for outside checks. | [NIST SP 800-53A Rev. 5](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final), §3.2.3.5, discusses reuse subject to changes and independence. Under [ISAE (NZ) 3402](https://standards.xrb.govt.nz/standards-navigator/isae-nz-3402/), paragraph 24, past satisfactory periods do not reduce current testing for a type 2 report on how controls operated over a period. |
+| **A policy documents intent, not practice.** An auditor can ask for evidence that people followed it. | The US Government Accountability Office found documented logging policies but lacked evidence that the agency collected or reviewed the logs. See [GAO-26-108443](https://files.gao.gov/reports/GAO-26-108443/index.html), discussion of Table 1 and agency comments. |
+
+## Where the standards stop
+
+There is a mature model for **recording results and conclusions**. No common standard for the entire process emerged from the [format comparison](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-b-standards-and-formats/#where-each-handoff-is-standardized) and [tool survey](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-c-practice-and-tooling/#where-exchange-works-and-where-it-stops).
+
+| Task | What the search found |
+|---|---|
+| Record a check and the conclusion drawn from it | NIST's [OSCAL](/concepts/terminology/#oscal), a language for controls and assessments, links observations and findings in [Assessment Results](https://pages.nist.gov/OSCAL-Reference/models/v1.2.3/assessment-results/json-reference/). [CycloneDX attestations](https://github.com/CycloneDX/specification/blob/1.7/schema/bom-1.7.schema.json) separate evidence, counter-evidence, claims and assessor judgments. The Open Cybersecurity Schema Framework (OCSF) records a [compliance result](https://github.com/ocsf/ocsf-schema/blob/1.10/objects/compliance.json) separately from [review status](https://github.com/ocsf/ocsf-schema/blob/1.10/events/findings/finding.json): a check can pass before anyone reviews the finding. |
+| Collect evidence from different systems | No common collection method found. Each service defines how to ask for data and what the caller may see. |
+| Know whether an approved address is still good today | No common rule found joining the approved item, a fresh comparison and a judgment about continued relevance. |
+| Notice a check that never ran | No common rule found for reconciling expected checks with received results. A schedule alone cannot show that a check ran. |
+| Carry a person's approval between tools | No common rule found that makes a waiver, acknowledgment or passing result count as another tool's approval. |
+| Withdraw reliance on copies already handed out | No common way found to tell every holder of an exported or offline copy to stop relying on it. Removing a row from a live report does not recall a copy. |
+
+**Search limits.** The 2026-12-12 studies used public English-language specifications, schemas, repositories, examples, product manuals and practitioner reports. They did not exhaust paid standards, private agreements, industry profiles or jurisdictions, test customer systems or prove lossless exchange between tools. “Not found” is limited to those sources, not a claim that no such agreement exists.
+
+## What the independent assessment could not confirm
+
+- [Gemara](https://gemara.openssf.org/) is a real, young project hosted by the Open Source Security Foundation. Its [audit log](https://github.com/gemaraproj/gemara/blob/v1.6.0/auditlog.cue) is experimental. Treat its terms as a project vocabulary, not a standard.
+- [Vanta describes hourly automated tests](https://help.vanta.com/en/articles/14998654-exporting-your-data-from-vanta). That is vendor documentation, not independent evidence of how often customer tests run or how recently the underlying data was collected.
+- The assessor checked the NIST reuse section against draft text and the published index, not the final document line by line.
+- The assessor did not independently open every example. These included AWS Backup and Prometheus in A, benchmark and signing formats in B, and InSpec, Scorecard and small-team accounts in C.
+
+## What this unblocks and what remains open
+
+The report clarification and [guidance for reviewers](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed) can proceed without changing any notes. Approval still belongs to the [link for a particular control](/concepts/relationship-semantics/). The existing [review baseline](/concepts/terminology/#approval-baseline) identifies the **control** as reviewed, not the evidence version. It cannot answer the SharePoint question.
+
+The owner requested a **pilot design**, not a pilot run or a storage decision. Before choosing a design, we need to know whether a SharePoint **page** can be compared reliably with the approved version (the [documented version information](https://learn.microsoft.com/en-us/graph/api/resources/driveitem?view=graph-rest-1.0) concerns library files), how often a check serves multiple controls and how many check records a vault can handle over a year.
+
+The following decisions remain with the owner:
+
+- **Storage:** keep checks inside each evidence link, write a separate note per check as D recommends, keep a log per source, or refer to an outside assessment result. Sharing an observation need not mean sharing an approval.
+- **Coverage:** decide what happens when a check fails, goes quiet or is inconclusive. D's proposal to suspend credit after an inconclusive attempt is not adopted.
+- **Headline total:** decide whether confirmation should ever be required to count a control.
+- **Exchange:** decide whether to import OSCAL Assessment Results. The existing [mapping export](/reference/registry/oscal/) does not do this.
+
+## Related
+
+- [Challenge 47 brief](/agent-context/zz-challenges/47-evidence-beyond-vault-files/) and [research index](/agent-context/zz-research/)
+- [A: Evidence types and checks](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-a-evidence-types-and-checks/) and [B: Standards and formats](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-b-standards-and-formats/)
+- [C: Practice and tooling](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-c-practice-and-tooling/) and [D: Models and report behavior](/agent-context/zz-research/2026-12-12-challenge-47-deliverable-d-models-and-report-behavior/)
+- [How coverage is computed](/agent-context/zz-log/2026-08-21-evidence-closeout/) and [why a changed control needs review](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
+- [Why plain files matter](/concepts/what-makes-crosswalker-unique/) and [the product vision](/agent-context/vision/)

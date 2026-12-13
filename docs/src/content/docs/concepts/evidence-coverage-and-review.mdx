@@ -91,6 +91,19 @@ If Crosswalker tries to check vault files but **every lookup is inconclusive**, 
 
 Sources: `checkEvidenceDocuments` in `src/tier2/evidence-coverage.ts`, `buildEvidenceLink` in `src/views/evidence-link.ts`, `renderEvidenceReport` in `src/views/evidence-report.ts` and `writeEvidenceReport` in `src/views/evidence-report-command.ts`.
 
+## Approved is not the same as confirmed
+
+Suppose you approve the MFA policy as partial evidence for AC-2 on Monday. **Approved** means you judged the policy sufficient for that part of AC-2 and your judgment has not expired. **Confirmed** would mean a recent check found the policy present and unchanged from the version you approved. Today's report does not compare evidence versions.
+
+If someone replaces the policy on Tuesday, the link can still count:
+
+- **Vault file:** Crosswalker checks that the link resolves to a file, not what the file says. A replacement at the same path still counts if the other checks pass.
+- **Web address:** A direct web address in the [evidence link](/concepts/terminology/#evidence-link) counts if the other checks pass. Crosswalker never visits the address to check the page. The link command creates vault links, not direct web addresses.
+
+When you approve web evidence, save a dated copy in the vault if permitted. You can reread what you approved offline, but the copy cannot tell you what the live page says now. A copy may contain sensitive material, so check who can read a shared vault before saving it there.
+
+See the [reporting decision](/agent-context/zz-log/2026-12-13-evidence-beyond-vault-files-synthesis/) and the [open questions about outside checks](/agent-context/zz-challenges/47-evidence-beyond-vault-files/). Sources: `src/tier2/evidence-documents.ts`, `src/tier2/evidence-coverage.ts` and `src/views/evidence-link.ts`.
+
 ## When a framework changes
 
 A [review baseline](/agent-context/v0-1-schema-spec/#junction-note-fields) records what the reviewer approved. When possible, the link command saves the control's identity and content fingerprint in `reviewed_against.curie` and `reviewed_against.review_cid`. Saving without changing **Status** does not renew an approval.
