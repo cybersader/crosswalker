@@ -28,7 +28,7 @@ This dissolves several previously-open questions in one move:
 | Custom DSL vs familiar one? | The schema *is* the contract. Producers use any expression language as long as the output conforms |
 | Where do recipes live? | Only matters for the bundled reference engine. External users keep recipes wherever — the schema doesn't care |
 | In-plugin TS vs external Python? | **Both.** Tiny in-plugin engine for "open vault, click import CSV, done" UX. External tools for power users / batch / CI / agents |
-| Protocol surface (Path D from [Ch 21](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/))? | Falls out naturally — the protocol IS the schema. Anyone speaking it is a producer; Crosswalker is the canonical receiver |
+| Protocol surface (Path D from [Ch 21](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/))? | Falls out naturally — the protocol IS the schema. Anyone speaking it is a producer; Crosswalker is the canonical receiver |
 
 The architectural precedent is strong: HTML (browsers don't care how you produce it), JSON Schema, OpenAPI, SBOM formats (SPDX/CycloneDX), Markdown itself. **The spec is the artifact; the engines are commodity.**
 
@@ -232,5 +232,5 @@ After (1)–(9):
 - [v0.1 stack pivot log](/crosswalker/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) — the in-plugin TS commitment
 - [Ch 20 import-primitive synthesis](/crosswalker/agent-context/zz-log/2026-05-03-import-primitive-formal-foundation-synthesis/) — the wargaming setup that fed this design
 - [Ch 22 target-structure expressivity](/crosswalker/agent-context/zz-challenges/archive/22-target-structure-expressivity/) — the open research that informs the recipe DSL
-- [Ch 21 build-vs-buy](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/) — answered structurally by §1's reframe
+- [Ch 21 build-vs-buy](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/) — answered structurally by §1's reframe
 - User's prior tools: [SEACOW](https://github.com/cybersader/cyberbase), [folder-tag-sync](https://github.com/cybersader/obsidian-folder-tag-sync), the CSV cleanup tool, [JSONaut](https://github.com/cybersader) — the practical-precedent portfolio that grounds the design

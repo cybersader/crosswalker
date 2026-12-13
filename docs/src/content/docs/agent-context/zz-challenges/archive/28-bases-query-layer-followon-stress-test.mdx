@@ -5,17 +5,17 @@ tags: [research, query-layer, bases, materialization, registerbasesview, audit-t
 date: 2026-05-07
 sidebar:
   label: "Ch 28 · Bases query layer follow-on"
-  order: 28
+  order: 1028
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-:::note[Status: OPEN — deliverable landed 2026-05-07, brief not yet archived]
-Research has run: three deliverables (linked in the callout below). The [Bases query layer synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) that absorbs these verdicts is not finalized, so the brief stays open here and remains re-runnable. It moves to [the archive](/crosswalker/agent-context/zz-challenges/archive/) once that log closes it.
+:::tip[Resolved 2026-05-08 — archived]
+Keep live views separate from frozen snapshots. Save a snapshot only on request. [Study A](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-a-bases-first-hybrid/), [Study B](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-b-stress-test-matrix/), [Study C](/agent-context/zz-research/2026-05-07-challenge-28-deliverable-c-narrow-and-defer/), [synthesis](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018).
 :::
 
 :::caution[Pre-requisite for v0.1.6 synthesis log]
-Filed as a follow-on to [Ch 27](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/) after three parallel deliverables converged on hybrid architecture but left specific lifecycle/UX questions open. The v0.1.6 implementation should NOT begin until either (a) Ch 28 deliverable lands and a synthesis log resolves both Ch 27 + Ch 28 verdicts, or (b) the user explicitly defers Ch 28 to surface during implementation.
+Filed as a follow-on to [Ch 27](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/) after three parallel deliverables converged on hybrid architecture but left specific lifecycle/UX questions open. The v0.1.6 implementation should NOT begin until either (a) Ch 28 deliverable lands and a synthesis log resolves both Ch 27 + Ch 28 verdicts, or (b) the user explicitly defers Ch 28 to surface during implementation.
 :::
 
 :::tip[Resolution in progress — three deliverables landed 2026-05-07]
@@ -30,7 +30,7 @@ Deliverables A and C agree on: registerBasesView as primary mechanism, single co
 
 ## Why this exists
 
-[Ch 27](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/) produced three parallel fresh-agent deliverables ([A](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/), [B](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [C](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)). All three converge on the *architectural posture*:
+[Ch 27](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/) produced three parallel fresh-agent deliverables ([A](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/), [B](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [C](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)). All three converge on the *architectural posture*:
 
 - Hybrid: Bases as default + SQL/Repository as escape hatch
 - Schema contract > engine choice
@@ -205,7 +205,7 @@ The deliverable must produce:
 
 ## Anchored references
 
-- [Ch 27 brief](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/)
+- [Ch 27 brief](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/)
 - [Ch 27 deliverable A — Crosswalker-specific framing](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/)
 - [Ch 27 deliverable B — Vault-as-database stack](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/)
 - [Ch 27 deliverable C — Materialization + codeblock](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)

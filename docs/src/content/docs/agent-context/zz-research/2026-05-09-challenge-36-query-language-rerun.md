@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 36: Query language rerun (of Ch 12)](/crosswalker/agent-context/zz-challenges/36-query-language-rerun/). Original Ch 12 brief (archived) asked Datalog vs SQL narrowly for SSSOM chain-rule derivation; this rerun asks the broader question — what query language does the recipe author / user actually write? Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #17 (compositional language stack). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 36: Query language rerun (of Ch 12)](/crosswalker/agent-context/zz-challenges/archive/36-query-language-rerun/). Original Ch 12 brief (archived) asked Datalog vs SQL narrowly for SSSOM chain-rule derivation; this rerun asks the broader question — what query language does the recipe author / user actually write? Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #17 (compositional language stack). Preserved verbatim.
 :::
 
 # Challenge 36: Query Language Under Ontology-Web Framing — Crosswalker Decision Brief

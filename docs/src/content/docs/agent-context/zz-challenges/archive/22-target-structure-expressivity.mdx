@@ -28,7 +28,7 @@ User's framing 2026-05-03:
 
 > *"All of my tools that I've built gather around the same goal of getting at the essence of information science here with Obsidian as the knowledge platform."*
 
-[Challenge 20](/crosswalker/agent-context/zz-challenges/archive/20-import-primitive-formal-foundation/) settled the *transformation algebra* — five primitives over four sinks (`path`, `frontmatter`, `body`, `wikilink`). [Challenge 21](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/) is investigating *build vs buy*. This challenge addresses a third, orthogonal question Ch 20 underweighted:
+[Challenge 20](/crosswalker/agent-context/zz-challenges/archive/20-import-primitive-formal-foundation/) settled the *transformation algebra* — five primitives over four sinks (`path`, `frontmatter`, `body`, `wikilink`). [Challenge 21](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/) is investigating *build vs buy*. This challenge addresses a third, orthogonal question Ch 20 underweighted:
 
 **How does a recipe author express *target structure* — the multiple legitimate ways the same source ontology can lay out in an Obsidian vault?**
 
@@ -176,7 +176,7 @@ Investigate whether either tool already implements primitives that map onto the 
 
 How do existing tools handle target-structure?
 
-- **Obsidian Importer plugin** (the [Ch 21 baseline](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/)) — almost certainly hardcodes target structure per source
+- **Obsidian Importer plugin** (the [Ch 21 baseline](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/)) — almost certainly hardcodes target structure per source
 - **Notion-to-MD / Notion-to-Obsidian** — varies; some flatten; some preserve nested pages as folders
 - **obsidian-vault-template-template** (user's own) — a template-vault pattern; may already encode hierarchy choices
 - **obsidian-secops-vault-template** (user's own) — same
@@ -266,7 +266,7 @@ This isn't just "let's add target-structure flexibility" — it's "let's apply t
 
 - STRM / SSSOM / junction-note / diff semantics — orthogonal; left unchanged
 - Edge-level primitive vocabulary — committed
-- Build vs buy at the engine level — that's [Ch 21](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/)
+- Build vs buy at the engine level — that's [Ch 21](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/)
 - Boundary semantics (`ref/resolve/bind/seal`) — Ch 20b; out of scope here
 - Concrete library choices for tag-pattern matching, heading-anchor rendering, etc. — implementation detail
 
@@ -278,16 +278,16 @@ This isn't just "let's add target-structure flexibility" — it's "let's apply t
 
 ## Relationship to prior challenges
 
-- **Sibling to [Ch 20](/crosswalker/agent-context/zz-challenges/archive/20-import-primitive-formal-foundation/) and [Ch 21](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/)**. Ch 20 = transformation algebra. Ch 21 = build vs buy. Ch 22 = target-structure expressivity. Three orthogonal questions about the same import primitive.
+- **Sibling to [Ch 20](/crosswalker/agent-context/zz-challenges/archive/20-import-primitive-formal-foundation/) and [Ch 21](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/)**. Ch 20 = transformation algebra. Ch 21 = build vs buy. Ch 22 = target-structure expressivity. Three orthogonal questions about the same import primitive.
 - **Validates / extends [SEACOW + folder-tag-sync prior-art integration](https://cybersader.github.io/crosswalker/reference/roadmap/)** — already on the Foundation roadmap as a research item.
 - **Strictly orthogonal to [STRM](/crosswalker/reference/registry/strm/), [SSSOM](/crosswalker/reference/registry/sssom/), [junction notes (Ch 07)](/crosswalker/agent-context/zz-challenges/archive/07-link-metadata-edge-model/), and [ontology diff primitives](/crosswalker/agent-context/zz-log/2026-04-09-atomic-operations-research/)** — they live at the identity + edge-semantics layers; Ch 22 lives at the address + layout layer with one coupling point.
-- **Sharpens [Ch 21's](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/) build-vs-buy verdict** — target-structure expressivity is the kind of thing off-the-shelf ETL engines (dbt, dlt, Singer, Airbyte) cannot handle. Adds a dimension to Ch 21's evaluation matrix.
+- **Sharpens [Ch 21's](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/) build-vs-buy verdict** — target-structure expressivity is the kind of thing off-the-shelf ETL engines (dbt, dlt, Singer, Airbyte) cannot handle. Adds a dimension to Ch 21's evaluation matrix.
 
 ## Related
 
 **Crosswalker context**:
 - [Ch 20 import-primitive synthesis log](/crosswalker/agent-context/zz-log/2026-05-03-import-primitive-formal-foundation-synthesis/) — the transformation algebra Ch 22 plugs into
-- [Ch 21 build-vs-buy](/crosswalker/agent-context/zz-challenges/21-build-vs-buy-etl-engine/) — sibling challenge; target-structure expressivity is one of its evaluation dimensions
+- [Ch 21 build-vs-buy](/crosswalker/agent-context/zz-challenges/archive/21-build-vs-buy-etl-engine/) — sibling challenge; target-structure expressivity is one of its evaluation dimensions
 - [Ch 20a deliverable: T1TMA](/crosswalker/agent-context/zz-research/2026-05-03-challenge-20-deliverable-a-t1tma/) — the closed sink vocabulary Ch 22 parameterizes
 - [Ch 20b deliverable: Boundary semantics](/crosswalker/agent-context/zz-research/2026-05-03-challenge-20-deliverable-b-boundary-semantics/) — content-addressing and the "target structure as view" question
 - [v0.1 schema spec — current `hierarchy` column-role](/crosswalker/agent-context/v0-1-schema-spec/#4-recipe-schema-contract-and-importrecipe-specification) — what's there now and what changes
