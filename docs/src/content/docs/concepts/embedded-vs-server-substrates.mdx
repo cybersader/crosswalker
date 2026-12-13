@@ -33,7 +33,7 @@ For a question like “which controls are connected through equivalent mappings?
 | Alternative | Why it was not selected for the plugin |
 | --- | --- |
 | [A separate database server](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) | A hosted copy would add deployment and maintenance work. Server options remain research, not a plugin requirement or a shipped sync service. |
-| [DuckDB, Oxigraph and Nemo together](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) | The initial query workload did not justify bundling separate engines for analytics, graphs and rules. |
+| [DuckDB, Oxigraph and Nemo together](/agent-context/zz-log/2026-05-02-v0-1-initial-stack-pivot/) | The initial query workload did not justify bundling separate engines for analytics, graphs and rules. They are kept as a possible optional add-on if a vault outgrows about 100,000 mappings. |
 | [libSQL for WebAssembly](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) | The evaluation found no size or portability gain to justify switching from upstream SQLite. |
 | [Turso Cloud](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) | Its replication model did not match a local index rebuilt from vault files. |
 | [Turso Database, also called Limbo](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/) | At evaluation, the rewrite had not established stable file compatibility or independent stewardship. |
