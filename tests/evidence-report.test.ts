@@ -165,6 +165,21 @@ describe('rendering safety', () => {
 		expect(out).toContain('3 more not listed');
 	});
 
+	it('counts all web-only controls but applies the section limit to controls, not links', () => {
+		const rows = ['AC-1', 'AC-2', 'AC-3'].map(id => ({
+			...row(id, 'covered'), valid_count: 2, full_count: 2,
+			web_only_links: [
+				{ vault_path: `Evidence/${id}-a.md`, site: 'policy.example' },
+				{ vault_path: `Evidence/${id}-b.md`, site: 'policy.example' },
+			],
+		}));
+		const out = renderEvidenceReport(input({ rows, limit: 1 }));
+		expect(out).toContain('3 controls with coverage rely only on web links.');
+		expect(out).toContain('[[Evidence/AC-1-a.md]]; [[Evidence/AC-1-b.md]] | `policy.example` |');
+		expect(out).not.toContain('AC-2');
+		expect(out).toContain('2 more not listed (showing the first 1).');
+	});
+
 	it('escapes a pipe in a path so one bad name cannot break the table', () => {
 		const bad = { ...row('AC-1', 'uncovered'), vault_path: 'Frameworks/a|b.md' };
 		expect(renderEvidenceReport(input({ rows: [bad] }))).toContain('a\\|b.md');

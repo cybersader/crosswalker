@@ -111,6 +111,23 @@ describe('evidence documents on the command line host', () => {
 		db.close();
 	});
 
+	it('lists web-only coverage on the filesystem host without a vault file lookup', async () => {
+		const root = vaultWithFiles([]);
+		const url = 'https://intranet.example/mfa';
+		const db = await seeded([['Evidence/web.md', url]]);
+		const written = await writeEvidenceReport({
+			app: createFsApp(root) as any,
+			openTier2: async () => ({ db: db as any }),
+			reportFolder: 'Reports',
+		}, ONTOLOGY);
+		db.close();
+		const text = fs.readFileSync(path.join(root, written), 'utf8');
+		expect(text).toContain('| Fully covered | 1 | 100% |');
+		expect(text).toContain('1 control with coverage relies only on web links.');
+		expect(text).toContain(`| [[Frameworks/AC-1.md\\|AC-1 (${AC1})]] | [[Evidence/web.md]] | \`intranet.example\` |`);
+		expect(text).not.toContain(url);
+	});
+
 	it('answers unconfirmed, never missing, on a host that cannot resolve link names', async () => {
 		// A direct lookup alone cannot prove absence: `[[MFA policy]]` may name a
 		// file in any folder.
