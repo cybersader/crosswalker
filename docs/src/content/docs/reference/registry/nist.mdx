@@ -1,6 +1,6 @@
 ---
 title: NIST
-description: National Institute of Standards and Technology — publishes 800-53, CSF, OSCAL, and runs the OLIR crosswalk program.
+description: The National Institute of Standards and Technology publishes SP 800-53, CSF and OSCAL and runs the OLIR crosswalk program.
 tags: [frameworks, frameworks-nist]
 volatility: stable
 sidebar:
@@ -10,14 +10,14 @@ date: 2026-04-04
 
 ## Role
 
-**Standard body** — creates and publishes foundational cybersecurity frameworks used worldwide.
+**Standards body:** publishes cybersecurity frameworks and standards.
 
 ## Key outputs
 
-| Framework | Description | [Evolution pattern](/crosswalker/concepts/ontology-evolution/) |
+| Framework | Description | [Versioning](/concepts/framework-versioning/) |
 |-----------|-------------|------------------|
-| [SP 800-53](/crosswalker/reference/framework-data-sources/#nist-sp-800-53-rev-5) | Security and privacy controls (1000+) | Ad-hoc, ~5-10yr cycle |
-| [CSF 2.0](/crosswalker/reference/framework-data-sources/#nist-csf-20) | Cybersecurity Framework (6 functions) | Ad-hoc, ~5-10yr cycle |
+| [SP 800-53](/reference/framework-data-sources/#nist-sp-800-53-rev-5) | Security and privacy controls | [Rev. 4 to Rev. 5](/concepts/framework-versioning/#nist-800-53-rev-4--rev-5-september-2020) |
+| [CSF 2.0](/reference/framework-data-sources/#nist-csf-20) | Cybersecurity Framework | [CSF 1.1 to 2.0](/concepts/framework-versioning/#nist-csf-11--20-february-2024) |
 | [OSCAL](/crosswalker/reference/registry/oscal/) | Machine-readable control format | SemVer, active development |
 | RMF | Risk Management Framework | Stable |
 
@@ -25,10 +25,12 @@ Also runs the [OLIR](/crosswalker/reference/registry/olir/) crosswalk program an
 
 ## In Crosswalker
 
-NIST frameworks are the most commonly imported. The [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) for 800-53: `ad_hoc` cadence, `managed` breaking changes, `immutable` IDs, `structured_incomplete` changelog.
+Use the [publisher files](/reference/framework-data-sources/) to import SP 800-53 or CSF. You decide whether to [refresh a set or keep both releases](/concepts/import-ownership-and-refresh/).
 
-## Links
+**Proposed:** a [StewardshipProfile](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#32-stewardshipprofile--the-evolutionpattern-rename-committed) would let a steward declare how to handle changes to SP 800-53. Crosswalker does not classify its release pattern or select a migration strategy.
 
-- [csrc.nist.gov](https://csrc.nist.gov/) — NIST Computer Security Resource Center
+## Related
+
+- [csrc.nist.gov](https://csrc.nist.gov/): NIST Computer Security Resource Center
 - [Framework versioning: NIST](/crosswalker/concepts/framework-versioning/#nist-csf-11--20-february-2024)
 - [Operational landscape](/crosswalker/concepts/operational-landscape/)
