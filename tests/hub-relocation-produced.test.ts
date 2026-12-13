@@ -167,6 +167,68 @@ describe('a hub this run relocated', () => {
 		expect(second.errors).toEqual([]);
 	});
 
+	it.each(['relocating-hubs:hub/ops', 'relocating-hubs:hub/frameworks/ops'])(
+		'refreshes the shared facet under the current or legacy folder index identity %s', async (identity) => {
+			const { app, files, setId } = await relocateThenResolve();
+			const recorded = frontmatterOf(files.get(SHARED)!);
+			expect(recorded.kind).toBe('hub');
+			expect(recorded.members).toHaveLength(2);
+			files.set(SHARED, files.get(SHARED)!.replace(recorded.curie, identity) + '\nKeep this prose.\n');
+			expect(frontmatterOf(files.get(SHARED)!).curie).toBe(identity);
+			const source = parsed();
+			if (!Array.isArray(source.rows)) throw new Error('Expected an in-memory fixture');
+			source.rows.push({ id: 'T3', name: 'Three', tactic: 'ops' });
+			source.rowCount++;
+			const third = await generateFromRecipe(app, source, recipe({ hubFolder: FOLDER, levelHubs: 'notes' }), {
+				basePath: BASE, overwriteMode: 'replace', createFolders: true, sourceFileName: 'source.csv', importSet: { id: setId },
+			});
+			expect(third.errors).toEqual([]);
+			expect(third.moved ?? []).toEqual([]);
+			expect(files.get(SHARED)).toContain('Keep this prose.');
+			expect(frontmatterOf(files.get(SHARED)!)).toMatchObject({
+				curie: recorded.curie, members: ['[[T1]]', '[[T2]]', '[[T3]]'],
+			});
+		});
+
+	it('keeps the shared note and checks orphans when folder indexes are turned off and back on', async () => {
+		const { app, files, setId } = await relocateThenResolve();
+		const recorded = frontmatterOf(files.get(SHARED)!).curie;
+		files.set(SHARED, files.get(SHARED)! + '\nKeep this prose.\n');
+		const source = parsed();
+		if (!Array.isArray(source.rows)) throw new Error('Expected an in-memory fixture');
+		source.rows.push({ id: 'T3', name: 'Three', tactic: 'ops' });
+		source.rowCount++;
+		for (const levelHubs of ['none', 'notes'] as const) {
+			const result = await generateFromRecipe(app, source, recipe({ hubFolder: FOLDER, levelHubs }), {
+				basePath: BASE, overwriteMode: 'replace', createFolders: true, sourceFileName: 'source.csv', importSet: { id: setId },
+			});
+			expect(result.errors).toEqual([]);
+			expect(result.orphansChecked).toBe(true);
+			expect(result.orphans ?? []).not.toContainEqual(expect.objectContaining({ curie: recorded }));
+			expect(result.moved ?? []).toEqual([]);
+			expect([...files.keys()].filter((path) => path.endsWith('/ops.md'))).toEqual([SHARED]);
+			expect(files.get(SHARED)).toContain('Keep this prose.');
+			expect(frontmatterOf(files.get(SHARED)!)).toMatchObject({
+				kind: 'hub', curie: recorded, members: ['[[T1]]', '[[T2]]', '[[T3]]'],
+			});
+		}
+	});
+
+	it.each(['hub', 'facet'])('neither writer takes over another %s at a shared path', async (kind) => {
+		const { app, files, setId } = await relocateThenResolve();
+		const other = `relocating-hubs:${kind}/other`;
+		const before = files.get(SHARED)!.replace('relocating-hubs:hub/ops', other)
+			.replace('kind: hub', `kind: ${kind}`).replace(/^hub_(levels|values):\n(?:  - .*\n)+/gm, '');
+		files.set(SHARED, before);
+		expect(frontmatterOf(before).curie).toBe(other);
+		const result = await run(app, recipe({ hubFolder: FOLDER, levelHubs: 'notes' }), { id: setId });
+		expect(files.get(SHARED)).toBe(before);
+		for (const wanted of ['facet/tactic/ops', 'hub/ops']) {
+			expect(result.errors.map((e) => e.message)).toContainEqual(expect.stringContaining(
+				`The note at ${SHARED} records ${other}, but this import writes relocating-hubs:${wanted} at that address.`));
+		}
+	});
+
 	it('leaves nothing on the conflict surface either', async () => {
 		// The refusal could equally have surfaced as a conflict on a future
 		// routing change. Neither surface should carry the moved hub's address.

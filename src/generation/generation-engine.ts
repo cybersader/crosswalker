@@ -1936,9 +1936,9 @@ export function resolveWriteTarget(
 	siblingPath: string,
 	curie: string,
 	enrichmentEnabled: boolean,
-	ownedIndex?: IdentityIndex,
-	vaultWideIndex?: IdentityIndex,
-	ownedSetId?: string,
+	ownedIndex: IdentityIndex,
+	vaultWideIndex: IdentityIndex,
+	ownedSetId: string,
 	adoptInPlace?: TFile,
 ): { existingFile: TFile | null; writePath: string; moveFrom?: string; refusal?: AddressRefusal; identityMismatch?: IdentityMismatch } {
 	// The pair lookup has already established that this is the one legacy xwalk
@@ -1951,7 +1951,7 @@ export function resolveWriteTarget(
 		// AM-14. The owned-stamp case is the ordinary same-set re-import and is
 		// adopted exactly as before; anything else is refused rather than merged
 		// into, moved, or restamped.
-		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null);
+		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId);
 		if (refusal) return { existingFile: null, writePath: siblingPath, refusal };
 		// Identity before path. A note of this set at the rendered address is this
 		// row's note only if it records this row's curie. One that records a
@@ -1962,10 +1962,10 @@ export function resolveWriteTarget(
 		// over an implied concept at its address) is decided from the note's
 		// properties at the call site. A note recording no curie keeps the old
 		// address-only behaviour: there is no identity to contradict.
-		const stamp = vaultWideIndex?.provenanceAt(direct.path);
+		const stamp = vaultWideIndex.provenanceAt(direct.path);
 		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
 		if (occupantCurie && occupantCurie !== curie) {
-			const own = ownedIndex?.get(curie) ?? null;
+			const own = ownedIndex.get(curie);
 			return {
 				existingFile: direct,
 				writePath: siblingPath,
@@ -1985,7 +1985,7 @@ export function resolveWriteTarget(
 	// every Crosswalker note in the vault is how a run annexed another set's notes.
 	// The caller has already refused any row whose identity is claimed outside this
 	// set, so a hit here is always a note this run owns.
-	const byIdentity = ownedIndex?.get(curie) ?? null;
+	const byIdentity = ownedIndex.get(curie);
 	if (byIdentity) {
 		if (enrichmentEnabled) {
 			// Enrichment relocates concepts to their folder-note shape on purpose, so a
@@ -2008,7 +2008,7 @@ export function resolveWriteTarget(
 					// note carrying this curie but NO `_crosswalker` block is invisible to
 					// the vault-wide identity index, so the caller's identity refusal never
 					// saw it and this branch would adopt a note that is not Crosswalker's.
-					const refusal = addressRefusal(vaultWideIndex, relocated.path, ownedSetId ?? null);
+					const refusal = addressRefusal(vaultWideIndex, relocated.path, ownedSetId);
 					if (refusal) return { existingFile: null, writePath: siblingPath, refusal };
 					return { existingFile: relocated, writePath: candidatePath };
 				}
@@ -4388,36 +4388,35 @@ export function facetMembershipsFromTags(tags: string[]): FacetMembership[] {
  *
  * Only then the address (AM-14), and only then a create.
  */
-function resolveHubTarget(
+async function resolveHubTarget(
 	app: App,
 	desiredPath: string,
 	curie: string | null,
 	legacyCuries: string[] | undefined,
-	ownedIndex?: IdentityIndex,
-	vaultWideIndex?: IdentityIndex,
-	ownedSetId?: string,
+	ownedIndex: IdentityIndex,
+	vaultWideIndex: IdentityIndex,
+	ownedSetId: string,
 	producedThisRun?: ReadonlySet<string>,
-	/** AM-33 step 3: this hub's layout values, and the owned hubs that record theirs. */
-	byValues?: { levelValues?: LayoutValue[]; index?: OwnedHubValueIndex },
-	/**
-	 * Refuse a note at the address that records another identity. Set by the
-	 * implied concept writer, which has no later check of its own. The level hub
-	 * and home note writers leave it off: they read the occupant's properties
-	 * after resolution and answer an implied note or a recorded home identity with
-	 * their own messages (AM-77).
-	 */
-	refuseOtherIdentity = false,
-): { existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; refusal?: AddressRefusal } {
+	options: {
+		/** AM-33 step 3: this hub's layout values, and the owned hubs that record theirs. */
+		levelValues?: LayoutValue[];
+		index?: OwnedHubValueIndex;
+		/** AM-20: a facet and folder index can share one note. */
+		sharedFacet?: { facet: HubNote; level?: HubNote };
+		/** Only the level hub writer has its own identity check after resolution. */
+		deferIdentityTo?: 'level-hub-writer';
+	} = {},
+): Promise<{ existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; retainedLevelCurie?: string; refusal?: AddressRefusal }> {
 	// AM-12: the OWNED index. A hub held by another set is refused by the caller
 	// before this runs, so anything found here belongs to the set being written.
-	const byIdentity = curie && ownedIndex ? ownedIndex.get(curie) : null;
+	const byIdentity = curie ? ownedIndex.get(curie) : null;
 	if (byIdentity) {
 		return byIdentity.path === desiredPath
 			? { existingFile: byIdentity, writePath: desiredPath }
 			: { existingFile: byIdentity, writePath: desiredPath, moveFrom: byIdentity.path };
 	}
 
-	if (ownedIndex && legacyCuries) {
+	if (legacyCuries) {
 		for (const alias of legacyCuries) {
 			const aliased = ownedIndex.get(alias);
 			if (!aliased) continue;
@@ -4437,8 +4436,8 @@ function resolveHubTarget(
 	// The note's own recorded curie travels back as `adoptedAlias`, so the
 	// identity this run supersedes is claimed rather than reported as a note that
 	// vanished - the same treatment step 2's aliases already get.
-	if (byValues?.index && byValues.levelValues && byValues.levelValues.length > 0) {
-		const found = byValues.index.get(byValues.levelValues);
+	if (options.index && options.levelValues?.length) {
+		const found = options.index.get(options.levelValues);
 		if (found) {
 			return found.file.path === desiredPath
 				? { existingFile: found.file, writePath: desiredPath, adoptedAlias: found.curie }
@@ -4446,28 +4445,43 @@ function resolveHubTarget(
 		}
 	}
 
-	// Address is consulted last, and since AM-12 the index it could not be seen in
-	// is the OWNED one, so this branch covers two cases: a note with no
-	// `_crosswalker` block of its own, and a note some other set owns that happens
-	// to sit at this address under a DIFFERENT identity. AM-12 refuses the first
-	// kind of boundary crossing (same identity, other owner) at the caller.
-	//
-	// AM-14 closes the second, which was the last unguarded route into a note: a
-	// hub whose rendered address happens to hold another set's note was merged
-	// into and restamped, no matter whose it was. The owned-stamp case is the
-	// ordinary same-set re-import and is adopted exactly as before.
+	// All identity routes missed. An ownership stamp alone does not make the
+	// occupant this hub: a different note of the same set can be at its address.
 	const direct = app.vault.getAbstractFileByPath(desiredPath);
 	if (direct instanceof TFile) {
-		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId ?? null, producedThisRun);
+		const refusal = addressRefusal(vaultWideIndex, direct.path, ownedSetId, producedThisRun);
 		if (refusal) return { existingFile: null, writePath: desiredPath, refusal };
-		// Identity before path, as for rows, when the caller asks for it. Every identity route above missed, so a
-		// note here that records a curie other than this hub's (or one of its legacy
-		// forms) is a different concept, not this hub. Adopting it would restamp it
-		// as the hub and carry its user content along. A note this run produced is
-		// excluded: the index predates it.
-		const stamp = producedThisRun?.has(direct.path) ? null : vaultWideIndex?.provenanceAt(direct.path);
-		const occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie ?? null : null;
-		if (refuseOtherIdentity && curie && occupantCurie && occupantCurie !== curie && !(legacyCuries ?? []).includes(occupantCurie)) {
+		if (options.deferIdentityTo === 'level-hub-writer') return { existingFile: direct, writePath: desiredPath };
+
+		// The index includes a file read on cache miss. For a path written or
+		// relocated this run, both the index and metadata cache can predate the
+		// occupant. Read its current properties rather than bypassing identity.
+		const stamp = vaultWideIndex.provenanceAt(direct.path);
+		let occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie : null;
+		const shared = options.sharedFacet;
+		if (producedThisRun?.has(direct.path) || (shared && occupantCurie)) {
+			const read = await readNoteFrontmatterState(app, direct, {});
+			if (read.state === 'unreadable') {
+				return { existingFile: null, writePath: desiredPath, refusal: { reason: 'unreadable', path: direct.path, setId: null } };
+			}
+			const fm = read.state === 'ok' ? read.frontmatter : {};
+			occupantCurie = typeof fm.curie === 'string' ? fm.curie.trim() : null;
+			// AM-20: a shared note records the folder index's identity. Ownership
+			// was checked by addressRefusal above: tags and members alone never
+			// authorize writing a personal note. When folder indexes are off, keep
+			// the owned identity so turning them back on finds the same note.
+			const tag = readStringArray(shared?.facet.frontmatter.tags)?.[0];
+			if (shared && occupantCurie && fm.kind === 'hub' && Array.isArray(fm.members)
+				&& tag && readStringArray(fm.tags)?.includes(tag)) {
+				if (!shared.level && ownedIndex.get(occupantCurie)?.path === direct.path) {
+					return { existingFile: direct, writePath: desiredPath, retainedLevelCurie: occupantCurie };
+				}
+				if (shared.level?.curie === occupantCurie || shared.level?.legacyCuries?.includes(occupantCurie)) {
+					return { existingFile: direct, writePath: desiredPath };
+				}
+			}
+		}
+		if (curie && occupantCurie && occupantCurie !== curie && !legacyCuries?.includes(occupantCurie)) {
 			return {
 				existingFile: null,
 				writePath: desiredPath,
@@ -5464,7 +5478,7 @@ async function applyEnrichment(
 	 * already has, `vaultWide` only DETECTS one held by a different set. Passing a
 	 * single vault-wide index here is what let hub writes cross a set boundary.
 	 */
-	indexes: { owned?: IdentityIndex; vaultWide?: IdentityIndex } | undefined,
+	indexes: { owned: IdentityIndex; vaultWide: IdentityIndex },
 	/**
 	 * AM-52/AM-55. What the vault holds at each folder, read once per run by the
 	 * caller. AM-60: there is now one pass, so this is consulted by the one
@@ -5768,8 +5782,13 @@ async function applyEnrichment(
 
 	// 2. Facet hub notes — create or merge, preserving user body prose + user keys.
 	const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
+	const levelsByPath = new Map(enrichment.levelHubs.notes.map((level) => [normalizePath(level.path), level]));
+	const facetPath = (hub: HubNote) => normalizePath(options.basePath ? `${options.basePath}/${hub.path}` : hub.path);
+	// Include later writers too: on refresh the second facet may already occupy
+	// the path when the first one is considered, before either has written.
+	const facetPaths = new Map(enrichment.hubs.map((hub) => [hub.curie, facetPath(hub)]));
 	for (const hub of enrichment.hubs) {
-		const fullPath = options.basePath ? normalizePath(`${options.basePath}/${hub.path}`) : normalizePath(hub.path);
+		const fullPath = facetPath(hub);
 		const frontmatter: Record<string, any> = { ...hub.frontmatter };
 		frontmatter._crosswalker = buildProvenance(
 			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId },
@@ -5781,7 +5800,7 @@ async function applyEnrichment(
 		// AM-12. Detection before ownership: a hub identity claimed by another set is
 		// reported and this hub is left entirely alone. Recording it as produced
 		// first would vouch for a note this run refused to write.
-		const foreignHub = foreignHubClaim(indexes?.owned, indexes?.vaultWide, hubCurie, hub.legacyCuries);
+		const foreignHub = foreignHubClaim(indexes.owned, indexes.vaultWide, hubCurie, hub.legacyCuries);
 		if (foreignHub) {
 			result.errors.push({ row: 0, message: crossSetCollisionMessage(foreignHub.curie, foreignHub.claim) });
 			continue;
@@ -5794,19 +5813,40 @@ async function applyEnrichment(
 		// reason AM-12's detection is: a hub refused at its address is a hub this
 		// run never wrote, and marking it produced would both vouch for a note that
 		// does not exist and hide a real orphan behind it.
-		const target = resolveHubTarget(
+		const level = levelsByPath.get(fullPath);
+		const target = await resolveHubTarget(
 			app,
 			fullPath,
 			hubCurie,
 			hub.legacyCuries,
-			indexes?.owned,
-			indexes?.vaultWide,
+			indexes.owned,
+			indexes.vaultWide,
 			importSet.id,
 			producedThisRun,
+			{ sharedFacet: { facet: hub, level } },
 		);
 		if (target.refusal) {
+			const mismatch = target.refusal.mismatch;
+			if (mismatch) {
+				const { occupantCurie, curie, path } = mismatch;
+				const otherFacet = facetPaths.get(occupantCurie) === path;
+				if (otherFacet || producedThisRun.has(path) || recordsByPath.get(path)?.curie === occupantCurie
+					|| level?.curie === occupantCurie || level?.legacyCuries?.includes(occupantCurie)) {
+					// Moving a note cannot fix a plan that puts it straight back. All
+					// facets share one folder, so changing it cannot separate two facets.
+					const action = otherFacet
+						? 'Choose Tags only under Shared-value hubs, or prefix one tag value in the recipe’s target.also_emit.tags so the indexes have different file names.'
+						: 'Change the control’s File name template or set target.enrichment.hub_note_folder in the recipe to a separate folder for shared-value hubs.';
+					result.errors.push({ row: 0, message: `Planning collision: ${occupantCurie} and ${curie} both need ${path}. ${action}` });
+					continue;
+				}
+			}
 			reportAddressRefusal(result, debug, target.refusal, 0, hubCurie ?? undefined);
 			continue;
+		}
+		if (target.retainedLevelCurie) {
+			frontmatter.curie = target.retainedLevelCurie;
+			frontmatter.kind = 'hub';
 		}
 		// AM-31. The within-run duplicate guard, at a hub writer. A facet value and
 		// a row identity, or two facet values whose slug collapses (`Access Control`
@@ -5853,17 +5893,17 @@ async function applyEnrichment(
 			// non-destructive, so an equality rule would REGRESS a working path and
 			// stop hubs updating. A facet hub therefore never conflicts on its body,
 			// only on unreadable properties or corrupt markers.
-			// AM-31. The superseded identity is claimed too, and by the same rule: if
-			// something else in this run already produced it, two writers disagree
-			// about one identity and neither may proceed silently.
-			if (target.adoptedAlias) {
-				const firstClaim = claimProducedCurie(producedCuries, curieOrigins, target.adoptedAlias, {
+			// AM-31. Account for the existing identity too, whether superseded
+			// or kept on behalf of a folder index that is no longer planned.
+			const recordedCurie = target.adoptedAlias ?? target.retainedLevelCurie;
+			if (recordedCurie) {
+				const firstClaim = claimProducedCurie(producedCuries, curieOrigins, recordedCurie, {
 					row: 0, path: existing.path, kind: 'hub',
 				});
 				if (firstClaim) {
 					result.errors.push({
 						row: 0,
-						message: duplicateHubCurieMessage(target.adoptedAlias, existing.path, firstClaim),
+						message: duplicateHubCurieMessage(recordedCurie, existing.path, firstClaim),
 					});
 					continue;
 				}
@@ -5969,7 +6009,7 @@ async function applyEnrichment(
 	// actually carries recorded values, so an import with no level hubs (or one
 	// whose hubs predate the values) pays nothing for it.
 	const hubValueIndex = [...enrichment.impliedConcepts, ...enrichment.levelHubs.notes].some((h) => h.levelValues && h.levelValues.length > 0)
-		? await buildOwnedHubValueIndex(app, indexes?.owned)
+		? await buildOwnedHubValueIndex(app, indexes.owned)
 		: undefined;
 
 
@@ -5979,14 +6019,14 @@ async function applyEnrichment(
 	for (const note of enrichment.impliedConcepts) {
 		const fullPath = normalizePath(note.path);
 		const curie = note.curie;
-		const foreign = foreignHubClaim(indexes?.owned, indexes?.vaultWide, curie, note.legacyCuries);
+		const foreign = foreignHubClaim(indexes.owned, indexes.vaultWide, curie, note.legacyCuries);
 		if (foreign) {
 			result.errors.push({ row: 0, message: crossSetCollisionMessage(foreign.curie, foreign.claim) });
 			continue;
 		}
-		const target = resolveHubTarget(app, fullPath, curie, note.legacyCuries,
-			indexes?.owned, indexes?.vaultWide, importSet.id, producedThisRun,
-			{ levelValues: note.levelValues, index: hubValueIndex }, true);
+		const target = await resolveHubTarget(app, fullPath, curie, note.legacyCuries,
+			indexes.owned, indexes.vaultWide, importSet.id, producedThisRun,
+			{ levelValues: note.levelValues, index: hubValueIndex });
 		if (target.refusal) {
 			reportAddressRefusal(result, debug, target.refusal, 0, curie);
 			continue;
@@ -6095,7 +6135,7 @@ async function applyEnrichment(
 		// AM-12. Detection before ownership: a hub identity claimed by another set is
 		// reported and this hub is left entirely alone. Recording it as produced
 		// first would vouch for a note this run refused to write.
-		const foreignHub = foreignHubClaim(indexes?.owned, indexes?.vaultWide, hubCurie, hub.legacyCuries);
+		const foreignHub = foreignHubClaim(indexes.owned, indexes.vaultWide, hubCurie, hub.legacyCuries);
 		if (foreignHub) {
 			result.errors.push({ row: 0, message: crossSetCollisionMessage(foreignHub.curie, foreignHub.claim) });
 			continue;
@@ -6109,18 +6149,23 @@ async function applyEnrichment(
 		// reason AM-12's detection is: a hub refused at its address is a hub this
 		// run never wrote, and marking it produced would vouch for a note that does
 		// not exist.
-		const target = resolveHubTarget(
+		const target = await resolveHubTarget(
 			app,
 			fullPath,
 			hubCurie,
 			hub.legacyCuries,
-			indexes?.owned,
-			indexes?.vaultWide,
+			indexes.owned,
+			indexes.vaultWide,
 			importSet.id,
 			producedThisRun,
 			// AM-33 step 3: the values this hub is about, and the owned hubs that
 			// record theirs. Consulted only after both computed forms miss.
-			{ levelValues: hub.levelValues, index: hubValueIndex },
+			{
+				levelValues: hub.levelValues, index: hubValueIndex,
+				// Check below, after distinguishing an implied note, a shared facet
+				// (AM-20) and a home note with its own recorded identity (AM-77).
+				deferIdentityTo: 'level-hub-writer',
+			},
 		);
 		if (target.refusal) {
 			reportAddressRefusal(result, debug, target.refusal, 0, hubCurie ?? undefined);
@@ -6148,15 +6193,15 @@ async function applyEnrichment(
 				}
 				continue;
 			}
-			// Identity before path. Every identity route missed and the note at this
-			// address records a different concept: a concept note, not a hub (a hub or
-			// facet hub of any form, or a note this run already wrote or relocated here
-			// (AM-20), is adopted as before). Taking it over would restamp it as
-			// the hub and keep that concept's user content on it.
+			// A kind alone cannot authorize a takeover. Only share a facet this run
+			// actually claimed here (AM-20). A held home note keeps its recorded
+			// identity and reports any difference below (AM-77).
 			const recorded = typeof existingFrontmatter.curie === 'string' ? existingFrontmatter.curie.trim() : '';
+			const claim = curieOrigins.get(recorded);
+			const sharedFacet = existingFrontmatter.kind === 'facet' && claim?.kind === 'hub' && claim.path === target.existingFile.path;
+			const heldHome = hub.importRoot && hub.heldFolder && existingFrontmatter.kind === 'hub';
 			if (hubCurie && recorded && recorded !== hubCurie && !target.moveFrom && !target.adoptedAlias
-				&& existingFrontmatter.kind !== 'hub' && existingFrontmatter.kind !== 'facet'
-				&& !producedThisRun.has(target.existingFile.path) && !(hub.legacyCuries ?? []).includes(recorded)) {
+				&& !sharedFacet && !heldHome && !hub.legacyCuries?.includes(recorded)) {
 				result.errors.push({ row: 0, message: identityMismatchMessage({
 					path: target.existingFile.path, occupantCurie: recorded, curie: hubCurie, ownPath: null,
 				}) });
