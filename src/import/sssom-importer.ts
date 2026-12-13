@@ -78,6 +78,7 @@ import {
 	type MappingSetRecord,
 	type PinnedMappingSetIdentity,
 } from '../mappings/mapping-set';
+import { reviewResetSummary } from '../mappings/mapping-review-refresh';
 import { mappingTablePath, mergeReviewColumns, writeMappingTable } from '../mappings/mapping-table-writer';
 import manifest from '../../manifest.json';
 import { SSSOM_CURIE_PREFIX, sssomEdgeCurie } from '../generation/crosswalk-identity';
@@ -574,6 +575,7 @@ async function runImportSssom(
 		debug,
 	);
 	result.generation = gen;
+	result.summary.unshift(...reviewResetSummary(gen.mappingReviewResets));
 
 	if (!gen.success) {
 		debug?.error('sssom-import', 'generation-failed', 'SSSOM import: generation failed', {
@@ -783,7 +785,7 @@ function optionalCell(value: unknown): string | undefined {
  *   would leave one set with two row populations. Refused; conversion is its
  *   own job.
  * - a refresh wiping the review columns a person typed into the file. They are
- *   carried by `row_id` (`mergeReviewColumns`).
+ *   matched by `row_id` first, then by unambiguous changed pairs (`mergeReviewColumns`).
  * - a new set overwriting a different set's table that happens to sit at the
  *   same path. The new set takes a set-qualified name instead
  *   (`<stem>.<import-set-id>.mapping-table.tsv`); only a taken qualified path
@@ -904,7 +906,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
-		merged = mergeReviewColumns(rows, existing.rows, input.parsed.rows);
+		merged = mergeReviewColumns(rows, existing.rows, input.parsed.rows, existing.header.mapping_set_id);
 		rows = merged.rows;
 		path = existing.path;
 	} else if (app.vault.getAbstractFileByPath(path)) {
@@ -969,6 +971,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 	}
 	if (merged) {
 		const { carried, dropped, reviewsDropped, extraCollisions } = merged;
+		result.summary.unshift(...reviewResetSummary(merged.resets));
 		result.reviewCarried = carried;
 		result.rowsDropped = dropped;
 		result.reviewsDropped = reviewsDropped;

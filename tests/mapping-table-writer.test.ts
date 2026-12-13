@@ -53,6 +53,23 @@ describe('mappingTablePath', () => {
 });
 
 describe('mergeReviewColumns', () => {
+	it('reserves exact matches before pairing a change and never guesses between multiple remaining claims', () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([
+			{ ...base, review_status: 'approved' },
+			{ ...base, predicate_id: 'intersects_with', review_status: 'deprecated' },
+		]);
+		const changed = { ...base, predicate_id: 'is_broader_than' };
+		const next = assignMappingRowIds([changed, base]);
+		const merged = mergeReviewColumns(next, old);
+		expect(merged.rows[0].notes?.review_notes).toContain('Earlier decision: deprecated when the relationship was intersects_with.');
+		expect(merged.rows[1].review_status).toBe('approved');
+		expect(merged).toMatchObject({ carried: 1, dropped: 0 });
+		const ambiguous = mergeReviewColumns([next[0]], old);
+		expect(ambiguous.rows[0]).toEqual(next[0]);
+		expect(ambiguous).toMatchObject({ carried: 0, dropped: 2, reviewsDropped: 2 });
+	});
+
 	it('merges extras by key, counting collisions without overwriting local values', () => {
 		const [row] = rows();
 		const previous = { ...row, extra: { local: ['a'], priority: 0, flag: false } };

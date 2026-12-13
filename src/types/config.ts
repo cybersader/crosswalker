@@ -449,6 +449,8 @@ export interface WikiLink {
 }
 
 export interface GenerationResult {
+	/** Decisions actually reset on written mapping notes, with bounded examples. */
+	mappingReviewResets?: import('../mappings/mapping-review-refresh').MappingReviewResets;
 	success: boolean;
 	/** Actual import set resolved for a native recipe run (even if no notes were written). */
 	importSetId?: string;

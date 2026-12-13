@@ -16,6 +16,7 @@ import {
 	sssomEdgeCurie,
 	strmToSkos,
 } from '../import/sssom-importer';
+import { reviewResetSummary } from '../mappings/mapping-review-refresh';
 import { assertionBaseKey, normalizeMappingSetId } from '../utils/mapping-provenance';
 import type { SssomHeader } from '../import/sssom-parser';
 import {
@@ -560,6 +561,7 @@ export async function runCrosswalkEdgePass(
 			debug,
 		);
 
+		recordWarnings.push(...reviewResetSummary(generation.mappingReviewResets));
 		if (candidates.length === 0 && generation.created.length + generation.updated.length > 0) mintedSSSOM = true;
 
 		// The link set's release record, once its links exist (S5). Notes form

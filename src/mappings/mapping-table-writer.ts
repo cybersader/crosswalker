@@ -3,8 +3,8 @@
  *
  * Slice 3 of the mapping table form (2026-09-30). The only writer of a
  * `*.mapping-table.tsv`: the SSSOM importer's table branch builds a plan and
- * hands it here. A refresh keeps the review columns a reviewer typed into the
- * file by carrying them forward by `row_id` (`mergeReviewColumns`).
+ * hands it here. A refresh preserves local fields and resets decisions on changed
+ * relationships (`mergeReviewColumns`).
  *
  * Durability: a write is `vault.create` or `vault.modify`, then a read-back
  * compared byte for byte. Temp-and-rename is deliberately not used here: it is
@@ -16,7 +16,8 @@
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
 import { serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
-import { hasMappingReview } from './mapping-review-refresh';
+import { normalizeMappingSetId } from '../utils/mapping-provenance';
+import { hasMappingReview, recordReviewReset, resetReviewNotes, sameRelationship, type MappingReviewResets } from './mapping-review-refresh';
 import { MAPPING_TABLE_SUFFIX } from './mapping-table-reader';
 
 export interface MappingTableWritePlan {
@@ -70,33 +71,55 @@ export function mappingTablePath(folder: string, sourceFramework?: string, targe
 	return base ? `${base}/${stem}${MAPPING_TABLE_SUFFIX}` : `${stem}${MAPPING_TABLE_SUFFIX}`;
 }
 
-/**
- * Carry the review columns of `existing` onto the matching `next` rows, by
- * `row_id`. Existing wins for `review_status`, `reviewer`, `notes` and custom fields;
- * every managed column comes from `next`, because the source is the authority
- * for what a mapping asserts.
- *
- * Failure mode prevented: a refresh wiping every review a person recorded in
- * the file, the table-form version of dropping `user_preserve` fields.
- *
- * `carried` counts `next` rows that took at least one review value from an
- * existing row; a matched row with no review recorded is not counted. `dropped`
- * counts existing row ids the new source no longer produces; those rows, and
- * any review on them, leave the file.
- */
+/** A changed predicate or negation changes row_id. Reserve exact matches
+ * first, then pair only a single unmatched old and new claim in the same
+ * direction and release. Never assign a decision by input order. */
+function matchRefreshRows(next: MappingTableRow[], existing: MappingTableRow[], defaultSetId?: string) {
+	const pair = (row: MappingTableRow) => JSON.stringify([
+		normalizeMappingSetId(row.mapping_set_id) || normalizeMappingSetId(defaultSetId), row.subject_id, row.object_id,
+	]);
+	const remaining = new Map(existing.map(row => [row.row_id, row]));
+	const matches = new Map<string, MappingTableRow>();
+	const unmatched = new Map<string, MappingTableRow | null>();
+	for (const row of next) {
+		const exact = remaining.get(row.row_id);
+		const key = pair(row);
+		if (exact && pair(exact) === key) {
+			matches.set(row.row_id, exact);
+			remaining.delete(row.row_id);
+		} else unmatched.set(key, unmatched.has(key) ? null : row);
+	}
+	const old = new Map<string, MappingTableRow | null>();
+	for (const row of remaining.values()) {
+		const key = pair(row);
+		old.set(key, old.has(key) ? null : row);
+	}
+	for (const [key, row] of unmatched) {
+		const previous = old.get(key);
+		if (!row || !previous) continue;
+		if (sameRelationship(row, previous)) continue;
+		matches.set(row.row_id, previous);
+		remaining.delete(previous.row_id);
+	}
+	return { matches, remaining };
+}
+
+/** Managed columns come from the source. Carry user properties separately
+ * from active reviews so resets and removals never count as reviews carried. */
 export function mergeReviewColumns(
 	next: MappingTableRow[],
 	existing: MappingTableRow[],
 	// Original columns, in the same order as assignMappingRowIds returns. Only
 	// check for conflicts: arbitrary source columns must not become vault properties.
 	sourceRows: readonly Record<string, unknown>[] = [],
+	defaultSetId?: string,
 ) {
-	const byId = new Map(existing.map((row) => [row.row_id, row]));
-	const nextIds = new Set(next.map((row) => row.row_id));
+	const { matches, remaining } = matchRefreshRows(next, existing, defaultSetId);
+	const resets: MappingReviewResets = { count: 0, examples: [] };
 	let carried = 0;
 	let extraCollisions = 0;
 	const rows = next.map((row, index) => {
-		const previous = byId.get(row.row_id);
+		const previous = matches.get(row.row_id);
 		if (!previous) return row;
 		const merged: MappingTableRow = { ...row };
 		if (previous.extra) {
@@ -105,20 +128,25 @@ export function mergeReviewColumns(
 			for (const key of Object.keys(previous.extra)) if (supplied.has(key)) extraCollisions++;
 		}
 		for (const column of REVIEW_COLUMNS) delete merged[column];
+		const notes = resetReviewNotes({
+			...previous, review_date: previous.extra?.review_date, review_notes: previous.notes?.review_notes,
+		}, row);
+		if (notes !== undefined) {
+			merged.review_status = 'proposed';
+			merged.notes = { ...previous.notes, review_notes: notes };
+			if (merged.extra) delete merged.extra.review_date;
+			recordReviewReset(resets, `${row.subject_id} to ${row.object_id}`);
+			return merged;
+		}
 		if (previous.review_status !== undefined) merged.review_status = previous.review_status;
 		if (previous.reviewer !== undefined) merged.reviewer = previous.reviewer;
 		if (previous.notes !== undefined) merged.notes = { ...previous.notes };
 		if (REVIEW_COLUMNS.some((column) => previous[column] !== undefined)) carried++;
 		return merged;
 	});
-	let dropped = 0;
 	let reviewsDropped = 0;
-	for (const [id, row] of byId) {
-		if (nextIds.has(id)) continue;
-		dropped++;
-		if (hasMappingReview(row.review_status)) reviewsDropped++;
-	}
-	return { rows, carried, dropped, reviewsDropped, extraCollisions };
+	for (const row of remaining.values()) if (hasMappingReview(row.review_status)) reviewsDropped++;
+	return { rows, carried, dropped: remaining.size, reviewsDropped, extraCollisions, resets };
 }
 
 /** UTF-8 byte length without TextEncoder, which some test runtimes lack. */
