@@ -12,6 +12,10 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now shows when a control relies only on web evidence, whether coverage is full or partial. For example: “1 control with coverage relies only on web links. Crosswalker cannot check whether a web page still exists or has changed.” **Controls covered only by web links** links to the evidence notes and shows only site names, not full addresses. Coverage totals and percentages are unchanged.
 
+### Fixed: refreshing a shared-value index leaves a different note at its path untouched (2026-12-13)
+
+- If a department index was missing, refreshing it could turn a control note at that path into the index while keeping the control's assessment. Crosswalker now leaves the note alone, names both identifiers and the path in the [import results](https://crosswalker.io/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control), and continues with the other indexes. Folder indexes also check the recorded identifier before reusing another index note.
+
 ### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
 
 - If two notes from the same import exchanged file names, **Replace existing** used to write each control's generated content into the other's note, leave your assessment in place and report success. Crosswalker now refuses both rows without changing either note. The message names both notes and explains how to move them back. The check also protects generated family notes, folder indexes (level hubs) and notes created when converting a mapping table to notes.

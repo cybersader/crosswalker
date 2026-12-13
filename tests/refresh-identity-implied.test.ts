@@ -10,6 +10,8 @@
  */
 
 import { TFile, TFolder } from 'obsidian';
+import * as enrichment from '../src/generation/enrich';
+import type { ImportSetOption } from '../src/generation/import-set';
 import { generateFromRecipe, generateNotes } from '../src/generation/generation-engine';
 import type { GenerationResult } from '../src/generation/generation-engine';
 import type { Recipe } from '../src/render';
@@ -100,6 +102,95 @@ function run(app: any, entry: Entry, rows: Row[], importSet: any, hubs = false):
 function assess(files: Map<string, string>, path: string, assessment: string): void {
 	files.set(path, files.get(path)!.replace(/^---\n/, `---\nassessment: ${assessment}\n`) + `\nAssessor notes: ${assessment}.\n`);
 }
+
+describe.each(['recipe', 'wizard'] as const)('facet notes and identity (%s path)', (entry) => {
+	const path = `${base}/ops.md`;
+	const curie = 'synthetic:facet/department/ops';
+	const rows = [{ family: 'ops', id: 'ZZ-1' }, { family: 'ops', id: 'ZZ-2' }];
+	const facetRecipe: Recipe = {
+		recipe: 'synthetic-facets',
+		source: { ontology: 'synthetic', levels: ['control'] },
+		target: {
+			layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }],
+			also_emit: { tags: ['department/{family|tagsafe}'] },
+			enrichment: { facet_notes: 'notes', level_hubs: 'none' },
+		},
+	};
+	function invoke(app: any, source: Row[], importSet: ImportSetOption) {
+		const options = { basePath: base, overwriteMode: 'replace' as const, createFolders: true,
+			sourceFileName: 'synthetic.csv', importSet };
+		return entry === 'recipe'
+			? generateFromRecipe(app, data(source), facetRecipe, { ...options, curieLocalPart: (row) => String(row.id) })
+			: generateNotes(app, data(source), { name: facetRecipe.recipe, mapping: {
+				hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{id}.md', sanitize: true },
+			} } as any, { ...options, recipeOverride: facetRecipe });
+	}
+
+	it('creates a missing facet on the first import', async () => {
+		const { app, files } = vault();
+		const result = await invoke(app, rows, 'new');
+		expect(result.errors).toEqual([]);
+		expect(result.created).toContain(path);
+		expect(fm(files.get(path)!)).toMatchObject({ kind: 'facet', curie, members: ['[[ZZ-1]]', '[[ZZ-2]]'] });
+	});
+
+	it.each([true, false])('leaves a different note intact and writes the next facet (cached: %s)', async (cached) => {
+		const { app, files } = vault();
+		const first = await invoke(app, [{ family: 'other', id: 'ZZ-3' }], 'new');
+		expect(first.errors).toEqual([]);
+		const control = `${base}/ZZ-3.md`;
+		assess(files, control, 'not met');
+		const before = files.get(control)!;
+		files.set(path, before);
+		files.delete(control);
+		if (!cached) app.metadataCache.getFileCache = () => null;
+
+		const result = await invoke(app, [...rows, { family: 'sales', id: 'ZZ-4' }, { family: 'sales', id: 'ZZ-5' }],
+			{ id: fm(before)._crosswalker.import_set.id });
+
+		expect(files.get(path)).toBe(before);
+		expect(result.errors).toEqual([{ row: 0, message:
+			`The note at ${path} records synthetic:ZZ-3, but this import writes ${curie} at that address. Nothing was written to it. `
+			+ `Move the note that records synthetic:ZZ-3 out of the way, then refresh to create ${curie} at ${path}.` }]);
+		expect(fm(files.get(`${base}/sales.md`)!).members).toEqual(['[[ZZ-4]]', '[[ZZ-5]]']);
+	});
+
+	it('does not replace a control just written by this run at the facet path', async () => {
+		const { app, files } = vault();
+		const result = await invoke(app, [...rows, { family: 'other', id: 'ops' }], 'new');
+		expect(fm(files.get(path)!).curie).toBe('synthetic:ops');
+		expect(result.errors.map((e) => e.message)).toContainEqual(expect.stringContaining(
+			`The note at ${path} records synthetic:ops, but this import writes ${curie} at that address.`));
+	});
+
+	it('updates a facet in place when the plan explicitly recognizes its legacy identifier', async () => {
+		const { app, files, rename } = vault();
+		const first = await invoke(app, rows, 'new');
+		expect(first.errors).toEqual([]);
+		assess(files, path, 'met');
+		const alias = 'synthetic:facet/old-department/ops';
+		files.set(path, files.get(path)!.replace(curie, alias));
+		const setId = fm(files.get(path)!)._crosswalker.import_set.id;
+		expect(fm(files.get(path)!).curie).toBe(alias);
+		// Only level hubs currently emit legacyCuries. Supply an explicit alias at
+		// the planner boundary, never infer one from a similar filename or slug.
+		const plan = enrichment.enrich;
+		const spy = jest.spyOn(enrichment, 'enrich').mockImplementation((...args) => {
+			const result = plan(...args);
+			for (const hub of result.hubs) if (hub.curie === curie) hub.legacyCuries = [alias];
+			return result;
+		});
+		try {
+			const result = await invoke(app, [...rows, { family: 'ops', id: 'ZZ-3' }], { id: setId });
+			expect(result.errors).toEqual([]);
+			expect(rename).not.toHaveBeenCalled();
+			expect(fm(files.get(path)!)).toMatchObject({ curie, assessment: 'met', members: ['[[ZZ-1]]', '[[ZZ-2]]', '[[ZZ-3]]'] });
+			expect(files.get(path)).toContain('Assessor notes: met.');
+		} finally {
+			spy.mockRestore();
+		}
+	});
+});
 
 describe.each(['recipe', 'wizard'] as const)('implied concept notes and identity (%s path)', (entry) => {
 	it('a control swapped with its implied family note is not merged into the family note', async () => {

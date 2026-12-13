@@ -9,7 +9,7 @@ sidebar:
 
 **To update a [framework](/concepts/terminology/#core-terms), choose its existing [import set](/concepts/terminology/#import-set)**, the collection of notes that import owns. **To keep the old release alongside the new one, import as a new set in a separate folder.** Choosing the same source file again does not choose a refresh.
 
-**Status last verified:** 2026-12-12 against `src/import/import-wizard.ts`, `src/generation/import-set.ts`, `src/generation/identity-index.ts`, `src/generation/generation-engine.ts` and `spec/tier1.schema.json`. Identity refusals rechecked against `tests/refresh-identity-before-path.test.ts`, `tests/refresh-identity-implied.test.ts` and `src/mappings/mapping-conversion.ts`.
+**Status last verified:** 2026-12-12 against `src/import/import-wizard.ts`, `src/generation/import-set.ts`, `src/generation/identity-index.ts`, `src/generation/generation-engine.ts` and `spec/tier1.schema.json`. Identity refusals rechecked 2026-12-13 against `tests/refresh-identity-before-path.test.ts`, `tests/refresh-identity-implied.test.ts`, `tests/hub-relocation-produced.test.ts` and `src/mappings/mapping-conversion.ts`.
 
 ## Choose which notes to update
 
@@ -75,7 +75,9 @@ If the set has no note for the intended control:
 
 Crosswalker also refuses to write a generated family note or a [level hub](/concepts/terminology/#hub-note) (folder index) over another control, and checks destinations when converting a mapping table to notes. A row can still take over a managed [implied concept](/concepts/terminology/#implied-concept), such as a family previously known only from its children, at the expected path if the row has no note of its own elsewhere in the set.
 
-Sources: `identityMismatchMessage`, `generateNotes`, `generateFromRecipe` and `applyEnrichment` in `src/generation/generation-engine.ts`; `prepareConversion` in `src/mappings/mapping-conversion.ts`.
+A [facet note](/concepts/terminology/#facet-note) lists controls that share a value, such as a department. If a different note from the same set occupies a missing index's path, Crosswalker leaves it untouched and continues with the other indexes. The error names the path and both identifiers. Move the other note aside, then refresh. An existing note that serves as both the department index and the folder index can still update both lists.
+
+Sources: `identityMismatchMessage`, `generateNotes`, `generateFromRecipe`, `resolveHubTarget` and `applyEnrichment` in `src/generation/generation-engine.ts`; `prepareConversion` in `src/mappings/mapping-conversion.ts`.
 
 ## Older notes and related imports
 
@@ -88,7 +90,6 @@ Sources: `identityMismatchMessage`, `generateNotes`, `generateFromRecipe` and `a
 - **The publisher renumbers a control.** Suppose the control ID determines the CURIE and the title determines the file name. If `AC-1` becomes `AC-01` but the title stays the same, the new CURIE conflicts with the old one. Move the old note aside, refresh, then check the requirement and copy your assessment across by hand (`declaredFactsLocalPart` and `resolveWriteTarget` in `src/generation/generation-engine.ts`).
 - **The layout shifts.** Suppose `One.md` needs to move to `Two.md`, and `Two.md` to an unused `Three.md`. The first refresh can refuse the first move but complete the second. Once `Two.md` is free, refresh again (`tests/refresh-identity-before-path.test.ts`).
 - **The source swaps titles.** If titles determine file names and the controls exchange titles, neither destination becomes free. Retrying alone will not help. Rename `One.md` to a temporary name, `Two.md` to `One.md`, then the temporary file to `Two.md`. Check each CURIE against the new title and refresh (`tests/refresh-identity-before-path.test.ts`).
-- **A shared-value index is missing.** A [facet note](/concepts/terminology/#facet-note) groups controls that share a property value. Suppose the source drops a control and you rename its note to the path of a missing facet note in the same set. A refresh can still write the index into that control's note. Move the control note out of the way first (`resolveHubTarget` and `applyEnrichment` in `src/generation/generation-engine.ts`).
 - A mapping table added **after planning** can escape the final ownership check. The write-time index scans Markdown notes, not table rows (`src/generation/identity-index.ts`). Avoid concurrent imports into the same vault.
 - Planning holds the prepared rows in memory even for streamed input (`candidateSourceRows` in `src/generation/generation-engine.ts`).
 
