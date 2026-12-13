@@ -17,7 +17,7 @@ Enable Obsidian's [Bases](/concepts/terminology/#bases) core plugin. For this ex
 3. In **Insert query into note**, choose **Configure** beside **Mapping coverage matrix**.
 4. Check **Mapping set** and **Confidence Threshold**. The threshold excludes lower scores, but mappings without a score still qualify. Choose **Apply**.
 
-The note gets an embed, a reference to the saved view. Each cell counts matching mapping notes for a source and target pair. A blank pair does not prove a control has no evidence. A control absent from all matching mappings might not even appear on an axis.
+The note gets an embed, a reference to the saved view. Each cell counts matching mapping notes for a source and target pair. A blank cell means no matching mapping note for that pair. The matrix says nothing about evidence. A control absent from all matching mappings might not even appear on an axis.
 
 **Can't find a set?** The picker selects the only eligible set automatically. It omits sets with no notes and [mappings stored in a single table](/concepts/mapping-sets-and-storage/), because Bases needs a note for each entry (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
 
