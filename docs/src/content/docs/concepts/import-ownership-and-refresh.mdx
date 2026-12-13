@@ -9,7 +9,7 @@ sidebar:
 
 **To update a [framework](/concepts/terminology/#core-terms), choose its existing [import set](/concepts/terminology/#import-set)**, the collection of notes that import owns. **To keep the old release alongside the new one, import as a new set in a separate folder.** Choosing the same source file again does not choose a refresh.
 
-**Status last verified:** 2026-12-12 against `src/import/import-wizard.ts`, `src/generation/import-set.ts`, `src/generation/identity-index.ts`, `src/generation/generation-engine.ts` and `spec/tier1.schema.json`.
+**Status last verified:** 2026-12-12 against `src/import/import-wizard.ts`, `src/generation/import-set.ts`, `src/generation/identity-index.ts`, `src/generation/generation-engine.ts` and `spec/tier1.schema.json`. Identity refusals rechecked against `tests/refresh-identity-before-path.test.ts`, `tests/refresh-identity-implied.test.ts` and `src/mappings/mapping-conversion.ts`.
 
 ## Choose which notes to update
 
@@ -30,14 +30,16 @@ The wizard can **offer** a refresh when identifiers overlap with a single eligib
 | Question | Recorded fact |
 | --- | --- |
 | Which import owns it? | A new import mints an ID and stamps it in each generated note's **provenance** (record of origin), at `_crosswalker.import_set.id` in the [frontmatter](/concepts/terminology/#core-terms). Refresh reuses that ID. Neither a folder, filename, recipe nor identifier prefix establishes ownership. |
-| Which control is it? | Its [CURIE](/concepts/terminology/#curie), a compact identifier such as `policy:AC-1`. Moving or renaming the file does not change that property, unless the new name is the path another control's note would have. A **Replace existing** refresh then merges that control into it (see the first row of the table below and [Known limits](#known-limits)). |
+| Which control is it? | Its [CURIE](/concepts/terminology/#curie), a compact identifier such as `policy:AC-1`. Moving or renaming a note does not change its CURIE. A refresh checks the recorded CURIE even when the file name and import set match. |
 | Where should it go? | The recipe [renders](/concepts/terminology/#render) an [address](/concepts/terminology/#data-flow-and-implementation-terms), the desired location. A new address does not require a new identity. |
 
 [Ownership rules](/agent-context/zz-log/2026-08-21-import-set-ownership/): `src/generation/import-set.ts` and `src/generation/provenance.ts`. [Identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/) means comparing what the source produces with the identities the set already owns. For **Replace existing**, `resolveWriteTarget` in `src/generation/generation-engine.ts` works as follows:
 
 | What Crosswalker finds | Result |
 | --- | --- |
-| The destination already holds a note owned by this set | Merge there. The engine accepts a note at that path if this set owns it, without comparing its recorded CURIE. If two controls' filenames were swapped, a **Replace existing** refresh gives each note the other control's CURIE and generated content, keeps the old properties and prose, and reports no error. |
+| The destination holds this set's note with the expected CURIE | Merge there. Your assessment stays with the control you assessed. |
+| The destination holds this set's note for a different control | [Refuse the row](#when-a-write-is-refused) without writing or moving either note for that row. If two controls' file names were swapped, both rows are refused. |
+| This set owns the note but it records no CURIE | There is no identifier to compare. Crosswalker can still merge at that path. |
 | You renamed `policy:AC-1` and its intended path is free | Find it by CURIE, move it back, then merge. When the recipe generates folder indexes, a recognized folder note can stay in its alternate location. |
 | Neither a matching note nor an occupied destination | Create the note. |
 | An owned identity no longer produced, perhaps because of a filter | Report an **orphan** (a retained note missing from this import's output). Refresh does not delete it. |
@@ -59,6 +61,22 @@ A set's **identity scheme** (how it keeps identifiers distinct) is fixed at crea
 - **Unknown is not absent.** [Discovery](/features/import-wizard/#find-a-file-or-check-whats-installed) reads recorded identities, not folder shape. While Obsidian is still indexing notes, the wizard waits, then blocks if necessary. Retry after indexing. A failed check is not an empty vault (`src/discovery/installed-frameworks.ts`, `src/import/import-wizard.ts`).
 - **Unreadable is not unowned.** An ordinary control write refuses another set's note, an older import without a set stamp, or an unrelated file. If properties cannot be read, ownership is unknown: repair the properties before retrying. The refusal concerns that note, not its neighbors. [Other writes are not rolled back](/features/generation-engine/#if-a-control-disappears-or-an-import-fails) (`addressRefusal` in `src/generation/generation-engine.ts`, `src/generation/existing-note.ts`).
 
+### The note belongs to a different control
+
+**Replace existing** refuses the row rather than attaching your assessment to another control. **Skip existing (safe)** reports the same error instead of counting the note as skipped. **Stop on conflict** reports the identity mismatch instead of an ordinary file conflict. Check the row errors in the results. Other rows can still move their own notes.
+
+If Crosswalker finds the intended control elsewhere in the set, the message names both notes. For example, after a file name swap:
+
+> The note at Frameworks/AC-1.md records policy:AC-2, but this import writes policy:AC-1 at that address, and policy:AC-1 is recorded by the note at Frameworks/AC-2.md. Nothing was written to either note. Move the note that records policy:AC-2 out of the way, move the note that records policy:AC-1 to Frameworks/AC-1.md, then refresh.
+
+If the set has no note for the intended control:
+
+> The note at Frameworks/AC-1.md records policy:AC-2, but this import writes policy:AC-1 at that address. Nothing was written to it. Move the note that records policy:AC-2 out of the way, then refresh to create policy:AC-1 at Frameworks/AC-1.md.
+
+Crosswalker also refuses to write a generated family note or a [level hub](/concepts/terminology/#hub-note) (folder index) over another control, and checks destinations when converting a mapping table to notes. A row can still take over a managed [implied concept](/concepts/terminology/#implied-concept), such as a family previously known only from its children, at the expected path if the row has no note of its own elsewhere in the set.
+
+Sources: `identityMismatchMessage`, `generateNotes`, `generateFromRecipe` and `applyEnrichment` in `src/generation/generation-engine.ts`; `prepareConversion` in `src/mappings/mapping-conversion.ts`.
+
 ## Older notes and related imports
 
 - Older sets without a recorded derivation keep the legacy ID rule (`filename-stem-v1`). Crosswalker also recognizes older aliases and recorded hierarchy values on owned [hub notes](/concepts/terminology/#hub-note) (folder indexes). Sources: `derivationOf` in `src/generation/import-set.ts`, `resolveHubTarget` in `src/generation/generation-engine.ts`.
@@ -67,7 +85,10 @@ A set's **identity scheme** (how it keeps identifiers distinct) is fixed at crea
 
 ## Known limits
 
-- **Swapped filenames are not detected.** If two notes in the same set have exchanged file names, a **Replace existing** refresh writes each control's identifier and generated content into the other's note while keeping the existing properties and prose, and reports success. Do not rename one control's note to another control's file name; **Skip existing (safe)** writes nothing in this case (`resolveWriteTarget` in `src/generation/generation-engine.ts`).
+- **The publisher renumbers a control.** Suppose the control ID determines the CURIE and the title determines the file name. If `AC-1` becomes `AC-01` but the title stays the same, the new CURIE conflicts with the old one. Move the old note aside, refresh, then check the requirement and copy your assessment across by hand (`declaredFactsLocalPart` and `resolveWriteTarget` in `src/generation/generation-engine.ts`).
+- **The layout shifts.** Suppose `One.md` needs to move to `Two.md`, and `Two.md` to an unused `Three.md`. The first refresh can refuse the first move but complete the second. Once `Two.md` is free, refresh again (`tests/refresh-identity-before-path.test.ts`).
+- **The source swaps titles.** If titles determine file names and the controls exchange titles, neither destination becomes free. Retrying alone will not help. Rename `One.md` to a temporary name, `Two.md` to `One.md`, then the temporary file to `Two.md`. Check each CURIE against the new title and refresh (`tests/refresh-identity-before-path.test.ts`).
+- **A shared-value index is missing.** A [facet note](/concepts/terminology/#facet-note) groups controls that share a property value. Suppose the source drops a control and you rename its note to the path of a missing facet note in the same set. A refresh can still write the index into that control's note. Move the control note out of the way first (`resolveHubTarget` and `applyEnrichment` in `src/generation/generation-engine.ts`).
 - A mapping table added **after planning** can escape the final ownership check. The write-time index scans Markdown notes, not table rows (`src/generation/identity-index.ts`). Avoid concurrent imports into the same vault.
 - Planning holds the prepared rows in memory even for streamed input (`candidateSourceRows` in `src/generation/generation-engine.ts`).
 

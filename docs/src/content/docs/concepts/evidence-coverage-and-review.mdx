@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-12 — verified against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`.
+**Status last verified:** 2026-12-12 against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Read the report before counting links
 
@@ -59,14 +59,43 @@ A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily
 | Extent | `coverage` is `full` or `partial`. Neither `none` nor `n/a` counts. |
 | Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. |
 | Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Links with no review baseline**. |
+| Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address still counts without a lookup. |
 
-With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. It then moves to **Partially covered**. If the result differs, inspect **Links that did not count**. Also check the note itself: an omitted status or coverage can prevent a link from counting without producing an exclusion row (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
+With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. Also check the note itself: an omitted status or coverage can prevent a link from counting without producing an exclusion row (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
+
+## Check the evidence document
+
+You can save the link before adding the policy. The editor warns that the link will not count yet. The link note records what Crosswalker found **when you saved it**. For example:
+
+> **Evidence document not found**
+>
+> No file was found at `Evidence/MFA-Policy.md` when this link was saved. The coverage report will not count this link until that document is in the vault. Add the document, or point this link at where it is now.
+
+If the editor cannot tell whether the file exists, the note says **Evidence document not confirmed** instead. Run the report again after adding the file. The report checks the document afresh for links that pass the other checks. It can find a PDF or spreadsheet as well as a Markdown note.
+
+| What the report finds | What you see under **Links that did not count** |
+| --- | --- |
+| File present | The link counts. There is no exclusion row for it. |
+| File not found | `evidence-missing`: The evidence document this link points at is not in the vault. It may have been deleted, moved or renamed. Restore the document, or edit this link to point at where it is now. |
+| Could not confirm the file | `evidence-unchecked`: Crosswalker could not confirm that the evidence document exists, so this link was not counted. Wait for the vault to finish loading, then run the report again. |
+
+Both exclusions show the path the link named, for example **Expected:** `Evidence/MFA-Policy.md`. Another qualifying link can still cover the control. If some checks are inconclusive, look at the top of the report before treating a gap as real. For example, with one unconfirmed link:
+
+> **Some evidence could not be checked**
+>
+> Crosswalker could not confirm that the evidence document for 1 link exists, so that link was not counted. The totals below may understate your coverage. Wait for the vault to finish loading, then run the report again. See `[[#Links that did not count]]`.
+
+If Crosswalker tries to check vault files but **every lookup is inconclusive**, the command stops before replacing the report. This is different from finding that every file is missing, which produces a report with gaps.
+
+> Could not write the report: Crosswalker could not confirm that any evidence document exists, so nothing was written and the previous report was kept. Wait for the vault to finish loading, then run the report again.
+
+Sources: `checkEvidenceDocuments` in `src/tier2/evidence-coverage.ts`, `buildEvidenceLink` in `src/views/evidence-link.ts`, `renderEvidenceReport` in `src/views/evidence-report.ts` and `writeEvidenceReport` in `src/views/evidence-report-command.ts`.
 
 ## When a framework changes
 
 A [review baseline](/agent-context/v0-1-schema-spec/#junction-note-fields) records what the reviewer approved. When possible, the link command saves the control's identity and content fingerprint in `reviewed_against.curie` and `reviewed_against.review_cid`. Saving without changing **Status** does not renew an approval.
 
-On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's identity and normalized source data, ignoring differences such as extra whitespace. If AC-2 keeps its ID, the link recorded a review baseline, and the fingerprints differ, the link stays in the vault but stops counting. A link with no baseline keeps counting and appears under **Links with no review baseline**. Look for `subject-changed`; expiry or a stale review can take precedence (source: `src/generation/hash.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/schema.sql`).
+On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's identity and normalized source data, ignoring differences such as extra whitespace. If AC-2 keeps its ID, the link recorded a review baseline, and the fingerprints differ, the link stays in the vault but stops counting. A link with no baseline still counts and appears under **Links with no review baseline** if it passes the other checks. Look for `subject-changed`; expiry or a stale review can take precedence (source: `src/generation/hash.ts`, `src/views/evidence-link-modal.ts`, `src/tier2/schema.sql`).
 
 - **Wording or scope changed:** review the policy against the new requirement and explicitly approve again if appropriate. Check dates separately.
 - **Housekeeping only:** if the change is immaterial, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline**. This updates fingerprints, not status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`).
@@ -78,11 +107,11 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 
 The command refreshes the [query index](/concepts/terminology/#tiers) first. The refresh fails if Obsidian has not finished indexing every note, or if any Crosswalker note cannot be read into the index. **Could not refresh the coverage data** means no new report was written. If the message shows an error count, a note needs fixing; otherwise wait for indexing to finish. Then try again. An older report may still be open.
 
-After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
+After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each successful run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
 
 ## What this does not tell you
 
-- **Does the document exist and suffice?** The link window warns but allows a missing path. Coverage does not verify the document, its contents or its applicability to your audit period (source: `src/views/evidence-link-modal.ts`, `src/tier2/evidence-coverage.ts`).
+- **Does the document suffice?** The report checks that the vault file exists, not what it says or whether it applies to your audit period. Crosswalker cannot confirm that a web page exists or is unchanged (source: `src/tier2/evidence-documents.ts`, `src/tier2/evidence-coverage.ts`).
 - **Did the meaning change elsewhere?** A revised definition outside AC-2's source data can change the obligation without changing its fingerprint (source: `src/generation/hash.ts`).
 - **Were the mappings approved?** General mapping queries and successor lookups do not filter for approved mappings. Check their review status separately (source: `src/tier2/queries.ts`, `src/tier2/evidence-coverage.ts`).
 - **Which reviewer prevails?** The link editor does not arbitrate conflicting simultaneous decisions. Reconcile the saved note before reporting (source: `src/views/evidence-link-modal.ts`).
