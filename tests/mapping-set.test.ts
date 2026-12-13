@@ -326,7 +326,7 @@ describe.each(['notes', 'table'] as const)('%s mapping review on refresh', (mapp
 		expect(after).toMatchObject({ custom: 'local', other_notes: 'Also keep.' });
 		expect(after.reviewer).toBeUndefined();
 		expect(after.review_date).toBeUndefined();
-		expect(after.review_notes).toBe(`Keep this.\nEarlier decision: approved by Reviewer on 2026-10-04 when the relationship was is_equivalent_to. Reset on ${runDate.toLocaleDateString()} because the relationship changed to ${relationship}.`);
+		expect(after.review_notes).toBe(`Keep this.\nEarlier decision: approved by Reviewer on 2026-10-04 when the relationship was is_equivalent_to. Reset on 2026-11-02 because the relationship changed to ${relationship}.`);
 		expect(refreshed.summary.join(' ')).toContain('Reset 1 review because the relationship changed: demo-a:X-1 to demo-b:Y-1.');
 		expect(refreshed.summary[0]).toContain(mappingForm === 'table' ? 'Review a mapping table' : 'Review the affected mapping notes');
 		if (mappingForm === 'table') expect(refreshed).toMatchObject({ rowsDropped: 0, reviewsDropped: 0, reviewCarried: 0 });

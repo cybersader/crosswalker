@@ -38,7 +38,7 @@ export function resetReviewNotes(previous: ReviewedRelationship, next: Relations
 	const by = reviewer ? ` by ${reviewer}` : '';
 	const date = annotation(previous.review_date);
 	const on = date ? ` on ${date}` : '';
-	const today = new Date(runStartedAt).toLocaleDateString();
+	const today = localCalendarDate(runStartedAt);
 	const sentence = `Earlier decision: ${previous.review_status}${by}${on} when the relationship was ${relationship(previous)}. `
 		+ `Reset on ${today} because the relationship changed to ${relationship(next)}.`;
 	if (Array.isArray(previous.review_notes)) {
@@ -64,4 +64,11 @@ export function reviewResetSummary(summary: MappingReviewResets | undefined, for
 	const more = summary.count > summary.examples.length ? ` and ${summary.count - summary.examples.length} more` : '';
 	const action = form === 'table' ? 'Run “Review a mapping table” to review the changes.' : 'Review the affected mapping notes again.';
 	return [`Reset ${plural(summary.count, 'review')} because the relationship changed: ${summary.examples.join(', ')}${more}. ${action}`];
+}
+
+/** Local calendar date as YYYY-MM-DD, the form review dates already use. Not locale formatted, so notes read the same on every machine. */
+export function localCalendarDate(time: number): string {
+	const d = new Date(time);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
