@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: a changed mapping needs a fresh review (2026-12-13)
+
+- If an approved mapping changes from equivalent to overlapping, a [refresh](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) now marks it proposed and records the earlier decision in your review notes. The results count these resets and name examples. This also applies when the source negates the relationship. Previously, notes kept the old approval and tables lost the review.
+
+### Fixed: mapping table refresh keeps custom fields and reports removed reviews (2026-12-13)
+
+- [Refreshing a mapping table](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) keeps custom values on matched rows. Source columns that are not part of the mapping format are not imported. The results also warn when removed rows had review decisions.
+
 ### Added: the evidence report shows which controls rely only on web links (2026-12-13)
 
 - The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now shows when a control relies only on web evidence, whether coverage is full or partial. For example: “1 control with coverage relies only on web links. Crosswalker cannot check whether a web page still exists or has changed.” **Controls covered only by web links** links to the evidence notes and shows only site names, not full addresses. Coverage totals and percentages are unchanged.

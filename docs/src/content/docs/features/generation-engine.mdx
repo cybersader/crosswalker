@@ -67,7 +67,7 @@ Under **If files exist**, **Skip existing (safe)** keeps existing control conten
 | Part of the note | What happens on replacement |
 | --- | --- |
 | [Managed properties](/concepts/terminology/#managed-user-preserve) | The recipe updates its fields, including `curie` and `_crosswalker`. A declared managed field that no longer yields a value loses its old value. |
-| Your properties | Fields outside the recipe's control, including those it marks `user_preserve`, keep their values. For example, add `assessment_owner` if the recipe does not manage it. |
+| Your properties | Fields outside the recipe's control, including those it marks `user_preserve`, keep their values, except that [a changed mapping relationship resets its review](/concepts/mapping-sets-and-storage/#what-survives-a-refresh). For example, add `assessment_owner` if the recipe does not manage it. |
 | `tags` and `aliases` | When the recipe supplies a list, its values come first, followed by existing extras without duplicates. An old tag may therefore remain. |
 | Note body | Crosswalker rebuilds marked regions for generated text, including [nested sections](/features/import-wizard/#put-child-records-inside-a-control-note), and managed child lists. Text outside the regions survives. |
 
