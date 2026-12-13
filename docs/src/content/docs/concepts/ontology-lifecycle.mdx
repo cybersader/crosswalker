@@ -1,20 +1,18 @@
 ---
 title: Ontology lifecycle
-description: Six recurring Crosswalker capabilities — Acquire, Shape, Connect, Understand, Share, and Maintain — and the artifacts that cooperate across them.
+description: Follow a framework from source file to connected notes, coverage reports, shared packages and later review.
 tags: [architecture, import, data-model, data-model-evolution]
 sidebar:
   order: 10
 ---
 
-:::tip[In one sentence]
-Crosswalker is a **structural [reification](/crosswalker/concepts/terminology/#reification) and ontology lifecycle management engine**. *Reification* (plain: turning implied structure into first-class things): everything latent in a source export — its hierarchy, its cross-mapping columns, its tags, its descriptive fields — becomes concept notes, [junction notes](/crosswalker/concepts/terminology/#core-terms), and typed edges in the vault. The import wizard is where a team decides, column by column, what becomes real. *Lifecycle management* (plain: keeping those things useful after import): the six capabilities below keep them connected, queryable, portable, and re-importable as sources and local needs change.
-:::
+An [ontology](/concepts/terminology/#core-terms) is a structured set of concepts, such as a framework and its controls. Its lifecycle includes both the first import and the work that follows. A new assessment might send you back to a mapping. A new release might change which evidence you trust.
+
+**Status last verified:** 2026-12-12, against `src/main.ts`, `tools/parity/capabilities.ts`, `src/mappings/mapping-set.ts`, `src/tier2/evidence-coverage.ts` and the [run history and package implementation](/features/run-history-and-packages/).
 
 ## Six recurring capabilities
 
-Crosswalker supports **ontology lifecycle management** through six recurring capabilities: **Acquire, Shape, Connect, Understand, Share, and Maintain**. They are not a one-way pipeline or six artifact classes. A team can revisit any capability whenever sources, questions, mappings, release needs, or upstream versions change.
-
-The lifecycle operates through linked artifacts with distinct [roles and authority](/crosswalker/concepts/artifact-roles-and-authority/): governing [Schema Contracts](/crosswalker/concepts/terminology/#schema-contract), extensional [Knowledge Sets](/crosswalker/concepts/terminology/#knowledge-set), and intensional [Recipes](/crosswalker/concepts/terminology/#recipe). [Execution Records](/crosswalker/concepts/terminology/#execution-record) and [Package Manifests](/crosswalker/concepts/terminology/#package-manifest) remain later, separate administrative envelopes.
+These are ways to work with the same material, not steps you must complete in order. For example, the [import wizard](/features/import-wizard/) handles both choosing a source and shaping its records into notes.
 
 <style>{`
 .ol-cap-map {
@@ -47,7 +45,7 @@ The lifecycle operates through linked artifacts with distinct [roles and authori
 .ol-cap-card:hover { border-color: var(--sl-color-text-accent); }
 .ol-cap-card strong { color: var(--sl-color-text); font-size: .88rem; }
 .ol-cap-card small { color: var(--sl-color-gray-2); font-size: .7rem; line-height: 1.35; }
-.ol-cap-n { color: var(--ol-c); font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; }
+.ol-cap-n { color: var(--sl-color-text); font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; }
 .ol-acquire { --ol-c: #60a5fa; --ol-bg: rgba(96,165,250,.13); }
 .ol-shape { --ol-c: #e0a458; --ol-bg: rgba(224,164,88,.13); }
 .ol-connect { --ol-c: #34d399; --ol-bg: rgba(52,211,153,.13); }
@@ -68,166 +66,79 @@ The lifecycle operates through linked artifacts with distinct [roles and authori
 .ol-cap-loop::after { content: ''; height: 1px; flex: 1; background: var(--sl-color-hairline); }
 `}</style>
 
-<div class="not-content ol-cap-map" role="img" aria-label="Six recurring ontology lifecycle capabilities: Acquire, Shape, Connect, Understand, Share, and Maintain. Each capability can lead back to any earlier capability as sources and knowledge change.">
+<div class="not-content ol-cap-map" role="navigation" aria-label="Lifecycle capabilities">
   <div class="ol-cap-row">
     <a class="ol-cap-card ol-acquire" href="#acquire"><span class="ol-cap-n">Capability 1</span><strong>Acquire</strong><small>Obtain and identify structured source material.</small></a>
-    <a class="ol-cap-card ol-shape" href="#shape"><span class="ol-cap-n">Capability 2</span><strong>Shape</strong><small>Decode, normalize, and re-embody records in vault primitives.</small></a>
-    <a class="ol-cap-card ol-connect" href="#connect"><span class="ol-cap-n">Capability 3</span><strong>Connect</strong><small>Assert mappings, hierarchy, evidence, and other typed relations.</small></a>
-    <a class="ol-cap-card ol-understand" href="#understand"><span class="ol-cap-n">Capability 4</span><strong>Understand</strong><small>Query, compare, navigate, and present useful views.</small></a>
-    <a class="ol-cap-card ol-share" href="#share"><span class="ol-cap-n">Capability 5</span><strong>Share</strong><small>Export, publish, report, and distribute governed selections.</small></a>
-    <a class="ol-cap-card ol-maintain" href="#maintain"><span class="ol-cap-n">Capability 6</span><strong>Maintain</strong><small>Detect change, preserve authority, migrate, and revalidate.</small></a>
+    <a class="ol-cap-card ol-shape" href="#shape"><span class="ol-cap-n">Capability 2</span><strong>Shape</strong><small>Choose how records become notes and links.</small></a>
+    <a class="ol-cap-card ol-connect" href="#connect"><span class="ol-cap-n">Capability 3</span><strong>Connect</strong><small>Record relationships and link evidence.</small></a>
+    <a class="ol-cap-card ol-understand" href="#understand"><span class="ol-cap-n">Capability 4</span><strong>Understand</strong><small>Explore connections and check coverage.</small></a>
+    <a class="ol-cap-card ol-share" href="#share"><span class="ol-cap-n">Capability 5</span><strong>Share</strong><small>Export a recipe or package selected files.</small></a>
+    <a class="ol-cap-card ol-maintain" href="#maintain"><span class="ol-cap-n">Capability 6</span><strong>Maintain</strong><small>Refresh a set and review changed controls.</small></a>
   </div>
-  <div class="ol-cap-loop">recurring lifecycle · revisit any capability</div>
+  <div class="ol-cap-loop">Revisit any capability when the source or question changes</div>
 </div>
 
-| Capability | Core question | Current state |
-|---|---|---|
-| [Acquire](#acquire) | What source material are we bringing under management? | **Largely implemented for local acquisition**; CSV is strongest, with XLSX and JSON support shipped and JSONL still open. |
-| [Shape](#shape) | How should source structure be embodied as canonical Markdown? | **Largely implemented** through the wizard, ImportRecipe grammar, `render()`, enrichment, validation, and generation. |
-| [Connect](#connect) | What semantic relationships should be asserted? | **Partial**; hierarchy, generated links, crosswalk-edge records, and evidence-link foundations exist, while full authoring workflows remain incomplete. |
-| [Understand](#understand) | What questions and navigational views should the knowledge answer? | **Partial**; Bases live views, custom pivot, Tier 2 queries, and generated navigation exist, with broader view/report coverage still developing. |
-| [Share](#share) | What should leave the vault, in what representation, with what portability? | **In progress**; first exporter and portable ImportRecipe fidelity slices are implemented, while packaging and full recipe-library UX remain open. |
-| [Maintain](#maintain) | How do authority, mappings, and local work survive change? | **Planned**; research and primitives exist, but end-to-end update, diff, migration, and revalidation workflows are not yet shipped. |
+**Available in the current source** (not necessarily the latest [downloadable release](/getting-started/installation/)): import and refresh, mapping and evidence review, queries, recipe sharing, run history and package verification. **Planned:** [structural comparison and migration planning](/reference/roadmap/#evolution-the-meta-system). See the [milestone hub](/reference/roadmap/milestones/) for delivery status and [UI and command-line coverage](/reference/ui-cli-parity/) for where to do each task.
 
 ## Acquire
 
-**What:** obtain structured source material and establish enough identity, version, and provenance to work with it safely.
+**What source are we using?** Obtain the [publisher's file](/reference/framework-data-sources/) and note its release and license. In the [import wizard](/features/import-wizard/), select the file and, for a workbook, the sheet and header row. A [recognized recipe](/features/config-system/#recognized-recipes) helps interpret the columns. It does not establish who published the file or whether it is current.
 
-**Current:** local file acquisition through the [import wizard](/crosswalker/features/import-wizard/) is established for CSV, XLSX, and JSON, with CSV as the strongest path. Acquisition is broader than selecting bytes: it should eventually identify the upstream publisher, source version, hash, license, and expected compatibility.
-
-| Concern | Today | Direction |
-|---|---|---|
-| Local files | CSV, XLSX sheet/header selection, and JSON record/iterator selection | Add JSONL and continue hardening large-source readers |
-| Source recognition | Headers, fingerprints, bundled-recipe matching | Publisher/version-aware recognition and source verification |
-| Remote/community inputs | Manual download or local handoff | URL acquisition and curated registries without weakening provenance |
-| Authority | Source reference and hashes captured during import | Explicit upstream authority distinct from local Tier 1 authority |
-
-Acquired files are **upstream inputs**, not automatically Knowledge Sets or Packages. A file becomes a governed package member only when a future [Package Manifest](/crosswalker/concepts/terminology/#package-manifest) deliberately resolves it.
-
----
+Keep the source if you need to reproduce the import. A [run record](/features/run-history-and-packages/) identifies inputs by fingerprint rather than storing a copy of the workbook.
 
 <span id="import"></span>
 ## Shape
 
-The retained `#import` anchor points here because import is now understood as the central write-side part of **Shape**, not the whole lifecycle.
+**What should become a note?** For a spreadsheet with a family column and a control ID, you might want a folder for each family, a note for each control and links to a family note. Turning an implied grouping into an addressable thing is [reification](/concepts/terminology/#reification). You choose how much structure to create.
 
-**What:** decode source shape, normalize values, and re-embody concepts and assertions in Obsidian-native primitives.
-
-```text
-structured source + ImportRecipe
-        ↓ decode / normalize / map / render
-canonical Tier 1 representation of Knowledge Sets
-```
-
-| Piece | Role |
-|---|---|
-| [Tier 1 Schema Contract](/crosswalker/agent-context/v0-1-schema-spec/) | Governs valid Tier 1 record representations. |
-| [ImportRecipe](/crosswalker/concepts/terminology/#import-recipe) | Intensional Recipe subtype governing deterministic source-to-Tier-1 behavior. |
-| Import wizard / headless harness | Two interfaces over the same Recipe-driven generation path. |
-| [`render()`](/crosswalker/concepts/terminology/#render) | Pure coupling point from Recipe + concept identity to address and content regions. |
-| Tier 1 | Canonical Crosswalker-managed representation/authority tier for local Knowledge Sets. |
-
-Shape includes parsing, bounded transforms, hierarchy recovery, target-primitive selection, body/frontmatter emission, enrichment, pre-write validation, and re-import-safe merge behavior. The current implementation is largely complete for the v0.1 recipe grammar; format breadth and durable user Recipe storage remain active work.
-
----
+The [import recipe](/concepts/terminology/#import-recipe) describes the layout and which fields become properties or body text. Preview the result and [save a reusable recipe](/features/config-system/#save-a-recipe). The wizard and [command-line importer](/concepts/producing-vaults-outside-obsidian/) use the same generation code. The [schema](/agent-context/v0-1-schema-spec/) governs the resulting records, regardless of who wrote them.
 
 <span id="enrich"></span>
 ## Connect
 
-The retained `#enrich` anchor points here because enrichment is one way of **connecting** knowledge, alongside hierarchy, crosswalks, evidence, and other typed relations.
+**What does each relationship say?** Keep the source layout, the publisher's claims and your assessment separate.
 
-**What:** create or import semantic assertions among concepts, evidence, systems, observations, and other entities.
-
-| Relationship level | Precise artifact term | Example |
-|---|---|---|
-| Governed collection | [MappingSet](/crosswalker/concepts/terminology/#mapping-set) | A released NIST-to-ISO mapping collection with identity, version, provenance, and license |
-| Member assertion | [MappingAssertion](/crosswalker/concepts/terminology/#mapping-assertion) | `nist:AC-2` `subset-of` `iso:A.5.16` with confidence and justification |
-| Source-to-vault editing | [ImportMapping](/crosswalker/concepts/terminology/#import-mapping) | Workbench state mapping source fields into Recipe-owned layout/frontmatter/body regions |
-| Evidence relation | Junction/evidence assertion | A policy note implements a control with status, review date, and evidence metadata |
-
-A MappingSet is an extensional [Knowledge Set](/crosswalker/concepts/terminology/#knowledge-set); an ImportRecipe is intensional policy. Keeping them separate prevents crosswalk content from being mistaken for instructions about how to generate it.
-
-**Current:** generated hierarchy and navigation links, crosswalk-edge records, STRM/SSSOM semantics, and junction-note foundations exist. Authoring, review, MappingSet identity/membership, and full evidence workflows remain partial.
-
----
+| Record or instruction | Example |
+| --- | --- |
+| [Import mapping](/concepts/terminology/#import-mapping) | Use the family column to group controls. This is an instruction, not a crosswalk. |
+| [Mapping set](/concepts/terminology/#mapping-set) | A published crosswalk between CSF and SP 800-53. Its [release record](/concepts/mapping-sets-and-storage/) identifies the collection and any declared version. |
+| [Mapping assertion](/concepts/terminology/#mapping-assertion) | One claim from that set: `GV.OC-01` overlaps `PM-11`. The [direction and relationship](/concepts/relationship-semantics/) matter. |
+| [Evidence link](/concepts/terminology/#evidence-link) | A review report supports `AC-2`. Your team records its review status and how much of the control it covers. |
 
 ## Understand
 
-**What:** project canonical knowledge for a question, then present the answer in a useful shape.
+**What can we conclude?** Use [Explore framework connections](/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets) to inspect recorded claims between sets. Use the [coverage report](/concepts/evidence-coverage-and-review/) to find controls that lack qualifying evidence. These answer different questions: a mapped control can have no evidence at all.
 
-| Mechanism | Result | Authority/freshness |
-|---|---|---|
-| Obsidian Bases | [Live view](/crosswalker/concepts/terminology/#live-view) over current Tier 1 properties | Re-evaluated from current vault data; not a materialized result |
-| Tier 2 SQL helpers | Qualified **Tier 1 → Tier 2 projection** used for joins and traversal | Derived and deletable; rebuildable from Tier 1 |
-| Custom views / query processors | Interactive rendition | Derived from current data; renderer-dependent |
-| [Materialized snapshot](/crosswalker/concepts/terminology/#materialized-snapshot) | Persisted point-in-time query result | Reproducible but potentially stale; useful for publish/audit/comparison |
-
-Crosswalker uses **projection** only with a qualifier: field projection, read/view projection, Tier 1 → Tier 2 projection, or editable UI projection. The wider product action is understanding structured knowledge, not turning every output into a new authoritative artifact.
-
-**Current:** Bases live views, the custom pivot surface, Tier 2 query helpers, and generated hubs/navigation are available or partially available. Multi-shape reporting, richer traversal UI, and snapshot workflows remain incomplete.
-
----
+An Obsidian Bases [live view](/concepts/terminology/#live-view) reads current note properties. A [snapshot](/concepts/terminology/#materialized-snapshot) saves a result at a point in time. The [query index](/concepts/system-architecture/) helps answer questions across records and can be rebuilt from the vault. It does not replace the underlying notes and tables.
 
 ## Share
 
-**What:** export, publish, report, or distribute selected knowledge and reusable policy without collapsing content, instructions, and packaging into one object.
+**What does the recipient need?** To repeat your layout on another source, [export a recipe](/features/config-system/#browse-use-or-share-recipes) from the library and import its JSON file in the other vault. The recipient supplies the data. To send a specific result instead, [create a package or audit snapshot](/features/run-history-and-packages/#create-a-package-or-audit-snapshot) from selected folders and run receipts. Check the selection for licensed or confidential material before sharing.
 
-| Shared thing | Semantic role | Possible representation/carrier |
-|---|---|---|
-| Ontology or MappingSet | Extensional Knowledge Set | Tier 1 Markdown, STRM/OLIR TSV, SSSOM TSV, OSCAL JSON |
-| ImportRecipe | Intensional Recipe specification | Canonical JSON |
-| Live view definition | Recipe/query policy or binding | `.base` file or query declaration |
-| Point-in-time report | Materialized snapshot | Markdown, JSON, PDF, or another export format |
-| Resolved release | Future Package described by a Package Manifest | Zip, directory, or git repository as the physical carrier |
-
-A **[Package](/crosswalker/concepts/terminology/#package)** has semantic resolution, integrity, dependency, license, and installation meaning. A zip, folder, or repository is only a **[carrier](/crosswalker/concepts/terminology/#carrier)** unless a manifest gives the collection package semantics.
-
-**Current:** Share is in progress. Exporters and canonical ImportRecipe fidelity have landed in v0.1.7; durable Recipe library UX, broader round-trip proofs, package semantics, and signed distribution remain later work.
-
----
+The ZIP contains a [package manifest](/concepts/terminology/#package-manifest), an inventory of files and their fingerprints. The recipient can verify the files against the manifest and check an optional signature. A valid signature does not prove the assessment is correct.
 
 ## Maintain
 
-**What:** preserve usable authority as upstream sources, local knowledge, mappings, schemas, and Recipes change.
+**What needs another decision?** [Run again](/features/config-system/#run-again) checks the source against the previous file fingerprint when available. Choose the [import set](/concepts/import-ownership-and-refresh/) to refresh, or keep a separate release by importing a new set in a different folder.
 
-| Maintenance concern | What must remain distinct |
-|---|---|
-| Upstream change | Publisher authority and source versions |
-| Local regeneration | Canonical Tier 1 managed authority plus `managed` / `user_preserve` ownership |
-| Mapping review | MappingSet identity, assertion membership, provenance, and publication state |
-| Recipe evolution | Recipe specification version, compatibility, ancestry, and bindings |
-| Runtime history | Future Execution Record rather than mutable Recipe fields |
-| Distribution update | Future Package Manifest rather than assumptions based on a carrier filename |
-
-Maintain includes diffing, stale-link detection, migration, revalidation, re-import, conflict handling, and release continuity. Research exists for [ontology evolution](/crosswalker/concepts/ontology-evolution/), diff primitives, and consistency, but the integrated capability remains planned.
-
-Maintain can send work back anywhere: changed source material returns to Acquire; changed structure to Shape; invalidated mappings to Connect; changed questions to Understand; and a new release to Share.
-
----
+- If a control’s current fingerprint differs from the one recorded at approval, the [evidence link stops counting](/concepts/evidence-coverage-and-review/#when-a-framework-changes). Review the change. Without a comparable baseline, an otherwise qualifying link still counts.
+- If a control splits, use [release lineage](/concepts/change-and-migration/) to find the successors and review each separately. Approval does not transfer.
+- If a mapping file declares a conflicting release, the [SSSOM importer refuses the refresh](/concepts/mapping-sets-and-storage/#what-survives-a-refresh). Import the new mapping release separately.
 
 ## Linked artifacts cooperate across the lifecycle
 
-No single config governs the whole lifecycle. Different artifacts cooperate through explicit relations while retaining separate authority.
+An [artifact's role](/concepts/artifact-roles-and-authority/) tells you which question it can answer. For a workbook you imported last week:
 
-| Relationship | Meaning | Lifecycle examples |
-|---|---|---|
-| Schema Contract **governs** representation | Defines what validates | Tier 1 Schema governs Tier 1 records; Recipe Schema governs ImportRecipe |
-| Recipe **describes** intended behavior | States what should be done | ImportRecipe drives Shape; query policy drives an Understand view |
-| Recipe binding **selects** concrete inputs/parameters | Makes reusable policy applicable | Source identity + chosen Recipe + parameters |
-| Execution **applies** a bound Recipe | Performs work | Import run, query run, export run |
-| Execution Record **records** outcome | Future separate receipt | Verified inputs, warnings, outputs, validation results |
-| Tier 1 **represents** Knowledge Sets canonically | Holds authoritative local managed knowledge | Concepts, MappingAssertions, and evidence assertions |
-| Qualified projection **derives** a rendition | Selects or reshapes authority for a purpose | Tier 1 → Tier 2, live view, materialized snapshot |
-| Package Manifest **resolves** a release | Future distribution envelope | Selected Knowledge Sets, Recipes, dependencies, hashes, licenses |
-
-This separation keeps the [schema-as-primitive architecture](/crosswalker/concepts/etl-and-import/) intact: Schema Contracts govern, Knowledge Sets assert, Recipes intend, executions happen, records report, and packages distribute.
+| Question | Where to look |
+| --- | --- |
+| What makes a control note valid? | The [schema contract](/concepts/terminology/#schema-contract). |
+| Which controls or mappings do we have? | The [knowledge set](/concepts/terminology/#knowledge-set), represented by records in the vault. |
+| How should the import work? | The [recipe](/concepts/terminology/#recipe), reusable instructions. |
+| What actually happened last week? | The [execution record](/concepts/terminology/#execution-record), a receipt with inputs, outcome and diagnostics. |
+| Which files did we send? | The [package manifest](/concepts/terminology/#package-manifest), not the ZIP filename or the import receipt. |
 
 ## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — the governing artifact model used by this lifecycle
-- [Terminology](/crosswalker/concepts/terminology/) — Knowledge Set, Recipe, MappingSet, live view, snapshot, package, and carrier definitions
-- [System model](/crosswalker/concepts/system-model/) — picture-first relationship among artifacts, tiers, and runtime components
-- [System architecture](/crosswalker/concepts/system-architecture/) — representation tiers and logical layers
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — Shape capability and schema-as-primitive details
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — Maintain capability research
-- [Roadmap](/crosswalker/reference/roadmap/) — implementation sequence and current delivery status
+- [How the system fits together](/concepts/system-architecture/) and [how import works](/concepts/etl-and-import/)
+- [Who does the work](/concepts/operational-landscape/) and [why releases need review](/concepts/ontology-evolution/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/) and [terminology](/concepts/terminology/)

@@ -373,7 +373,7 @@ What this means concretely:
 - "Pivot" is one of seven [Layer A query primitives](/crosswalker/concepts/query-primitives/) — the *operation* of projecting graph data into a 2D crosstab. Naming the view after the operation puts it on the same vocabulary axis as future siblings (`crosswalkerGraph`, `crosswalkerHierarchy`, etc.).
 - "Pivot" is one of six [Layer B view shapes](/crosswalker/concepts/view-shapes/) — the *visual presentation* of the pivot operation's output.
 - "Coverage Matrix" sits at Layer C (recipes) — the marketplace instance composing pivot + compliance-flavored axes (control × framework × evidence-count). User-facing surfaces still say "Coverage Matrix"; internal vocabulary stays general per [`feedback_general_ontology_positioning.md` memory](https://github.com/cybersader/crosswalker/blob/main/.claude/CLAUDE.md).
-- See [`concepts/ontology-web-querying`](/crosswalker/concepts/ontology-web-querying/) for the broader positioning rationale.
+- See [`concepts/ontology-web-querying`](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) for the broader positioning rationale.
 
 **Action**: rename in `src/main.ts` `registerBasesView` call from `crosswalkerCoverageMatrix` → `crosswalker-pivot` (kebab-case for the registered ID). Update [v0.1.6 milestone](/crosswalker/reference/roadmap/milestones/v0-1-6-bases-query-layer/) — already done in 2026-05-08 commit.
 
@@ -422,7 +422,7 @@ What this means concretely:
 **Option Three new concept pages** (recommended — already created as part of this work)
 - [`concepts/query-primitives.mdx`](/crosswalker/concepts/query-primitives/) — Layer A (filter / project / traversal / closure / anti-join / pivot / aggregate)
 - [`concepts/view-shapes.mdx`](/crosswalker/concepts/view-shapes/) — Layer B (table / list / pivot / graph / hierarchy / timeline)
-- [`concepts/ontology-web-querying.mdx`](/crosswalker/concepts/ontology-web-querying/) — positioning page (general engine + GRC launch market)
+- [`concepts/ontology-web-querying.mdx`](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) — positioning page (general engine + GRC launch market)
 - Each is a durable orthogonal vocabulary; each findable by URL; cross-linked from existing pages
 
 **Option Merge into existing** (`metadata-ecosystem.mdx` + `system-architecture.mdx`)
@@ -1074,7 +1074,7 @@ This section was originally "Open implementation questions for v0.1.6 (after syn
 **Concept pillars**:
 - [Query primitives](/crosswalker/concepts/query-primitives/) — Layer A vocabulary (filter / project / traversal / closure / anti-join / pivot / aggregate)
 - [View shapes](/crosswalker/concepts/view-shapes/) — Layer B forms (table / list / pivot / graph / hierarchy / timeline)
-- [Ontology-web querying](/crosswalker/concepts/ontology-web-querying/) — positioning page; Crosswalker as general engine, GRC as launch market
+- [Ontology-web querying](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) — positioning page; Crosswalker as general engine, GRC as launch market
 - [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Bases capabilities + limits
 - [System architecture Layer 4 (Query)](/crosswalker/concepts/system-architecture/#layer-4--query-t1--t2--user)
 - [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/)

@@ -1,175 +1,83 @@
 ---
 title: What makes Crosswalker unique
-description: The core differentiators and novel contributions — why this isn't just another importer, and what the short vs long term vision looks like.
-tags: [architecture, vision]
+description: Keep framework notes, mappings and evidence in files you own. See how reusable imports, explicit refresh and verifiable packages fit together.
+tags: [architecture, vision, ontology-web, import, crosswalks]
 sidebar:
   order: 5
 volatility: evolving
 ---
 
-Crosswalker helps GRC teams bring frameworks into Obsidian, shape them into useful notes, connect controls and evidence, and understand coverage in plain Markdown. Its longer-term [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) direction extends that foundation into version comparison, migration support, and shared community work.
+Crosswalker puts [frameworks](/concepts/terminology/#core-terms), the connections between them and your own assessments in the same Obsidian vault. You can open a control, follow a mapping to another framework and check which document your team approved as evidence. **Those are separate records.** A publisher can change a control without deciding whether your evidence still supports it.
 
-> **Current versus roadmap:** guided import, flexible note shapes, connected output, and vault-native queries are the active product. Comprehensive sharing of reusable import rules and long-term framework update workflows remain roadmap direction.
+**Status last verified:** 2026-12-12, against `spec/tier1.schema.json`, `src/import/recipe-registry.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts` and the implementation references linked below. This describes the current source tree, not necessarily the latest [downloadable release](/getting-started/installation/).
 
-This page captures what's genuinely novel, what exists now, what remains directional, and why the underlying design choices matter.
+<span id="1-files-not-databases"></span>
+## Your files are the source of truth
 
----
+Open an account management note such as `AC-2` in a text editor. The control text and the [frontmatter](/concepts/terminology/#core-terms) (properties at the top of the note) are readable without the plugin. Keep your assessment alongside the control, back up the folder or compare revisions in Git. Crosswalker's [search index](/concepts/system-architecture/) speeds up queries, but you can rebuild it from the vault.
 
-## The core insight
+The [schema contract](/concepts/terminology/#schema-contract) defines what makes a record valid, not which program wrote it. An internal script that writes [valid notes](/agent-context/v0-1-schema-spec/) is as legitimate a producer as the import wizard. Validation alone does not give a note [import ownership](/concepts/import-ownership-and-refresh/): a refresh still needs to know which import owns it.
 
-> An ontology's evolution is not a property of the ontology itself, but of how it's **stewarded by its community**.
+## Choose the layout once and reuse it
 
-MITRE publishes biannual ATT&CK releases with STIX changelogs — automation is possible. CIS publishes infrequently with prose release notes — human intervention required. NIST CSF went from 1.1 to 2.0 with a complete restructure — every crosswalk broke.
+A [recipe](/concepts/terminology/#import-recipe) tells the importer how to turn a source file into notes. For the same spreadsheet, one team might group controls into family folders. Another might keep the notes together and use tags and links to navigate. [Preview the result](/features/import-wizard/), then [save the recipe, share it as JSON or run it again](/features/config-system/). Sharing instructions does not share the source workbook or the history of your vault.
 
-**No existing tool classifies these patterns.** Crosswalker does, using the [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) — a novel specification that maps stewardship patterns to handling strategies borrowed from [Slowly Changing Dimensions](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions) in data warehousing.
+When columns match a [built-in recipe](/reference/framework-data-sources/), the wizard normally offers a shortcut. [Skipping that offer on eligible exact matches](/features/config-system/#recognized-recipes) is opt-in and off by default. You still review the import. See `RECIPE_REGISTRY` in [`src/import/recipe-registry.ts`](https://github.com/cybersader/crosswalker/blob/main/src/import/recipe-registry.ts) for the built-in list.
 
-This is the secret sauce: **the meta-layer that understands how knowledge structures change over time**.
+## Read each connection as a claim
 
----
+- **Framework entry:** `GV.OC-01` is an outcome in NIST CSF 2.0. Its identity tells you what the note is about, even if you move the file.
+- **[Crosswalk](/concepts/terminology/#crosswalk):** the [built-in mapping from NIST OLIR](/concepts/mapping-sets-and-storage/#what-did-i-import) says `GV.OC-01` overlaps `PM-11` in SP 800-53. The mapping identifies its source and release. Overlap does not mean equivalence.
+- **[Evidence link](/concepts/terminology/#evidence-link):** your team can separately record that a control has a particular policy as evidence, with a review status and extent of coverage. A mapping to another control does not approve the policy for that control.
 
-## What's genuinely novel
+Read the [direction of the relationship](/concepts/relationship-semantics/), not just the line in Graph view. For example, “privileged accounts are a subset of all accounts” is not true in reverse. Keep mappings as [notes or a table](/concepts/mapping-sets-and-storage/): notes give you individual graph links, while a table gives you fewer files and a review grid.
 
-Individual pieces of the puzzle exist elsewhere — [OSCAL](/crosswalker/reference/registry/oscal/) for machine-readable controls, [SCF](/crosswalker/reference/registry/scf/)'s [STRM](/crosswalker/reference/registry/strm/) for framework mapping, [MITRE](/crosswalker/reference/registry/mitre/)'s STIX for deprecation chains, [SSSOM](/crosswalker/reference/registry/sssom/) for ontology-mapping metadata. But [no tool combines them](/crosswalker/agent-context/zz-log/2026-04-03-deep-research-synthesis/#research-1-ontology-lifecycle-management--does-anything-solve-this):
+## Choose what to refresh
 
-| Capability | Exists today? | Crosswalker's approach |
-|---|---|---|
-| Classify **how** an ontology evolves | No | [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) — 8 fields, community-contributed profiles |
-| Auto-select migration strategy from that classification | No | Migration strategy matrix — evolution pattern + SCD type → handling |
-| Community registry for reusable framework imports | Partially ([SCF](/crosswalker/reference/registry/scf/)) | **Roadmap:** portable rules and mappings shared through a registry |
-| Detect stale [crosswalks](/crosswalker/concepts/terminology/#core-terms) automatically | No | **Roadmap:** version comparison plus review of affected mappings and evidence |
-| [Crosswalk edge semantics](/crosswalker/concepts/terminology/#matching--alignment-terms) committed as a layered stack ([STRM](/crosswalker/reference/registry/strm/) vocabulary + [SSSOM](/crosswalker/reference/registry/sssom/) envelope) | Partially (SCF uses STRM, no PKM tool combines with SSSOM) | [Set-theoretic predicates with full audit envelope](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish), not SKOS's vague closeMatch semantics |
-| [Evidence-link edge model](/crosswalker/concepts/terminology/#core-terms) distinct from crosswalk edges | No | [Junction notes](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) with 13-field schema, isomorphic to OSCAL `by-component`, Bases-queryable |
-| File-based compliance knowledge graph | No | Obsidian vault as a [property graph](/crosswalker/concepts/file-based-graph-database/) — plain markdown, zero vendor lock-in |
-| **General [ontology-web query engine](/crosswalker/concepts/ontology-web-querying/), GRC as launch market** | No (BioPortal/OLS are platform-locked; GRC tools are domain-locked) | Three-layer architecture ([primitives](/crosswalker/concepts/query-primitives/) / [view shapes](/crosswalker/concepts/view-shapes/) / recipes) — same engine queries compliance frameworks, MITRE ATT&CK, SKOS taxonomies, OBO Foundry biomedical ontologies, NIST OLIR data web — without vendor lock-in. Compliance recipes ship first; the architecture is general-domain |
+An [import set](/concepts/terminology/#import-set) is the collection of notes that an import owns. Choose an existing set to refresh it, or import a new set in a separate folder to keep both releases. A matching filename is not permission to overwrite a note. If `AC-1` and `AC-2` exchange filenames, [refresh refuses the conflicting rows](/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control) rather than attaching your assessment to the wrong control. Other rows can still succeed.
 
----
+## Know what coverage means
 
-## Five core differentiators
+Suppose your only approved evidence for `AC-2` is an account review report. If that vault file is missing, the link does not count. If the control changes and its new fingerprint differs from the one recorded at approval, the link also stops counting. **Without a comparable review baseline, an otherwise qualifying link still counts.** Check the [coverage report's diagnostics](/concepts/evidence-coverage-and-review/) as well as its totals. Even full coverage describes an approved claim, not proof of compliance.
 
-### 1. Files, not databases
+## Check what ran and what you shared
 
-Crosswalker chooses **files and folders** over proprietary databases. This isn't a limitation — it's a [deliberate architectural decision](/crosswalker/agent-context/zz-log/2026-04-03-why-obsidian-why-files/):
+An [execution record](/concepts/terminology/#execution-record) is a receipt for a run. Use **Browse run history** to check which input was used and whether the import finished. The receipt records fingerprints, not a backup of the input or a signed history.
 
-- **Version control**: `git diff` between framework versions, not custom export tooling
-- **Data ownership**: you own the bytes, air-gapped environments work
-- **Tool-agnostic**: the query layer is [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) (we [explicitly committed against Dataview](/crosswalker/reference/roadmap/) as it's deprecated), but plain-text frontmatter means any tool can read the data — no lock-in
-- **CI/CD friendly**: read files directly in pipelines
+To send a review package, select the notes and receipts to include. The [package manifest](/concepts/terminology/#package-manifest) lists the files and their fingerprints. The recipient can [verify file integrity, check an optional signature and decide whether to trust the signing key](/features/run-history-and-packages/). None of those checks proves the sender included every relevant document or that a claim is correct.
 
-The tradeoff: eventual consistency and manual re-import instead of real-time sync. For compliance knowledge management, where **auditability matters more than real-time collaboration**, this is the right tradeoff.
+## Use the same engine from Obsidian or a script
 
-### 2. Platform architecture, not plugin monolith
+The [command-line tool](/concepts/producing-vaults-outside-obsidian/) `cw` runs against a vault folder without opening Obsidian. For example, use the wizard to design a recipe, export it, then run `cw import` with that file and `cw validate` to check the notes. The plugin and command line share import, export and audit code, not every action: `cw recipes` lists built-ins, not your saved library. See [UI and command-line coverage](/reference/ui-cli-parity/).
 
-Crosswalker is designed as a [three-layer system](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/):
+<span id="5-domain-neutral-core-grc-first-launch-surfaces"></span>
+## Beyond compliance: querying connected vocabularies
 
-| Layer | What it is | Who uses it |
-|---|---|---|
-| **Spec** | EvolutionPattern taxonomy, SCD mapping, config-as-code format | Anyone — other tools can implement it |
-| **Library** | Parsers, transforms, crosswalk resolver, migration planner | Developers building integrations |
-| **Integrations** | Obsidian plugin, CLI, future web UI | End users |
+Crosswalker starts with governance, risk and compliance (GRC). The more general idea is an **ontology web**: connected [ontologies](/concepts/terminology/#core-terms), or organized sets of concepts. For a compliance team, a concept might be a control. Use **Explore framework connections** to [inspect the recorded mappings](/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets) between selected sets, or **Unmapped framework entries** to look for gaps. A missing mapping means no recorded connection was found, not that the concepts are unrelated.
 
-The spec is publishable as a standalone standard. The library has zero Obsidian dependency. The plugin is just one wrapper around the core.
+The same kinds of questions arise elsewhere. These are examples of data you could bring, not a list of bundled imports or automatic matches:
 
-### 3. Evolution-aware from the ground up
+| Domain | Example question |
+| --- | --- |
+| Threat intelligence | Which MITRE ATT&CK techniques have recorded links to D3FEND countermeasures? |
+| Biomedical terminology | Which disease terms in MONDO have mappings to ICD-10? |
+| Library science | Which Library of Congress headings have narrower counterparts in Medical Subject Headings (MeSH)? |
+| Mapping research | Where do different providers disagree about the scope of a match? |
+| Enterprise risk | Which internal risk categories have no counterpart recorded in a risk framework? |
+| Privacy | Which GDPR obligations has the team linked to the NIST Privacy Framework? |
 
-Most tools treat frameworks as static snapshots. Crosswalker treats them as **living documents** with predictable evolution patterns:
+[Relationship semantics](/concepts/relationship-semantics/) explains how to read the records. [Obsidian Bases](/concepts/metadata-ecosystem/) lets you browse note properties alongside your working notes. A useful answer still depends on the sources and mappings you supply.
 
-- **EvolutionPattern taxonomy**: 8 fields classifying how each framework changes — release cadence, breaking change policy, ID stability, deprecation mechanism, and more
-- **SCD type mapping**: each pattern maps to a [Slowly Changing Dimension](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions) strategy (overwrite, keep history, alias old IDs, or maintain history tables)
-- **Migration strategies**: given old version + new version + evolution pattern → recommended handling with diff preview
+<span id="4-roadmap-community-multiplied-value"></span>
+<span id="short-term-vs-long-term"></span>
+## What it does not do yet
 
-### 4. Roadmap: community-multiplied value
+Crosswalker works with one web of connected concepts per vault, without federation (querying several vaults together). It is not a triple store (a database of subject, relationship and object statements) and does not run SPARQL, a query language for those statements. It is not an OWL reasoner, a tool that deduces new facts from formal rules about concepts. It complements governance, risk and compliance tools rather than replacing ticket tracking, automated evidence collection or audit-readiness scoring.
 
-Crosswalker is building toward portable import rules and mappings that can be reviewed, versioned, and shared as files. The preservation foundation exists, but the complete save/open/share experience and community registry do not yet ship.
-
-The roadmap direction is:
-
-- A community registry for reusable framework imports
-- Versioned rules that declare which source versions they support
-- Mapping files that can be reviewed and reused independently
-- An [entity registry](/crosswalker/reference/registry/) documenting who publishes and maintains each source
-
-### 5. Domain-neutral core, GRC-first launch surfaces
-
-Crosswalker is [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) tooling that launched into compliance, not a compliance tool with a general-purpose veneer. The two halves of that are worth stating precisely, because they are easy to confuse:
-
-| Layer | Domain posture | Why |
-|---|---|---|
-| Note contract, [type system](/crosswalker/agent-context/v0-1-schema-spec/), `render()` engine, [query primitives](/crosswalker/concepts/query-primitives/) | **Domain-neutral.** Nothing in the data model names a control, a framework, or an auditor | A concept, its identity, its place in a hierarchy, and its typed edges are the same primitives whether the source is NIST SP 800-53 or an OBO Foundry biomedical ontology |
-| Bundled recognized-source recipes, starter [view shapes](/crosswalker/concepts/view-shapes/), docs and settings copy | **GRC-first, deliberately.** The recognized sources that ship today are all compliance frameworks | A launch market you can be concretely excellent for beats a generic tool that is nobody's first choice |
-
-The mechanics are honest and worth being explicit about: **the recognized-source registry is a convenience layer, not a capability boundary.** Every bundled recipe (source: `recipes/import/` — NIST CSF 2.0 in three export shapes, NIST SP 800-53 Rev 5, CIS Controls v8 controls and safeguards, MITRE ATT&CK techniques, CRI Profile v2.2, SCF 2026, plus OLIR-style crosswalk edges) is an ordinary import recipe that ships in the box and gets fingerprinted against your file on selection. A confident match skips straight to the review screen. A taxonomy, standards catalog, skills matrix, product hierarchy, or research ontology produces the *same* Tier 1 notes through the *same* guided import — it simply has no bundled recipe to recognize it yet, and you save your own setup instead.
-
-So the correct inverse framings are both true, and each belongs on its own surface: user-facing pages say *"built for GRC first; works for any structured framework or taxonomy"*; the architecture says *domain-neutral contract, with compliance convenience privileged first*. What is privileged is the fast path, never the model.
-
----
-
-## Short term vs long term
-
-### Now: get the architecture right
-
-The [Foundation phase](/crosswalker/reference/roadmap/) focuses on **spec before code**. The three interconnected schemas — `_crosswalker` metadata, [FrameworkConfig](/crosswalker/agent-context/config-schema-design/), and EvolutionPattern — must be designed together. Getting any wrong is expensive to fix once users have generated notes.
-
-**What exists today (v0.1 in progress):**
-- An import workspace for CSV, XLSX, and JSON sources
-- Flexible folder, heading, tag, link, property, and body output
-- Source-bound setup save/load/match convenience
-- Typed crosswalk and evidence relationships plus Bases-native queries
-- Portable-import preservation foundations, without the full sharing UI
-
-**Roadmap direction:**
-- Durable save/open/share workflows for portable import rules
-- Framework-version comparison and review-assisted updates
-- A community registry for reusable imports and mappings
-- Broader automation and integration surfaces
-
-### Medium term: the Obsidian-native experience
-
-- Complete import wizard with XLSX/JSON support and [transform system](/features/generation-engine/#column-roles)
-- Cross-framework linking engine with typed WikiLinks
-- Batch re-import with version awareness and diff preview
-- CLI for headless operations and CI/CD integration
-- E2E test suite
-
-### Long term: platform-agnostic core
-
-The [VaultAdapter pattern](/crosswalker/agent-context/zz-log/2026-04-03-distribution-architecture-research/) ensures the core logic is portable:
-
-```
-crosswalker/
-├── packages/core/      # Pure logic — zero Obsidian dependency
-├── packages/plugin/    # Obsidian wrapper (UI, vault adapter)
-├── packages/cli/       # Node.js CLI (fs vault adapter)
-└── packages/web/       # Future web UI
-```
-
-Obsidian is the **first and best** integration — its plugin ecosystem, WikiLinks, graph view, and Properties API make it ideal. But the core library can power a CLI, a web UI, a VS Code extension, or any tool that processes structured knowledge.
-
-**The endgame**: a community registry of 100+ framework evolution profiles, a CLI for CI/CD compliance checks, and a published specification that other tools can implement — whether or not they use Crosswalker's code.
-
----
-
-## The bread and butter
-
-What makes Crosswalker defensible and unique in the long run:
-
-1. **The EvolutionPattern spec** — a novel classification system that doesn't exist anywhere else. Once published and adopted, it becomes the lingua franca for describing how ontologies change.
-
-2. **The community config registry** — network effects. Every framework config contributed makes the tool more valuable for everyone. The first tool to build this critical mass wins.
-
-3. **File-first philosophy** — while competitors build databases that lock users in, Crosswalker produces plain markdown that works with any tool. Users who value data ownership choose this.
-
-4. **SCD-for-ontologies bridge** — applying well-understood data warehouse patterns to a domain that hasn't formalized them yet. This insight is simple but powerful.
-
----
+You [supply new releases and decide what to carry forward](/concepts/change-and-migration/). **Planned:** [automatic release discovery, structural comparison, migration planning and stale-crosswalk warnings](/reference/roadmap/#evolution-the-meta-system) are not available. **Proposed:** [shared handling policies](/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-3-version-registry-as-a-pluggable-standard) would let a steward declare defaults for a framework. Crosswalker does not infer such a policy from earlier releases.
 
 ## Related
 
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — the full problem landscape
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — the five phases
-- [Why Obsidian, why files](/crosswalker/agent-context/zz-log/2026-04-03-why-obsidian-why-files/) — filesystem-first rationale
-- [Layered architecture](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/) — spec → library → integrations
-- [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) — the novel spec
-- [First principles: ontology change](/crosswalker/agent-context/zz-log/2026-04-08-ontology-evolution-first-principles/) — 13 structural primitives
-- [Atomic operations research](/crosswalker/agent-context/zz-log/2026-04-09-atomic-operations-research/) — literature proving completeness
-- [User-first ontology maintenance](/crosswalker/agent-context/zz-log/2026-04-09-user-first-ontology-maintenance/) — the experience layer
-- [Vision alignment decisions](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/) — the 10 foundational decisions
+- [The problem](/concepts/problem/) and [the project vision](/agent-context/vision/)
+- [Quick start](/getting-started/quick-start/) and [the ontology lifecycle](/concepts/ontology-lifecycle/)
+- [Why releases need review](/concepts/ontology-evolution/) and [what works today](/concepts/change-and-migration/)
