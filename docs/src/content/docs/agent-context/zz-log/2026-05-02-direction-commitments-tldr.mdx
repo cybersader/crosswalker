@@ -32,7 +32,7 @@ The third-wave research is *not invalidated*; it's reframed at the build-target 
 |---|---|---|---|
 | 1 | Tier 2 layered stack (DuckDB-WASM + Oxigraph + Nemo) — confirmed; **extended** with Tier 2-Lite alternate + Comunica federation add-on by Ch 14 | ✅ Confirmed | [§2.1](#21-tier-2-layered-stack--duckdb-wasm--oxigraph--nemo-confirmed) |
 | 2 | Tier 1 audit-trail — **4-tier model adopted by Ch 15**; T2 OpenTimestamps default; git stack repositioned as one of three T3 options | ✅ Confirmed | [§3.1](#31-tier-1-audit-trail--4-tier-model-with-opentimestamps-t2-default) |
-| 3 | [Datalog](/crosswalker/concepts/zz-glossary/datalog/) (Nemo) for SSSOM derivation — placement explained | ✅ Committed | [§2.2](#22-datalog-nemo-for-sssom-chain-rule-derivation) |
+| 3 | [Datalog](/concepts/terminology/#datalog) (Nemo) for SSSOM derivation — placement explained | ✅ Committed | [§2.2](#22-datalog-nemo-for-sssom-chain-rule-derivation) |
 | 4 | Sigstore/gitsign as configurable alternative (now scoped to T3 architecture C) | ✅ Committed | [§2.3](#23-sigstoregitsign-as-configurable-alternative) |
 | 5 | SLSA targeting L1→L2→L3 — explanation added | ✅ Committed | [§2.4](#24-slsa-targeting-l1l2l3-explained) |
 | 6 | Materialized-folder Tier 1 generator | ✅ Committed | [§2.5](#25-materialized-folder-tier-1-generator) |
@@ -104,7 +104,7 @@ Forcing all three onto a single engine produces 30% great-fit code and 70% awkwa
 
 ### 2.2 Datalog (Nemo) for SSSOM chain-rule derivation
 
-> [Datalog](/crosswalker/concepts/zz-glossary/datalog/) is a declarative logic-programming language — you write *rules* like "if A maps to B and B maps to C, then A maps to C with min confidence" once, and the engine derives all consequences. See the [verbose Datalog glossary entry](/crosswalker/concepts/zz-glossary/datalog/) for the full explainer of why we use it instead of plain SQL.
+> [Datalog](/concepts/terminology/#datalog) is a declarative logic-programming language — you write *rules* like "if A maps to B and B maps to C, then A maps to C with min confidence" once, and the engine derives all consequences. See the [verbose Datalog glossary entry](/concepts/terminology/#datalog) for the full explainer of why we use it instead of plain SQL.
 
 #### Where Nemo lives in the architecture (web-of-webs mapping)
 
