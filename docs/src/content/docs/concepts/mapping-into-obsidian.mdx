@@ -1,20 +1,22 @@
 ---
-title: "Mapping into Obsidian — from external data to vault primitives"
-description: "The front half of Crosswalker: how disparate external data (framework spreadsheets, crosswalks, ontologies) is morphed onto Obsidian's native primitives — folders, files, headings, tags, frontmatter, wikilinks. The conventions that take a source row to a note on disk: transformation primitives, the recipe grammar, render(), the two kinds of link, and the Tier 1 contract."
+title: "Mapping into Obsidian: from a spreadsheet row to a note"
+description: Follow a control into a Markdown file, see why one cell becomes both identifiers and links, and tell a crosswalk from evidence.
 sidebar:
   label: "Mapping into Obsidian"
   order: 7
 tags: [concepts, architecture, recipe, mapping, primitives, obsidian, foundation]
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+Open `AC-2.md` and you can follow a link to `AC-1`. Open the note's properties and you can find that same control by its identifier. Both came from the same spreadsheet cell. Here's how to read the result and tell it apart from a claim about another framework.
+
+**Status last verified:** 2026-12-13, verified against `recipes/import/nist-800-53-flat.json`, `src/import/recipe-registry.ts`, `src/render/index.ts`, `src/generation/generation-engine.ts`, `spec/tier1.schema.json` and the sources below.
 
 <style>{`
   .sl-markdown-content .tm-edge-figure {
     margin: 0.5rem 0 2rem;
     max-width: 100%;
-    background: var(--sl-color-gray-6);
-    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-gray-6, #f6f4ef);
+    border: 1px solid var(--sl-color-gray-5, #d8d5cf);
     border-radius: 12px;
     padding: 1.25rem;
     font-family: var(--sl-font-body, system-ui, -apple-system, sans-serif);
@@ -26,26 +28,26 @@ import { Aside } from '@astrojs/starlight/components';
     --tm-ev: #0a7a63;
   }
   .sl-markdown-content .tm-edge-title {
-    font-size: 0.7rem;
+    font-size: 0.8rem;
     text-transform: uppercase;
     letter-spacing: 0.12em;
-    color: var(--sl-color-gray-2);
+    color: var(--sl-color-gray-2, #484848);
     margin-bottom: 0.25rem;
   }
   .sl-markdown-content .tm-edge-subtitle {
     font-size: 0.85rem;
-    color: var(--sl-color-white);
+    color: var(--sl-color-white, #242424);
     margin-bottom: 1.25rem;
     font-weight: 500;
   }
   .sl-markdown-content .tm-edge-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
     gap: 1rem;
   }
   .sl-markdown-content .tm-edge-card {
-    background: var(--sl-color-black);
-    border: 1.5px solid var(--sl-color-gray-5);
+    background: var(--sl-color-black, #fbfaf6);
+    border: 1.5px solid var(--sl-color-gray-5, #d8d5cf);
     border-radius: 10px;
     padding: 1rem;
     display: flex;
@@ -55,7 +57,7 @@ import { Aside } from '@astrojs/starlight/components';
   .sl-markdown-content .tm-edge-card-evidence { border-color: var(--tm-ev); }
   .sl-markdown-content .tm-edge-badge {
     display: inline-block;
-    font-size: 0.6rem;
+    font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     padding: 0.2rem 0.55rem;
@@ -79,12 +81,12 @@ import { Aside } from '@astrojs/starlight/components';
   .sl-markdown-content .tm-edge-cardtitle {
     font-size: 1rem;
     font-weight: 600;
-    color: var(--sl-color-white);
+    color: var(--sl-color-white, #242424);
     margin-bottom: 0.25rem;
   }
   .sl-markdown-content .tm-edge-semantic {
     font-size: 0.75rem;
-    color: var(--sl-color-gray-2);
+    color: var(--sl-color-gray-2, #484848);
     font-style: italic;
     margin-bottom: 0.9rem;
     line-height: 1.5;
@@ -96,7 +98,7 @@ import { Aside } from '@astrojs/starlight/components';
     margin-bottom: 0.9rem;
     aspect-ratio: 260 / 90;
   }
-  .sl-markdown-content .tm-svg-label { fill: var(--sl-color-white); }
+  .sl-markdown-content .tm-svg-label { fill: var(--sl-color-white, #242424); }
   .sl-markdown-content .tm-svg-node-cw { fill: rgba(128, 160, 220, 0.14); fill: color-mix(in srgb, var(--tm-cw) 14%, transparent); stroke: var(--tm-cw); }
   .sl-markdown-content .tm-svg-node-ev { fill: rgba(0, 180, 150, 0.14); fill: color-mix(in srgb, var(--tm-ev) 14%, transparent); stroke: var(--tm-ev); }
   .sl-markdown-content .tm-svg-edge-cw { stroke: var(--tm-cw); }
@@ -105,36 +107,36 @@ import { Aside } from '@astrojs/starlight/components';
   .sl-markdown-content .tm-svg-cap-ev { fill: var(--tm-ev); }
   .sl-markdown-content .tm-edge-fields {
     font-family: var(--sl-font-mono, 'SF Mono', 'Fira Code', monospace);
-    font-size: 0.7rem;
-    color: var(--sl-color-white);
+    font-size: 0.8rem;
+    color: var(--sl-color-white, #242424);
     line-height: 1.65;
-    background: var(--sl-color-gray-6);
+    background: var(--sl-color-gray-6, #f6f4ef);
     border-radius: 4px;
     padding: 0.6rem 0.75rem;
     margin-bottom: 0.7rem;
-    border: 1px solid var(--sl-color-gray-5);
+    border: 1px solid var(--sl-color-gray-5, #d8d5cf);
     overflow-x: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .sl-markdown-content .tm-edge-status {
-    font-size: 0.7rem;
-    color: var(--sl-color-gray-2);
+    font-size: 0.8rem;
+    color: var(--sl-color-gray-2, #484848);
     line-height: 1.5;
-    border-top: 1px solid var(--sl-color-gray-5);
+    border-top: 1px solid var(--sl-color-gray-5, #d8d5cf);
     padding-top: 0.7rem;
     margin-top: auto;
   }
-  .sl-markdown-content .tm-edge-status strong { color: var(--sl-color-white); }
-  .sl-markdown-content .tm-edge-status a { color: var(--sl-color-text-accent); text-decoration: underline; }
+  .sl-markdown-content .tm-edge-status strong { color: var(--sl-color-white, #242424); }
+  .sl-markdown-content .tm-edge-status a { color: var(--sl-color-text-accent, #365a94); text-decoration: underline; }
   .sl-markdown-content .tm-legend {
     display: flex;
     gap: 1rem;
     justify-content: center;
     margin-top: 1rem;
     flex-wrap: wrap;
-    font-size: 0.7rem;
-    color: var(--sl-color-gray-2);
+    font-size: 0.8rem;
+    color: var(--sl-color-gray-2, #484848);
   }
   .sl-markdown-content .tm-legend-dot {
     display: inline-block;
@@ -147,41 +149,94 @@ import { Aside } from '@astrojs/starlight/components';
   @media (max-width: 640px) {
     .sl-markdown-content .tm-edge-grid { grid-template-columns: 1fr; }
   }
+  .tm-note {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+    padding: 1rem;
+    margin: 1rem 0;
+    background: var(--sl-color-gray-6, #f6f4ef);
+    color: var(--sl-color-text, #242424);
+    border-inline-start: 3px solid var(--sl-color-text-accent, #365a94);
+    overflow-wrap: anywhere;
+  }
+  .tm-note .sample { margin-top: .5rem; white-space: pre-wrap; font: .875rem/1.6 var(--sl-font-mono, monospace); }
 `}</style>
 
-Crosswalker's **front half** is a morph: take disparate external data — a NIST control spreadsheet, an OLIR crosswalk, a JSON ontology — and turn it into **Obsidian's own native structures**: folders, notes, headings, tags, frontmatter properties, and `[[wikilinks]]`. Nothing proprietary — just a vault you'd be happy to open without the plugin installed.
+## Read the row
 
-This page covers that front side: **from a source row to a note on disk**. The hard part isn't writing files — it's doing the morph **systematically and modularly**, so the same source can land in different shapes, the rules are reusable across frameworks, and re-imports are safe. To make that possible we built a **named convention at each step**.
+Use the [flat NIST 800-53 recipe](https://github.com/cybersader/Crosswalker/blob/main/recipes/import/nist-800-53-flat.json) in a fresh vault. This is the [system model's example](/concepts/system-model/) with the same invented values, but without family folders. Assume the workbook also includes `AC-1`.
 
-<Aside type="tip" title="This is the front half of the stack">
-For the *whole pipeline end to end* — parse, morph, store, cache, query, output, export — see [the pipeline](/concepts/system-architecture/#the-pipeline). For the *component + data-flow* view see [system architecture](/crosswalker/concepts/system-architecture/). For the *target primitives themselves* see [the four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/).
-</Aside>
+For an XLSX workbook, check **Sheet** and **Header row** in the [import wizard](/features/import-wizard/#selecting-a-source). The reader uses those selections. The table pairs example workbook labels with the field names the recipe expects. These aliases don't guarantee automatic recipe selection (sources: `src/import/parsers/xlsx-parser.ts`, `src/import/recipe-registry.ts`, `src/import/run-recognized-import.ts`).
 
-## The targets — Obsidian's primitives
+| Workbook column | Example cell | Recipe field |
+| --- | --- | --- |
+| Control Identifier | `AC-2` | `identifier` |
+| Control Name | Guest accounts | `name` |
+| Control Text | Set an expiry date. | `control_text` |
+| Discussion | Check guest access monthly. | `discussion` |
+| Related Controls | `AC-1.` | `related` |
 
-Everything maps onto these six native Obsidian structures. The first four are the *structural* primitives ([the four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/) covers them in depth — and why each is the right or wrong carrier for a given ontology); **file** (the leaf note) and **frontmatter** (properties) are the other two building blocks.
+## Open AC-2.md
 
-| Primitive | Carries | Example |
-|---|---|---|
-| **Folder** | path-based, single-parent hierarchy | `Frameworks/NIST-800-53/AC/` |
-| **File** (`.md`) | one note per concept (the leaf) | `AC-2.md` |
-| **Heading** | intra-file hierarchy | `## Account Management` |
-| **Tag** | polyhierarchy, location-independent | `#framework/nist/ac` |
-| **Frontmatter** | typed properties (Bases-queryable) | `control_id: AC-2` |
-| **Wikilink** | the graph — typed relationships | `[[AC-2]]`, `mapped_to: "[[ISO-A.9.2.1]]"` |
+The [recipe](/concepts/terminology/#recipe), the instructions for this import, uses `{identifier|fs-safe}.md` for the filename. It puts `name` in both `title` and the opening heading. The [frontmatter](/concepts/terminology/#frontmatter) holds properties at the top of the file. The body below it holds the text to read.
+
+<div class="not-content">
+  <div class="tm-note">
+    <div>
+      <strong>Properties at the top</strong>
+      <div class="sample">
+        {`curie: nist-800-53:AC-2
+title: Guest accounts
+control_id: AC-2
+related_curies:
+  - nist-800-53:AC-1`}
+      </div>
+    </div>
+    <div>
+      <strong>Markdown below</strong>
+      <div class="sample">
+        {`# Guest accounts
+
+## Control
+
+Set an expiry date.
+
+## Discussion
+
+Check guest access monthly.
+
+## Related controls
+
+- [[AC-1]]`}
+      </div>
+    </div>
+  </div>
+</div>
+
+These are excerpts. The [record of origin](/concepts/terminology/#provenance) and markers around generated text are omitted.
+
+**Follow the period in `AC-1.`** The recipe splits the cell on commas, trims the final period and drops the literal `[None]` if present. Then it uses the cleaned list twice:
+
+- `target.also_emit.frontmatter.managed` adds the framework prefix to each ID. You can filter `related_curies` in [Obsidian Bases](/concepts/terminology/#bases) using the [CURIE](/concepts/terminology/#curie), the compact identifier `nist-800-53:AC-1`.
+- `target.also_emit.body` formats each ID as a wikilink in a managed **Related controls** section. If nothing remains, the recipe omits both the property and the section.
+
+The [template filters](/agent-context/v0-1-schema-spec/#419-composable-filename-template-filters-added-2026-10-31-schemaver-1200-additive) transform field values. They don't run arbitrary conditionals. The restricted JSONata expressions for filtering rows and matching join keys are separate and reject conditionals too (sources: `src/render/template.ts`, `src/render/body.ts`, `src/source/expression.ts`, `src/source/where.ts`, `src/source/joins.ts`).
+
+**Where to write your assessment:** Use `reviewer`, `status` or `notes`, which this recipe marks `user_preserve`, or write below the last generated region's end marker. When you [refresh the set](/concepts/import-ownership-and-refresh/) with **Replace existing**, Crosswalker rewrites managed content and [keeps those annotations](/features/generation-engine/#what-a-refresh-preserves).
 
 ## The two kinds of link <span id="edge-models"></span>
 
-The **wikilink** row above is the one that needs unpacking, because a link can mean two quite different things and Crosswalker keeps them apart:
+`[[AC-1]]` says where to go. To understand a [typed link](/concepts/terminology/#typed-link), a relationship with an explicit meaning, read its record. Compare these claims about the same control:
 
-- **Concept ↔ concept**: a **[crosswalk](/concepts/terminology/#crosswalk)** says how two concepts correspond. A mapping records a subject, a predicate (the relationship) and an object. The order matters for claims such as “is narrower than.”
-- **Concept → document**: an **[evidence link](/concepts/terminology/#evidence-link)**. You might say “this policy supports AC-2.” The junction note (a note for the link itself) stores it as “AC-2 has evidence: this policy.” The control is the subject and the document is the object. Reversing them gives the control no coverage.
+- **Concept to concept:** a [crosswalk](/concepts/terminology/#crosswalk) compares controls. Read the subject first, then the predicate (relationship), then the object. Order matters for claims such as “is narrower than.”
+- **Concept to document:** an [evidence link](/concepts/terminology/#evidence-link) records support for a control. The [junction note](/concepts/terminology/#junction-note), a note for the claim itself, reads “AC-2 has evidence: this policy.” Reversing the control and the document gives the control no coverage.
 
-These examples show [Tier 1 frontmatter](/agent-context/v0-1-schema-spec/) for each kind of note (`spec/tier1.schema.json`). They are not official mappings or assessments:
+These [note examples](/agent-context/v0-1-schema-spec/#tier-1-note-frontmatter) are illustrative, not official mappings or assessments. Neither is inferred from the **Related Controls** cell.
 
 <div class="tm-edge-figure not-content" role="img" aria-label="A crosswalk says NIST AC-2 overlaps ISO A.9.2.1. A separate junction note says AC-2 has the MFA policy as partial evidence.">
-  <div class="tm-edge-title">The two edge models</div>
-  <div class="tm-edge-subtitle">Crosswalker has two kinds of edge. Both have committed architectures; they are never merged into one.</div>
+  <div class="tm-edge-title">Two claims about AC-2</div>
+  <div class="tm-edge-subtitle">An overlap with another control is not evidence that a policy covers AC-2.</div>
   <div class="tm-edge-grid">
     <div class="tm-edge-card tm-edge-card-crosswalk">
       <span class="tm-edge-badge tm-badge-crosswalk">Crosswalk</span>
@@ -199,7 +254,7 @@ These examples show [Tier 1 frontmatter](/agent-context/v0-1-schema-spec/) for e
       </svg>
       <div class="tm-edge-fields">{`kind: crosswalk-edge
 curie: sssom:demo-1
-subject_id: nist:AC-2
+subject_id: nist-800-53:AC-2
 predicate_id: intersects_with
 object_id: iso27001:A.9.2.1
 match_type: related
@@ -230,7 +285,7 @@ _crosswalker:
       <div class="tm-edge-fields">{`kind: junction-note
 curie: evidence:demo-1
 subject: "[[AC-2]]"
-subject_curie: nist:AC-2
+subject_curie: nist-800-53:AC-2
 predicate: has_evidence
 object: "[[MFA Policy]]"
 coverage: partial
@@ -250,75 +305,21 @@ _crosswalker:
   </div>
 </div>
 
-Both are **[typed links](/concepts/terminology/#core-terms)**, relationships that carry metadata. A [recipe](/concepts/terminology/#import-recipe) can turn a column of references into `crosswalk-edge` notes with `target.crosswalks`. Importing a mapping file can also write these notes, or store the mappings in a table. Neither route depends on `graph_edges`.
+### When a column compares frameworks
 
-## The conventions — source row to note on disk
+If a different column lists IDs in another framework, use [Crosswalks](/features/import-wizard/#map-the-shapes) to name the target framework and relationship. The recipe's [`target.crosswalks`](/agent-context/v0-1-schema-spec/#target-crosswalks) writes separate mapping notes. It does not need `target.graph_edges`, which is reserved and not executed.
 
-Each step of the morph, the convention that controls it, and where it's specified. (This is the front half of [the conventional systems](/concepts/system-architecture/#the-pipeline); the contract is where it hands off to the rest of the pipeline.)
-
-| Step | The convention | In one line | Specified in |
-|---|---|---|---|
-| **Parse** — source → structured data | **transformation primitives** | a closed ~40-primitive catalog (slugify, split, regex, tree-from-flat, joins, type-coerce) that turns messy input into structured data | [etl-and-import](/crosswalker/concepts/etl-and-import/) |
-| **Morph** — structured data → vault shape | **the recipe grammar** | a closed 5-mechanism grammar — `folder \| file \| heading \| tag \| wikilink` × ordered `layout` × `also_emit` × `graph_edges` — saying *which Obsidian primitive carries what* | [Ch 22 deliverable](/crosswalker/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/) · [synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) |
-| **Address** — concept → place + links | **`render(Recipe, ConceptIdentity) → Address`** + **template filters** (source: `src/render/template.ts` `FILTERS`) | one pure, deterministic function turns a concept + recipe into its path, heading anchor, wikilink target, tags, and frontmatter — the single coupling point | [import-engine-design](/crosswalker/agent-context/zz-log/2026-05-04-import-engine-design/) |
-| **Identity** | **CURIE / ConceptIdentity** | every concept has one stable id (`nist-800-53:AC-2`) independent of where it's stored | [terminology](/crosswalker/concepts/terminology/) |
-| **Contract** — what lands on disk | **Tier 1 schema** (schema-as-primitive) | the canonical Markdown+frontmatter spec — plus `managed`/`user_preserve` ownership, the `_crosswalker` provenance block, and STRM/SSSOM for crosswalk edges | [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) · [the reframe](/crosswalker/concepts/etl-and-import/#the-reframe--schema-is-the-primitive-etl-is-convenience) |
-
-## What's wired vs. reserved
-
-The grammar is fully specified; only part is wired in v0.1. The line matters — it's where the front-side rough edges live.
-
-| Convention | v0.1 | Status |
-|---|---|---|
-| `folder` / `file` / `heading` mechanisms | ✅ wired | — |
-| template filters (source: `src/render/template.ts` `FILTERS`) | ✅ wired | — |
-| `managed` / `user_preserve` frontmatter | ✅ wired | — |
-| `tag` / `wikilink` as layout mechanisms | 📐 schema-reserved | **v0.2** |
-| `target.graph_edges` (named relationships in concept frontmatter) | 📐 schema-reserved | **v0.2** |
-| `target.crosswalks` | ✅ wired | Writes separate crosswalk notes from reference columns |
-| Body templates (`target.also_emit.body`) | ✅ wired | Renders recipe content in managed sections of the note |
-| identity normalization (`AC-01` vs `AC-1`, reserved chars) | 🟡 named, undecided | front-end work |
-| Workbook parsing (XLSX → rows) | ✅ wired | The wizard’s workbook reader uses the selected sheet and header row |
-
-**Crosswalk navigation works independently of layout.** When writing a crosswalk note, Crosswalker looks up each [endpoint](/concepts/terminology/#endpoint) by its [CURIE](/concepts/terminology/#curie) (stable ID). A unique match gets a clickable wikilink in `subject_note` or `object_note` and in the note body. If the ID is missing from the vault or matches multiple notes, Crosswalker keeps the ID, shows it as text instead of guessing a link, and reports the unresolved endpoint.
+For each [endpoint](/concepts/terminology/#endpoint) (one end of the comparison), Crosswalker looks up the CURIE. A unique match gets a clickable `subject_note` or `object_note` and a link in the body. For a missing or ambiguous match it keeps the ID, shows text in the body and reports the unresolved endpoint rather than guessing (sources: `src/generation/crosswalk-edge-pass.ts`, `src/generation/edge-endpoints.ts`).
 
 ## Readable names are recipe templates
 
-**Status last verified:** 2026-10-31, scoped to standalone mapping filenames and Run again. Checked against `src/import/sssom-importer.ts`, `src/render/template.ts`, `src/mappings/mapping-recipe.ts`, the stack guards, `spec/recipe.schema.json` and synthetic unit tests. This naming change has not yet been visually verified in Obsidian.
+On a new standalone [mapping file import](/reference/registry/sssom/), the default note name shows the two endpoint IDs without their first prefixes, followed by a short hash of the mapping identity. Each stem passes through `truncate(60)` before filename cleanup and an `unnamed` fallback. The suffix uses `hash(8)` (source: `src/import/sssom-importer.ts`, `READABLE_SSSOM_FILE_TEMPLATE`). Read the properties for direction and predicate, not the filename.
 
-New standalone [mapping sets](/crosswalker/concepts/terminology/#mapping-set) use names such as `T1059.001 · M1036 (a1b2c3d4).md`. The endpoint IDs stay readable, and a short hash of the assertion's identity distinguishes otherwise equal names. The filename does not convey direction or predicate; read the note's properties for those facts. Each endpoint stem is bounded to 60 UTF-16 code units by the existing `truncate(60)` filter (source: `src/import/sssom-importer.ts` `READABLE_SSSOM_FILE_TEMPLATE`). Very long destination folders can still approach Windows path-length limits.
-
-A [recipe](/crosswalker/concepts/terminology/) (saved instructions for layout and content) defines the name. Anyone authoring or generating a recipe can change its naming template and compose the same filters over any available source field. The default removes the first ID prefix, limits its length, makes a link-safe name, supplies `unnamed` for an empty stem, and adds a stable short hash. The general filters `name-safe`, `default(text)` and `hash(N)` are documented in the [schema spec](/crosswalker/agent-context/v0-1-schema-spec/#419-composable-filename-template-filters-added-2026-10-31-schemaver-1200-additive). They do not change existing `fs-safe`, `truncate`, or `slug` outputs.
-
-Existing sets keep their names and retained original recipe. There is no automatic rename or migration. A new readable set also keeps its chosen template through refresh and supported notes/table conversion; converting a newly imported standalone table into notes uses that table's retained recipe. This default does not change child mapping sets emitted by a framework recipe.
-
-Stack **Run again** accepts a known original recipe in either notes or table form. Table headers use the normalized recipe hash, and saved stack facts may use its raw equivalent. Only the pair from the same known naming template agrees; unknown hashes, ambiguous history and legacy/readable cross-pairs still refuse refresh. Framework recipe guards are unchanged.
-
-## Mapping recipe continuity
-
-**Status last verified:** 2026-10-31 — this section checked against `src/mappings/mapping-recipe.ts`, `src/mappings/mapping-conversion-recipe.ts`, `src/mappings/mapping-conversion.ts`, the conversion preparation in `src/generation/generation-engine.ts`, the release allocator in `src/mappings/mapping-set.ts` and synthetic engine tests. Native UI conversion and refresh were verified on synthetic sets in real Obsidian on 2026-10-31.
-
-A [recipe](/crosswalker/concepts/terminology/) (the saved instructions for layout and managed content) belongs to the mapping set, not to the currently bundled defaults. New direct-table imports retain their complete normalized original. Stamped standalone refresh and supported note/table conversions select that exact original and preserve its recorded effective hash plus complete-document digest. These are distinct values: a valid older runtime hash can precede normalization, but only an exact supported producer/full-document comparison proves that exception. The complete-original preservation boundary follows [portable recipe fidelity](/crosswalker/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/).
-
-Conversion edits only a temporary clone to transport recorded review/user fields; it does not file that clone as a new original. The current supported transport is one mapping file per row, with layout, title, properties and managed body reproducible from the recorded table inputs. Source shaping, unavailable template inputs, enrichment and other unproven dependencies refuse conversion before a marker is written. User body prose that a table cannot carry also blocks conversion instead of disappearing.
-
-Before writing its marker, conversion prepares the complete output with the same rendering used for execution, including each mapping note and release record destination. A custom layout that gives two assertions the same normalized address refuses before creating either output. Incompatible destinations and duplicate release records also refuse rather than being overwritten or cleaned up.
-
-Resume compares existing output against that source-derived preparation, including reviews, reviewer, carried user fields, tags, body and release metadata. Unchanged files retain their bytes, and missing expected output may be completed. An edited target stops the conversion without changing its phase back to writing. Safe current-text checks protect updates, with source and target checks repeated at write and phase boundaries; this is not a whole-vault atomic transaction.
-
-During an interrupted conversion, the source selects the recipe until the verified target enters retirement; partially retired or missing source artifacts never choose a different revision. An active conversion blocks ordinary refresh. Corrupt or unreadable partial artifacts may independently block recovery, but never authorize automatic overwrite/deletion as repair. Finish or recover the existing conversion rather than starting another refresh.
-
-Missing or corrupt originals, conflicting assertion revisions and wholly unstamped history fail closed. Restore the exact original from backup or import into a new set; no recipe-repair UI or automatic migration is implied. Child producer compatibility and wholly unstamped history remain outside this slice; stamped legacy standalone recipes have synthetic byte-preserving refresh coverage. See [the delivery boundary in the changelog](https://github.com/cybersader/Crosswalker/blob/main/CHANGELOG.md) and the [mapping storage design](/crosswalker/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/).
+A [mapping set](/concepts/terminology/#mapping-set) imported from a file can also live in a table. Refresh and supported conversions between notes and tables use the set's verified original recipe, not the latest naming default. See [Mapping sets and storage](/concepts/mapping-sets-and-storage/#choose-where-to-review) for conversion limits and how to finish an interrupted conversion.
 
 ## Related
 
-- [the pipeline](/concepts/system-architecture/#the-pipeline) — the whole pipeline end to end (this page is its front half)
-- [The four Obsidian primitives](/crosswalker/concepts/hierarchy-primitives/) — the structural target mechanisms (folder · heading · tag · wikilink), in depth
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — schema-as-primitive + the transformation-primitive catalog
-- [Target-structure synthesis](/crosswalker/agent-context/zz-log/2026-05-04-target-structure-synthesis/) — the recipe grammar + `render()` decision (commitment #2)
-- [Ch 22 — target-structure expressivity](/crosswalker/agent-context/zz-research/2026-05-04-challenge-22-target-structure-expressivity/) — why the grammar is closed
-- [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/) — the Tier 1 contract
-- [Terminology](/crosswalker/concepts/terminology/) — CURIE, recipe, render, tiers, crosswalk vs evidence link
-- [Evidence-link edge model synthesis](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) — junction notes, the 13-field schema, and the OSCAL `by-component` isomorphism
-- [Foundation research synthesis · edge semantics](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#edge-semantics-should-be-set-theoretic-not-skos-ish) — why crosswalk predicates are set-theoretic ([STRM](/crosswalker/reference/registry/strm/)) rather than SKOS
-- [System model](/crosswalker/concepts/system-model/) — the whole pipeline this page is the front half of
+- [Hierarchy in Obsidian](/concepts/hierarchy-primitives/): when to use folders, headings, tags or links.
+- [Relationship semantics](/concepts/relationship-semantics/): read a comparison or evidence claim in the right direction.
+- [System architecture](/concepts/system-architecture/#the-pipeline): where the example fits in the full import process.
+- [Recipe schema reference](/agent-context/v0-1-schema-spec/#target-and-layout): which layout and content fields work today and which are reserved.
