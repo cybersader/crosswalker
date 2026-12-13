@@ -28,7 +28,7 @@ The [contract inventory](https://github.com/cybersader/crosswalker/blob/main/spe
 
 ## Check the result
 
-Run `bun run cw -- validate --vault <dir>`. Inspect **checked**, **skipped** and **failed** notes. `validateVault` in `cli/crosswalker.ts` reports malformed YAML and skips notes without `_crosswalker`. A clean result with nothing checked is not proof of a successful import. It does not validate table rows, detect duplicate identities across notes or follow links.
+Run `bun run cw -- validate --vault <dir>`. Read the summary line: notes checked, other notes not checked, and notes with problems. `validateVault` in `cli/crosswalker.ts` reports malformed YAML and skips notes without `_crosswalker`. A clean result with nothing checked is not proof of a successful import. It does not validate table rows, detect duplicate identities across notes or follow links.
 
 Compare expected and actual records, check identifiers and unresolved links, and report the output location, recipe used, skipped rows and errors. Keep the source and instructions available for a repeat run.
 

@@ -12,7 +12,8 @@ This register tracks decisions, not every unfinished task. For example, [refresh
 
 - **Should imports put Bases views in generated notes?** People can already [embed saved queries](/reference/commands/#explore-frameworks-and-saved-queries). Decide which views, if any, generation should add automatically and whether that blocks [v0.1.6 closure](/reference/roadmap/milestones/v0-1-6-bases-query-layer/).
 - **Where should exports go?** The plugin writes beside the selected folder (`src/export/write-export-file.ts`). Choose between a vault destination and a system file picker after comparing the workflows in [v0.1.7](/reference/roadmap/milestones/v0-1-7-exporters/#open-questions).
-- **What version comes next?** `manifest.json` says `0.1.6`. Choose the next public version after the [release checks and bundle review](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#open-questions). Milestone numbers do not set the release number.
+- **What version comes next?** `manifest.json` says `0.1.6`. Choose the next public version after the [release checks and bundle review](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#open-questions). Milestone numbers do not set the release number. No tester prerelease has been cut since 2026-10-02 (`ROADMAP.md`); decide whether to cut one first.
+- **Should settings that change nothing be wired up or removed?** Several settings are saved but never read by the import (`src/settings/settings-data.ts`, `DEFAULT_SETTINGS`). Decide for each whether to implement it or remove it before release.
 
 ## Evidence beyond vault files
 
@@ -27,7 +28,7 @@ This register tracks decisions, not every unfinished task. For example, [refresh
 ## Scale and compatibility
 
 - **Where does performance break down?** [Import planning holds rows in memory](/concepts/import-ownership-and-refresh/#known-limits). Measure peak memory and latency during [large imports](/agent-context/zz-challenges/02-architecture-at-scale/) and [multi-step queries](/agent-context/zz-challenges/34-streaming-chunked-query-execution/) before choosing what to stream or process in batches.
-- **When should cached paths be discarded?** The projector clears cached paths after mapping changes or a successful prune (`src/tier2/projector.ts`). Compare stale results and rebuilding costs before adopting [finer invalidation rules](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/#open-questions).
+- **When should cached paths be discarded?** The projector discards the cached closure (ancestor and descendant rows) and its coverage watermarks after mapping changes or a successful prune (`src/tier2/projector.ts`). Compare stale results and rebuilding costs before adopting [finer invalidation rules](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/#open-questions).
 - **Can the vector extension ship reliably?** SQLite works without `sqlite-vec`. Its [packaging revisit](/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/) was due 2026-11-06. No follow-up decision is logged. Test current packaging in the plugin runtime before lifting the deferral.
 - **How long should old formats remain readable?** The [compatibility policy](/development/schema-evolution/#open-questions-and-gaps) sets a minimum. Define which release starts the clock and which older files must pass compatibility tests.
 

@@ -19,6 +19,8 @@ Use the first link in each entry for current behavior and the remaining links fo
 - Edit the [portable recipe](/concepts/terminology/#import-recipe) by preserving the original document and applying supported changes, not by reconstructing it from a smaller editor model. [Fidelity decision](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/)
 - Keep [library recipes and older saved configurations](/features/config-system/) separate. Saving a variation records its origin. [Library decision](/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/)
 - [Run again](/features/config-system/#run-again) keeps the local source and set choice separate from the portable recipe. With the same source and recipe, replay compares managed content, not whole-file bytes. [Replay guarantee](/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) and [run binding](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/)
+- Lay out every recipe with five layout mechanisms: `folder`, `file`, `heading`, `tag` and `wikilink` (source: `spec/recipe.schema.json`; `tag` and `wikilink` are reserved as layout levels). `render(Recipe, ConceptIdentity) → Address` is the single point where a recipe meets the vault. [Target-structure decision](/agent-context/zz-log/2026-05-04-target-structure-synthesis/)
+- Keep the recipe schema independent of the runtime: JSON Schema validated with AJV, with JSONata expressions. The engine can be swapped, and the vector layer is separate from storage. [Engine decision §4](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/#4-the-most-important-commitment-runtime-agnostic-recipe-schema)
 
 ## Import sets, identity and refresh
 
@@ -43,7 +45,7 @@ Use the first link in each entry for current behavior and the remaining links fo
 ## Query layer
 
 - Use [Obsidian Bases for output](/concepts/system-architecture/#how-queries-reach-the-reader). Keep the saved query's definition beside its generated view. [Bases decision](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) and [query location](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/)
-- Build the [SQLite index](/concepts/system-architecture/#how-the-index-rebuilds) from vault records. Use a worker for persistent storage where available, with a visible fallback. [Index decision](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/)
+- Build the [SQLite index](/concepts/system-architecture/#how-the-index-rebuilds) from vault records. Use a worker for persistent storage where available, with a visible fallback. [Index decision](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/) The index runs on `@sqlite.org/sqlite-wasm`; libSQL and Turso were rejected. [Storage decision](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/)
 
 ## Audit records and packages
 
