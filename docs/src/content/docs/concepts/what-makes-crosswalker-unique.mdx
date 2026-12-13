@@ -72,6 +72,8 @@ The same kinds of questions arise elsewhere. These are examples of data you coul
 <span id="short-term-vs-long-term"></span>
 ## What it does not do yet
 
+Crosswalker works with one web of connected concepts per vault, without federation (querying several vaults together). It is not a triple store (a database of subject, relationship and object statements) and does not run SPARQL, a query language for those statements. It is not an OWL reasoner, a tool that deduces new facts from formal rules about concepts. It complements governance, risk and compliance tools rather than replacing ticket tracking, automated evidence collection or audit-readiness scoring.
+
 You [supply new releases and decide what to carry forward](/concepts/change-and-migration/). **Planned:** [automatic release discovery, structural comparison, migration planning and stale-crosswalk warnings](/reference/roadmap/#evolution-the-meta-system) are not available. **Proposed:** [shared handling policies](/agent-context/zz-log/2026-04-09-primitives-depth-and-pluggable-layers/#thread-3-version-registry-as-a-pluggable-standard) would let a steward declare defaults for a framework. Crosswalker does not infer such a policy from earlier releases.
 
 ## Related
