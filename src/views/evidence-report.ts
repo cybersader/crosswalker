@@ -85,8 +85,6 @@ const REASON_HELP: Record<ExclusionReason, string> = {
 	stale: 'The evidence has not been reviewed recently enough.',
 	'evidence-missing':
 		'The evidence document this link points at is not in the vault. It may have been deleted, moved or renamed. Restore the document, or edit this link to point at where it is now.',
-	'evidence-outside-vault':
-		'The evidence is a web address, which Crosswalker cannot check. Add a note to the vault that stands for the document, then point this link at that note.',
 	'evidence-unchecked':
 		'Crosswalker could not confirm that the evidence document exists, so this link was not counted. Wait for the vault to finish loading, then run the report again.',
 };

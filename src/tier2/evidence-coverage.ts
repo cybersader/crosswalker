@@ -145,7 +145,6 @@ export type ExclusionReason =
 	| 'subject-changed'
 	| 'stale'
 	| 'evidence-missing'
-	| 'evidence-outside-vault'
 	| 'evidence-unchecked';
 
 /**
@@ -184,8 +183,8 @@ export interface ExcludedJunction {
 	/** Null unless subject_baseline is changed. */
 	change_kind: ReviewChangeKind | null;
 	/**
-	 * For the three `evidence-*` reasons only: the document the link names, as
-	 * a vault path or web address, so a reader can see what was expected.
+	 * For the two `evidence-*` reasons only: the document the link names, as a
+	 * vault path, so a reader can see what was expected.
 	 */
 	evidence_target?: string;
 }
@@ -193,7 +192,7 @@ export interface ExcludedJunction {
 /** One link that passed every index rule but was set aside over its document. */
 export interface SetAsideEvidenceLink {
 	vault_path: string;
-	reason: 'evidence-missing' | 'evidence-outside-vault' | 'evidence-unchecked';
+	reason: 'evidence-missing' | 'evidence-unchecked';
 	/** The path or address the link names, or the raw value when it names nothing. */
 	target: string;
 }
@@ -567,9 +566,8 @@ export async function diagnoseExcludedJunctions(
  *     no way to resolve names). NOT counted, because counting would state
  *     coverage nobody confirmed, and NOT reported as missing, because nobody
  *     confirmed that either.
- *   - a web address: nothing in the vault can confirm it, so it is set aside
- *     with its own reason. The sanctioned shape for outside evidence is a note
- *     in the vault that stands for it.
+ *   - a web address: not checked and not set aside; it counts as it always
+ *     has (see `webAddressEvidence`).
  *
  * `readObject`, when given, re-reads a would-be `missing` link's note from
  * disk; a different value there is judged instead, and an unreadable note
@@ -630,13 +628,14 @@ export async function checkEvidenceDocuments(
 }
 
 /**
- * The one place web-address evidence is decided (owner ruling pending,
- * 2026-12-12). Today: set aside, not counted. To count it instead, return
- * null here and list it in the report as not checked; nothing else in the
- * coverage rules refers to web addresses.
+ * The one place web-address evidence is decided. The policy is deliberately
+ * unchanged by the document check: a link whose evidence is a web address
+ * counts exactly as it did before, is not listed as set aside, and is not
+ * treated as unconfirmed. Evidence that lives outside the vault is a separate
+ * design question; changing the answer means changing only this function.
  */
-function webAddressEvidence(location: string): Omit<SetAsideEvidenceLink, 'vault_path'> | null {
-	return { reason: 'evidence-outside-vault', target: location };
+function webAddressEvidence(_location: string): Omit<SetAsideEvidenceLink, 'vault_path'> | null {
+	return null;
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */

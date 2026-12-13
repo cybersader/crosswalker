@@ -488,11 +488,15 @@ export function buildEvidenceLink(input: EvidenceLinkInput): EvidenceLinkNote {
 	// the reader is looking at it. An approved link with no baseline still
 	// counts; what it cannot do is notice that the control text moved under it.
 	if (input.status === 'approved' && !reviewedAgainst) {
+		// "Still counts" is true only when nothing else stops it counting: a
+		// link to an absent document was just told it will not count.
+		const absent = input.evidenceDocument === 'missing' || input.evidenceDocument === 'unknown';
 		lines.push('');
 		lines.push(
 			'> [!warning] No review baseline\n'
 			+ '> This control has no content fingerprint, so Crosswalker cannot tell you later if it changes. '
-			+ 'This link still counts toward coverage. Re-import the control with a current version of Crosswalker, '
+			+ (absent ? '' : 'This link still counts toward coverage. ')
+			+ 'Re-import the control with a current version of Crosswalker, '
 			+ 'then re-approve this link to record a baseline.',
 		);
 	}
