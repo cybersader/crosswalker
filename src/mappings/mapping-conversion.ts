@@ -23,7 +23,7 @@
 import { TFile, normalizePath, parseYaml, type App } from 'obsidian';
 import manifest from '../../manifest.json';
 import type { ParsedData } from '../types/config';
-import { generateFromRecipe, prepareMappingConversionNote, resolveWriteTarget, foreignSetClaim, buildNoteContent, type RecipeImportOptions } from '../generation/generation-engine';
+import { generateFromRecipe, prepareMappingConversionNote, resolveWriteTarget, foreignSetClaim, buildNoteContent, identityMismatchMessage, type RecipeImportOptions } from '../generation/generation-engine';
 import { buildIdentityIndex } from '../generation/identity-index';
 import { splitNoteText } from '../generation/note-text';
 import { importSetRecipePath } from '../import/import-set-recipes';
@@ -1137,6 +1137,7 @@ async function prepareConversion(app: App, marker: ConversionMarker, selected: S
    if (foreignSetClaim(ownedIndex, index, curie)) conversionConflict(`The prepared identity ${curie} belongs to another import set`);
    if (plan.artifacts.has(prepared.fullPath)) conversionConflict(`Path collision: multiple source assertions prepare ${prepared.fullPath}`);
    const target = resolveWriteTarget(app, prepared.fullPath, curie, false, ownedIndex, index, marker.import_set);
+   if (target.identityMismatch) conversionConflict(identityMismatchMessage(target.identityMismatch).replace(/\.$/, ''));
    if (target.refusal || target.moveFrom || target.writePath !== prepared.fullPath || index.collisions.some(collision => collision.curie === curie)) conversionConflict(`The prepared destination ${prepared.fullPath} has an incompatible identity or owner`);
    plan.artifacts.set(prepared.fullPath, buildNoteContent(prepared.frontmatter, wrapManagedBody(prepared.managedBody))); rowPaths.push(prepared.fullPath);
   }
