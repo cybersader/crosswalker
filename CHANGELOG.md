@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: the evidence report shows which controls rely only on web links (2026-12-13)
+
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now counts and lists fully or partially covered controls whose only qualifying evidence is on the web, with the addresses they rely on. Coverage totals and percentages are unchanged. Crosswalker cannot check whether a web page still exists or has changed. To let it check that a document is present, save a copy in the vault and link to that copy.
+
 ### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
 
 - If two notes from the same import exchanged file names, **Replace existing** used to write each control's generated content into the other's note, leave your assessment in place and report success. Crosswalker now refuses both rows without changing either note. The message names both notes and explains how to move them back. The check also protects generated family notes, folder indexes (level hubs) and notes created when converting a mapping table to notes.

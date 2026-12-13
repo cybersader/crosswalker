@@ -310,6 +310,22 @@ describe('controls covered only by web links', () => {
 		expect(text).not.toContain(heading);
 	});
 
+	it('does not mistake a remaining vault link for a web link that expired during document checks', async () => {
+		addLink(db, 'Evidence/web.md', AC1, url);
+		addLink(db, 'Evidence/local.md', AC1, '[[MFA.pdf]]');
+		const app = vaultWith(['MFA.pdf']);
+		const resolve = app.metadataCache.getFirstLinkpathDest;
+		app.metadataCache.getFirstLinkpathDest = (path) => {
+			// Simulate crossing the expiry time between the two freshness queries.
+			db.exec("UPDATE junction_notes SET expires_at = '2000-01-01' WHERE vault_path = 'Evidence/web.md'");
+			return resolve(path);
+		};
+		const text = await report(db, app);
+		expect(text).toContain('| Fully covered | 1 | 100% |');
+		expect(text).toContain('`expired`');
+		expect(text).not.toContain(heading);
+	});
+
 	it('keeps the web coverage and the missing document in their respective sections', async () => {
 		addLink(db, 'Evidence/web.md', AC1, url);
 		addLink(db, 'Evidence/gone.md', AC1, '[[Gone.pdf]]');

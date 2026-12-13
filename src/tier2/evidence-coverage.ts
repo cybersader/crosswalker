@@ -110,6 +110,8 @@ export interface EvidenceCoverageRow {
 	/** Of those, the ones asserting `coverage: partial`. */
 	partial_count: number;
 	coverage_state: CoverageState;
+	/** Distinct addresses, only when every counting link (full or partial) is a web link. */
+	web_only_addresses?: string[];
 }
 
 /** Aggregate posture for one ontology. Every field is a count of concepts. */
@@ -204,6 +206,8 @@ export interface SetAsideEvidenceLink {
  */
 export interface EvidenceDocumentCheck {
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
+	/** Final web addresses keyed by link note, like the set-aside decisions. */
+	readonly webAddresses: ReadonlyMap<string, string>;
 	/**
 	 * Links whose document was looked up in the vault (web addresses and empty
 	 * values are not). When every one of them came back `evidence-unchecked`,
@@ -321,7 +325,7 @@ const SUCCESSOR_EDGE_EXISTS = `
 `;
 
 /** Row shape returned by the grouped coverage query, before state derivation. */
-type RawCoverageRow = [string, string, string, number, number, number];
+type RawCoverageRow = [string, string, string, number, number, number, string | null];
 
 /** Derive the reported state. `full` evidence outranks `partial`; absence is absence. */
 function deriveState(fullCount: number, validCount: number): CoverageState {
@@ -350,7 +354,8 @@ export async function evidenceCoverageByConcept(
 				c.vault_path,
 				COUNT(j.vault_path) AS valid_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'full' THEN 1 ELSE 0 END), 0) AS full_count,
-				COALESCE(SUM(CASE WHEN j.coverage = 'partial' THEN 1 ELSE 0 END), 0) AS partial_count
+				COALESCE(SUM(CASE WHEN j.coverage = 'partial' THEN 1 ELSE 0 END), 0) AS partial_count,
+				${documents?.webAddresses.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths
 			FROM concepts c
 			LEFT JOIN junction_notes_with_freshness j
 				ON j.subject_curie = c.curie
@@ -364,15 +369,26 @@ export async function evidenceCoverageByConcept(
 		returnValue: 'resultRows',
 	}) as RawCoverageRow[];
 
-	return rows.map((r) => ({
-		curie: String(r[0]),
-		title: String(r[1]),
-		vault_path: String(r[2]),
-		valid_count: Number(r[3]),
-		full_count: Number(r[4]),
-		partial_count: Number(r[5]),
-		coverage_state: deriveState(Number(r[4]), Number(r[3])),
-	}));
+	return rows.map((r) => {
+		const row: EvidenceCoverageRow = {
+			curie: String(r[0]),
+			title: String(r[1]),
+			vault_path: String(r[2]),
+			valid_count: Number(r[3]),
+			full_count: Number(r[4]),
+			partial_count: Number(r[5]),
+			coverage_state: deriveState(Number(r[4]), Number(r[3])),
+		};
+		// Use the exact links counted here: one can expire during the document
+		// check. A partial vault link rules out web-only coverage even alongside
+		// a full web link. Deduplicate addresses only after comparing link counts.
+		if (row.valid_count > 0 && r[6] && documents) {
+			const paths = JSON.parse(r[6]) as string[];
+			const addresses = paths.flatMap(path => documents.webAddresses.get(path) ?? []);
+			if (addresses.length === row.valid_count) row.web_only_addresses = [...new Set(addresses)];
+		}
+		return row;
+	});
 }
 
 /**
@@ -598,6 +614,7 @@ export async function checkEvidenceDocuments(
 	});
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
+	const webAddresses = new Map<string, string>();
 	let lookedUp = 0;
 	for (const r of rows) {
 		const vaultPath = String(r[0]);
@@ -622,30 +639,34 @@ export async function checkEvidenceDocuments(
 				verdict = await judgeEvidenceObject(onDisk, vaultPath, resolve);
 			}
 		}
-		if (verdict.entry) setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
+		if (verdict.entry) {
+			setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
+		} else if (verdict.webAddress) {
+			webAddresses.set(vaultPath, verdict.webAddress);
+		}
 	}
-	return { setAside, lookedUp };
-}
-
-/**
- * The one place web-address evidence is decided. The policy is deliberately
- * unchanged by the document check: a link whose evidence is a web address
- * counts exactly as it did before, is not listed as set aside, and is not
- * treated as unconfirmed. Evidence that lives outside the vault is a separate
- * design question; changing the answer means changing only this function.
- */
-function webAddressEvidence(_location: string): Omit<SetAsideEvidenceLink, 'vault_path'> | null {
-	return null;
+	return { setAside, lookedUp, webAddresses };
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */
+interface EvidenceVerdict {
+	lookedUp: boolean;
+	entry: Omit<SetAsideEvidenceLink, 'vault_path'> | null;
+	webAddress?: string;
+}
+
+/** External locations still count without a lookup. Only HTTP(S) names a web page in the report. */
+function webAddressEvidence(location: string): EvidenceVerdict {
+	return { lookedUp: false, entry: null, webAddress: /^https?:\/\//i.test(location) ? location : undefined };
+}
+
 async function judgeEvidenceObject(
 	object: string,
 	vaultPath: string,
 	resolve: EvidenceDocumentResolver,
-): Promise<{ lookedUp: boolean; entry: Omit<SetAsideEvidenceLink, 'vault_path'> | null }> {
+): Promise<EvidenceVerdict> {
 	const target = parseEvidenceTarget(object);
-	if (target.kind === 'external') return { lookedUp: false, entry: webAddressEvidence(target.location) };
+	if (target.kind === 'external') return webAddressEvidence(target.location);
 	if (target.kind === 'empty') return { lookedUp: false, entry: { reason: 'evidence-missing', target: object.trim() } };
 	let state: Awaited<ReturnType<EvidenceDocumentResolver>>;
 	try {
