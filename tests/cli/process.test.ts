@@ -7,10 +7,10 @@ import { MAPPING_TABLE_FORMAT, serializeMappingTable } from '../../src/mappings/
 import { REPO, tempDir } from './helpers';
 
 // Unlike an in-process call to runCli, a fresh process has no Jest handles keeping it alive.
-function cw(args: string[], mode = '') {
+function cw(args: string[], mode = '', debug = false) {
 	const extra = mode ? ['--preload', './tests/cli/process-fixture.mjs'] : [];
-	const result = spawnSync('bun', ['--preload', './cli/preload.ts', ...extra, 'cli/main.ts', ...args], {
-		cwd: REPO, encoding: 'utf8', timeout: 15_000, env: { ...process.env, CW_TEST_PROCESS: mode },
+	const result = spawnSync('bun', [...extra, '--preload', './cli/preload.ts', 'cli/main.ts', ...args], {
+		cwd: REPO, encoding: 'utf8', timeout: 15_000, env: { ...process.env, CW_TEST_PROCESS: mode, NODE_DEBUG: debug ? 'cw' : '' },
 	});
 	if (result.error) throw result.error;
 	return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -80,3 +80,49 @@ it('cw refuses success if applying graph settings leaves no graph file', () => {
 	const result = cw(['graph', 'configure', '--vault', concepts, '--apply'], 'graph');
 	expect(result).toEqual({ status: 1, stdout: '', stderr: expect.stringContaining('graph.json') });
 });
+
+const oscal = (out: string) => ['export', '--vault', maps, '--folder', 'Maps', '--format', 'oscal', '--bindings', 'bindings.json', '--out', out];
+
+it('keeps hashing after the recovery timer for an earlier stall expires', () => {
+	const result = cw([], 'progress', true);
+	expect(result).toEqual({ status: 0, stdout: 'Finished 80 batches\n', stderr: expect.stringContaining('Command still pending') });
+});
+
+it('preserves the last OSCAL export across stalled digests and interrupted writes', () => {
+	const dir = join(root, 'last-good');
+	fs.mkdirSync(dir);
+	const out = join(dir, 'collection.json');
+	const previous = 'Previous export\n';
+	fs.writeFileSync(out, previous);
+	for (const mode of ['stalled-digest', 'interrupted-write']) {
+		const result = cw(oscal(out), mode);
+		expect(result).toEqual({ status: 1, stdout: '', stderr: expect.stringContaining(mode === 'stalled-digest' ? 'did not finish' : out) });
+		expect(fs.readFileSync(out, 'utf8')).toBe(previous);
+		expect(fs.readdirSync(dir)).toEqual(['collection.json']);
+	}
+	expect(cw(oscal(out))).toMatchObject({ status: 0, stderr: '' });
+	expect(JSON.parse(fs.readFileSync(out, 'utf8'))['mapping-collection'].mappings[0].maps).toHaveLength(count);
+	expect(fs.readdirSync(dir)).toEqual(['collection.json']);
+}, 50_000);
+
+it('copies an intentionally empty license file in a stack build', () => {
+	const sources = join(root, 'sources');
+	const file = 'Frameworks/license.txt';
+	fs.mkdirSync(join(sources, 'Frameworks'), { recursive: true });
+	fs.writeFileSync(join(sources, file), '');
+	const stack = join(root, 'license.stack.json');
+	fs.writeFileSync(stack, JSON.stringify({ stack: 'v0', id: 'empty-license', label: 'License', description: 'Synthetic license.',
+		public: true, requires: [file], steps: [{ kind: 'license', id: 'terms', folder: 'Materials', file,
+			publisher: 'Example', style: 'terms', url: 'https://example.org/terms' }] }));
+	const vault = join(root, 'built');
+	expect(cw(['stack', 'build', '--file', stack, '--sources-dir', sources, '--vault', vault])).toMatchObject({ status: 0, stderr: '' });
+	expect(fs.readFileSync(join(vault, 'Materials/LICENSE.txt'), 'utf8')).toBe('');
+});
+
+it('exports multiple OSCAL batches without activating the recovery timer', () => {
+	const out = join(root, 'real.json');
+	const start = Date.now();
+	expect(cw(oscal(out), '', true)).toEqual({ status: 0, stdout: expect.stringContaining(`Exported ${count} `), stderr: '' });
+	expect(Date.now() - start).toBeLessThan(10_000);
+	expect(JSON.parse(fs.readFileSync(out, 'utf8'))['mapping-collection'].mappings[0].maps).toHaveLength(count);
+}, 20_000);

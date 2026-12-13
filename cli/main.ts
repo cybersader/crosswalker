@@ -1,15 +1,17 @@
 /** Process entry for `bun run cw`. Loaded with `--preload ./cli/preload.ts`. */
+import { debuglog } from 'node:util';
 import { runCli } from './crosswalker';
 
 async function main(): Promise<void> {
-	// A pending promise alone doesn't keep the process alive. Bun 1.3.14 can
-	// drain even with Web Crypto digests in flight after a timer. Give such
-	// work a referenced handle on the first drain, not a deadline on a healthy
-	// import. An indefinite keepalive (or bare top-level await on Bun) would
-	// hang forever if the command lost its last callback.
+	// The preload keeps each Web Crypto digest alive independently. This
+	// one-time grace period only covers other unreferenced work or a lost
+	// callback. Never wait forever for a command with no remaining handles.
 	process.exitCode = 1;
 	let recovery: ReturnType<typeof setTimeout> | undefined;
-	const keepAlive = () => { recovery = setTimeout(() => {}, 30_000); };
+	const keepAlive = () => {
+		debuglog('cw')('Command still pending at event loop drain');
+		recovery = setTimeout(() => {}, 30_000);
+	};
 	const unfinished = () => console.error('Crosswalker did not finish. Check the output before using it, then try again.');
 	process.once('beforeExit', keepAlive);
 	process.once('exit', unfinished);
