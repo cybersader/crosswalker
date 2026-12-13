@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-07 in response to [Challenge 27: Bases query layer architecture](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/). One of three parallel deliverables (A: Crosswalker-specific framing, [B: vault-as-database stack](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [C: materialization and codeblock](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)). Reasoned from adjacent public context (Crosswalker README, TaskNotes documentation, public Bases API) — agent reports the challenge page itself was not retrievable. Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-07 in response to [Challenge 27: Bases query layer architecture](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/). One of three parallel deliverables (A: Crosswalker-specific framing, [B: vault-as-database stack](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [C: materialization and codeblock](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/)). Reasoned from adjacent public context (Crosswalker README, TaskNotes documentation, public Bases API) — agent reports the challenge page itself was not retrievable. Preserved verbatim.
 :::
 
 ## TL;DR

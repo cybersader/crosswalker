@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 37: Tier 2 scale model rerun (of Ch 18)](/crosswalker/agent-context/zz-challenges/37-tier-2-scale-model-rerun/). Original Ch 18 brief (archived) sized the ~100K-mapping ceiling for GRC vaults; this rerun asks the same question for ontology-web vaults (BioPortal, UMLS, OBO Foundry scale). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #18 (mobile binding constraint) + new triggers #7/#8. Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 37: Tier 2 scale model rerun (of Ch 18)](/crosswalker/agent-context/zz-challenges/archive/37-tier-2-scale-model-rerun/). Original Ch 18 brief (archived) sized the ~100K-mapping ceiling for GRC vaults; this rerun asks the same question for ontology-web vaults (BioPortal, UMLS, OBO Foundry scale). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #18 (mobile binding constraint) + new triggers #7/#8. Preserved verbatim.
 :::
 
 # Challenge 37 — Tier 2 Scale Model Under Ontology-Web Framing (RERUN of Ch 18)

@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-07 in response to [Challenge 28: Bases query layer follow-on stress test](/crosswalker/agent-context/zz-challenges/28-bases-query-layer-followon-stress-test/). One of three parallel deliverables ([A: Bases-first hybrid](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-a-bases-first-hybrid/), [B: stress-test matrix](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-b-stress-test-matrix/), C: narrow-and-defer materialization). The most conservative of the three; explicitly more conservative than Ch 27's three convergent deliverables suggested. Reasoned from adjacent context — agent reports the docs site itself was not retrievable. Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-07 in response to [Challenge 28: Bases query layer follow-on stress test](/crosswalker/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/). One of three parallel deliverables ([A: Bases-first hybrid](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-a-bases-first-hybrid/), [B: stress-test matrix](/crosswalker/agent-context/zz-research/2026-05-07-challenge-28-deliverable-b-stress-test-matrix/), C: narrow-and-defer materialization). The most conservative of the three; explicitly more conservative than Ch 27's three convergent deliverables suggested. Reasoned from adjacent context — agent reports the docs site itself was not retrievable. Preserved verbatim.
 :::
 
 ## TL;DR

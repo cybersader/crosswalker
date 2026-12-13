@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 32: Intuitive query UX](/crosswalker/agent-context/zz-challenges/32-intuitive-query-ux/). One of two parallel deliverables ([A: hybrid Pattern D with materialization-folder spec](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-a-hybrid-pattern-d-with-mat-spec/)). Both converge strongly on hybrid Pattern D + ship `crosswalker-bases` SKILL.md in v0.1.6 + adopt "no-materialization-by-default" as the right framing. This deliverable goes further on the embedded-base-block pattern (concrete YAML for query notes; explicit "browsing vs sharing" architectural split). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 32: Intuitive query UX](/crosswalker/agent-context/zz-challenges/archive/32-intuitive-query-ux/). One of two parallel deliverables ([A: hybrid Pattern D with materialization-folder spec](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-a-hybrid-pattern-d-with-mat-spec/)). Both converge strongly on hybrid Pattern D + ship `crosswalker-bases` SKILL.md in v0.1.6 + adopt "no-materialization-by-default" as the right framing. This deliverable goes further on the embedded-base-block pattern (concrete YAML for query notes; explicit "browsing vs sharing" architectural split). Preserved verbatim.
 :::
 
 # Crosswalker Challenge 32: Intuitive Query UX — Research Report

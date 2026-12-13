@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 33: Multi-modal query engine landscape audit](/crosswalker/agent-context/zz-challenges/33-multi-modal-query-engine-landscape-audit/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #16 (Tier 3 = Oxigraph + Fuseki) + #18 (mobile binding constraint). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 33: Multi-modal query engine landscape audit](/crosswalker/agent-context/zz-challenges/archive/33-multi-modal-query-engine-landscape-audit/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #16 (Tier 3 = Oxigraph + Fuseki) + #18 (mobile binding constraint). Preserved verbatim.
 :::
 
 # Crosswalker Challenge 33: Multi-Modal Query Engine Landscape Audit (v0.1.7+)

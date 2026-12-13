@@ -5,13 +5,13 @@ tags: [research, query-layer, bases, junction-notes, tier-2, sql-wasm, hybrid-ar
 date: 2026-05-07
 sidebar:
   label: "Ch 27 · Bases query layer"
-  order: 27
+  order: 1027
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-:::note[Status: OPEN — deliverable landed 2026-05-07, brief not yet archived]
-Research has run: three deliverables (linked in the callout below). The [Bases query layer synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) that absorbs these verdicts is not finalized, so the brief stays open here and remains re-runnable. It moves to [the archive](/crosswalker/agent-context/zz-challenges/archive/) once that log closes it.
+:::tip[Resolved 2026-05-08 — archived]
+Use Bases for ordinary views and a custom pivot view backed by SQLite for cross-note queries. [Study A](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-a-crosswalker-specific/), [Study B](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/), [Study C](/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/), [synthesis](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#4-whats-locked-post-2026-05-09--the-consolidated-picture).
 :::
 
 :::caution[Pre-requisite for v0.1.6 implementation]
@@ -25,7 +25,7 @@ Three parallel fresh-agent deliverables responded to this brief on 2026-05-07. A
 - [Deliverable B — Vault-as-database stack](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-b-vault-as-database-stack/) — four-layer schema/storage/query/views model with CQRS
 - [Deliverable C — Materialization + codeblock (Pattern B+D)](/crosswalker/agent-context/zz-research/2026-05-07-challenge-27-deliverable-c-materialization-and-codeblock/) — recommends materialized SQL→Bases + `crosswalker-query` codeblock; closes most of the brief's 7 investigation areas concretely
 
-All three converge on the *architectural posture* (hybrid Bases-as-default + escape hatch for what Bases can't express). They diverge on the *integration mechanism* (A: `registerBasesView` custom view types; C: codeblock processor). [Ch 28](/crosswalker/agent-context/zz-challenges/28-bases-query-layer-followon-stress-test/) was filed as a follow-on to stress-test the materialization lifecycle, the registerBasesView-vs-codeblock decision, and the audit-trail implications before the synthesis log lands.
+All three converge on the *architectural posture* (hybrid Bases-as-default + escape hatch for what Bases can't express). They diverge on the *integration mechanism* (A: `registerBasesView` custom view types; C: codeblock processor). [Ch 28](/crosswalker/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/) was filed as a follow-on to stress-test the materialization lifecycle, the registerBasesView-vs-codeblock decision, and the audit-trail implications before the synthesis log lands.
 :::
 
 ## Why this exists

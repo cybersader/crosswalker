@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 32: Intuitive query UX](/crosswalker/agent-context/zz-challenges/32-intuitive-query-ux/). One of two parallel deliverables ([B: embedded `base` blocks no-materialization-default](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-b-embedded-blocks-no-mat-default/)). Both converge strongly on hybrid Pattern D + ship `crosswalker-bases` SKILL.md in v0.1.6 + adopt "no-materialization-by-default" as the right framing. This deliverable is more thorough on the materialization folder convention spec (Iconic plugin, folder README, CSS class). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 32: Intuitive query UX](/crosswalker/agent-context/zz-challenges/archive/32-intuitive-query-ux/). One of two parallel deliverables ([B: embedded `base` blocks no-materialization-default](/crosswalker/agent-context/zz-research/2026-05-08-challenge-32-deliverable-b-embedded-blocks-no-mat-default/)). Both converge strongly on hybrid Pattern D + ship `crosswalker-bases` SKILL.md in v0.1.6 + adopt "no-materialization-by-default" as the right framing. This deliverable is more thorough on the materialization folder convention spec (Iconic plugin, folder README, CSS class). Preserved verbatim.
 :::
 
 # Crosswalker Challenge 32 — Intuitive Query UX: From Intent to a Working `.base` File

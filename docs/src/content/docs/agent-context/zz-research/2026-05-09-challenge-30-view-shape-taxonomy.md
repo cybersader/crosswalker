@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 30: View shape taxonomy](/crosswalker/agent-context/zz-challenges/30-view-shape-taxonomy/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #2 (refined to 5 v0.1 shapes) + #15 (Layer A/B boundary). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 30: View shape taxonomy](/crosswalker/agent-context/zz-challenges/archive/30-view-shape-taxonomy/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #2 (refined to 5 v0.1 shapes) + #15 (Layer A/B boundary). Preserved verbatim.
 :::
 
 # Crosswalker Challenge 30 — View Shape Taxonomy for an Ontology-Web Query Engine
