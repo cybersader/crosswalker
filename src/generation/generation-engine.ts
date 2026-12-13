@@ -1182,6 +1182,7 @@ export async function generateNotes(
 							managedKeys,
 							freshManagedBody: noteData.body,
 							kind: takingOverImplied ? 'implied-to-row' : 'note',
+							runStartedAt: startTime,
 						});
 						if (!outcome.ok) {
 							recordConflict(result, debug, writePath, noteData.curie, outcome.code, outcome.detail);
@@ -4110,6 +4111,7 @@ export async function generateFromRecipe(
 					managedKeys,
 					freshManagedBody: managedBody,
 					kind: takingOverImplied ? 'implied-to-row' : 'note',
+					runStartedAt: startTime,
 				});
 				if (!outcome.ok) {
 					recordConflict(result, debug, writePath, curie, outcome.code, outcome.detail);

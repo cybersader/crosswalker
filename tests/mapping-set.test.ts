@@ -286,6 +286,10 @@ describe('SSSOM import writes the release record', () => {
 });
 
 describe.each(['notes', 'table'] as const)('%s mapping review on refresh', (mappingForm) => {
+	const runDate = new Date(2026, 10, 2, 23, 59);
+	beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(runDate.getTime()); });
+	afterEach(() => { jest.restoreAllMocks(); });
+
 	it.each([
 		['predicate', ROWS[0].replace('skos:exactMatch', 'skos:relatedMatch'), 'intersects_with'],
 		['negation', `${ROWS[0]}\tNOT`, 'NOT is_equivalent_to'],
@@ -322,13 +326,42 @@ describe.each(['notes', 'table'] as const)('%s mapping review on refresh', (mapp
 		expect(after).toMatchObject({ custom: 'local', other_notes: 'Also keep.' });
 		expect(after.reviewer).toBeUndefined();
 		expect(after.review_date).toBeUndefined();
-		expect(after.review_notes).toBe(`Keep this.\nEarlier decision: approved by Reviewer on 2026-10-04 when the relationship was is_equivalent_to. Reset on ${new Date().toISOString().slice(0, 10)} because the relationship changed to ${relationship}.`);
+		expect(after.review_notes).toBe(`Keep this.\nEarlier decision: approved by Reviewer on 2026-10-04 when the relationship was is_equivalent_to. Reset on ${runDate.toLocaleDateString()} because the relationship changed to ${relationship}.`);
 		expect(refreshed.summary.join(' ')).toContain('Reset 1 review because the relationship changed: demo-a:X-1 to demo-b:Y-1.');
+		expect(refreshed.summary[0]).toContain(mappingForm === 'table' ? 'Review a mapping table' : 'Review the affected mapping notes');
 		if (mappingForm === 'table') expect(refreshed).toMatchObject({ rowsDropped: 0, reviewsDropped: 0, reviewCarried: 0 });
 		const again = await importInto(vault, source, options);
 		expect(again.summary.join(' ')).not.toMatch(/reset/i);
 		expect(read().review_notes).toBe(after.review_notes);
 	});
+});
+
+it.each(['text', 'list'])('keeps two earlier decisions in %s notes and replays byte for byte', async (format) => {
+	const vault = makeVault();
+	const source = (predicate: string) => sssom(FULL_HEADER, [ROWS[0].replace('skos:exactMatch', predicate)]);
+	const first = await importInto(vault, source('skos:exactMatch'), { importSet: 'new-set-qualified' });
+	const options = { importSet: { id: first.generation!.importSetId! } };
+	const edge = [...vault.written.keys()].find(path => path.endsWith('.md') && vault.frontmatterOf(path)?.kind === 'crosswalk-edge')!;
+	const notes = format === 'list' ? '\n  - First\n  - Second' : ' "First\\nSecond"';
+	vault.written.set(edge, vault.written.get(edge)!.replace(/^---\n/, `---\nreview_status: approved\nreview_notes:${notes}\n`));
+	const reset = await importInto(vault, source('skos:relatedMatch'), options);
+	expect(reset.generation?.mappingReviewResets?.count).toBe(1);
+	vault.written.set(edge, vault.written.get(edge)!.replace(/^review_status: .*$/m, 'review_status: approved'));
+	const again = await importInto(vault, source('skos:narrowMatch'), options);
+	expect(again.generation?.mappingReviewResets?.count).toBe(1);
+	const stored = vault.frontmatterOf(edge)!.review_notes;
+	const lines = typeof stored === 'string' ? stored.split('\n') : stored;
+	expect(Array.isArray(stored)).toBe(format === 'list');
+	expect(lines).toEqual(['First', 'Second',
+		expect.stringMatching(/^Earlier decision: approved .*is_equivalent_to\..*intersects_with\.$/),
+		expect.stringMatching(/^Earlier decision: approved .*intersects_with\..*is_broader_than\.$/),
+	]);
+	const before = vault.written.get(edge);
+	const replay = await importInto(vault, source('skos:narrowMatch'), options);
+	expect(replay.generation?.errors).toEqual([]);
+	expect(replay.generation?.mappingReviewResets).toBeUndefined();
+	expect(replay.summary.join(' ')).not.toMatch(/reset/i);
+	expect(vault.written.get(edge)).toBe(before);
 });
 
 describe('refresh rule', () => {

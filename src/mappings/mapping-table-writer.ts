@@ -32,21 +32,6 @@ export interface MappingTableWritePlan {
 /** Custom fields are preserved separately and do not count as reviews. */
 const REVIEW_COLUMNS = ['review_status', 'reviewer', 'notes'] as const;
 
-/** A source may supply a custom value as a column or inside a JSON cell.
- * Only compare names; source metadata cannot inject review or identity keys. */
-function incomingKeys(row: MappingTableRow, source?: Record<string, unknown>): Set<string> {
-	const keys = new Set([...Object.keys(row.extra ?? {}), ...Object.keys(source ?? {})]);
-	if (typeof source?.crosswalker_extra === 'string') {
-		try {
-			const extra: unknown = JSON.parse(source.crosswalker_extra);
-			if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
-				for (const key of Object.keys(extra)) keys.add(key);
-			}
-		} catch { /* A non-JSON source column supplies no nested keys. */ }
-	}
-	return keys;
-}
-
 function slugStem(value: string): string {
 	return value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
 }
@@ -109,28 +94,21 @@ function matchRefreshRows(next: MappingTableRow[], existing: MappingTableRow[], 
 export function mergeReviewColumns(
 	next: MappingTableRow[],
 	existing: MappingTableRow[],
-	// Original columns, in the same order as assignMappingRowIds returns. Only
-	// check for conflicts: arbitrary source columns must not become vault properties.
-	sourceRows: readonly Record<string, unknown>[] = [],
+	runStartedAt: number,
 	defaultSetId?: string,
 ) {
 	const { matches, remaining } = matchRefreshRows(next, existing, defaultSetId);
 	const resets: MappingReviewResets = { count: 0, examples: [] };
 	let carried = 0;
-	let extraCollisions = 0;
-	const rows = next.map((row, index) => {
+	const rows = next.map((row) => {
 		const previous = matches.get(row.row_id);
 		if (!previous) return row;
 		const merged: MappingTableRow = { ...row };
-		if (previous.extra) {
-			merged.extra = { ...row.extra, ...previous.extra };
-			const supplied = incomingKeys(row, sourceRows[index]);
-			for (const key of Object.keys(previous.extra)) if (supplied.has(key)) extraCollisions++;
-		}
+		if (previous.extra) merged.extra = { ...row.extra, ...previous.extra };
 		for (const column of REVIEW_COLUMNS) delete merged[column];
 		const notes = resetReviewNotes({
 			...previous, review_date: previous.extra?.review_date, review_notes: previous.notes?.review_notes,
-		}, row);
+		}, row, runStartedAt);
 		if (notes !== undefined) {
 			merged.review_status = 'proposed';
 			merged.notes = { ...previous.notes, review_notes: notes };
@@ -146,7 +124,7 @@ export function mergeReviewColumns(
 	});
 	let reviewsDropped = 0;
 	for (const row of remaining.values()) if (hasMappingReview(row.review_status)) reviewsDropped++;
-	return { rows, carried, dropped: remaining.size, reviewsDropped, extraCollisions, resets };
+	return { rows, carried, dropped: remaining.size, reviewsDropped, resets };
 }
 
 /** UTF-8 byte length without TextEncoder, which some test runtimes lack. */

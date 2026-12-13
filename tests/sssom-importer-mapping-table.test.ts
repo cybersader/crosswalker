@@ -85,7 +85,7 @@ describe('importSssom with mappingForm table', () => {
 	it.each([
 		['owner', 'Publisher'],
 		['crosswalker_extra', '"{""owner"":""Publisher""}"'],
-	])('keeps custom fields despite a collision in %s and warns when one of two removed rows had a review decision', async (column, value) => {
+	])('keeps custom fields, ignores source %s and warns when one of two removed rows had a review decision', async (column, value) => {
 		const { app, written } = makeVault();
 		const options = { runTier2Projection: false, mappingForm: 'table' as const };
 		const first = await importSssom(app, sssom([ROW_1, ROW_2, ROW_3]), null, null, { ...options, importSet: 'new-set-qualified' });
@@ -99,9 +99,53 @@ describe('importSssom with mappingForm table', () => {
 		const result = await importSssom(app, source, null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
 		expect(result.generation?.errors).toEqual([]);
 		expect(parseMappingTable(written.get(TABLE)!).rows[0].extra).toEqual(extra);
-		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 1, extraCollisions: 1, reviewCarried: 0 });
+		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 1, reviewCarried: 0 });
 		expect(result.summary[0]).toContain('Warning: 1 of 2 removed rows had a review decision.');
-		expect(result.summary.join(' ')).toContain('Kept 1 custom value instead of the value in the source.');
+		expect(result.summary.join(' ')).not.toMatch(/custom value/i);
+	});
+
+	it('reports two lost reviews without guessing, regardless of source order', async () => {
+		const { app, written } = makeVault();
+		const options = { runTier2Projection: false, mappingForm: 'table' as const };
+		const old = [ROW_1, ROW_1.replace('skos:exactMatch', 'skos:relatedMatch')];
+		const first = await importSssom(app, sssom(old), null, null, { ...options, importSet: 'new-set-qualified' });
+		const { header, rows } = parseMappingTable(written.get(TABLE)!);
+		const reviewed = serializeMappingTable(header, rows.map(row => ({
+			...row, review_status: row.predicate_id === 'is_equivalent_to' ? 'approved' : 'deprecated',
+		})));
+		const refresh = async (source: string[]) => {
+			written.set(TABLE, reviewed);
+			const result = await importSssom(app, sssom(source), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
+			expect(result.generation?.errors).toEqual([]);
+			expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 2, reviewCarried: 0 });
+			expect(result.summary[0]).toBe('Warning: 2 of 2 removed rows had a review decision.');
+			expect(result.summary.join(' ')).not.toMatch(/reset/i);
+			const text = written.get(TABLE)!;
+			expect(parseMappingTable(text).rows.every(row => !row.review_status && !row.notes)).toBe(true);
+			return text;
+		};
+		const next = [ROW_1.replace('skos:exactMatch', 'skos:narrowMatch'), ROW_2, ROW_3, ROW_4];
+		// Hold produced_at fixed so the comparison covers the whole table, header included.
+		jest.useFakeTimers({ now: new Date(2026, 10, 2, 12) });
+		try {
+			const forward = await refresh(next);
+			expect(await refresh([...next].reverse())).toBe(forward);
+		} finally { jest.useRealTimers(); }
+	});
+
+	it('takes the plain completion path when only an unreviewed row disappears', async () => {
+		const { app, written } = makeVault();
+		// Resolve all endpoints, so no unrelated warning opens the results screen.
+		for (const curie of ['demo-a:X-1', 'demo-a:X-2', 'demo-a:X-3', 'demo-b:Y-1', 'demo-b:Y-2', 'demo-b:Y-3']) {
+			written.set(`${curie.split(':')[1]}.md`, `---\ncurie: ${curie}\n_crosswalker:\n  import_set:\n    id: iset-abcdef\n---\n`);
+		}
+		const options = { runTier2Projection: false, mappingForm: 'table' as const };
+		const first = await importSssom(app, sssom([ROW_1, ROW_2, ROW_3]), null, null, { ...options, importSet: 'new-set-qualified' });
+		const result = await importSssom(app, sssom([ROW_1, ROW_2]), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
+		expect(result).toMatchObject({
+			generation: { success: true, errors: [] }, mappingForm: 'table', rowsWritten: 2,
+			rowsDropped: 1, reviewsDropped: 0, summary: [],
+		});
 	});
 
 	it('writes one mapping table, no notes, and a set discovery reports with its row count', async () => {

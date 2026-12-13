@@ -26,22 +26,27 @@ function annotation(value: unknown): string {
 	return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
+type ReviewedRelationship = Relationship & { review_status?: unknown; reviewer?: unknown; review_date?: unknown; review_notes?: unknown };
+
 /** Call only after matching endpoints. Like membership_digest, compare the
  * normalized assertion, not its spelling, labels, provenance or confidence. */
-export function resetReviewNotes(
-	previous: Relationship & { review_status?: unknown; reviewer?: unknown; review_date?: unknown; review_notes?: unknown },
-	next: Relationship,
-): string | undefined {
+export function resetReviewNotes(previous: ReviewedRelationship & { review_notes?: string }, next: Relationship, runStartedAt: number): string | undefined;
+export function resetReviewNotes(previous: ReviewedRelationship, next: Relationship, runStartedAt: number): string | unknown[] | undefined;
+export function resetReviewNotes(previous: ReviewedRelationship, next: Relationship, runStartedAt: number): string | unknown[] | undefined {
 	if (!hasMappingReview(previous.review_status) || sameRelationship(previous, next)) return;
 	const reviewer = annotation(previous.reviewer);
 	const by = reviewer ? ` by ${reviewer}` : '';
 	const date = annotation(previous.review_date);
 	const on = date ? ` on ${date}` : '';
-	const today = new Date().toISOString().slice(0, 10);
-	const notes = annotation(previous.review_notes);
-	return (notes ? `${notes}\n` : '')
-		+ `Earlier decision: ${previous.review_status}${by}${on} when the relationship was ${relationship(previous)}. `
+	const today = new Date(runStartedAt).toLocaleDateString();
+	const sentence = `Earlier decision: ${previous.review_status}${by}${on} when the relationship was ${relationship(previous)}. `
 		+ `Reset on ${today} because the relationship changed to ${relationship(next)}.`;
+	if (Array.isArray(previous.review_notes)) {
+		const items: unknown[] = previous.review_notes;
+		return [...items, sentence];
+	}
+	const notes = annotation(previous.review_notes);
+	return notes ? `${notes}\n${sentence}` : sentence;
 }
 
 export interface MappingReviewResets {
@@ -54,8 +59,9 @@ export function recordReviewReset(summary: MappingReviewResets, example: string)
 	if (summary.examples.length < 3) summary.examples.push(example);
 }
 
-export function reviewResetSummary(summary?: MappingReviewResets): string[] {
+export function reviewResetSummary(summary: MappingReviewResets | undefined, form: 'notes' | 'table' = 'notes'): string[] {
 	if (!summary?.count) return [];
 	const more = summary.count > summary.examples.length ? ` and ${summary.count - summary.examples.length} more` : '';
-	return [`Reset ${plural(summary.count, 'review')} because the relationship changed: ${summary.examples.join(', ')}${more}.`];
+	const action = form === 'table' ? 'Run “Review a mapping table” to review the changes.' : 'Review the affected mapping notes again.';
+	return [`Reset ${plural(summary.count, 'review')} because the relationship changed: ${summary.examples.join(', ')}${more}. ${action}`];
 }

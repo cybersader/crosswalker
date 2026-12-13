@@ -14,7 +14,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Fixed: mapping table refresh keeps custom fields and reports removed reviews (2026-12-13)
 
-- [Refreshing a mapping table](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) keeps custom values on matched rows. If a source column has the same name, your value wins and the results say how many values were kept. The results also warn when removed rows had review decisions.
+- [Refreshing a mapping table](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) keeps custom values on matched rows. Source columns that are not part of the mapping format are not imported. The results also warn when removed rows had review decisions.
 
 ### Added: the evidence report shows which controls rely only on web links (2026-12-13)
 

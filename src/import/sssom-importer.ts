@@ -171,8 +171,6 @@ export interface SssomImportResult {
 	rowsDropped?: number;
 	/** Removed rows with a recorded decision, a subset of rowsDropped. */
 	reviewsDropped?: number;
-	/** Local custom values retained over an incoming value for the same key. */
-	extraCollisions?: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
 	/** Persisted receipt location when `executionRecording` was enabled. */
@@ -906,7 +904,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
-		merged = mergeReviewColumns(rows, existing.rows, input.parsed.rows, existing.header.mapping_set_id);
+		merged = mergeReviewColumns(rows, existing.rows, startTime, existing.header.mapping_set_id);
 		rows = merged.rows;
 		path = existing.path;
 	} else if (app.vault.getAbstractFileByPath(path)) {
@@ -970,20 +968,15 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			: error instanceof Error ? error.message : String(error));
 	}
 	if (merged) {
-		const { carried, dropped, reviewsDropped, extraCollisions } = merged;
-		result.summary.unshift(...reviewResetSummary(merged.resets));
+		const { carried, dropped, reviewsDropped } = merged;
+		result.summary.unshift(...reviewResetSummary(merged.resets, 'table'));
 		result.reviewCarried = carried;
 		result.rowsDropped = dropped;
 		result.reviewsDropped = reviewsDropped;
-		result.extraCollisions = extraCollisions;
-		if (dropped) {
-			const removed = dropped === 1
-				? `The removed row had ${reviewsDropped ? 'a' : 'no'} review decision.`
-				: `${reviewsDropped} of ${plural(dropped, 'removed row')} had a review decision.`;
-			result.summary.unshift(reviewsDropped ? `Warning: ${removed}` : removed);
-		}
-		if (extraCollisions) {
-			result.summary.push(`Kept ${plural(extraCollisions, 'custom value')} instead of the ${extraCollisions === 1 ? 'value' : 'values'} in the source.`);
+		if (reviewsDropped) {
+			result.summary.unshift(dropped === 1
+				? 'Warning: The removed row had a review decision.'
+				: `Warning: ${reviewsDropped} of ${plural(dropped, 'removed row')} had a review decision.`);
 		}
 	}
 	result.tablePath = path;

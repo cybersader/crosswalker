@@ -53,6 +53,8 @@ describe('mappingTablePath', () => {
 });
 
 describe('mergeReviewColumns', () => {
+	const runStartedAt = new Date(2026, 10, 2, 23, 59).getTime();
+
 	it('reserves exact matches before pairing a change and never guesses between multiple remaining claims', () => {
 		const [base] = rows();
 		const old = assignMappingRowIds([
@@ -61,22 +63,22 @@ describe('mergeReviewColumns', () => {
 		]);
 		const changed = { ...base, predicate_id: 'is_broader_than' };
 		const next = assignMappingRowIds([changed, base]);
-		const merged = mergeReviewColumns(next, old);
+		const merged = mergeReviewColumns(next, old, runStartedAt);
 		expect(merged.rows[0].notes?.review_notes).toContain('Earlier decision: deprecated when the relationship was intersects_with.');
 		expect(merged.rows[1].review_status).toBe('approved');
 		expect(merged).toMatchObject({ carried: 1, dropped: 0 });
-		const ambiguous = mergeReviewColumns([next[0]], old);
+		const ambiguous = mergeReviewColumns([next[0]], old, runStartedAt);
 		expect(ambiguous.rows[0]).toEqual(next[0]);
 		expect(ambiguous).toMatchObject({ carried: 0, dropped: 2, reviewsDropped: 2 });
 	});
 
-	it('merges extras by key, counting collisions without overwriting local values', () => {
+	it('merges extras by key without overwriting local values', () => {
 		const [row] = rows();
 		const previous = { ...row, extra: { local: ['a'], priority: 0, flag: false } };
 		const incoming = { ...row, extra: { fresh: 'new', priority: 3, flag: true } };
-		const merged = mergeReviewColumns([incoming], [previous]);
+		const merged = mergeReviewColumns([incoming], [previous], runStartedAt);
 		expect(merged.rows[0].extra).toEqual({ local: ['a'], priority: 0, flag: false, fresh: 'new' });
-		expect(merged).toMatchObject({ extraCollisions: 2, reviewsDropped: 0, carried: 0 });
+		expect(merged).toMatchObject({ reviewsDropped: 0, carried: 0 });
 		expect(previous.extra).not.toHaveProperty('fresh');
 	});
 
@@ -86,7 +88,7 @@ describe('mergeReviewColumns', () => {
 			{ ...next[0], subject_label: 'Old label', review_status: 'approved', reviewer: 'reviewer-1', notes: { notes: 'Checked.' } },
 			{ row_id: 'm-0000000000000000', subject_id: 'demo-a:X-9', predicate_id: 'intersects_with', object_id: 'demo-b:Y-9', review_status: 'rejected' },
 		];
-		const merged = mergeReviewColumns(next, existing);
+		const merged = mergeReviewColumns(next, existing, runStartedAt);
 		expect(merged.carried).toBe(1);
 		expect(merged.dropped).toBe(1);
 		expect(merged.rows).toHaveLength(2);
@@ -101,7 +103,7 @@ describe('mergeReviewColumns', () => {
 
 	it('lets an existing row with no review clear a value the new row carried', () => {
 		const next = rows().map((row) => ({ ...row, review_status: 'unreviewed' }));
-		const merged = mergeReviewColumns(next, [{ ...next[0], review_status: undefined }]);
+		const merged = mergeReviewColumns(next, [{ ...next[0], review_status: undefined }], runStartedAt);
 		expect(merged.rows[0].review_status).toBeUndefined();
 		// A matched row with no review recorded carried nothing.
 		expect(merged.carried).toBe(0);

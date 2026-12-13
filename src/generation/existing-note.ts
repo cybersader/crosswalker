@@ -129,7 +129,15 @@ export async function readExistingNote(app: App, file: TFile): Promise<ExistingN
 	return { frontmatter: parsed as Record<string, unknown>, body, frontmatterText };
 }
 
-export interface MergeExistingNoteArgs {
+/**
+ * `note` — ordinary generated notes. Legacy adoption requires exact equality.
+ * `facet-hub` — adoption replays `mergeHubBody`, which is already lossless,
+ *               so a facet hub never conflicts on its body.
+ * `implied-to-row` — only an observed implied concept whose generated H1
+ *               matches its recorded title may transition; all following
+ *               bytes, including user prose and the children region, survive.
+ */
+export type MergeExistingNoteArgs = {
 	app: App;
 	file: TFile;
 	/** The frontmatter this run rendered, before merging. */
@@ -138,16 +146,7 @@ export interface MergeExistingNoteArgs {
 	managedKeys: Set<string>;
 	/** The managed body this run rendered, WITHOUT region markers. */
 	freshManagedBody: string;
-	/**
-	 * `note` — ordinary generated notes. Legacy adoption requires exact equality.
-	 * `facet-hub` — adoption replays `mergeHubBody`, which is already lossless,
-	 *               so a facet hub never conflicts on its body.
-	 * `implied-to-row` — only an observed implied concept whose generated H1
-	 *               matches its recorded title may transition; all following
-	 *               bytes, including user prose and the children region, survive.
-	 */
-	kind: 'note' | 'facet-hub' | 'implied-to-row';
-}
+} & ({ kind: 'facet-hub' } | { kind: 'note' | 'implied-to-row'; runStartedAt: number });
 
 export type MergeOutcome =
 	| { ok: true; frontmatter: Record<string, any>; body: string; adopted: boolean; reviewReset?: string }
@@ -197,8 +196,8 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 	if (Object.keys(existing.frontmatter).length > 0) {
 		try {
 			frontmatter = mergeFrontmatter(existing.frontmatter, freshFrontmatter, managedKeys);
-			if (existing.frontmatter.kind === 'crosswalk-edge' && frontmatter.kind === 'crosswalk-edge') {
-				const notes = resetReviewNotes(existing.frontmatter, frontmatter);
+			if (args.kind !== 'facet-hub' && existing.frontmatter.kind === 'crosswalk-edge' && frontmatter.kind === 'crosswalk-edge') {
+				const notes = resetReviewNotes(existing.frontmatter, frontmatter, args.runStartedAt);
 				if (notes !== undefined) {
 					frontmatter.review_status = 'proposed';
 					frontmatter.review_notes = notes;
