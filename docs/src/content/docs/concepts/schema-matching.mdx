@@ -8,7 +8,7 @@ sidebar:
 
 **Matching columns is not matching requirements.** Two workbooks can both have an `ID` and a `Title` column without sharing a single requirement. Conversely, different column names can describe the same practice.
 
-**Status last verified:** 2026-12-13 — verified against `src/import/recipe-registry.ts`, `recipes/import/nist-csf-2-linked.json`, `recipes/import/crosswalks/`, `src/import/strm-importer.ts`, `src/import/sssom-importer.ts` and the NIST, SSSOM and OAEI sources below.
+**Status last verified:** 2026-12-13 — verified against `src/import/recipe-registry.ts`, `src/import/stack/stack-recognize.ts`, `recipes/import/nist-csf-2-linked.json`, `recipes/import/crosswalks/`, `src/import/strm-importer.ts`, `src/import/sssom-importer.ts` and the NIST, SSSOM and OAEI sources below.
 
 ## Terminology distinctions
 
@@ -22,7 +22,7 @@ sidebar:
 
 An [import recipe](/concepts/terminology/#import-recipe) describes how to turn source rows into notes. The [CSF recipe](https://github.com/cybersader/crosswalker/blob/main/recipes/import/nist-csf-2-linked.json) uses the part of `Subcategory` before the colon to name a file. If that column disappears, matching the other headers cannot rescue the filename rule.
 
-Crosswalker's `matchScore` compares normalized column names against the ones a recipe uses. Missing required columns rule out a confident match. The score does not inspect row values (source: `src/import/recipe-registry.ts`). [Check the worksheet and sample identifiers](/reference/framework-data-sources/#silent-failure-checklist) even after recognition.
+Crosswalker's `matchScore` compares normalized column names, after applying any header aliases the recipe declares, against the ones a recipe uses. Missing required columns rule out a confident match. In a stack import, the recipe's detect hints (sheet, header row, filename) only rank candidates that already scored high enough. Nothing inspects row values or suggests mappings (sources: `src/import/recipe-registry.ts`, `src/import/stack/stack-recognize.ts`). [Check the worksheet and sample identifiers](/reference/framework-data-sources/#silent-failure-checklist) even after recognition.
 
 ## Framework crosswalking as ontology alignment
 

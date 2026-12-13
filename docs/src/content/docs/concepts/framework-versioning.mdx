@@ -25,7 +25,7 @@ Don't replace an old identifier with the first result. Crosswalker's [bundled re
 
 ## NIST 800-53 Rev 4 → Rev 5 (September 2020)
 
-[NIST's updated SP 800-53 publication page](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) links the general [control comparison workbook](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-to-r5-comparison-workbook.xlsx) and a separate [Appendix J privacy mapping](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-appj-to-r5-comparison.xlsx). Start with the latter for old privacy [controls](/concepts/terminology/#framework-terms), the safeguards you assessed. Record the specific update within Rev. 5, not just the revision number.
+[NIST's updated SP 800-53 publication page](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) links the general [control comparison workbook](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-to-r5-comparison-workbook.xlsx) and a separate [Appendix J privacy mapping](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-appj-to-r5-comparison.xlsx). Start with the latter for old privacy [controls](/concepts/terminology/#framework-terms), the safeguards you assessed. Record the specific update within Rev. 5, not just the revision number. NIST notes that MITRE wrote the comparison workbook for the Director of National Intelligence.
 
 <span id="mitre-attck--the-gold-standard"></span>
 
@@ -33,9 +33,11 @@ Don't replace an old identifier with the first result. Crosswalker's [bundled re
 
 [MITRE's version history](https://attack.mitre.org/resources/versions/) pairs releases with dates, archives and change notes. Use the archive to read an old [technique](/concepts/terminology/#framework-terms) (a way of achieving an objective) as it appeared when you assessed it.
 
+CTID publishes each mapping against a specific ATT&CK release. When a stack import includes a CTID mapping, Crosswalker refuses a mapping file that declares a different ATT&CK release from the one the stack expects (source: `src/import/stack/stack-run.ts`). No other import checks ATT&CK releases.
+
 ### The sub-technique migration (July 2020)
 
-The [July release notes](https://attack.mitre.org/resources/updates/updates-july-2020/) distinguish **revocations**, which point to replacements, from **deprecations**, which may leave no single successor. For example, the standalone PowerShell entry became a sub-technique, `T1059.001`. Follow the documented replacement rather than guessing from a similar title.
+The [July release notes](https://attack.mitre.org/resources/updates/updates-july-2020/) distinguish **revocations**, which point to replacements, from **deprecations**, which may leave no single successor. For example, the standalone PowerShell entry became a sub-technique, `T1059.001`. Follow the documented replacement rather than guessing from a similar title. MITRE's [machine-readable data](https://attack.mitre.org/resources/attack-data-and-tools/) records a revocation as a `revoked-by` relationship, the same idea as Crosswalker's [`superseded_by`](/concepts/change-and-migration/).
 
 ## CIS Controls v7.1 to v8
 
