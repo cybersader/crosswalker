@@ -249,11 +249,33 @@ describe('every way the evidence end of a link can be written or broken', () => 
 		expect(text).toContain('Expected: `Policies/MFA policy v1.pdf`.');
 	});
 
-	it('sets aside a web address with its own reason, because nothing in the vault can confirm it', async () => {
+	it('counts a web-address link exactly as before this change: same report, no new reason, no warning', async () => {
+		// Policy deliberately unchanged: evidence outside the vault is a separate
+		// design question. The pin is the whole report, compared with one built
+		// from the index alone, which is what main produced.
 		addLink(db, 'Evidence/j.md', AC1, 'https://intranet.example/policies/mfa');
+		addConcept(db, `${ONTOLOGY}:AC-2`);
+		addLink(db, 'Evidence/k.md', `${ONTOLOGY}:AC-2`, 'http://intranet.example/policies/backup');
 		const text = await report(db, vaultWith([]));
-		expect(text).toContain('| Fully covered | 0 |');
-		expect(text).toMatch(/`evidence-outside-vault` \|[^\n]*web address[^\n]*https:\/\/intranet\.example\/policies\/mfa/);
+
+		const { renderEvidenceReport } = require('../src/views/evidence-report');
+		const q = require('../src/tier2/evidence-coverage');
+		const { readProjectionStatus } = require('../src/tier2/projector');
+		const excluded = await q.diagnoseExcludedJunctions(db);
+		const indexOnly = renderEvidenceReport({
+			ontologyId: ONTOLOGY,
+			summary: await q.evidenceCoverageSummary(db, ONTOLOGY),
+			rows: await q.evidenceCoverageByConcept(db, ONTOLOGY),
+			excluded,
+			unbaselined: await q.listUnbaselinedValidJunctions(db),
+			superseded: await q.listSupersededSubjects(db, excluded),
+			status: await readProjectionStatus(db),
+			generatedAt: '2026-12-12T12:00:00.000Z',
+		});
+		expect(text).toBe(indexOnly);
+		expect(text).toContain('| Fully covered | 2 |');
+		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
+		expect(text).not.toContain('could not be checked');
 	});
 
 	it('does not list a set-aside link among the links that counted', async () => {
@@ -343,10 +365,10 @@ describe('round 1: a report built while nothing could be confirmed', () => {
 		expect(app.files.get('Reports/Evidence coverage - nist-800-53.md')).toBe(previous);
 	});
 
-	it('still writes the report when the only unconfirmable evidence is a web address', async () => {
+	it('writes the report when the only evidence is a web address: it is not unconfirmed', async () => {
 		addLink(db, 'Evidence/a.md', AC1, 'https://intranet.example/mfa');
-		const text = await report(db, vaultWith([]));
-		expect(text).toContain('`evidence-outside-vault`');
+		const text = await report(db, vaultWith([], { layoutReady: false }));
+		expect(text).toContain('| Fully covered | 1 |');
 		expect(text).not.toContain('Some evidence could not be checked');
 	});
 });
@@ -441,5 +463,54 @@ describe('round 1: the link note and the editor agree with the report', () => {
 		db.close();
 
 		expect(editor === 'present' ? undefined : editor === 'missing' ? 'evidence-missing' : 'evidence-unchecked').toBe(reported);
+	});
+});
+
+describe('round 2: the link note does not contradict itself', () => {
+	const { buildEvidenceLink } = require('../src/views/evidence-link');
+	const base = {
+		controlPath: 'Frameworks/NIST/AC-2.md',
+		controlCurie: 'nist-800-53:AC-2',
+		controlReviewCid: null,
+		evidencePath: 'Policies/MFA.pdf',
+		coverage: 'full',
+		status: 'approved',
+		folder: 'Evidence/Junctions',
+	};
+
+	it.each(['missing', 'unknown'])('does not say the link still counts when its document is %s', (state) => {
+		const md = buildEvidenceLink({ ...base, evidenceDocument: state }).markdown;
+		expect(md).toContain('will not count this link');
+		expect(md).not.toContain('still counts toward coverage');
+		expect(md).toContain('[!warning] No review baseline');
+	});
+
+	it('keeps the still-counts sentence when the document is present', () => {
+		expect(buildEvidenceLink({ ...base, evidenceDocument: 'present' }).markdown).toContain('This link still counts toward coverage.');
+	});
+});
+
+describe('round 2: re-saving a link written while its document was missing', () => {
+	it.each(['missing', 'unknown'])('the editor recognises a %s-document note as its own output', (state) => {
+		const { buildEvidenceLink } = require('../src/views/evidence-link');
+		const { splitNoteText } = require('../src/generation/existing-note');
+		const { EvidenceLinkModal } = require('../src/views/evidence-link-modal');
+		const { parseYaml } = require('obsidian');
+		const built = buildEvidenceLink({
+			controlPath: 'Frameworks/NIST/AC-2.md',
+			controlCurie: 'nist-800-53:AC-2',
+			controlReviewCid: 'cid-1',
+			evidencePath: 'Policies/MFA.pdf',
+			evidenceDocument: state,
+			coverage: 'full',
+			status: 'approved',
+			folder: 'Evidence/Junctions',
+		});
+		const split = splitNoteText(built.markdown);
+		const fmText = /^---\n([\s\S]*?)\n---/.exec(built.markdown)![1];
+		const current = { frontmatter: parseYaml(fmText), body: split.body, frontmatterText: fmText };
+		const modal = new EvidenceLinkModal({ app: {}, folder: 'Evidence/Junctions' });
+		const control = { path: 'Frameworks/NIST/AC-2.md', curie: 'nist-800-53:AC-2', reviewCid: 'cid-1' };
+		expect(modal.previousRenderBody(control, current, 'Policies/MFA.pdf')).toBe(split.body);
 	});
 });
