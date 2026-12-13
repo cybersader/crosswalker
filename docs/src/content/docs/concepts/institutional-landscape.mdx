@@ -1,491 +1,54 @@
 ---
 title: Institutional landscape
-description: Who publishes frameworks, maintains mappings, sets requirements and reviews evidence across organizations.
+description: How to tell who wrote a requirement, who compared it with another and who can approve the evidence.
 tags: [frameworks, grc, architecture]
 sidebar:
   order: 8
 ---
 
-A [framework](/concepts/terminology/#core-terms), the [crosswalks](/concepts/terminology/#crosswalk) that connect it to others and the [evidence](/concepts/terminology/#evidence-link) your team reviews can all have different owners. Knowing who made each claim helps you decide whom to ask when a release changes.
+A [framework](/concepts/terminology/#framework) organizes guidance. A [crosswalk](/concepts/terminology/#crosswalk) says how parts of that guidance relate to another document. **The author of the crosswalk may be neither publisher.** Check who made each claim before relying on it in an assessment.
 
-**Status last verified:** 2026-12-12, for Crosswalker behavior against `src/mappings/mapping-set.ts`, `src/tier2/evidence-coverage.ts` and the [mapping design decision](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/). The scenarios illustrate roles, not regulatory advice.
-
----
+**Status last verified:** 2026-12-13 — verified against `src/mappings/mapping-set.ts`, `spec/tier1.schema.json`, `src/tier2/evidence-coverage.ts` and the NIST, MITRE, CRI and OCC sources linked below.
 
 ## The entities
 
-These roles can overlap. For example, a publisher can also provide a crosswalk.
+One organization can play several roles. Ask what authority it has **for this particular decision**.
 
-<div class="not-content il-entities">
-  <div class="il-entity il-e-publisher">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>
-    </div>
-    <div class="il-label">Standard bodies</div>
-    <div class="il-desc">Create and publish frameworks</div>
-    <div class="il-examples">NIST, ISO, MITRE, W3C, OASIS</div>
-  </div>
-  <div class="il-entity il-e-industry">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
-    </div>
-    <div class="il-label">Industry groups</div>
-    <div class="il-desc">Create domain-specific frameworks</div>
-    <div class="il-examples">CRI, FS-ISAC, OWASP, PCI SSC, HITRUST</div>
-  </div>
-  <div class="il-entity il-e-regulator">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-    </div>
-    <div class="il-label">Regulators</div>
-    <div class="il-desc">Mandate which frameworks to use</div>
-    <div class="il-examples">SEC, FFIEC, NYDFS, HHS</div>
-  </div>
-  <div class="il-entity il-e-mapper">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
-    </div>
-    <div class="il-label">Mapping organizations</div>
-    <div class="il-desc">Create and maintain crosswalks between frameworks</div>
-    <div class="il-examples">NIST OLIR, SCF, Center for Threat-Informed Defense</div>
-  </div>
-  <div class="il-entity il-e-vendor">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-    </div>
-    <div class="il-label">GRC vendors</div>
-    <div class="il-desc">Implement frameworks in software</div>
-    <div class="il-examples">Compliance software providers</div>
-  </div>
-  <div class="il-entity il-e-consumer">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-    </div>
-    <div class="il-label">Your organization</div>
-    <div class="il-desc">Adopts frameworks, maps evidence, proves compliance</div>
-    <div class="il-examples">GRC team, security team, IT, engineering</div>
-  </div>
-  <div class="il-entity il-e-auditor">
-    <div class="il-icon">
-      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><path d="M9 5a2 2 0 012-2h2a2 2 0 012 2"/><path d="M9 14l2 2 4-4"/></svg>
-    </div>
-    <div class="il-label">Auditors</div>
-    <div class="il-desc">Verify framework adoption and evidence</div>
-    <div class="il-examples">Big 4, internal audit, examiners, assessors</div>
-  </div>
-</div>
+| Who to ask | What to ask for |
+| --- | --- |
+| Standards body or industry group publishing the framework | The source text, release and [changes since the previous edition](/concepts/framework-versioning/). |
+| Regulator, customer or internal policy owner | The rule, contract or policy that makes a specific edition apply to this team and period. |
+| Mapping author | Which editions they compared, in which direction, and why they think the requirements overlap. |
+| Directory operator | Where to find the comparison, who submitted it and what checks it passed. |
+| [Software provider](/concepts/related-tooling/) | Which release the tool represents and which fields survive export. |
+| Your organization | Who performs each [control](/concepts/terminology/#framework-terms) (safeguard) and what records show that it operated. |
+| Reviewer or auditor | Which records they examined, for what scope and period, and what conclusion they reached. |
 
-<style>{`
-  .il-entities {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 0.75rem; margin: 1.5rem 0; align-items: start;
-  }
-  .il-entity {
-    background: var(--sl-color-gray-6); border: 1px solid var(--sl-color-gray-5);
-    border-radius: 10px; padding: 0.8rem; transition: transform 0.2s, box-shadow 0.2s;
-    border-left: 4px solid var(--sl-color-gray-4);
-  }
-  .il-entity:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
-  .il-e-publisher { border-left-color: #2596be; }
-  .il-e-publisher .il-icon { color: #2596be; }
-  .il-e-industry { border-left-color: #e5c07b; }
-  .il-e-industry .il-icon { color: #e5c07b; }
-  .il-e-regulator { border-left-color: #e06c75; }
-  .il-e-regulator .il-icon { color: #e06c75; }
-  .il-e-mapper { border-left-color: var(--sl-color-accent); }
-  .il-e-mapper .il-icon { color: var(--sl-color-accent); }
-  .il-e-vendor { border-left-color: #c678dd; }
-  .il-e-vendor .il-icon { color: #c678dd; }
-  .il-e-consumer { border-left-color: #98c379; }
-  .il-e-consumer .il-icon { color: #98c379; }
-  .il-e-auditor { border-left-color: #d19a66; }
-  .il-e-auditor .il-icon { color: #d19a66; }
-  .il-icon { margin-bottom: 0.4rem; }
-  .il-label { font-weight: 700; font-size: 0.85rem; color: var(--sl-color-white); }
-  .il-desc { font-size: 0.72rem; color: var(--sl-color-gray-2); margin: 0.2rem 0; }
-  .il-examples { font-size: 0.65rem; color: var(--sl-color-gray-3); font-style: italic; }
-  @media (max-width: 640px) {
-    .il-entities { grid-template-columns: 1fr 1fr; }
-  }
-`}</style>
+## Read the attribution on a mapping
 
-A mapping organization can relate frameworks through a shared vocabulary called a [pivot](/concepts/schema-matching/#the-interlingua--pivot-approach), also called a spine or hub. Crosswalker's [architecture decision](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#21-pairwise--optional-inheritable-pivot-challenge-06-resolution) puts direct pairwise mappings first. A pivot is optional and inherited from an outside provider. A path through it is not an [authored claim](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions) between the endpoints.
+[NIST publishes SP 800-53](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final), a catalog of security and privacy controls. [MITRE's Center for Threat-Informed Defense](https://ctid.mitre.org/mappings/) publishes mappings from those controls to ATT&CK [techniques](/concepts/terminology/#framework-terms), ways an adversary can achieve an objective. Cite the center for the comparison and NIST for the control text.
 
-### Interactive entity map
+Even a publisher's own directory can contain other authors' work. [NIST's Online Informative References program](https://csrc.nist.gov/projects/olir) (OLIR, a directory of comparisons) accepts contributions. For [Cybersecurity Framework references](https://www.nist.gov/cyberframework/informative-references), NIST checks external submissions for conformance but does not verify their accuracy or endorse them by listing them.
 
-Drag nodes to explore relationships. Hover to highlight connections.
+In Crosswalker, start with the [release record](/concepts/terminology/#release-record) for a [mapping set](/concepts/terminology/#mapping-set), the claims in a particular crosswalk release. Look for the provider, date and versions on both sides. These fields are optional. A [locally assigned identifier](/concepts/mapping-sets-and-storage/#what-did-i-import) distinguishes the set without telling you who published it.
 
-<div class="not-content" id="il-force-graph"></div>
+<span id="scenario-1-financial-institution"></span>
 
-<script type="module">{`
-import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
+## A bank revisits an old assessment
 
-const container = document.getElementById('il-force-graph');
-if (container) {
-  const width = container.clientWidth || 700;
-  const height = 420;
+Suppose a bank has an earlier assessment against the FFIEC Cybersecurity Assessment Tool, a voluntary tool released in 2015. The FFIEC sunset it on August 31, 2025, as relayed in [OCC Bulletin 2024-25](https://www.occ.gov/news-issuances/bulletins/2024/bulletin-2024-25.html). The bank keeps the old assessment as history. Its policy owner must identify what to assess now.
 
-  const COLORS = {
-    'standard-body': '#2596be',
-    'industry-group': '#e5c07b',
-    'regulator': '#e06c75',
-    'mapping-org': '#00d4aa',
-    'consumer': '#98c379',
-    'auditor': '#d19a66',
-  };
+If the bank chooses the [Cyber Risk Institute Profile](https://cyberriskinstitute.org/cri-profile-overview/), its impact questionnaire helps select applicable [diagnostic statements](/concepts/terminology/#framework-terms), the practices the bank will assess. CRI also publishes [mappings separately from the statements](/concepts/framework-versioning/#cri-profile-v21-separating-content-from-mappings).
 
-  const nodes = [
-    { id: 'nist', label: 'NIST', group: 'standard-body', desc: 'Publishes 800-53, CSF, OSCAL' },
-    { id: 'mitre', label: 'MITRE', group: 'standard-body', desc: 'Publishes ATT&CK, D3FEND, ENGAGE, F3' },
-    { id: 'cis', label: 'CIS', group: 'industry-group', desc: 'Publishes Controls v8, Benchmarks' },
-    { id: 'cri', label: 'CRI', group: 'industry-group', desc: 'CRI Profile for financial sector' },
-    { id: 'sec', label: 'SEC', group: 'regulator', desc: 'Mandates cyber disclosure' },
-    { id: 'ffiec', label: 'FFIEC', group: 'regulator', desc: 'Examines financial institutions' },
-    { id: 'olir', label: 'OLIR', group: 'mapping-org', desc: 'Submission-based crosswalk registry' },
-    { id: 'scf', label: 'SCF', group: 'mapping-org', desc: 'Shared control vocabulary' },
-    { id: 'ctid', label: 'CTID', group: 'mapping-org', desc: 'ATT&CK ↔ 800-53 mappings' },
-    { id: 'you', label: 'Your org', group: 'consumer', desc: 'Adopts frameworks, maps evidence' },
-    { id: 'audit', label: 'Auditor', group: 'auditor', desc: 'Verifies compliance evidence' },
-  ];
+- The mapping author can explain why an old item points to a new statement.
+- The control owner can provide a current record, such as an access review.
+- The reviewer must decide whether that record supports the new statement for the period in question.
 
-  const edges = [
-    { source: 'nist', target: 'olir', label: 'publishes to' },
-    { source: 'mitre', target: 'ctid', label: 'funds' },
-    { source: 'sec', target: 'you', label: 'regulates' },
-    { source: 'ffiec', target: 'you', label: 'examines' },
-    { source: 'olir', target: 'you', label: 'crosswalks' },
-    { source: 'scf', target: 'you', label: 'meta-maps' },
-    { source: 'ctid', target: 'you', label: 'ATT&CK maps' },
-    { source: 'you', target: 'audit', label: 'proves to' },
-    { source: 'scf', target: 'nist', label: 'maps' },
-    { source: 'scf', target: 'mitre', label: 'maps' },
-    { source: 'scf', target: 'cis', label: 'maps' },
-    { source: 'scf', target: 'cri', label: 'maps' },
-    { source: 'ctid', target: 'nist', label: 'ATT&CK↔53' },
-    { source: 'cri', target: 'nist', label: 'maps to CSF' },
-    { source: 'nist', target: 'you', label: 'publishes' },
-    { source: 'cri', target: 'you', label: 'adopted' },
-  ];
-
-  const svg = d3.select(container).append('svg')
-    .attr('viewBox', '0 0 ' + width + ' ' + height)
-    .attr('preserveAspectRatio', 'xMidYMid meet')
-    .style('width', '100%').style('height', 'auto')
-    .style('background', 'var(--sl-color-black, #0d1117)')
-    .style('border-radius', '12px')
-    .style('cursor', 'grab');
-
-  const tooltip = d3.select(container).append('div')
-    .style('position', 'absolute').style('display', 'none')
-    .style('background', 'var(--sl-color-gray-6, #161a22)')
-    .style('border', '1px solid var(--sl-color-gray-4, #3d434e)')
-    .style('border-radius', '8px').style('padding', '0.4rem 0.6rem')
-    .style('font-size', '0.65rem').style('color', '#e8edf2')
-    .style('pointer-events', 'none').style('z-index', '10')
-    .style('box-shadow', '0 4px 12px rgba(0,0,0,0.4)');
-
-  container.style.position = 'relative';
-  container.style.margin = '1.5rem 0';
-
-  const sim = d3.forceSimulation(nodes)
-    .force('link', d3.forceLink(edges).id(d => d.id).distance(85))
-    .force('charge', d3.forceManyBody().strength(-180))
-    .force('center', d3.forceCenter(width / 2, height / 2))
-    .force('collision', d3.forceCollide(28));
-
-  const link = svg.append('g').selectAll('line').data(edges).join('line')
-    .attr('stroke', '#3d434e').attr('stroke-width', 1.5)
-    .attr('stroke-dasharray', '6 3').attr('opacity', 0.5);
-
-  const edgeLabel = svg.append('g').selectAll('text').data(edges).join('text')
-    .text(d => d.label || '').attr('font-size', '7px').attr('fill', '#5c636e')
-    .attr('text-anchor', 'middle').attr('font-family', 'monospace');
-
-  const node = svg.append('g').selectAll('g').data(nodes).join('g')
-    .call(d3.drag().on('start', (e, d) => {
-      if (!e.active) sim.alphaTarget(0.3).restart();
-      d.fx = d.x; d.fy = d.y;
-    }).on('drag', (e, d) => {
-      d.fx = e.x; d.fy = e.y;
-    }).on('end', (e, d) => {
-      if (!e.active) sim.alphaTarget(0);
-      d.fx = null; d.fy = null;
-    }));
-
-  node.append('circle').attr('r', 18)
-    .attr('fill', 'var(--sl-color-black, #0d1117)')
-    .attr('stroke', d => COLORS[d.group] || '#888')
-    .attr('stroke-width', 2.5);
-
-  node.append('text').text(d => d.label)
-    .attr('text-anchor', 'middle').attr('dy', '0.35em')
-    .attr('font-size', '7.5px').attr('font-weight', '700')
-    .attr('fill', '#e8edf2').style('pointer-events', 'none');
-
-  node.on('mouseover', function(event, d) {
-    d3.select(this).select('circle').attr('stroke-width', 4)
-      .style('filter', 'drop-shadow(0 0 8px ' + (COLORS[d.group] || '#888') + ')');
-    const connected = new Set(edges.filter(e => e.source.id === d.id || e.target.id === d.id)
-      .flatMap(e => [e.source.id, e.target.id]));
-    link.attr('stroke', l => l.source.id === d.id || l.target.id === d.id ? COLORS[d.group] : '#3d434e')
-      .attr('stroke-width', l => l.source.id === d.id || l.target.id === d.id ? 2.5 : 1.5)
-      .attr('opacity', l => l.source.id === d.id || l.target.id === d.id ? 1 : 0.2);
-    node.select('circle').attr('opacity', n => n.id === d.id || connected.has(n.id) ? 1 : 0.3);
-    node.select('text').attr('opacity', n => n.id === d.id || connected.has(n.id) ? 1 : 0.15);
-    tooltip.style('display', 'block')
-      .html('<strong>' + d.label + '</strong><br>' + d.desc)
-      .style('left', (event.offsetX + 15) + 'px').style('top', (event.offsetY - 10) + 'px');
-  }).on('mouseout', function() {
-    node.select('circle').attr('stroke-width', 2.5).style('filter', 'none').attr('opacity', 1);
-    node.select('text').attr('opacity', 1);
-    link.attr('stroke', '#3d434e').attr('stroke-width', 1.5).attr('opacity', 0.5);
-    tooltip.style('display', 'none');
-  });
-
-  sim.on('tick', () => {
-    link.attr('x1', d => d.source.x).attr('y1', d => d.source.y)
-      .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
-    edgeLabel.attr('x', d => (d.source.x + d.target.x) / 2)
-      .attr('y', d => (d.source.y + d.target.y) / 2 - 4);
-    node.attr('transform', d => 'translate(' + d.x + ',' + d.y + ')');
-  });
-
-  // Legend
-  const legend = d3.select(container).append('div')
-    .style('display', 'flex').style('flex-wrap', 'wrap').style('gap', '0.7rem')
-    .style('justify-content', 'center').style('padding', '0.4rem 0').style('font-size', '0.6rem');
-  Object.entries(COLORS).forEach(([k, v]) => {
-    legend.append('span').style('display', 'flex').style('align-items', 'center').style('gap', '0.25rem')
-      .html('<span style="width:8px;height:8px;border-radius:50%;background:' + v + ';display:inline-block"></span>' + k.replace(/-/g, ' '));
-  });
-}
-`}</script>
-
----
-
-## The relationships
-
-Each relationship creates a different dependency and a different [risk of relying on an outdated claim](/concepts/ontology-evolution/#the-timing-problem).
-
-| Relationship | From → To | What it means | Staleness risk |
-|-------------|-----------|---------------|----------------|
-| **Publishes** | Standard body → Framework | Creates and versions the ontology | Low (they control the schedule) |
-| **Mandates** | Regulator → Framework adoption | "You must comply with this" | High (mandate may reference specific version) |
-| **Maps/crosswalks** | Mapping provider → Framework pair | "These controls correspond" | Depends on updates to both frameworks |
-| **Implements** | GRC vendor → Framework-in-software | "Our tool supports this framework" | Medium (vendor may lag behind updates) |
-| **Adopts** | Your organization → Framework | "We use this framework" | The assessment may cover an earlier release |
-| **Verifies** | Auditor → Your compliance evidence | "Prove it" | Low (point-in-time assessment) |
-
-### The dependency chain
-
-A compliance review can involve this chain of responsibilities:
-
-<div class="not-content il-chain">
-  <div class="il-chain-step il-cs-pub">
-    <div class="il-cs-label">Standard body</div>
-    <div class="il-cs-verb">publishes</div>
-  </div>
-  <div class="il-chain-arrow">→</div>
-  <div class="il-chain-step il-cs-fw">
-    <div class="il-cs-label">Framework</div>
-    <div class="il-cs-verb">mandated by</div>
-  </div>
-  <div class="il-chain-arrow">→</div>
-  <div class="il-chain-step il-cs-reg">
-    <div class="il-cs-label">Regulator</div>
-    <div class="il-cs-verb">requires</div>
-  </div>
-  <div class="il-chain-arrow">→</div>
-  <div class="il-chain-step il-cs-org">
-    <div class="il-cs-label">Your org</div>
-    <div class="il-cs-verb">documents</div>
-  </div>
-  <div class="il-chain-arrow">→</div>
-  <div class="il-chain-step il-cs-map">
-    <div class="il-cs-label">Evidence</div>
-    <div class="il-cs-verb">reviewed by</div>
-  </div>
-  <div class="il-chain-arrow">→</div>
-  <div class="il-chain-step il-cs-aud">
-    <div class="il-cs-label">Auditor</div>
-  </div>
-</div>
-
-<style>{`
-  .il-chain {
-    display: flex; align-items: center; gap: 0; overflow-x: auto;
-    padding: 1rem 0; margin: 1rem 0;
-  }
-  .il-chain-step {
-    padding: 0.5rem 0.8rem; border-radius: 8px; text-align: center; min-width: 80px;
-    background: var(--sl-color-gray-6); border: 2px solid var(--sl-color-gray-5);
-    animation: il-pulse 4s ease-in-out infinite;
-  }
-  .il-chain-step:nth-child(1) { animation-delay: 0s; }
-  .il-chain-step:nth-child(3) { animation-delay: 0.5s; }
-  .il-chain-step:nth-child(5) { animation-delay: 1s; }
-  .il-chain-step:nth-child(7) { animation-delay: 1.5s; }
-  .il-chain-step:nth-child(9) { animation-delay: 2s; }
-  .il-chain-step:nth-child(11) { animation-delay: 2.5s; }
-  @keyframes il-pulse { 0%,100% { opacity: 0.8; } 50% { opacity: 1; } }
-  .il-cs-pub { border-color: #2596be; }
-  .il-cs-fw { border-color: var(--sl-color-accent); }
-  .il-cs-reg { border-color: #e06c75; }
-  .il-cs-org { border-color: #98c379; }
-  .il-cs-map { border-color: var(--sl-color-accent); }
-  .il-cs-aud { border-color: #d19a66; }
-  .il-cs-label { font-weight: 700; font-size: 0.75rem; color: var(--sl-color-white); }
-  .il-cs-verb { font-size: 0.6rem; color: var(--sl-color-gray-3); font-style: italic; }
-  .il-chain-arrow { font-size: 1.2rem; color: var(--sl-color-gray-3); padding: 0 0.3rem; flex-shrink: 0; }
-  @media (max-width: 640px) {
-    .il-chain { flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
-    .il-chain-arrow { font-size: 0.8rem; }
-  }
-`}</style>
-
-When NIST updates SP 800-53, a crosswalk or a mandate may still refer to the earlier release. Check which version applies to the assessment. A working evidence link does not settle that question.
-
----
-
-## The artifacts
-
-An [artifact’s role](/concepts/artifact-roles-and-authority/) is separate from its format. For example, a mapping can describe overlap using [STRM](/reference/registry/strm/) and travel in a tab-separated file. A ZIP is a [carrier](/concepts/terminology/#carrier). In a [Crosswalker package](/features/run-history-and-packages/), the manifest identifies the release and lists the files and their fingerprints.
-
-| Artifact | Produced by | Consumed by | Common representations | What to check |
-|----------|------------|------------|--------|------------------|
-| **Framework content** | Standard body, Industry group | Everyone | XLSX, CSV, PDF, OSCAL, STIX | Varies by publisher |
-| **Crosswalk mapping** | Mapping organization, standard body | Your organization, GRC vendors | [SSSOM](/reference/registry/sssom/) or other mapping files | Independent release schedule |
-| **Regulation** | Regulator | Your org, Auditors | Legal text, HTML, PDF | Infrequent but binding |
-| **Evidence** | Your org | Auditors | Markdown, PDF, images, logs | Continuous |
-| **Assessment** | Auditor | Your org, Regulator | Markdown, PDF, OSCAL | Point-in-time |
-| **ImportRecipe** | Crosswalker team, community, your organization | People and automation | JSON | [Portable import instructions](/features/config-system/) |
-| **Legacy SavedConfig** | Crosswalker user | The same user and plugin | Plugin-owned JSON state | Source-bound convenience state |
-
-An [import recipe](/concepts/terminology/#import-recipe) describes how to produce notes from a source. It is separate from the framework, the mapping claims and your own assessment. [Saved configurations](/features/config-system/#legacy-saved-configurations) are older plugin settings, not portable recipes.
-
----
-
-## Real-world scenarios
-
-### Scenario 1: Financial institution
-
-<div class="not-content il-scenario">
-  <div class="il-sc-title">Historical transition: a bank retiring FFIEC CAT in 2025</div>
-  <div class="il-sc-flow">
-    <span class="il-sc-entity il-sc-fw">Earlier FFIEC CAT assessment</span>
-    <span class="il-sc-arrow">compared with →</span>
-    <span class="il-sc-entity il-sc-fw">CRI Profile v2.0</span>
-    <span class="il-sc-arrow">mapped to →</span>
-    <span class="il-sc-entity il-sc-fw">NIST CSF 2.0</span>
-  </div>
-  <div class="il-sc-detail">
-    FFIEC CAT was <a href="/concepts/framework-versioning/#impact">retired in August 2025</a>. In this example, the bank keeps its earlier assessment for context and reviews which evidence still supports the CRI Profile and NIST CSF outcomes. A connection to an old CAT item does not establish compliance or make CAT a current requirement.
-  </div>
-</div>
-
-### Scenario 2: Tech company
-
-<div class="not-content il-scenario">
-  <div class="il-sc-title">SaaS company with multiple compliance needs</div>
-  <div class="il-sc-flow">
-    <span class="il-sc-entity il-sc-reg">Customers</span>
-    <span class="il-sc-arrow">require →</span>
-    <span class="il-sc-entity il-sc-fw">SOC 2</span>
-    <span class="il-sc-arrow">+ →</span>
-    <span class="il-sc-entity il-sc-fw">ISO 27001</span>
-    <span class="il-sc-arrow">implemented via →</span>
-    <span class="il-sc-entity il-sc-fw">CIS Controls</span>
-  </div>
-  <div class="il-sc-detail">
-    Customers ask for different assurances. The company maps its operational controls to SOC 2 criteria and ISO requirements, then checks which evidence supports each claim.
-  </div>
-</div>
-
-### Scenario 3: Government contractor
-
-<div class="not-content il-scenario">
-  <div class="il-sc-title">Defense contractor meeting CMMC</div>
-  <div class="il-sc-flow">
-    <span class="il-sc-entity il-sc-reg">DoD / DFARS</span>
-    <span class="il-sc-arrow">mandates →</span>
-    <span class="il-sc-entity il-sc-fw">NIST 800-171</span>
-    <span class="il-sc-arrow">derived from →</span>
-    <span class="il-sc-entity il-sc-fw">NIST 800-53</span>
-    <span class="il-sc-arrow">implemented via →</span>
-    <span class="il-sc-entity il-sc-fw">DISA STIGs</span>
-  </div>
-  <div class="il-sc-detail">
-    The mandate flows from regulation (DFARS) through control frameworks (800-171, 800-53) to technical implementation (STIGs). Each layer has different maintainers and update cycles. STIG updates happen independently of 800-53 updates.
-  </div>
-</div>
-
-<style>{`
-  .il-scenario {
-    background: var(--sl-color-gray-6); border: 1px solid var(--sl-color-gray-5);
-    border-radius: 10px; padding: 1rem; margin: 1rem 0;
-  }
-  .il-sc-title { font-weight: 700; font-size: 0.85rem; color: var(--sl-color-white); margin-bottom: 0.5rem; }
-  .il-sc-flow {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem;
-    padding: 0.5rem 0; font-size: 0.72rem;
-  }
-  .il-sc-entity {
-    padding: 0.2rem 0.5rem; border-radius: 5px; font-weight: 600;
-    background: var(--sl-color-black); border: 1px solid var(--sl-color-gray-4);
-  }
-  .il-sc-reg { border-color: #e06c75; color: #e06c75; }
-  .il-sc-fw { border-color: var(--sl-color-accent); color: var(--sl-color-accent); }
-  .il-sc-arrow { color: var(--sl-color-gray-3); font-size: 0.65rem; }
-  .il-sc-detail { font-size: 0.72rem; color: var(--sl-color-gray-2); margin-top: 0.5rem; line-height: 1.5; }
-`}</style>
-
-### The pattern across scenarios
-
-Across these scenarios:
-1. A regulatory, contractual or internal requirement sets the scope.
-2. A crosswalk relates requirements across frameworks.
-3. Reviewers decide separately which requirements the evidence supports.
-4. The parties can update their material at different times.
-5. An old mapping may still resolve even when its meaning has changed.
-
-Under [Maintain](/concepts/ontology-lifecycle/#maintain), a change to a control can [stop an evidence link from counting](/concepts/evidence-coverage-and-review/#when-a-framework-changes) if the new fingerprint differs from the recorded review baseline. **Planned:** [automatic warnings for outdated crosswalks](/reference/roadmap/#evolution-the-meta-system) are separate from this check.
-
----
-
-## Analogies in other domains
-
-The same institutional patterns exist beyond cybersecurity:
-
-| Domain | Standard body | Framework | Mapping org | Regulator |
-|--------|-------------|-----------|-------------|-----------|
-| **Cyber/GRC** | NIST, MITRE | CSF, ATT&CK, 800-53 | OLIR, SCF | SEC, FFIEC |
-| **Healthcare** | WHO, AMA | ICD-10, SNOMED CT | UMLS | HHS, FDA |
-| **Financial** | FASB, IASB | GAAP, IFRS, XBRL | None (direct regulation) | SEC, PCAOB |
-| **Scientific** | Gene Ontology Consortium | Gene Ontology | OBO Foundry | None (peer review) |
-| **Web/Data** | W3C, IETF | RDF, SKOS, Schema.org | LOV, BioPortal | None |
-
-The same questions apply outside cybersecurity: who owns the vocabulary, who published the mapping and who can approve a local use? See [cross-domain examples](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies).
-
----
-
-## What this means for Crosswalker
-
-Keep these decisions separate:
-
-1. Check who published the framework and which release the mandate names.
-2. Check the [mapping provider and release](/concepts/mapping-sets-and-storage/), which can differ from the framework publisher and release.
-3. Assign a reviewer for the [evidence](/concepts/evidence-coverage-and-review/). A publisher cannot approve your implementation.
-
-**Proposed:** a [StewardshipProfile](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#32-stewardshipprofile--the-evolutionpattern-rename-committed) would let a steward declare a framework's handling policy. It is not a classification inferred from past releases.
-
----
+Record the last decision as an [evidence link](/concepts/terminology/#evidence-link), a claim that a document supports a particular control. A crosswalk alone contributes nothing to [evidence coverage](/concepts/evidence-coverage-and-review/), the report of how much support each control has.
 
 ## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/): authority, serialization, carrier, and package distinctions
-- [Ontology evolution](/concepts/ontology-evolution/): how a release affects a review
-- [Framework versioning](/crosswalker/concepts/framework-versioning/): how each framework handles updates
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/): the full lifecycle model
-- [For GRC teams](/crosswalker/getting-started/grc-teams/): the evidence mapping problem
-- [Framework standards & tools](/crosswalker/concepts/framework-standards/): links to all frameworks and tools
-- [Terminology](/crosswalker/concepts/terminology/): entity type definitions
+- [Registry](/reference/registry/): look up a publisher, program or standard.
+- [Operational landscape](/concepts/operational-landscape/): assign recurring work when a release changes.
+- [Relationship semantics](/concepts/relationship-semantics/): distinguish a comparison from an assessment.
+- [Framework sources](/reference/framework-data-sources/): find the file and worksheet to import.

@@ -1,82 +1,55 @@
 ---
-title: Related tooling (GRC, audit, compliance, risk)
-description: The landscape of tools the internal-audit, GRC/risk, compliance, and TPRM teams already use — and where Crosswalker fits among them. Not Crosswalker's own ecosystem; these are adjacent/related platforms across the same problem domains.
-tags: [grc, audit, compliance, tprm, related-tools, landscape]
+title: Related tooling for compliance and audit
+description: Decide what to keep in a compliance platform, what to compare in Crosswalker and which Obsidian tools can help you read the results.
+tags: [grc, audit, compliance, related-tools, landscape]
 sidebar:
   order: 16
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+If your team already has a governance, risk and compliance (GRC) system, decide **which record people will update** before copying anything. You can compare requirements in Crosswalker without moving the audit file, deadlines or sign-off out of their current system.
 
-<Aside type="note">
-This page is **not** Crosswalker's own integration ecosystem (for that — the Obsidian plugins Crosswalker complements — see [Ecosystem](/crosswalker/concepts/ecosystem/)). These are the **related tools** that internal-audit, GRC/risk, compliance, and third-party-risk teams already operate, and where a tool like Crosswalker fits among them. It's the map for "we already have Tandem and Pentana — where would Crosswalker (or anything else) sit?"
-</Aside>
-
-## Why this page exists
-
-Across a regulated organization, several teams share overlapping problem domains — governance, internal audit, compliance (regulatory + control), third-party / vendor risk, business-impact analysis, business continuity, incident response. They each reach for tools, and those tools' capabilities overlap in a Venn-diagram way: some cover one domain well, some span several, and their data models are often too specific (or not specific enough) for a shared way of working.
-
-Crosswalker is one option in that landscape — specifically a **control + crosswalk spine** (see [where it fits](#where-crosswalker-fits) below). This page maps the surrounding tools so the fit is legible. For the shared data model these teams can operate on *together* around any of these tools, see [Unified risk model](/crosswalker/examples/unified-risk-model/).
-
-## Two kinds of "compliance" tooling
-
-A useful distinction when mapping this market: "compliance management" is really **two different jobs**, and most tools only do one well — **[control-centric vs obligation-centric compliance](/crosswalker/concepts/compliance-control-vs-obligation/)** (full treatment on that page):
-
-| | **Control-centric** (control ops) | **Obligation-centric** (regulatory / CMS) |
-|---|---|---|
-| Atomic unit | a **control** | a **regulatory obligation** |
-| Owner | GRC / risk engineer | compliance officer |
-| Representative tools | Hyperproof, Anecdotes, Vanta, Drata, CISO Assistant, RegScale, **Crosswalker** | Ncontracts/Ncomply, 360factors, Quantivate, SBS TRAC |
-
-You generally need one tool of *each* kind — a control-centric tool, however good, won't give you maintained regulatory-change content. (This is informal shorthand, **not** the IIA Three Lines Model — see the [distinction page](/crosswalker/concepts/compliance-control-vs-obligation/#what-this-is-not).)
+**Status last verified:** 2026-12-13 — verified against `spec/tier1.schema.json`, `src/mappings/mapping-table.ts`, `src/tier2/evidence-coverage.ts`, the linked product pages and the public plugin repositories below.
 
 ## Where Crosswalker fits
 
-**Crosswalker is a control-centric tool** — specifically the *control + crosswalk spine* role: it maps one control/concept across many authorities and keeps those relationships durable via typed [crosswalk edges](/crosswalker/reference/registry/strm/). It does **not** do obligation-centric compliance (no maintained regulatory-change content). "Assess once, comply many" — a single control hanging off multiple framework requirements — is the same job [CISO Assistant](#named-roster) (OLIR-based) and the [SCF](/crosswalker/reference/registry/scf/) (STRM-based) do. Crosswalker's differentiator is **plain-text ownership in your own knowledge base** rather than a vendor database.
+Suppose a new obligation requires a review of access rights. Your compliance team decides whether it applies and tracks the deadline. A [control](/concepts/terminology/#framework-terms) is the safeguard you use to address it. An auditor may then test whether that safeguard actually operated. These are [different jobs](/concepts/compliance-control-vs-obligation/).
 
-## Tooling tiers
+Use Crosswalker to compare the safeguard with entries in other [frameworks](/concepts/terminology/#framework), or collections of guidance. Keep these records distinct:
 
-Three philosophies. A regulated mid-size org typically ends up **federated** — different tools per team over a shared control model — not single-platform:
-
-| Tier | Examples | Tradeoff |
-|---|---|---|
-| **FI-specialized** (examiner-friendly, content maintained) | Tandem, Ncontracts/Venminder, Quantivate, 360factors, SBS TRAC, DefenseStorm, Isora | Low run-burden (content pre-paid); narrower data model |
-| **Enterprise GRC/IRM** (configurable, single model) | Archer, ServiceNow IRM, AuditBoard, LogicGate, Diligent, MetricStream, Fusion, Hyperproof, Anecdotes | Powerful + relatable model; high cost + 1+ FTE to run |
-| **Open-source / buildable** (ontology-clean, you run it) | CISO Assistant (OLIR), RegScale (OSCAL-native), Eramba, SimpleRisk, the [SCF](/crosswalker/reference/registry/scf/) (STRM), Crosswalker | Free/cheap license but high TCO — you self-host + maintain libraries |
-
-**Standards-based crosswalking is the durable differentiator.** Only a handful use a *standards-based* crosswalk method that survives tool changes rather than a proprietary black box: **CISO Assistant** ([OLIR](/crosswalker/reference/registry/olir/)), **RegScale** ([OSCAL](/crosswalker/reference/registry/oscal/)), the **SCF** ([STRM](/crosswalker/reference/registry/strm/)) — and **Crosswalker** (commits to STRM's 5-relationship vocabulary + [SSSOM](/crosswalker/reference/registry/sssom/) envelope). These are the tools where a "CRI ↔ CSF ↔ 800-53" relationship is auditable and portable, not locked inside a vendor.
+- A [crosswalk](/concepts/terminology/#crosswalk) describes how requirements relate. It can point you to another team asking a similar question.
+- An [evidence link](/concepts/terminology/#evidence-link) records which document supports a specific control. [Review it for that control](/concepts/evidence-coverage-and-review/), even if another team already accepted the same report.
 
 ## Named roster
 
-**Control-centric crosswalk spines** (Crosswalker's neighborhood):
-- **[CISO Assistant](https://github.com/intuitem/ciso-assistant-community)** — open-source, OLIR-based crosswalks, decoupled control model (define a control once, reuse across frameworks), 150+ frameworks. The closest ontology match to Crosswalker's goal; difference is CISO Assistant is a full GRC database, Crosswalker is plain-text notes you own.
-- **RegScale** — [OSCAL](/crosswalker/reference/registry/oscal/)-native compliance automation; free tier carries all four CRI Profile tiers as catalogs
-- **Hyperproof / Anecdotes** — control-ops + evidence automation (value is cloud-estate-dependent); proprietary cross-mapping
-- **Drata / Vanta / Secureframe / Scrut** — SaaS continuous-compliance (SOC 2 / ISO heritage; not built for FFIEC/NCUA exams)
-- **Apptega** — framework crosswalking as a service
-- **HITRUST MyCSF** — compliance framework management
+These are examples of jobs the publishers describe, not a ranking or a list of Crosswalker connectors.
 
-**FI-specialized** (examiner-friendly, content maintained):
-- **Tandem** (CoNetrix) — FFIEC/GLBA risk assessment, BCP, vendor docs
-- **Ncontracts / Venminder / Quantivate** — integrated FI risk + reg-CMS + TPRM
-- **360factors Predict360** — ABA-endorsed reg-change + ERM
-- **SBS TRAC** — licensed/endorsed CRI Profile module
-- **DefenseStorm / Isora GRC** — bank/CU cyber-GRC + risk management
+| Job | Product example | Question for a handoff |
+| --- | --- | --- |
+| Monitor regulatory changes | [Ncontracts Ncomply](https://www.ncontracts.com/products/compliance-management-software) offers regulatory alerts and implementation tasks. | Which notice, effective date and scope decision should the control owner see? |
+| Maintain controls across frameworks | [CISO Assistant](https://github.com/intuitem/ciso-assistant-community) describes reusable controls, mapping exploration and evidence management. | Which system owns the comparison, and which release is the other team reading? |
+| Document an audit | [Ncontracts Nverify](https://www.ncontracts.com/products/audit-management-software) supports digital workpapers, the records of work performed during an audit. | Where will the reviewer find the original test and conclusion? |
 
-**Enterprise GRC/IRM** (configurable single model, high TCO):
-- **Archer · ServiceNow IRM · AuditBoard · LogicGate · Diligent · MetricStream · Fusion Risk Management**
+Before a bulk transfer, try a [sample exchange](/concepts/framework-standards/). Have the recipient read a comparison back to you. Check the identifiers, direction, release and any omitted review fields before deciding whether a copy is useful.
 
-**Internal-audit engines:**
-- **Ideagen Internal Audit (Pentana)** — ORCT workpaper library, audit universe
+## Obsidian plugins (evaluated April 2026)
 
-**Crosswalk + control metaframeworks** (data, not platforms):
-- **[Secure Controls Framework (SCF)](/crosswalker/reference/registry/scf/)** — 1,400+ controls, [STRM](/crosswalker/reference/registry/strm/)-mapped to 250+ authorities; free CSV/OSCAL
-- **NIST [OSCAL](/crosswalker/reference/registry/oscal/) catalogs** — machine-readable control catalogs + the interchange standard for portability
+The [April evaluation](https://github.com/cybersader/crosswalker/blob/8defa9655ad2a12649d3af923ad6bb4c083b732a/docs/src/content/docs/agent-context/prior-art.mdx#the-edge-metadata-gap) asked how to give a [typed link](/concepts/terminology/#typed-link), a connection with an explicit meaning, its own [properties](/concepts/terminology/#edge-metadata). The [design decision](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) was to keep a reviewable record for the relationship itself. The table explains that choice, not what other plugins could never do.
+
+| Plugin | What it offers | Why Crosswalker keeps a separate record |
+| --- | --- | --- |
+| [Breadcrumbs V4](https://github.com/michaelpporter/breadcrumbs) | Named directions and inferred links | A review must distinguish a person's claim from an inferred connection. |
+| [Juggl](https://github.com/HEmile/juggl) | Interactive graphs with labeled connections | The claim must be readable outside the graph. |
+| [ExcaliBrain](https://github.com/zsviczian/excalibrain) | A map of parents, children and related notes | Navigation alone does not say who compared the requirements. |
+| [Graph Link Types](https://github.com/natefrisch01/Graph-Link-Types) | Labels on graph connections | A label names the relationship; each occurrence needs its own review. |
+| [Semantic Canvas](https://github.com/aarongilly/obsidian-semantic-canvas-plugin) | Edits note properties through labeled connections on a canvas | An assessment belongs to the relationship, not just a list on a note. |
+| [Supercharged Links](https://github.com/mdelobelle/obsidian_supercharged_links) | Styles links using the destination note's properties | The same document may have different approvals for different controls. |
+| [Folder Notes](https://github.com/LostPaul/obsidian-folder-notes) | Opens a note for a folder | [Moving a note](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note) must not change which control it represents. |
+| [Metadata Menu](https://github.com/mdelobelle/metadatamenu) | Defines and edits note fields | Import and review need the same [record rules](/agent-context/v0-1-schema-spec/) outside the editor. |
+| [Database Folder](https://github.com/RafaelGB/obsidian-db-folder) | Edits note properties in a table (repository archived by its author in 2024) | A comparison must survive a change of table view. |
+| [Obsidian Bases](https://obsidian.md/help/bases) | Presents files and properties in views | Crosswalker **uses [Bases](/concepts/terminology/#bases)** to browse notes. The view reads the records rather than owning them. |
 
 ## Related
 
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — the shared data model these teams operate on *together* around any of these tools (CRI at the center)
-- [Ecosystem](/crosswalker/concepts/ecosystem/) — Crosswalker's own integration neighbors (Obsidian plugins)
-- [Framework standards](/crosswalker/concepts/framework-standards/) · [Framework data sources](/crosswalker/reference/framework-data-sources/)
-- [Institutional landscape](/crosswalker/concepts/institutional-landscape/) — who creates/maintains/mandates the frameworks these tools consume
-- Registry: [CRI](/crosswalker/reference/registry/cri/) · [OLIR](/crosswalker/reference/registry/olir/) · [STRM](/crosswalker/reference/registry/strm/) · [OSCAL](/crosswalker/reference/registry/oscal/) · [SSSOM](/crosswalker/reference/registry/sssom/)
+- [Crosswalker's Obsidian ecosystem](/concepts/ecosystem/): what other tools can read.
+- [Institutional landscape](/concepts/institutional-landscape/): who can answer for each claim.
+- [Mapping sets and storage](/concepts/mapping-sets-and-storage/): choose notes or a table for review.

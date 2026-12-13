@@ -14,7 +14,7 @@ date: 2026-04-04
 
 ## How it works
 
-Organizations submit mappings using 5 [formal relationship types](/crosswalker/concepts/schema-matching/#nist-olirs-formal-relationship-types): Subset, Intersects, Equal, Superset, Not Related. Each with a 1-10 strength rating.
+Organizations submit mappings using 5 [formal relationship types](/crosswalker/concepts/schema-matching/#nist-olirs-formal-relationship-types): subset of, intersects with, equal, superset of and not related. An optional strength of relationship is an integer from 0 to 10 for comparable documents, or `N/A` when the documents are not peers ([NIST IR 8278A Rev. 1, section 3.2.12](https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8278Ar1.pdf)). Crosswalker's typed mapping table accepts a blank or 0 to 10 and refuses a table containing `N/A` (source: `src/import/strm-importer.ts`).
 
 ## The staleness problem
 

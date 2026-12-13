@@ -1,180 +1,66 @@
 ---
 title: Framework versioning
-description: Publisher migration guides for NIST, MITRE, CIS and CRI, and why framework and mapping releases have separate histories.
+description: Where to find publisher comparisons, replacements and mapping updates for NIST, MITRE, CIS and CRI releases.
 tags: [frameworks-versioning, frameworks-nist, frameworks-mitre]
 sidebar:
   order: 23
 ---
 
-## Why this matters
+When a [framework](/concepts/terminology/#framework) changes, find the publisher's comparison for **the exact editions you use**. A [crosswalk](/concepts/terminology/#crosswalk), the comparison between documents, can change even when the requirements stay the same.
 
-A new [framework](/concepts/terminology/#core-terms) release does not automatically invalidate an old assessment. Check which release applies, what changed and which mappings still refer to the earlier version. See [change and migration](/concepts/change-and-migration/) for the steps in Crosswalker.
-
-**Status last verified:** 2026-12-12, for Crosswalker release handling against `src/mappings/mapping-set.ts` and `src/import/sssom-importer.ts`. The publisher examples below describe historical transitions.
+**Status last verified:** 2026-12-13 — verified against the NIST, MITRE, CIS and Cyber Risk Institute release sources below, `recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv`, `src/mappings/mapping-set.ts` and `src/import/sssom-importer.ts`.
 
 ## NIST CSF 1.1 → 2.0 (February 2024)
 
-### What changed
-- Added **GOVERN** as a core function (previously governance was scattered across other functions)
-- Broadened scope beyond critical infrastructure to all organizations
-- Reorganized subcategories, including moves, merges and [splits across successors](/concepts/ontology-evolution/#when-one-control-becomes-several)
+For the [Cybersecurity Framework 2.0 release](https://csrc.nist.gov/pubs/cswp/29/the-nist-cybersecurity-framework-csf-20/final), [NIST's FAQ](https://www.nist.gov/cyberframework/faqs) points to different spreadsheets for different questions:
 
-### Migration resources
-- [CSF 1.1 to 2.0 Core Transition Changes](https://www.nist.gov/document/csf-11-csf-20-core-transition-changes): Excel spreadsheet mapping every subcategory
-- [OLIR Crosswalk Spreadsheet](https://csrc.nist.gov/projects/olir/informative-reference-catalog): machine-readable mapping
-- [CSF 2.0 Quick Start Guides](https://www.nist.gov/quick-start-guides)
-- [CPRT Reference Tool](https://csrc.nist.gov/Projects/Cybersecurity-Framework/Filters)
+| Question | Resource |
+| --- | --- |
+| Which entries correspond? | [CSF 1.1 to 2.0 crosswalk](https://csrc.nist.gov/csrc/media/Projects/olir/documents/submissions/CSFv1.1_to_CSFv2.0_CROSSWALK_20240220.xlsx) |
+| Why did an entry move or change? | [Core Transition Changes Overview](https://www.nist.gov/document/csf-11-csf-20-core-transition-changes) |
 
 ### Impact
-- FFIEC CAT was retired in August 2025 rather than updated. See the [historical bank example](/concepts/institutional-landscape/#scenario-1-financial-institution).
-- Teams reviewing evidence against the new structure need to check which successor outcomes it supports.
+
+Don't replace an old identifier with the first result. Crosswalker's [bundled replacement rows](https://github.com/cybersader/crosswalker/blob/main/recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv#L152-L153) connect `PR.AC-01` to both `PR.AA-01` and `PR.AA-05`. A record of issued credentials might support one without showing how the organization reviews access permissions. [Assess each successor separately](/concepts/ontology-evolution/#when-one-control-becomes-several).
 
 ## NIST 800-53 Rev 4 → Rev 5 (September 2020)
 
-### What changed
-- Added base controls and enhancements. See the comparison workbook below for the detailed changes.
-- Added the **PT** (PII Processing and Transparency) and **SR** (Supply Chain Risk Management) control families
-- Priority system eliminated; baselines moved to separate document (SP 800-53B)
-- Rev 4 is officially **withdrawn**
-
-### Migration resources
-- [Rev 4 to Rev 5 Comparison Workbook](https://csrc.nist.gov/files/pubs/sp/800/53/r5/upd1/final/docs/sp800-53r4-to-r5-comparison-workbook.xlsx): describes changes to each control with significance assessment
-- [SP 800-53 Downloads](https://csrc.nist.gov/Projects/risk-management/sp800-53-controls/downloads)
-- [Control Overlays](https://csrc.nist.gov/Projects/risk-management/sp800-53-controls/overlay-repository)
+[NIST's updated SP 800-53 publication page](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) links the general [control comparison workbook](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-to-r5-comparison-workbook.xlsx) and a separate [Appendix J privacy mapping](https://csrc.nist.gov/CSRC/media/Publications/sp/800-53/rev-5/final/documents/sp800-53r4-appj-to-r5-comparison.xlsx). Start with the latter for old privacy [controls](/concepts/terminology/#framework-terms), the safeguards you assessed. Record the specific update within Rev. 5, not just the revision number. NIST notes that MITRE wrote the comparison workbook for the Director of National Intelligence.
 
 <span id="mitre-attck--the-gold-standard"></span>
+
 ## MITRE ATT&CK
 
-ATT&CK distinguishes objects that have a replacement from those retired without one.
+[MITRE's version history](https://attack.mitre.org/resources/versions/) pairs releases with dates, archives and change notes. Use the archive to read an old [technique](/concepts/terminology/#framework-terms) (a way of achieving an objective) as it appeared when you assessed it.
 
-### Release cadence
-- **Biannual releases** (April and October) with major.minor versioning
-- Every version gets an [archived website](https://attack.mitre.org/resources/versions/)
-
-### Lifecycle states
-| State | Meaning | Example |
-|-------|---------|---------|
-| **Active** | Current, maintained | Most techniques |
-| **Revoked** | Replaced by another object | T1086 (PowerShell) → T1059.001 |
-| **Deprecated** | Retired, no replacement | Techniques deemed too broad |
-| **Un-deprecated** | Brought back after deprecation | Techniques reconsidered based on community feedback |
-
-### Machine-readable changelogs via STIX 2.1
-ATT&CK publishes changelogs in both human-readable and [**STIX 2.1**](https://oasis-open.github.io/cti-documentation/stix/intro.html) JSON format. The key mechanism: `revoked-by` relationships link old objects to their replacements, creating a followable deprecation chain. The [`mitreattack-python`](https://github.com/mitre-attack/mitreattack-python) library can follow these chains programmatically.
+CTID publishes each mapping against a specific ATT&CK release. When a stack import includes a CTID mapping, Crosswalker refuses a mapping file that declares a different ATT&CK release from the one the stack expects (source: `src/import/stack/stack-run.ts`). No other import checks ATT&CK releases.
 
 ### The sub-technique migration (July 2020)
-The migration grouped techniques under parents and introduced dot notation for sub-techniques:
-- `T1086` (PowerShell) → `T1059.001` (Command and Scripting Interpreter: PowerShell)
 
-MITRE preserved the pre-sub-technique version separately for backward compatibility and corrected ID errors based on community feedback.
+The [July release notes](https://attack.mitre.org/resources/updates/updates-july-2020/) distinguish **revocations**, which point to replacements, from **deprecations**, which may leave no single successor. For example, the standalone PowerShell entry became a sub-technique, `T1059.001`. Follow the documented replacement rather than guessing from a similar title. MITRE's [machine-readable data](https://attack.mitre.org/resources/attack-data-and-tools/) records a revocation as a `revoked-by` relationship, the same idea as Crosswalker's [`superseded_by`](/concepts/change-and-migration/).
 
-### Resources
-- [ATT&CK Versions](https://attack.mitre.org/resources/versions/): archived versions of every release
-- [ATT&CK Data & Tools](https://attack.mitre.org/resources/attack-data-and-tools/): STIX data bundles
-- [MITRE ATT&CK GitHub](https://github.com/mitre-attack): machine-readable data
-- [Mappings Explorer](https://center-for-threat-informed-defense.github.io/mappings-explorer/external/): cross-framework mappings
+## CIS Controls v7.1 to v8
 
-## CIS Controls v7 → v8 (May 2021)
+The [Center for Internet Security change log](https://www.cisecurity.org/insights/white-papers/cis-controls-v8-change-log) is a comparison spreadsheet. Use it to check whether an older safeguard still has the same scope before reusing an assessment.
 
-### What changed
-- Consolidated controls (see the [v8 change log](#migration-resources-2))
-- Reorganized by activity type rather than by who implements
-- New emphasis on cloud, mobile, and third-party risk
-- Implementation Groups (IG1/IG2/IG3) became the primary organizational layer
+<span id="cri-profile-v12--v20-february-2024"></span>
 
-### Migration resources
-- [CIS Controls v8 Change Log](https://www.cisecurity.org/insights/white-papers/cis-controls-v8-change-log): white paper describing all changes
-- [CIS Controls Navigator](https://www.cisecurity.org/controls/cis-controls-navigator): interactive comparison
+## CRI Profile v1.2.1 to v2.0 (February 2024)
 
-## CRI Profile v1.2 → v2.0 (February 2024)
-
-### What changed
-- Expanded scope to enterprise technology, third-party risk, business continuity
-- Added new **Extend** function
-- Added subject tags and global regulatory mappings
-
-### Migration resources
-- [CRI Profile v2.0 Mapping](https://cyberriskinstitute.org/cri-issues-profile-version-2-0/): v1.2.1 to v2.0 mapping document
-- [The Profile](https://cyberriskinstitute.org/the-profile/): latest version download
+See the [Cyber Risk Institute's v2.0 fact sheet, page 3](https://cyberriskinstitute.org/wp-content/uploads/2024/02/Final-CRI-Profile-v2.0-Fact-Sheet-Public.-Date-2024.02.29.pdf#page=3). It directs readers to the **Profile v1.2.1 Mapping** worksheet for changes to [diagnostic statements](/concepts/terminology/#framework-terms), the practices an institution assesses.
 
 ### CRI Profile v2.1: separating content from mappings
 
-CRI v2.1 kept the diagnostic statements unchanged but moved crosswalk mappings to a separate workbook. A team can receive revised mappings without receiving revised statements.
-
-Crosswalker keeps the framework import separate from a [mapping set](/concepts/terminology/#mapping-set), a collection of mapping claims. For a crosswalk imported as a mapping set, its [release record](/concepts/mapping-sets-and-storage/#what-did-i-import) preserves the mapping set ID and, when declared, the mapping set version. Crosswalker assigns an ID if the source omits it on a new import. The mapping version is independent of the CRI Profile version.
-
-On [SSSOM](/reference/registry/sssom/) refresh, a conflicting declared ID or version is refused. Import the new release as a new set. An omitted version does not trigger that refusal or establish that the crosswalk is current. A person still checks which statements the mapping covers and whether existing assessments apply (source: `src/mappings/mapping-set.ts`, `src/import/sssom-importer.ts`).
-
-## OSCAL's versioning approach
-
-[OSCAL](https://pages.nist.gov/OSCAL/) uses SemVer (MAJOR.MINOR.PATCH) with a core guarantee: **content created under a MAJOR version remains valid under all subsequent releases within that major version.** Key mechanisms:
-
-- Every OSCAL document has a **UUID** that regenerates on every change
-- `last-modified`, `version`, and revision history fields are built-in
-- A **metaschema** framework generates XML, JSON, and YAML schemas simultaneously: migration between formats is easier because all derive from the same abstract definition
-- See also: [SchemaVer](/crosswalker/concepts/ontology-evolution/#schemaver--versioning-for-data) as an alternative versioning model
+[CRI added mappings without changing the v2.0 statements](https://cyberriskinstitute.org/cri-issues-profile-version-2-1-and-maturity-model/). Its [archive](https://cyberriskinstitute.org/archive/) lists a separate v2.1 Mappings Catalog. Record which comparison you used even if your answers to the statements are unchanged.
 
 ## Who maintains crosswalks?
 
-A framework announcement and a crosswalk update can arrive separately. These notification channels were recorded in April 2026 and have not been rechecked.
+Check the [mapping author, not just the host](/concepts/institutional-landscape/#read-the-attribution-on-a-mapping). Ask which release of each document the author compared, then check the date and version of the comparison itself.
 
-| Publisher or program | How changes were announced |
-| --- | --- |
-| NIST | Federal Register notice and a public comment period lasting months. |
-| MITRE | Blog post and a [STIX JSON changelog](#machine-readable-changelogs-via-stix-21). |
-| NIST OLIR | No notification. Users had to check for outdated mappings themselves. |
-
-### NIST OLIR program
-The [OLIR (Online Informative References)](https://csrc.nist.gov/projects/olir/informative-reference-catalog) program is **submission-based**: the submitting organization is responsible for maintaining their mappings.
-
-**Implication:** when CSF changes, check whether the CSF-to-800-53 crosswalk names the release you intend to assess.
-
-### SCF's meta-framework approach
-A [shared pivot](/concepts/schema-matching/#the-interlingua--pivot-approach) such as the [Secure Controls Framework](https://securecontrolsframework.com/) lets each provider map to a common vocabulary. A change to one mapping can affect many paths. It does not validate the resulting [indirect connections](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions).
-
-## What breaks when a framework updates
-
-| What | How it breaks | Severity |
-|------|--------------|----------|
-| **Imported folder structure** | Hierarchy may not match new version | Medium: old version still readable |
-| **Crosswalk links** | May point to renamed/removed controls | High: broken references |
-| **Assessment status** | An assessment against CSF 1.1 is not an assessment against CSF 2.0 | High: needs review |
-| **Tool configurations** | Hardcoded IDs, column names, regex patterns | Medium: requires manual update |
-| **Reports and dashboards** | Queries return stale or incomplete data | Medium: misleading results |
-
-## The "framework changelog" concept
-
-The historical examples above use different kinds of change documents:
-
-| Framework | Changelog Format | Machine-Readable |
-|-----------|-----------------|-----------------|
-| MITRE ATT&CK | STIX JSON + human-readable | Yes |
-| NIST 800-53 | Excel workbook | Partially |
-| NIST CSF | Excel spreadsheet | Partially |
-| CIS Controls | PDF white paper | No |
-| CRI Profile | PDF mapping document | No |
-
-Use these documents to check what changed. **Planned:** [structural comparison and migration planning](/reference/roadmap/#evolution-the-meta-system) are not part of today’s import workflow.
-
----
-
-## Resources
-
-### Migration documents
-- [CSF 1.1→2.0 Transition](https://www.nist.gov/document/csf-11-csf-20-core-transition-changes)
-- [800-53 Rev 4→5 Comparison](https://csrc.nist.gov/files/pubs/sp/800/53/r5/upd1/final/docs/sp800-53r4-to-r5-comparison-workbook.xlsx)
-- [ATT&CK Versions Archive](https://attack.mitre.org/resources/versions/)
-- [CIS v8 Change Log](https://www.cisecurity.org/insights/white-papers/cis-controls-v8-change-log)
-- [CRI v2.0 Mapping](https://cyberriskinstitute.org/cri-issues-profile-version-2-0/)
-
-### Crosswalk maintenance
-- [NIST OLIR Catalog](https://csrc.nist.gov/projects/olir/informative-reference-catalog)
-- [OLIR FAQ](https://csrc.nist.gov/projects/olir/faqs)
-- [SCF STRM](https://securecontrolsframework.com/set-theory-relationship-mapping-strm/)
+Crosswalker keeps the [mapping set](/concepts/terminology/#mapping-set), a collection of claims from one release, separate from the framework imports. For a set with a [release record](/concepts/terminology/#release-record), a [refresh](/concepts/terminology/#refresh) (updating that set) from a [SSSOM mapping file](/concepts/terminology/#sssom) refuses a conflicting declared set identifier or version. [Import a different release as a new set](/concepts/mapping-sets-and-storage/#what-survives-a-refresh). A missing version does not trigger that check or prove the mapping is current.
 
 ## Related
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/): the general problem
-- [Schema matching](/crosswalker/concepts/schema-matching/): how systems find correspondences
-- [Data model resilience](/crosswalker/agent-context/data-model-resilience/): Crosswalker's design response
-- [Mapping sets and storage](/concepts/mapping-sets-and-storage/): how Crosswalker records crosswalk releases
-- [Framework standards & tools](/crosswalker/concepts/framework-standards/): links to all framework resources
+
+- [Change and migration](/concepts/change-and-migration/): what to do in Crosswalker.
+- [Import ownership and refresh](/concepts/import-ownership-and-refresh/): keep releases side by side.
+- [Ontology evolution](/concepts/ontology-evolution/): why even an unchanged identifier can require a new review.

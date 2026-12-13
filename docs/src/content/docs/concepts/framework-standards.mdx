@@ -1,218 +1,47 @@
 ---
-title: Framework standards & tools
-description: Reference guide to compliance frameworks, mapping standards, and GRC tools relevant to Crosswalker.
-tags: [frameworks, frameworks-nist, frameworks-mitre, grc]
+title: Framework standards and exchange formats
+description: Choose a file for sharing framework content or mappings, and check what the receiving tool can recover.
+tags: [frameworks, frameworks-nist, frameworks-mapping, grc]
 sidebar:
   order: 22
 ---
 
-## NIST ecosystem
+**What should the recipient be able to open?** A [framework](/concepts/terminology/#framework) lists guidance or requirements. A [crosswalk](/concepts/terminology/#crosswalk) compares entries in different frameworks or releases. Sending the comparison does not send the underlying catalogs or your assessment.
 
-### Cybersecurity Framework (CSF) 2.0
-High-level cybersecurity outcomes organized as Function → Category → Subcategory. The foundational framework that most others map to.
-- [CSF 2.0 Quick Start Guides](https://www.nist.gov/quick-start-guides)
-- [CSF Core (JSON download with OLIR)](https://csrc.nist.gov/extensions/nudp/services/json/csf/download?olirids=all)
-- [Community Profiles](https://www.nccoe.nist.gov/framework-resource-center)
+**Status last verified:** 2026-12-13 — verified against `src/import/recipe-registry.ts`, `src/import/sssom-importer.ts`, `src/import/strm-importer.ts`, `src/export/`, `cli/crosswalker.ts` and the NIST, W3C and SSSOM specifications linked below.
 
-### SP 800-53 Rev. 5
-Detailed security and privacy controls catalog. Family → Control → Enhancement structure with ~1000+ items.
-- [Controls and Baselines](https://csrc.nist.gov/Projects/risk-management/sp800-53-controls)
-- [800-53A Rev. 5 (Assessment Procedures)](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final)
-- [Control Overlays](https://csrc.nist.gov/Projects/risk-management/sp800-53-controls/overlay-repository)
-- [Downloads](https://csrc.nist.gov/Projects/risk-management/sp800-53-controls/downloads)
+## Choose the exchange
 
-### OSCAL (Open Security Controls Assessment Language)
-Machine-readable format for security controls in JSON/XML. Enables automated compliance workflows.
-- [OSCAL Concepts](https://pages.nist.gov/OSCAL/resources/concepts/layer/)
-- [OSCAL Viewer](https://viewer.oscal.io/)
-- [OSCAL Registry](https://pages.nist.gov/OSCAL/)
-- [EasyDynamics OSCAL tools](https://www.easydynamics.com/oscal/)
-- [awesome-oscal](https://github.com/oscal-club/awesome-oscal)
+| The recipient needs | What to use | Check first |
+| --- | --- | --- |
+| The requirements themselves | The publisher's [source file](/reference/framework-data-sources/) and, for repeat imports, an [import recipe](/concepts/terminology/#import-recipe) that tells Crosswalker how to turn it into notes. | Check the edition, worksheet, header row and [permission to share the content](/reference/framework-corpus/). |
+| Mapping rows with identifiers and information about their origin | [SSSOM](/concepts/terminology/#sssom), a standard for sharing mappings, in a [tab-separated text file](https://mapping-commons.github.io/sssom/dev/spec-formats-tsv/) (`.sssom.tsv`). | Crosswalker [imports SSSOM files and exports a supported SSSOM 1.0 subset](/reference/registry/sssom/). In the plugin, turn on **Crosswalk mapping file export** under **Advanced** first; `cw export --format sssom` needs no setting. Check the recipient's relationship vocabulary. |
+| A spreadsheet with readable comparisons such as `subset of` | A [typed mapping table](/reference/registry/strm/), Crosswalker's tab-separated exchange format based on [STRM](/concepts/terminology/#strm), a method for comparing scope. | Keep the companion [release file](/concepts/terminology/#release-file) (`.mapping-set.json`) beside the table when present. |
+| A machine-readable comparison tied to specific control catalogs | An [OSCAL](/concepts/terminology/#oscal) Mapping Collection, [NIST's model for control mappings](https://pages.nist.gov/OSCAL/learn/concepts/layer/control/mapping/). | Export only, as an OSCAL 1.2.3 Mapping Collection, from the plugin or `cw export --format oscal`. [Export](/reference/registry/oscal/#in-crosswalker) requires a complete recorded [mapping set](/concepts/terminology/#mapping-set) and bindings that match its identifiers to both catalogs. This produces neither catalog. |
 
-### OLIR (Online Informative References)
-NIST's official framework crosswalk program — the authoritative source for how frameworks map to each other.
-- [Informative Reference Catalog](https://csrc.nist.gov/projects/olir/informative-reference-catalog)
-- [OLIR FAQ](https://csrc.nist.gov/projects/olir/faqs)
-- [OLIR Validation Tool](https://csrc.nist.gov/Projects/olir/validation-tool)
+A file called `.mapping-table.tsv` is a **[vault storage file](/concepts/terminology/#mapping-table)** with review fields, not either exchange table above. Use the [export command](/reference/commands/#export-data) on the mapping folder rather than renaming the file.
 
-### NIST CPRT (Cybersecurity and Privacy Reference Tool)
-Interactive tool for browsing frameworks with cross-references.
-- [CPRT Filters](https://csrc.nist.gov/Projects/Cybersecurity-Framework/Filters)
+## Follow one claim across formats
 
-### IR 8477
-"Mapping Relationships Between Documentary Standards, Regulations, Frameworks, and Guidelines" — the theoretical foundation for how NIST approaches framework crosswalking.
-- [IR 8477 Publication](https://csrc.nist.gov/pubs/ir/8477/final)
+Suppose a team records “privileged accounts are a subset of all accounts.” The narrower group comes first.
 
-### NIST RMF Database
-Community tool for searching risk management controls.
-- [RMF Database](https://rmfdb.com/search)
+| Where you read it | What you see between the identifiers |
+| --- | --- |
+| SSSOM using [SKOS](/concepts/terminology/#skos), a vocabulary for relating concepts | `skos:broadMatch` because the [second concept is broader](https://www.w3.org/TR/skos-reference/). |
+| Crosswalker's [stored predicate](/concepts/terminology/#stored-predicate), the verb in the claim | `is_narrower_than` because the first concept is narrower. |
+| Typed mapping table | `subset of` with the narrower group in the focal column. |
 
-## MITRE frameworks
+Sources: `SKOS_TO_STRM` in `src/import/sssom-importer.ts` and `STRM_TO_OLIR` in `src/export/strm-tsv-exporter.ts`. [NIST IR 8477, section 4.3](https://nvlpubs.nist.gov/nistpubs/ir/2024/NIST.IR.8477.pdf) explains the comparison method. A method defines the meaning of a claim, not the layout of a file.
 
-### ATT&CK
-Adversary tactics and techniques. Tactic → Technique → Sub-technique.
-- [ATT&CK Matrix](https://attack.mitre.org/)
-- [Data & Tools](https://attack.mitre.org/resources/attack-data-and-tools/)
-- [ATT&CK Enterprise Matrix (Excel)](https://github.com/quitehacker/MITRE-ATTACK-Enterprise-Matrix-in-Excel-for-SOC)
+## Check what the exchange leaves out
 
-### D3FEND
-Defensive countermeasures mapped to ATT&CK techniques.
-- [D3FEND Ontology](https://d3fend.mitre.org/resources/ontology/)
-- [D3FEND Resources](https://d3fend.mitre.org/resources/)
+- **Approximate matches:** the typed table turns a near match into `intersects with`. Reading it back cannot restore the distinction. See [typed-table losses](/reference/registry/strm/#what-does-not-round-trip).
+- **Replacements:** neither table exporter writes [release lineage](/concepts/terminology/#release-lineage), the links from retired entries to successors. Check skipped rows before treating an export as the complete release (sources: `src/export/sssom-exporter.ts`, `src/export/strm-tsv-exporter.ts`).
+- **Evidence:** a [document supporting a control](/concepts/terminology/#evidence-link) is not a comparison between controls. For an assessment handoff, [select the supporting files separately](/concepts/what-makes-crosswalker-unique/#check-what-ran-and-what-you-shared).
 
-### ENGAGE
-Cyber denial and deception framework.
-- [ENGAGE Matrix](https://engage.mitre.org/matrix/)
-- [ENGAGE Data (Excel)](https://github.com/mitre/engage/blob/main/Data/Engage-Data-V1.0.xlsx)
+## Related
 
-### Fight Fraud Framework (F3)
-Fraud adversary tactics and techniques for financial services, built on the ATT&CK model and reusing some ATT&CK ids. Published through the Center for Threat-Informed Defense under the Apache License 2.0.
-- [F3 site](https://ctid.mitre.org/fightfraud)
-- [F3 data (Excel, JSON, STIX)](https://github.com/center-for-threat-informed-defense/fight-fraud-framework)
-
-### RE&CT
-Response framework for incident handling.
-- [RE&CT](https://atc-project.github.io/atc-react/)
-
-### Center for Threat-Informed Defense
-MITRE Engenuity's research center produces critical mapping resources:
-- [Mappings Explorer](https://center-for-threat-informed-defense.github.io/mappings-explorer/) — browse all cross-framework mappings ([about](https://center-for-threat-informed-defense.github.io/mappings-explorer/about/))
-- [ATT&CK Control Framework Mappings](https://github.com/center-for-threat-informed-defense/attack-control-framework-mappings) — NIST 800-53 ↔ ATT&CK
-- [NIST 800-53 Control Mappings](https://mitre-engenuity.org/cybersecurity/center-for-threat-informed-defense/our-work/nist-800-53-control-mappings/)
-- [Sensor Mappings to ATT&CK](https://github.com/center-for-threat-informed-defense/sensor-mappings-to-attack)
-- [ATT&CK to CVE Mappings](https://github.com/center-for-threat-informed-defense/attack_to_cve)
-- [Top ATT&CK Techniques Calculator](https://top-attack-techniques.mitre-engenuity.org/)
-- [Attack Flow](https://center-for-threat-informed-defense.github.io/attack-flow/ui/) — visualize attack sequences
-- [TRAM (Threat Report ATT&CK Mapper)](https://mitre-engenuity.org/cybersecurity/center-for-threat-informed-defense/our-work/threat-report-attck-mapper-tram/)
-- [Insider Threat TTP Knowledge Base](https://github.com/center-for-threat-informed-defense/insider-threat-ttp-kb)
-- [Atomic Red Team Coverage](https://atomicredteam.io/coverage/) — technique testing
-
-### Detection engineering & threat operations
-- [DeTT&CT](https://github.com/rabobank-cdc/DeTTECT) — detection gap analysis against ATT&CK
-- [Atomic Red Team](https://atomicredteam.io/coverage/) — technique testing coverage
-- [Enterprise Purple Teaming Resources](https://github.com/ch33r10/EnterprisePurpleTeaming/tree/main/PractitionerResources)
-- [Diamond Model for Threat Intelligence](https://warnerchad.medium.com/diamond-model-for-cti-5aba5ba5585)
-- [Cyber Kill Chain](https://github.com/ericyoc/cyber_ops_analysis_tools_technique_poc) — analysis tools
-
-### Application security frameworks
-- [OWASP SAMM](https://owaspsamm.org/) — Software Assurance Maturity Model ([mappings](https://owaspsamm.org/resources/mappings/))
-- [OWASP Top 10](https://owasp.org/www-project-top-ten/) — web application security risks
-- [NIST SSDF](https://csrc.nist.gov/Projects/ssdf) — Secure Software Development Framework
-- [SAMM-to-SSDF Mapping](https://owaspsamm.org/blog/2023/02/06/samm-ssdf-mapping/)
-- [Atomic Threat Coverage](https://github.com/atc-project/atomic-threat-coverage) — detection engineering framework
-
-### Other frameworks
-- [CREF (Cyber Resilience Engineering Framework)](https://csrc.nist.gov/Projects/cyber-resiliency) — NIST resilience engineering
-- [NICE Framework](https://www.nist.gov/itl/applied-cybersecurity/nice/nice-framework-resource-center) — Cybersecurity Workforce Education Framework
-- [NIST Privacy Framework](https://www.nist.gov/privacy-framework/resource-repository/browse/guidelines-and-tools)
-- [NIST Applied Cybersecurity](https://www.nist.gov/itl/applied-cybersecurity)
-- [Privacy Engineering Collaboration Space](https://www.nist.gov/itl/applied-cybersecurity/privacy-engineering/collaboration-space)
-
-## CIS Controls v8
-18 controls with 153 safeguards, organized by Implementation Group (IG1/IG2/IG3).
-- [CIS Controls](https://www.cisecurity.org/controls/v8)
-- [CIS Controls in OSCAL](https://github.com/CISecurity/CISControls_OSCAL)
-
-## CRI Profile v2.0
-The Cyber Risk Institute's meta-framework for financial institutions. Maps to NIST CSF, FFIEC CAT, CISA CPG, and other standards.
-- [CRI Profile](https://cyberriskinstitute.org/the-profile/)
-- Function → Category → Subcategory → Diagnostic Statement structure
-
-## Mapping tools & platforms
-
-### Secure Controls Framework (SCF)
-Open framework with Set Theory Relationship Mapping (STRM) — a mathematical approach to framework crosswalking.
-- [SCF Home](https://securecontrolsframework.com/)
-- [STRM Bundle (Excel)](https://securecontrolsframework.com/strm-bundle/)
-- [STRM Methodology](https://securecontrolsframework.com/set-theory-relationship-mapping-strm/)
-
-### CISO Assistant
-Open-source GRC tool supporting 80+ frameworks with auto-mapping.
-- [GitHub](https://github.com/intuitem/ciso-assistant-community)
-- Decoupling principle enables framework reuse
-- API-first architecture
-
-### Commercial tools
-- [Apptega](https://www.apptega.com/platform/framework-crosswalking) — framework crosswalking platform
-- [HITRUST MyCSF](https://hitrustalliance.net/mycsf) — compliance framework tool
-- [RegScale](https://regscale.com/) — OSCAL-native compliance automation
-- [DRT Confidence](https://www.drtconfidence.com/) — OSCAL tooling
-- [Unified Compliance](https://www.unifiedcompliance.com/) — common controls hub
-
-## Financial sector
-
-### FFIEC CAT
-Federal Financial Institutions Examination Council Cybersecurity Assessment Tool.
-- [FFIEC CAT](https://www.ffiec.gov/cyberassessmenttool.htm)
-- [CAT Appendix A](https://www.ffiec.gov/pdf/cybersecurity/FFIEC_CAT_Appendix_A_May_2017.pdf)
-- [CAT to NIST CSF Mapping](https://www.ffiec.gov/pdf/cybersecurity/FFIEC_CAT_App_B_Map_to_NIST_CSF_June_2015_PDF4.pdf)
-
-### Enterprise Risk Management
-- [NIST IR 8286 (Integrating Cyber into ERM)](https://csrc.nist.gov/pubs/ir/8286/final)
-
-### FFIEC additional resources
-- [FFIEC Cybersecurity Resource Guide (2022)](https://www.ffiec.gov/press/pdf/FFIECCybersecurityResourceGuide2022ApprovedRev.pdf)
-- [FDIC Cyber Tabletop Exercises](https://www.fdic.gov/regulations/resources/director/technical/cyber/purpose.html)
-
-## Technical configuration mapping
-
-### The STIG ↔ NIST problem
-Mapping technical security configurations (STIGs, benchmarks) to control frameworks is a key workflow for security engineers:
-- [DISA STIGs](https://public.cyber.mil/stigs/downloads/) — Security Technical Implementation Guides
-- [DISA CCI List](https://public.cyber.mil/stigs/cci/) — Control Correlation Identifiers (bridge between STIGs and NIST 800-53)
-- [STIG Compilations](https://public.cyber.mil/stigs/compilations/) — bundled STIG packages
-- [CCI List Rev 5](https://public.cyber.mil/announcement/disa-releases-the-cci-list-revision-5/) — updated for 800-53 Rev 5
-
-### SCAP (Security Content Automation Protocol)
-Machine-readable format for expressing security configuration checklists:
-- [SCAP Project](https://csrc.nist.gov/projects/security-content-automation-protocol/)
-- [Security Configuration Settings](https://csrc.nist.gov/Projects/risk-management/about-rmf/implement-step/security-configuration-settings)
-- [NIST Checklist Repository](https://ncp.nist.gov/repository) — national checklist database
-
-### RMF (Risk Management Framework)
-- [About RMF](https://csrc.nist.gov/Projects/risk-management/about-rmf)
-- [RMF Database](https://rmfdb.com/search) — community search tool
-- [RMF Implement Step FAQ](https://csrc.nist.gov/CSRC/media/Projects/risk-management/documents/04-Implement%20Step/NIST%20RMF%20Implement%20Step-FAQs.pdf)
-
-### Automated STIG-to-NIST mapping
-- [OpenRMF](https://www.openrmf.io/) — open-source tool that [auto-relates NIST controls to DISA STIG checklists](https://dale-bingham-soteriasoftware.medium.com/automatically-relate-nist-families-and-controls-to-your-disa-stig-checklists-with-openrmf-330e1a944e7b)
-- [OpenRMF GitHub](https://github.com/Cingulara/openrmf-docs/releases)
-
-## OSCAL ecosystem (expanded)
-
-### Core tools
-- [NIST OSCAL GitHub](https://github.com/usnistgov/OSCAL) — official repository
-- [OSCAL Registry](https://registry.oscal.io/documents) — document registry
-- [OSCAL Viewer](https://viewer.oscal.io/) — browse catalogs
-- [OSCAL Resources](https://pages.nist.gov/OSCAL/resources/)
-- [oscal.io](https://oscal.io/) — community portal
-
-### OSCAL-compatible tools
-- [CIS Controls in OSCAL](https://github.com/CISecurity/CISControls_OSCAL) — CIS v8 in OSCAL format
-- [SCKG](https://github.com/sckg/sckg) — Security Controls Knowledge Graph
-- [awesome-oscal](https://github.com/oscal-club/awesome-oscal) — curated OSCAL resources
-- [EasyDynamics OSCAL](https://www.easydynamics.com/oscal/) — OSCAL development tools
-- [RegScale](https://regscale.com/) — OSCAL-native compliance platform
-- [DRT Confidence](https://www.drtconfidence.com/) — OSCAL tooling
-- [OpenRMF](https://www.openrmf.io/) — open-source RMF/OSCAL tool
-- [CyberESI OSCAL-CPRT](https://cyberesi-cg.com/oscal-cprt-catalog-project/) — OSCAL catalog project
-
-## Audit & compliance tools
-
-### Open source
-- [OpenRMF](https://www.openrmf.io/) — STIG management + NIST control mapping
-- [Chef InSpec](https://community.chef.io/tools/chef-inspec) — infrastructure compliance testing
-- [OpenSCAP](https://www.open-scap.org/) — SCAP-based security scanner ([tools](https://www.open-scap.org/tools/))
-- [Lynis](https://cisofy.com/lynis/) — Linux/macOS security auditing
-- [CISO Assistant](https://github.com/intuitem/ciso-assistant-community) — GRC with 80+ frameworks
-
-### Enterprise platforms
-- [RegScale](https://regscale.com/) — OSCAL-native, engineer-focused
-- [DRT Confidence](https://www.drtconfidence.com/) — OSCAL tooling
-- [Vanta](https://www.vanta.com/) — automated compliance
-- [Drata](https://drata.com/) — automated security compliance
-- [AuditBoard](https://www.auditboard.com/) — audit management
-- [Hyperproof](https://hyperproof.io/) — compliance operations
-- [Secureframe](https://secureframe.com/) — SOC 2 / ISO 27001 automation
-- [Sprinto](https://sprinto.com/) — continuous compliance
-- [Strike Graph](https://www.strikegraph.com/) — cybersecurity compliance SaaS
+- [Registry](/reference/registry/): individual standards and supported operations.
+- [Schema matching](/concepts/schema-matching/): recognizing columns versus comparing requirements.
+- [Relationship semantics](/concepts/relationship-semantics/): direction, scope and review.
+- [Related tooling](/concepts/related-tooling/): what to check with the receiving team.
