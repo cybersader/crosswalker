@@ -1,366 +1,75 @@
 ---
 title: Consistency models
-description: ACID, CAP theorem, eventual consistency, and BASE — applied to Obsidian vaults and Crosswalker imports.
+description: What stays the same when you run an import again, what can be left half-updated, and how to tell whether a report is current.
 sidebar:
   order: 26
 tags: [data-model-consistency, data-model-graph, architecture]
 ---
 
-## Why consistency matters for Crosswalker
+**Changing a source file, updating the vault and rebuilding a report are separate actions.** If you correct a control in a spreadsheet, rebuilding the query index alone will still find the old control. It reads the vault, not the spreadsheet.
 
-Every Crosswalker import creates hundreds of interconnected files. When a framework updates and you re-import, every file potentially needs updating — but file systems have no transaction support. Understanding formal consistency models explains why certain operations are safe, which can fail partway through, and how to design for recovery.
+**Status last verified:** 2026-12-13 — verified against `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `src/generation/managed-equivalence.ts`, `src/tier2/projector.ts` and `src/views/evidence-report-command.ts`.
 
-## ACID analysis for file-based systems
+<span id="base-model"></span>
 
-**ACID** guarantees reliable database transactions. Obsidian vaults provide only one of four:
+## What needs updating?
 
-| Property | Definition | Obsidian Vault Status |
-|----------|------------|----------------------|
-| **Atomicity** | All operations succeed or all fail | Partial — a script can crash mid-import, leaving half-updated files |
-| **Consistency** | Database moves between valid states | No — orphaned links, stale crosswalks, missing properties can accumulate |
-| **Isolation** | Concurrent operations don't interfere | No — user can edit files while a script runs |
-| **Durability** | Committed changes survive failures | Yes — filesystem persistence, plus Obsidian Sync or git |
+| What changed? | What to do |
+| --- | --- |
+| The spreadsheet | Choose a [refresh](/concepts/terminology/#refresh), an update to the existing [import set](/concepts/terminology/#import-set) that owns the notes. Choose **Replace existing** to update generated content. A new import creates a separate set. |
+| A note in the vault | The saved note is the record. [Projection](/concepts/terminology/#projection) copies selected facts into the query index. Until the next successful pass, the index may still have the old values. |
+| Evidence for a control | Run [Evidence: create coverage report](/reference/commands/#link-evidence-and-report-coverage) again. The command requests an index refresh before writing a new report. The previous Markdown report does not update as you edit. |
 
-**Implication**: Crosswalker cannot assume any import operation is atomic. Every operation should be designed to be **idempotent** (safe to re-run) and **resumable** (can pick up where it left off).
-
-<style>{`
-  .cm-acid-row {
-    display: flex;
-    gap: 16px;
-    justify-content: center;
-    flex-wrap: wrap;
-    margin: 2rem auto;
-    max-width: 680px;
-  }
-  .cm-acid-box {
-    flex: 1 1 130px;
-    max-width: 160px;
-    min-width: 120px;
-    border-radius: 10px;
-    padding: 18px 14px;
-    text-align: center;
-    font-family: system-ui, -apple-system, sans-serif;
-    transition: transform 0.2s ease;
-    position: relative;
-  }
-  .cm-acid-box:hover {
-    transform: translateY(-2px);
-  }
-  .cm-acid-no {
-    background: #2c1519;
-    border: 1.5px solid #e06c75;
-    opacity: 0.7;
-  }
-  .cm-acid-yes {
-    background: #1a3320;
-    border: 2px solid #98c379;
-    opacity: 1;
-    box-shadow: 0 0 16px rgba(152,195,121,0.15);
-  }
-  .cm-acid-letter {
-    font-size: 2rem;
-    font-weight: 800;
-    line-height: 1;
-    margin-bottom: 6px;
-  }
-  .cm-acid-no .cm-acid-letter {
-    color: #e06c75;
-    text-decoration: line-through;
-    text-decoration-thickness: 3px;
-  }
-  .cm-acid-yes .cm-acid-letter {
-    color: #98c379;
-  }
-  .cm-acid-label {
-    font-size: 0.72rem;
-    color: #a6adc8;
-    margin-bottom: 4px;
-  }
-  .cm-acid-verdict {
-    font-size: 0.65rem;
-    font-weight: 600;
-    margin-top: 6px;
-    padding: 2px 8px;
-    border-radius: 4px;
-    display: inline-block;
-  }
-  .cm-acid-no .cm-acid-verdict {
-    color: #e06c75;
-    background: rgba(224,108,117,0.12);
-  }
-  .cm-acid-yes .cm-acid-verdict {
-    color: #98c379;
-    background: rgba(152,195,121,0.12);
-  }
-  .cm-acid-caption {
-    text-align: center;
-    font-size: 0.72rem;
-    color: #6c7086;
-    margin-top: 8px;
-  }
-  .cm-cap-wrap {
-    display: flex;
-    justify-content: center;
-    margin: 2rem auto;
-  }
-  .cm-cap-triangle {
-    position: relative;
-    width: 340px;
-    height: 320px;
-    font-family: system-ui, -apple-system, sans-serif;
-  }
-  .cm-cap-vertex {
-    position: absolute;
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.3rem;
-    font-weight: 800;
-    z-index: 2;
-    transition: transform 0.2s ease;
-  }
-  .cm-cap-vertex:hover {
-    transform: scale(1.1);
-  }
-  .cm-cap-c {
-    top: 0; left: 50%; transform: translateX(-50%);
-    background: #2a2030;
-    border: 2px solid #585b70;
-    color: #585b70;
-    opacity: 0.55;
-  }
-  .cm-cap-c:hover { transform: translateX(-50%) scale(1.1); }
-  .cm-cap-a {
-    bottom: 0; left: 0;
-    background: #0d3d33;
-    border: 2px solid #00d4aa;
-    color: #00d4aa;
-  }
-  .cm-cap-p {
-    bottom: 0; right: 0;
-    background: #0d3d33;
-    border: 2px solid #00d4aa;
-    color: #00d4aa;
-  }
-  .cm-cap-vlabel {
-    position: absolute;
-    font-size: 0.65rem;
-    color: #a6adc8;
-    z-index: 2;
-    white-space: nowrap;
-  }
-  .cm-cap-vlabel-c { top: 60px; left: 50%; transform: translateX(-50%); opacity: 0.5; }
-  .cm-cap-vlabel-a { bottom: 60px; left: -8px; }
-  .cm-cap-vlabel-p { bottom: 60px; right: -18px; }
-  .cm-cap-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 1;
-  }
-  .cm-cap-edge-dim {
-    stroke: #45475a;
-    stroke-width: 1.5;
-    fill: none;
-  }
-  .cm-cap-edge-lit {
-    stroke: #00d4aa;
-    stroke-width: 3;
-    fill: none;
-    filter: drop-shadow(0 0 4px rgba(0,212,170,0.3));
-  }
-  .cm-cap-badge {
-    position: absolute;
-    bottom: -36px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 0.7rem;
-    color: #00d4aa;
-    background: rgba(0,212,170,0.08);
-    border: 1px solid rgba(0,212,170,0.25);
-    padding: 4px 12px;
-    border-radius: 6px;
-    white-space: nowrap;
-    z-index: 2;
-  }
-  @media (max-width: 640px) {
-    .cm-acid-box { flex: 1 1 60px; min-width: 70px; padding: 12px 8px; }
-    .cm-acid-letter { font-size: 1.5rem; }
-    .cm-acid-label { font-size: 0.6rem; }
-    .cm-acid-verdict { font-size: 0.55rem; }
-    .cm-cap-triangle { width: 260px; height: 260px; }
-    .cm-cap-vertex { width: 44px; height: 44px; font-size: 1rem; }
-  }
-`}</style>
-
-<div class="cm-acid-row" role="img" aria-label="ACID properties diagram: only Durability applies to file-based systems">
-  <div class="cm-acid-box cm-acid-no">
-    <div class="cm-acid-letter">A</div>
-    <div class="cm-acid-label">Atomicity</div>
-    <div class="cm-acid-verdict">No</div>
-  </div>
-  <div class="cm-acid-box cm-acid-no">
-    <div class="cm-acid-letter">C</div>
-    <div class="cm-acid-label">Consistency</div>
-    <div class="cm-acid-verdict">No</div>
-  </div>
-  <div class="cm-acid-box cm-acid-no">
-    <div class="cm-acid-letter">I</div>
-    <div class="cm-acid-label">Isolation</div>
-    <div class="cm-acid-verdict">No</div>
-  </div>
-  <div class="cm-acid-box cm-acid-yes">
-    <div class="cm-acid-letter">D</div>
-    <div class="cm-acid-label">Durability</div>
-    <div class="cm-acid-verdict">Yes — filesystem persistence</div>
-  </div>
-</div>
-<div class="cm-acid-caption">File-based systems get 1 out of 4 ACID guarantees</div>
-
-## CAP theorem positioning
-
-**CAP theorem** (Brewer, 2000): A distributed system can provide at most two of three guarantees:
-
-| Guarantee | Definition |
-|-----------|-----------|
-| **Consistency** | Every read receives the most recent write |
-| **Availability** | Every request receives a response |
-| **Partition tolerance** | System operates despite network failures |
-
-**Obsidian vaults are AP systems** — they prioritize availability and partition tolerance:
-- **Available**: Users can always read and edit files, even offline
-- **Partition tolerant**: Vaults work across devices with sync, surviving network interruptions
-- **Not consistent**: Files can get out of sync between devices, or between import runs
-
-This is the correct trade-off for a personal/team knowledge base. Strong consistency would require locking files during imports — unacceptable for a tool people use throughout the day.
-
-<div class="cm-cap-wrap" role="img" aria-label="CAP theorem triangle showing Obsidian vaults as an AP system with Consistency grayed out">
-  <div class="cm-cap-triangle">
-    <svg class="cm-cap-svg" viewBox="0 0 340 320">
-      {/* C-A edge (dimmed) */}
-      <line class="cm-cap-edge-dim" x1="170" y1="36" x2="28" y2="280" />
-      {/* C-P edge (dimmed) */}
-      <line class="cm-cap-edge-dim" x1="170" y1="36" x2="312" y2="280" />
-      {/* A-P edge (highlighted — that's us) */}
-      <line class="cm-cap-edge-lit" x1="28" y1="280" x2="312" y2="280" />
-    </svg>
-
-    <div class="cm-cap-vertex cm-cap-c">C</div>
-    <div class="cm-cap-vlabel cm-cap-vlabel-c">Consistency (sacrificed)</div>
-
-    <div class="cm-cap-vertex cm-cap-a">A</div>
-    <div class="cm-cap-vlabel cm-cap-vlabel-a">Availability</div>
-
-    <div class="cm-cap-vertex cm-cap-p">P</div>
-    <div class="cm-cap-vlabel cm-cap-vlabel-p">Partition tolerance</div>
-
-    <div class="cm-cap-badge">Obsidian vaults: AP system</div>
-  </div>
-</div>
-
-## BASE model
-
-The alternative to ACID for distributed systems:
-
-| Property | Definition | Crosswalker Application |
-|----------|-----------|------------------------|
-| **Basically Available** | System is always usable | Vault is always readable/editable, even during imports |
-| **Soft state** | State may change without input | Obsidian cache updates, sync propagates changes asynchronously |
-| **Eventually consistent** | Given enough time, all copies converge | A source update does not automatically change the vault |
-
-The wizard defaults to a **new [import set](/crosswalker/concepts/terminology/#import-set)** (the notes one import owns). To update existing notes, explicitly choose the set to refresh. Crosswalker matches each note by its [CURIE](/crosswalker/concepts/terminology/#curie), a stable concept identifier, not its file path.
-
-After a complete, error-free refresh, Crosswalker reports notes whose identities the source no longer produces as **orphans**. It does not delete them. See [how refresh matches notes](/crosswalker/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/).
-
-## CouchDB MVCC analogy
-
-**Multi-Version Concurrency Control (MVCC)**: Maintaining multiple versions of data to handle concurrent access without locking.
-
-The analogy is limited: Crosswalker tracks a note's source, not a chain of document revisions.
-
-| CouchDB | Crosswalker |
-|---------|-------------|
-| Document revision (`_rev: "3-a7b2f9c1"`) | `_crosswalker.source_ref.source_hash` fingerprints the whole source file, not an individual note |
-| Conflict detection (divergent revisions) | Crosswalker checks which set owns an existing identity |
-| Conflict resolution (user picks winner) | Choose **Skip existing**, **Replace existing** or **Stop on conflict** |
-| Eventual consistency via replication | Only an explicit refresh targets an existing set |
-
-To keep one release alongside another, import it as a separate set. The set ID, not a version in a folder name, establishes ownership.
-
-## Event sourcing pattern
-
-**Event sourcing** stores state changes as an immutable sequence of events, reconstructing current state by replaying them.
-
-Crosswalker's [provenance block](/crosswalker/development/emit-tier-1/) records where a note came from, not its full change history. The optional `execution_id` links it to the [Execution Record](/crosswalker/concepts/terminology/#execution-record) for the run that wrote or last updated it:
-
-```yaml
-_crosswalker:
-  spec_version: "https://crosswalker.dev/spec/tier1.schema.json"
-  source_ref:
-    file: nist-800-53.csv
-    version: "Rev 5"
-    source_hash: sha256-ab305f410b6db5b87fd4a333b5e66ec00d95225ec2d83f460b7d980698bde03e
-  produced_at: "2026-12-12T12:00:00Z"
-  execution_id: exec-a7b2f9c1
-```
-
-This block alone cannot reconstruct a previous version of the note or roll back an update. See [ontology evolution](/crosswalker/concepts/ontology-evolution/) for the temporal modeling foundations.
-
-## Implications for Crosswalker design
-
-1. **Design for idempotency**: Every import operation should produce the same result whether run once or ten times
-2. **Expect partial failures**: If an import crashes at note 347 of 1000, the next run should detect and resume
-3. **Track provenance**: `_crosswalker` metadata is the compensation for lacking ACID — it tells you what state you're in
-4. **Version, don't overwrite**: [SCD Type 2](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions) (keep history) is safer than Type 1 (overwrite) because it preserves the ability to diff and rollback
-5. **Check for stale imports**: Compare `_crosswalker.produced_at` (when the note was written) and `_crosswalker.source_ref.source_hash` (when present) with the expected run and source file. A timestamp alone does not prove the source changed.
+Sources: `src/import/import-wizard.ts`, `src/generation/generation-engine.ts`, `src/main.ts` and `src/views/evidence-report-command.ts`. See [why refresh follows identity, not file paths](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/).
 
 ## The replay promise
 
-Idempotency above is a design goal. For running a saved [recipe](/crosswalker/concepts/terminology/#recipe) again on the same source file, Crosswalker makes one specific, tested promise (decision D3 in the [Gate 1 ratification](/crosswalker/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/)):
+**Running the same [recipe](/concepts/terminology/#recipe) (import instructions) on the same source bytes into the same import set leaves each note's [managed content](/concepts/terminology/#managed-user-preserve) unchanged.** That promise covers the parts Crosswalker writes. [Run again](/concepts/terminology/#run-again) reopens the wizard for a recorded run. Check the source and recipe comparison before relying on this promise.
 
-**Running the same recipe on the same source file into the same import set leaves every note's managed content unchanged.**
+The [replay decision](/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) ruled out comparing whole files. A new run can have a new timestamp, and you can add your own analysis without changing the generated control.
 
-*Managed content* means what Crosswalker owns in a note: every frontmatter property it writes and the text inside each managed body region (between `<!-- crosswalker:NAME:start -->` and its `:end` marker). The comparison excludes the following run metadata and user-owned content (source: `src/generation/managed-equivalence.ts`):
+| Part of a note | What `managedContentEquivalent` compares (`src/generation/managed-equivalence.ts`) |
+| --- | --- |
+| [Frontmatter](/concepts/terminology/#frontmatter), the properties at the top | Parsed values, not key order or formatting. Excludes the top-level `user_preserve` keys supplied to the comparison. |
+| Run details under `_crosswalker` | Excludes `produced_at`, `execution_id` and `producer.version`. Other fields still count. |
+| Body | Text inside each named managed region. Prose outside those markers does not count. If the markers cannot be parsed, the comparison checks the whole body. |
 
-| Left out | Why |
-|---|---|
-| `_crosswalker.produced_at` | The time of the run |
-| `_crosswalker.execution_id` | The ID of the run that wrote or last updated the note |
-| `_crosswalker.producer.version` | The plugin build that ran |
-| Properties the recipe marks as user-owned (`user_preserve`) | Your edits, never overwritten |
-| Body text outside managed regions | Your prose, never overwritten |
+**A change to one cell can affect every note.** When a note records `_crosswalker.source_ref.source_hash`, that [digest](/concepts/terminology/#digest) identifies the entire source file, not the row. Replacing notes from changed bytes can update that property even on controls whose text stayed the same (`src/generation/provenance.ts`).
 
-What is **not** promised: byte-identical files. A note you have edited is no longer byte-identical to what was generated, so that promise would be false in any real vault. Byte-identity is not offered as an opt-in check either.
+The [Run again decision](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/) gives the comparison a single definition. Both `tests/replay-proof-nist.test.ts` and `tests/e2e/replay-proof-nist.spec.ts` use it for NIST CSF and SP 800-53 imports.
 
-The promise has one definition in code, `managedContentEquivalent` in `src/generation/managed-equivalence.ts`, and the unit tests and the real-Obsidian **Run again** test both use it rather than their own comparison. If the source file or the recipe changed since the last run, the promise does not apply, and the wizard says so on its first step before anything is written. See the [Run again synthesis](/crosswalker/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/).
+## If a run stops halfway
 
-**The promise is proved on full public frameworks.** Saving the NIST CSF 2.0 and NIST SP 800-53 recipes, reopening them from the library, and running them twice on the same file into the same set leaves every note's managed content unchanged: 185 notes for CSF 2.0 and 1,189 for SP 800-53 (source: `tests/replay-proof-nist.test.ts` and `tests/e2e/replay-proof-nist.spec.ts`, both checked 2026-10-03). The proofs run through code and through the wizard in real Obsidian.
+An import is not [atomic](https://www.sqlite.org/atomiccommit.html) (all or nothing). A later row can fail after earlier notes were saved. Check the errors, correct the cause and [refresh the same set](/concepts/import-ownership-and-refresh/). Do not assume the next run resumes at the failed row.
 
-**Any change to the file's bytes counts as a change, for every note.** Each note records the hash of the exact source bytes it came from (`_crosswalker.source_ref.source_hash`), and that hash is managed content. Editing one cell, or re-saving the file in a program that rewrites it, changes the hash on every note in the set, not only on the notes whose rows changed. In the SP 800-53 proof, editing one cell in the file left one note with changed content and the other 1,188 differing only in the recorded source hash. This is deliberate: a note should never claim to come from bytes it did not come from. It is also why the wizard says whether the picked file matches the last run before anything is written.
+Two safeguards matter when reading the result:
 
----
+- **Import:** an [orphan](/concepts/terminology/#orphan) is an owned note no longer produced by the source. The generation engine reports these notes without deleting them. If `orphansChecked` is false, no list does **not** mean none were found (`src/generation/generation-engine.ts`).
+- **Index:** only a complete, error-free full pass removes rows just because their files went unseen. If Obsidian has not indexed a note yet, the full pass reports an incomplete read. The coverage command stops on a failed refresh. Check the [report date](/concepts/evidence-coverage-and-review/#check-the-index-and-report-date) before using an older report (`src/tier2/projector.ts`, `src/views/evidence-report-command.ts`).
 
-## Resources
+## Link integrity problems
 
-### Distributed systems theory
-- Brewer, E. (2000) — "Towards Robust Distributed Systems" (CAP theorem keynote)
-- [CAP Twelve Years Later](https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed/) — Eric Brewer's retrospective
-- Kleppmann, M. (2017) — "Designing Data-Intensive Applications" (O'Reilly) — chapters 5, 7, 9
+A [schema check](/agent-context/constraint-enforcement/) checks the shape of a record. It cannot establish that the linked file exists or still says what the reviewer read (`src/validation/validator.ts`). For links, distinguish **prevent** (avoid writing a bad link), **detect** (flag a problem) and **repair** (correct the stored link or its target).
 
-### Event sourcing
-- [Fowler: Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) — foundational article
-- [CQRS Documents](https://cqrs.files.wordpress.com/2010/11/cqrs_documents.pdf) — Greg Young
+| Problem | What Crosswalker checks today |
+| --- | --- |
+| **Dangling:** a link points to a missing note. | **Prevent and detect:** when importing a [crosswalk](/concepts/terminology/#crosswalk) between catalogs, Crosswalker keeps the IDs but omits and reports an unresolved link. The [evidence report](/concepts/evidence-coverage-and-review/#check-the-evidence-document) also detects missing vault documents (`src/tier2/evidence-documents.ts`). |
+| **Orphan:** nothing links to a note. | **Not checked vault-wide.** This is different from an [import orphan](/concepts/terminology/#orphan), which can still have plenty of incoming links (`src/generation/generation-engine.ts`). |
+| **Stale:** the file still exists but its meaning changed. | **Detect in part:** the report can flag a changed control against its [approval baseline](/concepts/terminology/#approval-baseline), a fingerprint saved at review. It does not compare the policy text. [Review again](/concepts/evidence-coverage-and-review/#when-a-framework-changes) before renewing approval (`src/tier2/schema.sql`, `src/tier2/evidence-coverage.ts`). |
+| **Asymmetric:** a relationship expected in both directions is recorded in only one. | **Not checked as an error.** A [graph query](/concepts/file-based-graph-database/#a-path-is-not-a-new-assertion) can follow the reverse direction where the relationship allows it, without writing a second claim (`src/tier2/queries.ts`). |
 
-### CouchDB / MVCC
-- [CouchDB: The Definitive Guide](https://guide.couchdb.org/) — replication and conflict resolution
-- [CouchDB Replication Protocol](https://docs.couchdb.org/en/stable/replication/protocol.html)
+**Repair is explicit.** For an unresolved mapping, [import the missing concept or resolve the duplicate ID](/concepts/import-ownership-and-refresh/#when-a-write-is-refused), then refresh the mapping import to rebuild the clickable link (`src/generation/edge-endpoints.ts`, `src/generation/crosswalk-edge-pass.ts`). Rerunning a report cannot restore a missing policy.
 
-### Related pages
-- [File-based graph databases](/crosswalker/concepts/file-based-graph-database/) — the data model
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — SCD types and temporal modeling
-- [Data model resilience](/crosswalker/agent-context/data-model-resilience/) — practical strategies
-- [Constraint enforcement](/crosswalker/agent-context/constraint-enforcement/) — integrity patterns
+<span id="event-sourcing-pattern"></span>
+
+## Why run history cannot undo an import
+
+[Event sourcing](https://martinfowler.com/eaaDev/EventSourcing.html) means recording every change so earlier states can be reconstructed. Crosswalker records [provenance](/concepts/terminology/#provenance), where a note came from. Its optional `_crosswalker.execution_id` points to an [Execution Record](/concepts/terminology/#execution-record), a receipt for a run, not a copy of the previous note (`spec/tier1.schema.json`, `spec/execution-record.schema.json`).
+
+Use [run history](/features/run-history-and-packages/#look-up-a-past-run) to investigate a run. Keep a vault backup or version history if you need to restore earlier text.
+
+## Related
+
+- [What a refresh preserves](/features/generation-engine/#what-a-refresh-preserves)
+- [What happens to missing mapping notes and table rows](/concepts/mapping-sets-and-storage/#what-survives-a-refresh)
+- [How the query index rebuilds](/concepts/system-architecture/#how-the-index-rebuilds)
