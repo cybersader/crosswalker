@@ -1,20 +1,22 @@
 ---
 title: Institutional landscape
-description: The entities, relationships, and dynamics of who creates, maintains, maps, mandates, and consumes structured ontologies — the human side of ontology management.
+description: Who publishes frameworks, maintains mappings, sets requirements and reviews evidence across organizations.
 tags: [frameworks, grc, architecture]
 sidebar:
   order: 8
 ---
 
-Every [ontology evolution](/crosswalker/concepts/ontology-evolution/) problem has a human side. Frameworks don't update themselves — institutions create them, other institutions map between them, regulators mandate them, and your team consumes them. Understanding these actors and their relationships is essential for making architectural decisions about how Crosswalker handles the [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/).
+A [framework](/concepts/terminology/#core-terms), the [crosswalks](/concepts/terminology/#crosswalk) that connect it to others and the [evidence](/concepts/terminology/#evidence-link) your team reviews can all have different owners. Knowing who made each claim helps you decide whom to ask when a release changes.
+
+**Status last verified:** 2026-12-12, for Crosswalker behavior against `src/mappings/mapping-set.ts`, `src/tier2/evidence-coverage.ts` and the [mapping design decision](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/). The scenarios illustrate roles, not regulatory advice.
 
 ---
 
 ## The entities
 
-Seven types of actors participate in the ontology ecosystem. Each has different incentives, timelines, and capabilities.
+These roles can overlap. For example, a publisher can also provide a crosswalk.
 
-<div class="il-entities">
+<div class="not-content il-entities">
   <div class="il-entity il-e-publisher">
     <div class="il-icon">
       <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M3 10h18M3 7l9-4 9 4M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>
@@ -37,7 +39,7 @@ Seven types of actors participate in the ontology ecosystem. Each has different 
     </div>
     <div class="il-label">Regulators</div>
     <div class="il-desc">Mandate which frameworks to use</div>
-    <div class="il-examples">SEC, FFIEC, NYDFS, EU NIS2, HIPAA/HHS</div>
+    <div class="il-examples">SEC, FFIEC, NYDFS, HHS</div>
   </div>
   <div class="il-entity il-e-mapper">
     <div class="il-icon">
@@ -53,7 +55,7 @@ Seven types of actors participate in the ontology ecosystem. Each has different 
     </div>
     <div class="il-label">GRC vendors</div>
     <div class="il-desc">Implement frameworks in software</div>
-    <div class="il-examples">ServiceNow, Archer, Drata, Vanta, CISO Assistant</div>
+    <div class="il-examples">Compliance software providers</div>
   </div>
   <div class="il-entity il-e-consumer">
     <div class="il-icon">
@@ -107,13 +109,13 @@ Seven types of actors participate in the ontology ecosystem. Each has different 
   }
 `}</style>
 
-> **Terminology note**: These entity types are defined in the [terminology page](/crosswalker/concepts/terminology/). In other domains: standard bodies = standards development organizations (SDOs), industry groups = trade associations, mapping organizations = ontology alignment services. Mapping organizations that maintain mappings from *many* frameworks to a *single canonical intermediate* (like [SCF](https://securecontrolsframework.com/) with its ~1,300 controls, UCF's ~10,000 Common Controls, or the DESM project) are also known as **synthetic spine** or **hub-and-spoke mapping** services — an architectural pattern where N frameworks each map once to a central pivot instead of authoring O(N²) direct pairwise crosswalks. Whether Crosswalker should adopt, inherit, or reject a synthetic spine architecture is the subject of [Challenge 06](/crosswalker/agent-context/zz-challenges/archive/06-synthetic-spine/) and the [04-10 foundation synthesis](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#the-synthetic-spine-is-the-missing-architectural-insight).
+A mapping organization can relate frameworks through a shared vocabulary called a [pivot](/concepts/schema-matching/#the-interlingua--pivot-approach), also called a spine or hub. Crosswalker's [architecture decision](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#21-pairwise--optional-inheritable-pivot-challenge-06-resolution) puts direct pairwise mappings first. A pivot is optional and inherited from an outside provider. A path through it is not an [authored claim](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions) between the endpoints.
 
 ### Interactive entity map
 
 Drag nodes to explore relationships. Hover to highlight connections.
 
-<div id="il-force-graph"></div>
+<div class="not-content" id="il-force-graph"></div>
 
 <script type="module">{`
 import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
@@ -140,7 +142,7 @@ if (container) {
     { id: 'sec', label: 'SEC', group: 'regulator', desc: 'Mandates cyber disclosure' },
     { id: 'ffiec', label: 'FFIEC', group: 'regulator', desc: 'Examines financial institutions' },
     { id: 'olir', label: 'OLIR', group: 'mapping-org', desc: 'Submission-based crosswalk registry' },
-    { id: 'scf', label: 'SCF', group: 'mapping-org', desc: '175+ framework hub via STRM' },
+    { id: 'scf', label: 'SCF', group: 'mapping-org', desc: 'Shared control vocabulary' },
     { id: 'ctid', label: 'CTID', group: 'mapping-org', desc: 'ATT&CK ↔ 800-53 mappings' },
     { id: 'you', label: 'Your org', group: 'consumer', desc: 'Adopts frameworks, maps evidence' },
     { id: 'audit', label: 'Auditor', group: 'auditor', desc: 'Verifies compliance evidence' },
@@ -161,7 +163,7 @@ if (container) {
     { source: 'scf', target: 'cri', label: 'maps' },
     { source: 'ctid', target: 'nist', label: 'ATT&CK↔53' },
     { source: 'cri', target: 'nist', label: 'maps to CSF' },
-    { source: 'nist', target: 'you', label: 'mandated' },
+    { source: 'nist', target: 'you', label: 'publishes' },
     { source: 'cri', target: 'you', label: 'adopted' },
   ];
 
@@ -263,22 +265,22 @@ if (container) {
 
 ## The relationships
 
-These entities interact through six relationship types. Each creates a different kind of dependency — and a different kind of [staleness risk](/crosswalker/concepts/ontology-evolution/#layer-2-crosswalks-break).
+Each relationship creates a different dependency and a different [risk of relying on an outdated claim](/concepts/ontology-evolution/#the-timing-problem).
 
 | Relationship | From → To | What it means | Staleness risk |
 |-------------|-----------|---------------|----------------|
 | **Publishes** | Standard body → Framework | Creates and versions the ontology | Low (they control the schedule) |
 | **Mandates** | Regulator → Framework adoption | "You must comply with this" | High (mandate may reference specific version) |
-| **Maps/crosswalks** | Mapping org → Framework↔Framework | "These controls correspond" | Very high (neither framework owner controls this) |
+| **Maps/crosswalks** | Mapping provider → Framework pair | "These controls correspond" | Depends on updates to both frameworks |
 | **Implements** | GRC vendor → Framework-in-software | "Our tool supports this framework" | Medium (vendor may lag behind updates) |
-| **Adopts** | Your org → Framework | "We comply with this" | Medium (your evidence links to a snapshot) |
+| **Adopts** | Your organization → Framework | "We use this framework" | The assessment may cover an earlier release |
 | **Verifies** | Auditor → Your compliance evidence | "Prove it" | Low (point-in-time assessment) |
 
 ### The dependency chain
 
-Every compliance assertion follows this chain — and any link can break:
+A compliance review can involve this chain of responsibilities:
 
-<div class="il-chain">
+<div class="not-content il-chain">
   <div class="il-chain-step il-cs-pub">
     <div class="il-cs-label">Standard body</div>
     <div class="il-cs-verb">publishes</div>
@@ -296,12 +298,12 @@ Every compliance assertion follows this chain — and any link can break:
   <div class="il-chain-arrow">→</div>
   <div class="il-chain-step il-cs-org">
     <div class="il-cs-label">Your org</div>
-    <div class="il-cs-verb">maps evidence via</div>
+    <div class="il-cs-verb">documents</div>
   </div>
   <div class="il-chain-arrow">→</div>
   <div class="il-chain-step il-cs-map">
-    <div class="il-cs-label">Crosswalk</div>
-    <div class="il-cs-verb">verified by</div>
+    <div class="il-cs-label">Evidence</div>
+    <div class="il-cs-verb">reviewed by</div>
   </div>
   <div class="il-chain-arrow">→</div>
   <div class="il-chain-step il-cs-aud">
@@ -341,25 +343,25 @@ Every compliance assertion follows this chain — and any link can break:
   }
 `}</style>
 
-When NIST updates 800-53, the "publishes" link changes. But the "crosswalk" link (maintained by OLIR or SCF) may NOT update. And the "mandates" link (from your regulator) may still reference the OLD version. Your evidence links break not because YOU did anything wrong, but because the chain upstream shifted.
+When NIST updates SP 800-53, a crosswalk or a mandate may still refer to the earlier release. Check which version applies to the assessment. A working evidence link does not settle that question.
 
 ---
 
 ## The artifacts
 
-Each entity type produces and consumes different artifacts. Artifact role is separate from representation: SSSOM, STRM, OSCAL, CSV, and Markdown are **serializations**. ZIP files, folders, and git repositories are **carriers**. A carrier becomes a package only when a manifest defines identity, version, contents, compatibility, and integrity. See [artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/).
+An [artifact’s role](/concepts/artifact-roles-and-authority/) is separate from its format. For example, a mapping can describe overlap using [STRM](/reference/registry/strm/) and travel in a tab-separated file. A ZIP is a [carrier](/concepts/terminology/#carrier). In a [Crosswalker package](/features/run-history-and-packages/), the manifest identifies the release and lists the files and their fingerprints.
 
-| Artifact | Produced by | Consumed by | Common serializations | [Evolution pattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) |
+| Artifact | Produced by | Consumed by | Common representations | What to check |
 |----------|------------|------------|--------|------------------|
 | **Framework content** | Standard body, Industry group | Everyone | XLSX, CSV, PDF, OSCAL, STIX | Varies by publisher |
-| **Crosswalk mapping** | Mapping org, Standard body | Your org, GRC vendors | CSV, SSSOM, STRM, JSON | Often stale |
+| **Crosswalk mapping** | Mapping organization, standard body | Your organization, GRC vendors | [SSSOM](/reference/registry/sssom/) or other mapping files | Independent release schedule |
 | **Regulation** | Regulator | Your org, Auditors | Legal text, HTML, PDF | Infrequent but binding |
 | **Evidence** | Your org | Auditors | Markdown, PDF, images, logs | Continuous |
 | **Assessment** | Auditor | Your org, Regulator | Markdown, PDF, OSCAL | Point-in-time |
-| **ImportRecipe** | Crosswalker team, community, your org | People and automation | JSON or YAML representation | Versioned portable specification |
+| **ImportRecipe** | Crosswalker team, community, your organization | People and automation | JSON | [Portable import instructions](/features/config-system/) |
 | **Legacy SavedConfig** | Crosswalker user | The same user and plugin | Plugin-owned JSON state | Source-bound convenience state |
 
-Crosswalker operates on **framework content** (importing), **crosswalk mappings** (linking), and **evidence** (the user's notes). An `ImportRecipe` is a machine-evaluable declarative specification for producing vault output, not executable knowledge. `SavedConfig` remains a separate legacy convenience artifact, not an `ImportRecipe`.
+An [import recipe](/concepts/terminology/#import-recipe) describes how to produce notes from a source. It is separate from the framework, the mapping claims and your own assessment. [Saved configurations](/features/config-system/#legacy-saved-configurations) are older plugin settings, not portable recipes.
 
 ---
 
@@ -367,25 +369,23 @@ Crosswalker operates on **framework content** (importing), **crosswalk mappings*
 
 ### Scenario 1: Financial institution
 
-<div class="il-scenario">
-  <div class="il-sc-title">Bank adopting CRI Profile</div>
+<div class="not-content il-scenario">
+  <div class="il-sc-title">Historical transition: a bank retiring FFIEC CAT in 2025</div>
   <div class="il-sc-flow">
-    <span class="il-sc-entity il-sc-reg">Board / FS-ISAC</span>
-    <span class="il-sc-arrow">mandates →</span>
+    <span class="il-sc-entity il-sc-fw">Earlier FFIEC CAT assessment</span>
+    <span class="il-sc-arrow">compared with →</span>
     <span class="il-sc-entity il-sc-fw">CRI Profile v2.0</span>
-    <span class="il-sc-arrow">maps to →</span>
+    <span class="il-sc-arrow">mapped to →</span>
     <span class="il-sc-entity il-sc-fw">NIST CSF 2.0</span>
-    <span class="il-sc-arrow">maps to →</span>
-    <span class="il-sc-entity il-sc-fw">FFIEC CAT</span>
   </div>
   <div class="il-sc-detail">
-    The bank must prove compliance across ALL THREE simultaneously. Each has different examiners. Evidence for one control must trace through crosswalks to satisfy all three frameworks. When CRI updates, the CSF crosswalk may not update at the same time.
+    FFIEC CAT was <a href="/concepts/framework-versioning/#impact">retired in August 2025</a>. In this example, the bank keeps its earlier assessment for context and reviews which evidence still supports the CRI Profile and NIST CSF outcomes. A connection to an old CAT item does not establish compliance or make CAT a current requirement.
   </div>
 </div>
 
 ### Scenario 2: Tech company
 
-<div class="il-scenario">
+<div class="not-content il-scenario">
   <div class="il-sc-title">SaaS company with multiple compliance needs</div>
   <div class="il-sc-flow">
     <span class="il-sc-entity il-sc-reg">Customers</span>
@@ -397,13 +397,13 @@ Crosswalker operates on **framework content** (importing), **crosswalk mappings*
     <span class="il-sc-entity il-sc-fw">CIS Controls</span>
   </div>
   <div class="il-sc-detail">
-    Different customers require different certifications. The company maps operational controls (CIS) to audit frameworks (SOC 2, ISO). Crosswalks between these are community-maintained — no single authority owns them.
+    Customers ask for different assurances. The company maps its operational controls to SOC 2 criteria and ISO requirements, then checks which evidence supports each claim.
   </div>
 </div>
 
 ### Scenario 3: Government contractor
 
-<div class="il-scenario">
+<div class="not-content il-scenario">
   <div class="il-sc-title">Defense contractor meeting CMMC</div>
   <div class="il-sc-flow">
     <span class="il-sc-entity il-sc-reg">DoD / DFARS</span>
@@ -441,14 +441,14 @@ Crosswalker operates on **framework content** (importing), **crosswalk mappings*
 
 ### The pattern across scenarios
 
-Every scenario shares the same structure:
-1. A **mandate** (regulatory, contractual, or internal) requires framework adoption
-2. The framework **crosswalks** to other frameworks the org also uses
-3. **Evidence** must trace through crosswalks to satisfy multiple requirements
-4. Each link in the chain has a **different maintainer** with a different update cycle
-5. When any link updates, **downstream links may break** without notification
+Across these scenarios:
+1. A regulatory, contractual or internal requirement sets the scope.
+2. A crosswalk relates requirements across frameworks.
+3. Reviewers decide separately which requirements the evidence supports.
+4. The parties can update their material at different times.
+5. An old mapping may still resolve even when its meaning has changed.
 
-This is what Crosswalker's [Maintain phase](/crosswalker/concepts/ontology-lifecycle/#maintain) addresses — tracking which links are stale and which evidence needs re-validation.
+Under [Maintain](/concepts/ontology-lifecycle/#maintain), a change to a control can [stop an evidence link from counting](/concepts/evidence-coverage-and-review/#when-a-framework-changes) if the new fingerprint differs from the recorded review baseline. **Planned:** [automatic warnings for outdated crosswalks](/reference/roadmap/#evolution-the-meta-system) are separate from this check.
 
 ---
 
@@ -464,27 +464,28 @@ The same institutional patterns exist beyond cybersecurity:
 | **Scientific** | Gene Ontology Consortium | Gene Ontology | OBO Foundry | None (peer review) |
 | **Web/Data** | W3C, IETF | RDF, SKOS, Schema.org | LOV, BioPortal | None |
 
-The [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) is designed to work across all these domains — not just cybersecurity.
+The same questions apply outside cybersecurity: who owns the vocabulary, who published the mapping and who can approve a local use? See [cross-domain examples](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies).
 
 ---
 
 ## What this means for Crosswalker
 
-The institutional landscape determines:
+Keep these decisions separate:
 
-1. **What [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) fields matter** — `crosswalk_maintenance` captures who maintains mappings; `release_cadence` captures how often the publisher updates
-2. **What [metadata](/crosswalker/agent-context/constraint-enforcement/#metadata-tiers) to track** — which entity published the framework, when, and who maintains the crosswalks you're using
-3. **What [staleness detection](/crosswalker/concepts/ontology-evolution/#layer-2-crosswalks-break) to build** — different entity types fail differently (publishers update on their schedule; mapping orgs may go silent)
-4. **What the [community registry](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item) should capture** — not just framework configs, but institutional context (who publishes, who maps, who mandates)
+1. Check who published the framework and which release the mandate names.
+2. Check the [mapping provider and release](/concepts/mapping-sets-and-storage/), which can differ from the framework publisher and release.
+3. Assign a reviewer for the [evidence](/concepts/evidence-coverage-and-review/). A publisher cannot approve your implementation.
+
+**Proposed:** a [StewardshipProfile](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#32-stewardshipprofile--the-evolutionpattern-rename-committed) would let a steward declare a framework's handling policy. It is not a classification inferred from past releases.
 
 ---
 
-## Resources
+## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — authority, serialization, carrier, and package distinctions
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — the three-layer problem with actors model
-- [Framework versioning](/crosswalker/concepts/framework-versioning/) — how each framework handles updates
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — the full lifecycle model
-- [For GRC teams](/crosswalker/getting-started/grc-teams/) — the evidence mapping problem
-- [Framework standards & tools](/crosswalker/concepts/framework-standards/) — links to all frameworks and tools
-- [Terminology](/crosswalker/concepts/terminology/) — entity type definitions
+- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/): authority, serialization, carrier, and package distinctions
+- [Ontology evolution](/concepts/ontology-evolution/): how a release affects a review
+- [Framework versioning](/crosswalker/concepts/framework-versioning/): how each framework handles updates
+- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/): the full lifecycle model
+- [For GRC teams](/crosswalker/getting-started/grc-teams/): the evidence mapping problem
+- [Framework standards & tools](/crosswalker/concepts/framework-standards/): links to all frameworks and tools
+- [Terminology](/crosswalker/concepts/terminology/): entity type definitions

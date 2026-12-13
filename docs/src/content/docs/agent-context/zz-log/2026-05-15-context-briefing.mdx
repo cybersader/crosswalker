@@ -210,7 +210,7 @@ You picked `controls-by-family-list` (a CIS Controls flat-list view, not a join 
 
 > **Joins happen at import time (Stage 2).** Junction notes ARE pre-joined records on disk. The pivot view (Stage 4) is a `GROUP BY → aggregate` over those records — a presentation step, not a join step. The "left" / "right" / "outer" framing from SQL maps onto **how SSSOM's mapping semantics + the recipe's `empty: gap/blank/zero` mode together decide what's in the cells** (counts, sums, etc.) and how to render unfilled rows × cols pairs.
 
-This is the architectural payoff of [Crosswalker as a general ontology-web query engine](/crosswalker/concepts/ontology-web-querying/): the load-bearing data layout is the **junction-note pattern**, and once that's in the vault, every view shape (pivot / table / list / hierarchy) is just a different way to render the same pre-joined records.
+This is the architectural payoff of [Crosswalker as a general ontology-web query engine](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies): the load-bearing data layout is the **junction-note pattern**, and once that's in the vault, every view shape (pivot / table / list / hierarchy) is just a different way to render the same pre-joined records.
 
 ## Visual phase map
 
@@ -254,7 +254,7 @@ The roadmap above is *temporal* — phases in shipping order. But the more usefu
 
 ### The durable architecture (3 substrate tiers + 5-stage pipeline)
 
-Crosswalker is a [general ontology-web query engine](/crosswalker/concepts/ontology-web-querying/) built as an Obsidian plugin. The [system architecture](/crosswalker/concepts/system-architecture/) is **3 tiers** of substrate (where data lives) crossed by a **5-stage pipeline** (how data flows). All v0.1.6 work — including Phase 3.5c — lives somewhere in this map:
+Crosswalker is a [general ontology-web query engine](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) built as an Obsidian plugin. The [system architecture](/crosswalker/concepts/system-architecture/) is **3 tiers** of substrate (where data lives) crossed by a **5-stage pipeline** (how data flows). All v0.1.6 work — including Phase 3.5c — lives somewhere in this map:
 
 ```text
                   ╔══════════════════════════════════════════════════════════════════════════╗
@@ -582,5 +582,5 @@ These shaped current shape; worth remembering when planning Phase 4+.
 - [v0.1.6 milestone hub](/crosswalker/reference/roadmap/milestones/v0-1-6-bases-query-layer/) — phase-by-phase status
 - [Roadmap index](/crosswalker/reference/roadmap/) — full v0.1 path
 - [v0.1 architectural commitments (memory file)](https://github.com/cybersader/Crosswalker/blob/main/.claude/CLAUDE.md#v01-architectural-commitments-settled-2026-05-04) — the six load-bearing decisions that constrain everything
-- [Ontology-web querying](/crosswalker/concepts/ontology-web-querying/) — what Crosswalker is *for*; why the query layer matters
+- [Ontology-web querying](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) — what Crosswalker is *for*; why the query layer matters
 - [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — positioning vs other ontology tools

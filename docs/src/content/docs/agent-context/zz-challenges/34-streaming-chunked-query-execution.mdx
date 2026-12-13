@@ -20,7 +20,7 @@ Prior challenges (Ch 10/11/12/14/16/18/24) treated query execution as point-in-t
 
 ## Why this exists
 
-Crosswalker's [v0.1.4.5 streaming refactor](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) handled IMPORT-side streaming: large CSVs are processed chunk-by-chunk into Tier 1 files. The QUERY side does NOT stream — `plugin.queryClosure()` runs a recursive CTE that materializes the entire result set in memory. At small-vault scale (current GRC bound) this is fine. At [ontology-web scale](/crosswalker/concepts/ontology-web-querying/) (BioPortal: 700+ ontologies; UMLS: 3.5M concepts; OBO Foundry: hundreds × thousands), it isn't.
+Crosswalker's [v0.1.4.5 streaming refactor](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) handled IMPORT-side streaming: large CSVs are processed chunk-by-chunk into Tier 1 files. The QUERY side does NOT stream — `plugin.queryClosure()` runs a recursive CTE that materializes the entire result set in memory. At small-vault scale (current GRC bound) this is fine. At [ontology-web scale](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies) (BioPortal: 700+ ontologies; UMLS: 3.5M concepts; OBO Foundry: hundreds × thousands), it isn't.
 
 The user's specific concern: **"How does merging scale chunk-by-chunk to not blow memory?"** This is a streaming / iterative-merge concern that prior challenges never asked.
 

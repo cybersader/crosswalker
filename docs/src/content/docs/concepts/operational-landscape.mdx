@@ -1,195 +1,38 @@
 ---
 title: Operational landscape
-description: Who does what work across the ontology ecosystem — institutions × components × resources. The combined view of effort, ownership, and sustainability.
+description: Who maintains frameworks, mappings and evidence, how often the work recurs and which decisions stay with your team.
 tags: [architecture, grc, data-model-evolution, frameworks]
 sidebar:
   order: 13
 ---
 
-The operational landscape shows **who does what** across the ontology ecosystem. It combines three dimensions:
-- **[Institutional actors](/crosswalker/concepts/institutional-landscape/)** — who creates, maps, regulates, consumes
-- **Ontology components** — frameworks themselves vs crosswalks vs evidence vs interchange formats
-- **Resource intensity** — one-time investment vs periodic updates vs continuous operational work
+You can reuse a [recipe](/concepts/terminology/#import-recipe) for each new workbook. You still need someone to check whether the publisher changed the requirements, whether the [crosswalk](/concepts/terminology/#crosswalk) covers that release and whether the evidence still holds. Those decisions may belong to different people.
 
-This is the combined view that determines what to build into software, what to crowdsource, and what requires ongoing resources (money, people, tooling, expertise).
+**Status last verified:** 2026-12-12, against `src/import/recipe-registry.ts`, `src/mappings/mapping-set.ts`, `tools/parity/capabilities.ts` and the [release-change workflow](/concepts/change-and-migration/). The assignments below are examples for planning, not measured workloads.
 
----
+## Work frequency
 
-## The gradient
+These are **work categories**, not [storage tiers](/concepts/system-architecture/). Frequency depends on the publisher, the assessment schedule and the agreement with whoever supplies the mappings.
 
-<div id="wg-gradient-diagram"></div>
-
-<script type="module">{`
-import * as d3 from 'https://cdn.jsdelivr.net/npm/d3@7/+esm';
-
-const container = document.getElementById('wg-gradient-diagram');
-if (container) {
-  const width = container.clientWidth || 700;
-  const height = 440;
-
-  const svg = d3.select(container).append('svg')
-    .attr('viewBox', '0 0 ' + width + ' ' + height)
-    .attr('preserveAspectRatio', 'xMidYMid meet')
-    .style('width', '100%').style('height', 'auto')
-    .style('background', 'var(--sl-color-black, #0d1117)')
-    .style('border-radius', '12px');
-
-  container.style.margin = '1.5rem 0';
-
-  // Gradient bar
-  const defs = svg.append('defs');
-  const grad = defs.append('linearGradient').attr('id', 'wg-grad').attr('x1', '0%').attr('x2', '100%');
-  grad.append('stop').attr('offset', '0%').attr('stop-color', '#00d4aa');
-  grad.append('stop').attr('offset', '50%').attr('stop-color', '#e5c07b');
-  grad.append('stop').attr('offset', '100%').attr('stop-color', '#e06c75');
-
-  // Main gradient bar
-  const barY = 60;
-  const barH = 24;
-  const barX = 60;
-  const barW = width - 120;
-
-  svg.append('rect')
-    .attr('x', barX).attr('y', barY).attr('width', barW).attr('height', barH)
-    .attr('rx', 12).attr('fill', 'url(#wg-grad)').attr('opacity', 0.85);
-
-  // Labels along gradient
-  const labels = [
-    { x: 0, text: 'Build once', sub: 'First principles', color: '#00d4aa' },
-    { x: 0.25, text: 'Build & refine', sub: 'Evolves slowly', color: '#4dc9a0' },
-    { x: 0.5, text: 'Community effort', sub: 'Shared work', color: '#e5c07b' },
-    { x: 0.75, text: 'Ongoing ops', sub: 'Changes regularly', color: '#d4855c' },
-    { x: 1, text: 'Continuous', sub: 'Never done', color: '#e06c75' },
-  ];
-
-  labels.forEach(l => {
-    const lx = barX + l.x * barW;
-    svg.append('line')
-      .attr('x1', lx).attr('y1', barY + barH + 4)
-      .attr('x2', lx).attr('y2', barY + barH + 14)
-      .attr('stroke', l.color).attr('stroke-width', 1.5);
-    svg.append('text')
-      .attr('x', lx).attr('y', barY + barH + 28)
-      .attr('text-anchor', 'middle').attr('font-size', '9px')
-      .attr('font-weight', '700').attr('fill', l.color)
-      .text(l.text);
-    svg.append('text')
-      .attr('x', lx).attr('y', barY + barH + 40)
-      .attr('text-anchor', 'middle').attr('font-size', '7px')
-      .attr('fill', '#5c636e').text(l.sub);
-  });
-
-  // Top label
-  svg.append('text')
-    .attr('x', width / 2).attr('y', 30)
-    .attr('text-anchor', 'middle').attr('font-size', '10px')
-    .attr('font-weight', '700').attr('fill', '#e8edf2')
-    .text('Work Gradient: Resilient ← → Ongoing');
-
-  svg.append('text')
-    .attr('x', width / 2).attr('y', 46)
-    .attr('text-anchor', 'middle').attr('font-size', '7px')
-    .attr('fill', '#5c636e')
-    .text('How often does this work need to be redone?');
-
-  // Work items positioned along gradient
-  const items = [
-    { x: 0.03, label: 'Spec design', desc: 'EvolutionPattern taxonomy', tier: 'software' },
-    { x: 0.08, label: 'Core library', desc: 'Parser, transform, generate', tier: 'software' },
-    { x: 0.13, label: 'CLI + plugin', desc: 'Platform wrappers', tier: 'software' },
-    { x: 0.18, label: 'VaultAdapter', desc: 'Obsidian/fs bridge', tier: 'software' },
-    { x: 0.28, label: 'Transform engine', desc: '24 transform types', tier: 'software' },
-    { x: 0.35, label: 'Migration logic', desc: 'SCD type strategies', tier: 'software' },
-    { x: 0.45, label: 'Evolution profiles', desc: 'Per-framework YAML', tier: 'community' },
-    { x: 0.52, label: 'Import configs', desc: 'FrameworkConfig JSON', tier: 'community' },
-    { x: 0.60, label: 'Crosswalk mappings', desc: 'Framework A ↔ B data', tier: 'community' },
-    { x: 0.70, label: 'Framework data', desc: 'CSV/XLSX source files', tier: 'external' },
-    { x: 0.80, label: 'Version tracking', desc: 'Detect new versions', tier: 'ops' },
-    { x: 0.88, label: 'Crosswalk refresh', desc: 'Update stale mappings', tier: 'ops' },
-    { x: 0.95, label: 'Evidence linking', desc: 'Your team maps controls', tier: 'user' },
-  ];
-
-  const tierColors = {
-    software: '#00d4aa',
-    community: '#e5c07b',
-    external: '#c678dd',
-    ops: '#e06c75',
-    user: '#98c379',
-  };
-
-  const itemStartY = 130;
-  const itemH = 18;
-  const itemGap = 2;
-
-  items.forEach((item, i) => {
-    const ix = barX + item.x * barW;
-    const iy = itemStartY + i * (itemH + itemGap);
-    const col = tierColors[item.tier];
-
-    // Connecting line to gradient bar
-    svg.append('line')
-      .attr('x1', ix).attr('y1', barY + barH)
-      .attr('x2', ix).attr('y2', iy + itemH / 2)
-      .attr('stroke', col).attr('stroke-width', 0.5).attr('opacity', 0.3)
-      .attr('stroke-dasharray', '2 2');
-
-    // Item pill
-    const pillW = 130;
-    const pillX = Math.max(5, Math.min(width - pillW - 5, ix - pillW / 2));
-
-    svg.append('rect')
-      .attr('x', pillX).attr('y', iy)
-      .attr('width', pillW).attr('height', itemH)
-      .attr('rx', 4).attr('fill', 'var(--sl-color-gray-6, #161a22)')
-      .attr('stroke', col).attr('stroke-width', 1).attr('opacity', 0.9);
-
-    svg.append('text')
-      .attr('x', pillX + 5).attr('y', iy + 12)
-      .attr('font-size', '7px').attr('font-weight', '600')
-      .attr('fill', col).text(item.label);
-
-    svg.append('text')
-      .attr('x', pillX + pillW - 5).attr('y', iy + 12)
-      .attr('text-anchor', 'end').attr('font-size', '6px')
-      .attr('fill', '#5c636e').text(item.desc);
-  });
-
-  // Legend
-  const legendY = height - 30;
-  const legendItems = [
-    { label: 'Software (build once)', color: '#00d4aa' },
-    { label: 'Community (shared)', color: '#e5c07b' },
-    { label: 'External (depends on publishers)', color: '#c678dd' },
-    { label: 'Operations (ongoing)', color: '#e06c75' },
-    { label: 'User work (your team)', color: '#98c379' },
-  ];
-  let lx = 40;
-  legendItems.forEach(li => {
-    svg.append('circle').attr('cx', lx).attr('cy', legendY).attr('r', 4).attr('fill', li.color);
-    svg.append('text').attr('x', lx + 8).attr('y', legendY + 3)
-      .attr('font-size', '7px').attr('fill', '#8b929c').text(li.label);
-    lx += li.label.length * 4.5 + 25;
-  });
-}
-`}</script>
-
-The gradient runs from **teal** (build once, rooted in first principles) through **yellow** (community-maintained, evolves slowly) to **red** (ongoing operational work that never ends).
-
----
+| Work | When it recurs | Who takes the lead |
+| --- | --- | --- |
+| Define the record format | When the meaning or representation of a record changes | Project maintainers own the [schemas and compatibility rules](/development/schema-evolution/). |
+| Maintain the software | When source shapes, validation needs or host behavior change | Contributors maintain the [importer](/concepts/etl-and-import/), plugin and [command line](/reference/ui-cli-parity/). |
+| Share a layout | When a publisher changes a sheet or a team wants different notes | A recipe author tests and [shares the setup](/features/config-system/). The recipient previews it with their own data. |
+| Check releases and mappings | When either framework or the crosswalk changes | The mapping provider revisits its claims. The team chooses which [mapping release](/concepts/mapping-sets-and-storage/) to use. |
+| Review evidence | When a requirement, implementation or supporting document changes | The control owner and reviewer decide whether the [evidence](/concepts/evidence-coverage-and-review/) still supports the claim. |
 
 ## The responsibility matrix
 
-Who owns what across the [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/)? This matrix maps [institutional actors](/crosswalker/concepts/institutional-landscape/) against ontology components, colored by resource intensity.
+This is one possible split of work across [institutions](/concepts/institutional-landscape/). **Initial** (green) means setup or rare changes, **periodic** (yellow) means work at intervals and **ongoing** (red) means someone needs to watch for changes. Gray indicates no primary assignment here. An organization can play several roles.
 
-**Color key**: <span style="color:#98c379">●</span> One-time/rare — <span style="color:#e5c07b">●</span> Periodic updates — <span style="color:#e06c75">●</span> Continuous ops — <span style="color:#5c636e">●</span> N/A
-
-<div class="ol-matrix-wrap">
-<table class="ol-matrix">
+<div class="not-content ol-matrix-wrap">
+<table class="ol-matrix" aria-label="Example responsibilities by actor and work category">
 <thead>
 <tr>
-<th class="ol-m-corner"></th>
-<th class="ol-m-col">Ontology<br/>definitions</th>
-<th class="ol-m-col">Ontology<br/>versioning</th>
+<th class="ol-m-corner">Who</th>
+<th class="ol-m-col">Framework<br/>content</th>
+<th class="ol-m-col">Framework<br/>releases</th>
 <th class="ol-m-col">Crosswalk<br/>definitions</th>
 <th class="ol-m-col">Crosswalk<br/>maintenance</th>
 <th class="ol-m-col">Evidence<br/>mapping</th>
@@ -198,66 +41,66 @@ Who owns what across the [ontology lifecycle](/crosswalker/concepts/ontology-lif
 </thead>
 <tbody>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Standard bodies</a><br/><em><a href="/crosswalker/reference/registry/nist/">NIST</a>, <a href="/crosswalker/reference/registry/iso/">ISO</a>, <a href="/crosswalker/reference/registry/mitre/">MITRE</a></em></td>
-<td class="ol-m-cell ol-m-green" title="Create and publish frameworks — NIST publishes 800-53, CSF; MITRE publishes ATT&CK">Creates frameworks<br/><a href="/crosswalker/concepts/framework-standards/">800-53, CSF, ATT&CK</a></td>
-<td class="ol-m-cell ol-m-yellow" title="Manages version releases — NIST: ad-hoc (~5-10yr); MITRE: biannual">Publishes versions<br/><a href="/crosswalker/concepts/framework-versioning/">Versioning patterns</a></td>
-<td class="ol-m-cell ol-m-yellow" title="Some publish official crosswalks — NIST provides CSF↔800-53 mapping">Some official crosswalks<br/><a href="/crosswalker/agent-context/framework-crosswalks/">CSF↔800-53</a></td>
-<td class="ol-m-cell ol-m-gray">Rarely maintains<br/>others' crosswalks</td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Standard bodies</a><br/><em><a href="/reference/registry/nist/">NIST</a>, <a href="/reference/registry/iso/">ISO</a>, <a href="/reference/registry/mitre/">MITRE</a></em></th>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Creates frameworks<br/><a href="/concepts/framework-standards/">800-53, CSF, ATT&CK</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Publishes versions<br/><a href="/concepts/framework-versioning/">Versioning patterns</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Some official crosswalks<br/><a href="/agent-context/framework-crosswalks/">CSF↔800-53</a></td>
+<td class="ol-m-cell ol-m-gray">Depends on<br/>the agreement</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-green" title="NIST creates OSCAL; OASIS creates STIX">Creates <a href="/crosswalker/reference/registry/oscal/">OSCAL</a>, <a href="https://oasis-open.github.io/cti-documentation/stix/intro.html">STIX</a></td>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Creates <a href="/reference/registry/oscal/">OSCAL</a>, <a href="https://oasis-open.github.io/cti-documentation/stix/intro.html">STIX</a></td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Industry groups</a><br/><em><a href="/crosswalker/reference/registry/cri/">CRI</a>, <a href="/crosswalker/reference/registry/owasp/">OWASP</a>, PCI SSC</em></td>
-<td class="ol-m-cell ol-m-green">Creates domain frameworks<br/><a href="/crosswalker/reference/framework-data-sources/#cri-profile-v22">CRI Profile</a></td>
-<td class="ol-m-cell ol-m-yellow">Publishes versions<br/>ad-hoc cadence</td>
-<td class="ol-m-cell ol-m-yellow">Provides crosswalks<br/>in Excel workbooks</td>
-<td class="ol-m-cell ol-m-red" title="Must update crosswalks when upstream frameworks change">Updates when upstream<br/>frameworks change</td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Industry groups</a><br/><em><a href="/reference/registry/cri/">CRI</a>, <a href="/reference/registry/owasp/">OWASP</a>, PCI SSC</em></th>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Creates domain frameworks<br/><a href="/reference/framework-data-sources/#cri-profile-v22">CRI Profile</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Publishes versions<br/>on their schedule</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Provides crosswalks<br/>in Excel workbooks</td>
+<td class="ol-m-cell ol-m-red"><small>Ongoing</small>Updates when upstream<br/>frameworks change</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
 <td class="ol-m-cell ol-m-gray">Rarely</td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Regulators</a><br/><em><a href="/crosswalker/reference/registry/sec/">SEC</a>, <a href="/crosswalker/reference/registry/ffiec/">FFIEC</a>, NYDFS</em></td>
-<td class="ol-m-cell ol-m-gray">Doesn't create —<br/>mandates adoption</td>
-<td class="ol-m-cell ol-m-yellow" title="References specific framework versions in regulations">References specific<br/>versions in mandates</td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Regulators</a><br/><em><a href="/reference/registry/sec/">SEC</a>, <a href="/reference/registry/ffiec/">FFIEC</a>, NYDFS</em></th>
+<td class="ol-m-cell ol-m-gray">May require<br/>adoption</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>References specific<br/>versions in mandates</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-gray">N/A — requires<br/>you to do it</td>
+<td class="ol-m-cell ol-m-gray">May require<br/>evidence</td>
 <td class="ol-m-cell ol-m-gray">May mandate<br/>specific formats</td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Mapping orgs</a><br/><em><a href="/crosswalker/reference/registry/olir/">OLIR</a>, <a href="/crosswalker/reference/registry/scf/">SCF</a>, <a href="/crosswalker/reference/registry/ctid/">CTID</a></em></td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Mapping orgs</a><br/><em><a href="/reference/registry/olir/">OLIR</a>, <a href="/reference/registry/scf/">SCF</a>, <a href="/reference/registry/ctid/">CTID</a></em></th>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-gray">Tracks upstream<br/>version changes</td>
-<td class="ol-m-cell ol-m-green" title="OLIR accepts submissions; SCF maintains 175+ via STRM; CTID maps ATT&CK↔800-53">Creates crosswalks<br/><a href="/crosswalker/reference/registry/olir/">OLIR</a>, <a href="/crosswalker/reference/registry/scf/">SCF</a> <a href="/crosswalker/reference/registry/strm/">STRM</a>, <a href="/crosswalker/reference/registry/ctid/">CTID</a></td>
-<td class="ol-m-cell ol-m-red" title="The core ongoing work — must update crosswalks whenever EITHER framework updates">Continuous re-mapping<br/><a href="/crosswalker/concepts/ontology-evolution/#layer-2-crosswalks-break">Staleness problem</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Tracks upstream<br/>version changes</td>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Publishes or collects crosswalks<br/><a href="/reference/registry/olir/">OLIR</a>, <a href="/reference/registry/scf/">SCF</a> <a href="/reference/registry/strm/">STRM</a>, <a href="/reference/registry/ctid/">CTID</a></td>
+<td class="ol-m-cell ol-m-red"><small>Ongoing</small>Checks both releases<br/><a href="/concepts/ontology-evolution/#layer-2-crosswalks-break">Staleness problem</a></td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-yellow" title="May publish in SSSOM or other formats">Uses <a href="/crosswalker/reference/registry/sssom/">SSSOM</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Uses <a href="/reference/registry/sssom/">SSSOM</a></td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">GRC vendors</a><br/><em>ServiceNow, Drata</em></td>
-<td class="ol-m-cell ol-m-gray">Implements in software</td>
-<td class="ol-m-cell ol-m-yellow">Updates libraries<br/>when versions release</td>
-<td class="ol-m-cell ol-m-yellow">Bundles crosswalks<br/>in product</td>
-<td class="ol-m-cell ol-m-red" title="Must keep their crosswalk libraries current for paying customers">Ongoing library<br/>maintenance</td>
-<td class="ol-m-cell ol-m-gray">Provides UI for<br/>customer mapping</td>
-<td class="ol-m-cell ol-m-yellow">May support<br/>OSCAL import/export</td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">GRC vendors</a></th>
+<td class="ol-m-cell ol-m-gray">May include content</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Checks supported releases</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>May supply crosswalks</td>
+<td class="ol-m-cell ol-m-red"><small>Ongoing</small>Ongoing library<br/>maintenance</td>
+<td class="ol-m-cell ol-m-gray">May support reviews</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>May support<br/>data exchange</td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Your organization</a></td>
-<td class="ol-m-cell ol-m-green" title="Import frameworks into your vault">Imports via<br/><a href="/crosswalker/features/import-wizard/">Crosswalker</a></td>
-<td class="ol-m-cell ol-m-yellow" title="Re-import when frameworks update">Re-imports on update<br/><a href="/crosswalker/agent-context/data-model-resilience/">Resilience strategies</a></td>
-<td class="ol-m-cell ol-m-yellow">Consumes community<br/>crosswalk configs</td>
-<td class="ol-m-cell ol-m-red" title="Must detect when your imported crosswalks are stale">Staleness detection<br/><a href="/crosswalker/agent-context/constraint-enforcement/">Constraint enforcement</a></td>
-<td class="ol-m-cell ol-m-red" title="The core ongoing work for your team — linking evidence to controls">Core GRC work<br/><a href="/crosswalker/getting-started/grc-teams/">Evidence mapping</a></td>
-<td class="ol-m-cell ol-m-green">Uses for<br/>import/export</td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Your organization</a></th>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Imports via<br/><a href="/features/import-wizard/">Crosswalker</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Chooses whether to<br/><a href="/concepts/import-ownership-and-refresh/">refresh or keep both</a></td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Selects or authors<br/>mappings</td>
+<td class="ol-m-cell ol-m-red"><small>Ongoing</small>Checks for outdated<br/><a href="/concepts/mapping-sets-and-storage/">mapping releases</a></td>
+<td class="ol-m-cell ol-m-red"><small>Ongoing</small>Links and reviews<br/><a href="/concepts/evidence-coverage-and-review/">evidence</a></td>
+<td class="ol-m-cell ol-m-green"><small>Initial</small>Uses for<br/>import/export</td>
 </tr>
 <tr>
-<td class="ol-m-row"><a href="/crosswalker/concepts/institutional-landscape/#the-entities">Auditors</a></td>
+<th scope="row" class="ol-m-row"><a href="/concepts/institutional-landscape/#the-entities">Auditors</a></th>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-gray">Verifies version<br/>compliance</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Verifies version<br/>compliance</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
 <td class="ol-m-cell ol-m-gray">N/A</td>
-<td class="ol-m-cell ol-m-yellow" title="Reviews your evidence mappings during audits">Verifies your<br/>evidence links</td>
+<td class="ol-m-cell ol-m-yellow"><small>Periodic</small>Verifies your<br/>evidence links</td>
 <td class="ol-m-cell ol-m-gray">May require<br/>specific formats</td>
 </tr>
 </tbody>
@@ -270,7 +113,7 @@ Who owns what across the [ontology lifecycle](/crosswalker/concepts/ontology-lif
     border: 1px solid var(--sl-color-gray-5); border-radius: 10px;
   }
   .ol-matrix {
-    width: 100%; border-collapse: collapse; font-size: 0.68rem; line-height: 1.4;
+    width: 100%; border-collapse: collapse; font-size: 0.8rem; line-height: 1.4;
   }
   .ol-matrix th, .ol-matrix td {
     padding: 0.4rem 0.5rem; border: 1px solid var(--sl-color-gray-5, #252a33);
@@ -282,26 +125,26 @@ Who owns what across the [ontology lifecycle](/crosswalker/concepts/ontology-lif
   }
   .ol-m-col {
     background: var(--sl-color-gray-6); text-align: center;
-    font-weight: 700; font-size: 0.65rem; color: var(--sl-color-white);
+    font-weight: 700; font-size: 0.8rem; color: var(--sl-color-white);
     min-width: 100px;
   }
   .ol-m-row {
     background: var(--sl-color-gray-6); font-weight: 600;
     color: var(--sl-color-white); position: sticky; left: 0; z-index: 1;
-    min-width: 110px; font-size: 0.7rem;
+    min-width: 110px; font-size: 0.8rem;
   }
-  .ol-m-row em { font-size: 0.58rem; color: var(--sl-color-gray-3); display: block; }
+  .ol-m-row em { font-size: 0.75rem; color: var(--sl-color-gray-3); display: block; }
   .ol-m-row em a { color: var(--sl-color-gray-3); text-decoration: none; }
   .ol-m-row em a:hover { text-decoration: underline; }
-  .ol-m-row > a { color: var(--sl-color-accent); text-decoration: none; }
+  .ol-m-row > a { color: var(--sl-color-text-accent); text-decoration: none; }
   .ol-m-row > a:hover { text-decoration: underline; }
+  .ol-m-cell small { display: block; color: var(--sl-color-gray-2); }
   .ol-m-cell {
-    font-size: 0.62rem; color: var(--sl-color-gray-1);
+    font-size: 0.8rem; color: var(--sl-color-gray-1);
     transition: background 0.15s;
     cursor: default;
   }
-  .ol-m-cell:hover { filter: brightness(1.2); }
-  .ol-m-cell a { color: var(--sl-color-accent); text-decoration: none; font-weight: 600; }
+  .ol-m-cell a { color: var(--sl-color-text-accent); text-decoration: none; font-weight: 600; }
   .ol-m-cell a:hover { text-decoration: underline; }
   .ol-m-green { background: color-mix(in srgb, #98c379 15%, var(--sl-color-black)); border-left: 3px solid #98c379; }
   .ol-m-yellow { background: color-mix(in srgb, #e5c07b 12%, var(--sl-color-black)); border-left: 3px solid #e5c07b; }
@@ -309,121 +152,22 @@ Who owns what across the [ontology lifecycle](/crosswalker/concepts/ontology-lif
   .ol-m-gray { background: var(--sl-color-black); color: var(--sl-color-gray-3); border-left: 3px solid var(--sl-color-gray-5); }
 `}</style>
 
-**Reading the matrix**: Each cell shows what that actor does for that component, with links to relevant KB pages. The left border color indicates resource intensity — <span style="color:#98c379">green</span> (one-time), <span style="color:#e5c07b">yellow</span> (periodic), <span style="color:#e06c75">red</span> (continuous), <span style="color:#5c636e">gray</span> (not applicable).
+<span id="tier-4-operational-maintenance-ongoing"></span>
+## When a release arrives
 
-Key insights from the matrix:
-- **[Crosswalk maintenance](/crosswalker/concepts/ontology-evolution/#layer-2-crosswalks-break)** is red for mapping orgs, GRC vendors, AND your org — it's the most resource-intensive ongoing work across the ecosystem. Mapping orgs like [SCF](/crosswalker/reference/registry/scf/) and [UCF](https://www.unifiedcompliance.com/) reduce this burden with a **synthetic spine** (also: **hub-and-spoke mapping**) architecture — mapping each framework once to a canonical intermediate instead of authoring O(N²) direct pairwise crosswalks. Whether Crosswalker should consume, inherit, or build such a spine is an open Foundation question — see [Challenge 06](/crosswalker/agent-context/zz-challenges/archive/06-synthetic-spine/) and the [04-10 synthesis](/crosswalker/agent-context/zz-log/2026-04-10-foundation-research-synthesis/#the-synthetic-spine-is-the-missing-architectural-insight).
-- **[Evidence mapping](/crosswalker/getting-started/grc-teams/)** is your org's continuous burden — no one else can do it for you
-- **[Standard bodies](/crosswalker/concepts/institutional-landscape/)** do the one-time creation work but rarely maintain crosswalks to OTHER frameworks
-- **Regulators** mandate but don't create or maintain — they add requirements without resources
+Suppose the publisher revises a control while the mapping provider still lists the earlier release. The old crosswalk may remain valid for the earlier pair. It is your team's job to check that before relying on it for the new pair.
 
----
+1. **Team member responsible for the import:** check the [publisher's change notes](/concepts/framework-versioning/). Decide whether to [refresh the existing import or keep both releases](/concepts/import-ownership-and-refresh/).
+2. **Mapping reviewer:** check the provider, the releases on each side and the [mapping set's own release record](/concepts/mapping-sets-and-storage/#what-survives-a-refresh). Refusing a different declared mapping release on refresh is not a check for newer publications.
+3. **Evidence reviewer:** read the [coverage report](/concepts/evidence-coverage-and-review/) and reassess affected controls. An unchanged control ID or a working document link is not a substitute for that review.
 
-## The five tiers of work
+## Why the division matters
 
-### Tier 1: First-principles software (build once)
+The [mapping design decision](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#21-pairwise--optional-inheritable-pivot-challenge-06-resolution) puts direct, pairwise mappings first. A **pivot** (also called a spine or hub) is an optional shared vocabulary inherited from another provider. If two frameworks both map to it, that path is not a direct claim by either publisher. Keep [derived suggestions separate from authored claims](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions).
 
-Work rooted in the fundamental nature of the problem domain. Once solved correctly, this rarely changes because the underlying principles don't change.
+Sharing a recipe saves another team the effort of laying out a workbook. It does not give them a release-monitoring service. **Planned:** [release discovery and stale-crosswalk warnings](/reference/roadmap/#evolution-the-meta-system). **Proposed:** a [stewardship profile](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/#32-stewardshipprofile--the-evolutionpattern-rename-committed) would let a maintainer declare how to handle changes for a framework. Crosswalker does not validate community profiles.
 
-| Work item | Why it's resilient | Related |
-|-----------|-------------------|---------|
-| [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) | Ontologies have always evolved these ways — the patterns are structural | [Ontology evolution](/crosswalker/concepts/ontology-evolution/) |
-| [Core parser/transform/generate library](/crosswalker/concepts/ontology-lifecycle/#import) | CSV/XLSX/JSON parsing is a solved problem; generation is deterministic | [Layered architecture](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/) |
-| [VaultAdapter interface](/crosswalker/agent-context/zz-log/2026-04-03-distribution-architecture-research/) | The abstraction between vault operations and platform is stable | [Why files](/crosswalker/agent-context/zz-log/2026-04-03-why-obsidian-why-files/) |
-| [SCD type strategies](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions) | Data warehouse patterns from the 1990s — proven, unchanged | [Data model resilience](/crosswalker/agent-context/data-model-resilience/) |
-| [Config-as-code schema](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#2-config-as-code-is-the-source-of-truth) | JSON/YAML schema design is durable; migrations handle evolution | [Config schema](/crosswalker/agent-context/config-schema-design/) |
+## Related
 
-**Business analogy**: This is R&D. High upfront cost, near-zero marginal cost afterward.
-
-### Tier 2: Refined software (evolves slowly)
-
-Built on first principles but adapts as the ecosystem shifts. Changes on the order of years, not months.
-
-| Work item | What causes change | Related |
-|-----------|-------------------|---------|
-| [Transform engine](/crosswalker/agent-context/zz-log/2026-04-03-transform-engine-research/) (24 types) | New data patterns emerge; new framework formats appear | [Ontology lifecycle: Import](/crosswalker/concepts/ontology-lifecycle/#import) |
-| [Migration strategy engine](/crosswalker/concepts/ontology-evolution/) | New SCD type combinations discovered through practice | [Constraint enforcement](/crosswalker/agent-context/constraint-enforcement/) |
-| Plugin UI (wizard, settings) | Obsidian API changes; UX improvements from user feedback | [Roadmap: Formats](/crosswalker/reference/roadmap/#formats--import-anything-transform-it-properly) |
-| [Typed link syntax](/crosswalker/agent-context/link-metadata-syntax-spec/) | [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) evolves (Bases, Datacore) | [Link metadata](/crosswalker/agent-context/link-metadata-system/) |
-
-**Business analogy**: This is product engineering. Continuous improvement, but the foundation doesn't change.
-
-### Tier 3: Community-maintained (shared work)
-
-Work that's per-framework but shareable. Once someone configures a framework, everyone benefits. This is where community leverage matters most.
-
-| Work item | Who does it | Related |
-|-----------|------------|---------|
-| [Evolution profiles](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) (per-framework YAML) | Community contributes; Crosswalker validates | [EvolutionPattern spec](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) |
-| [FrameworkConfig presets](/crosswalker/agent-context/config-schema-design/) (import configs) | First user configures; shares via [registry](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item) | [Config schema](/crosswalker/agent-context/config-schema-design/) |
-| [Crosswalk mapping data](/crosswalker/agent-context/framework-crosswalks/) | Often sourced from [OLIR, SCF, CTID](/crosswalker/concepts/institutional-landscape/#the-entities); community refines | [Framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) |
-
-**Business analogy**: This is the marketplace/ecosystem. The more contributors, the more valuable each contribution becomes. Like npm packages or Terraform providers.
-
-**Key insight**: This tier is where Crosswalker's [community config registry](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#8-community-marketplace-research-item) would create the most value — the hard per-framework work done once, shared infinitely.
-
-### Tier 4: Operational maintenance (ongoing)
-
-Work that recurs because the external world changes. Cannot be eliminated — only automated or made more efficient.
-
-| Work item | Why it recurs | Related |
-|-----------|-------------|---------|
-| Framework version tracking | [Framework owners](/crosswalker/concepts/institutional-landscape/#the-entities) publish updates on their own schedules | [Framework versioning](/crosswalker/concepts/framework-versioning/) |
-| Crosswalk refresh | When either framework in a crosswalk updates, the [mapping may go stale](/crosswalker/concepts/ontology-evolution/#layer-2-crosswalks-break) | [Crosswalk staleness](/crosswalker/concepts/framework-versioning/#who-maintains-crosswalks) |
-| Stale detection notifications | Users need to know when their imported snapshot is outdated | [Constraint enforcement](/crosswalker/agent-context/constraint-enforcement/) |
-| Community config validation | Submitted configs need review, testing, version bumping | [Progressive classification](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/#1-meta-layer-ux-progressive-classification) |
-
-**Business analogy**: This is DevOps / SRE. If you built a business, this is where subscription revenue would fund ongoing labor. The [institutional timing problem](/crosswalker/concepts/ontology-evolution/#the-timing-problem) means this work literally never ends.
-
-### Tier 5: User work (your team's effort)
-
-Work that's specific to YOUR organization. No tool can eliminate it — only make it more efficient.
-
-| Work item | Why only you can do it | Related |
-|-----------|----------------------|---------|
-| [Evidence mapping](/crosswalker/getting-started/grc-teams/) | Only your team knows which policies satisfy which controls | [GRC teams](/crosswalker/getting-started/grc-teams/) |
-| Assessment documentation | Only your team knows your implementation details | [Evidence mapping](/crosswalker/getting-started/grc-teams/#map-evidence-with-structured-metadata) |
-| Audit trail maintenance | Only your team can answer auditor questions | [Institutional landscape](/crosswalker/concepts/institutional-landscape/#the-relationships) |
-| Custom crosswalks | Your org may have unique mapping needs between internal and external ontologies | [Schema matching](/crosswalker/concepts/schema-matching/) |
-
-**Business analogy**: This is the customer's work. The tool makes it faster and more reliable, but it's fundamentally human judgment.
-
----
-
-## Why this matters architecturally
-
-The gradient directly maps to the [layered architecture](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/):
-
-| Tier | Architecture layer | Investment type |
-|------|-------------------|----------------|
-| Tier 1 (first principles) | [Spec](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/#layer-1-spec-universal-first-principled) | One-time R&D |
-| Tier 2 (refined software) | [Library/SDK](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/#layer-2-library--sdk-implementations-of-the-patterns) | Continuous engineering |
-| Tier 3 (community) | [Framework drivers](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/#layer-3-integrations-framework-specific-platform-specific) | Ecosystem building |
-| Tier 4 (operations) | Registry/infrastructure | Ongoing operations |
-| Tier 5 (user work) | Plugin UX | Customer success |
-
-**The goal of Crosswalker's architecture**: Push as much work as possible toward Tier 1 (solved once, resilient forever). Where that's impossible (Tiers 3-4), build community infrastructure so the work is shared. Only Tier 5 is irreducibly the user's burden.
-
----
-
-## The sustainability question
-
-If this were a business:
-
-- **Tiers 1-2** are funded by initial development (open source contributions, grants, or VC)
-- **Tier 3** is self-sustaining once the community is large enough (network effects)
-- **Tier 4** is the ongoing cost that requires either subscription revenue, sponsorship, or dedicated volunteers
-- **Tier 5** is the value proposition — you sell efficiency, not elimination, of this work
-
-The [EvolutionPattern taxonomy](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) is a Tier 1 investment that reduces Tier 4 costs — by classifying evolution patterns upfront, stale detection and migration become more automated and less human-dependent.
-
----
-
-## Resources
-
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) — which lifecycle phases map to which tiers
-- [Layered architecture](/crosswalker/agent-context/zz-log/2026-04-03-layered-architecture-vision/) — spec → library → integrations
-- [Institutional landscape](/crosswalker/concepts/institutional-landscape/) — who does the work at each tier
-- [Ontology evolution](/crosswalker/concepts/ontology-evolution/) — why Tier 4 work never ends
-- [Vision alignment](/crosswalker/agent-context/zz-log/2026-04-03-vision-alignment-decisions/) — decisions that shape the tier distribution
-- [Roadmap](/crosswalker/reference/roadmap/) — what's being built in which order
+- [Ontology lifecycle](/concepts/ontology-lifecycle/) and [who publishes, maps and reviews](/concepts/institutional-landscape/)
+- [Why releases fall out of step](/concepts/ontology-evolution/#the-timing-problem) and [what Crosswalker checks](/concepts/change-and-migration/)
