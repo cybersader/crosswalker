@@ -10,7 +10,7 @@ date: 2026-04-04
 
 ## Role
 
-**Interchange format** — machine-readable representation of security control catalogs, profiles, and assessment results. Created by [NIST](/crosswalker/reference/registry/nist/).
+**Interchange format** — machine-readable representation of security control catalogs, profiles, and assessment results. Created by [NIST](/reference/registry/nist/).
 
 ## Why it matters
 
@@ -27,7 +27,7 @@ OSCAL provides what most frameworks lack: **formal versioning with compatibility
 
 **Status last verified:** 2026-12-10 against `src/export/oscal-mapping-collection.ts` and `tests/export/oscal-mapping-collection.test.ts`.
 
-Crosswalker exports one complete, recorded [mapping set](/crosswalker/concepts/terminology/) as a NIST OSCAL **1.2.3 Mapping Collection**. This is not a Profile or a Catalog generator. Use **Import and export: export a control mapping collection** in the command palette. Choose the folder containing the release, then its JSON bindings file. The command writes a new sibling named `<folder>.export.oscal.json`; move an earlier export before repeating it. The [CLI equivalent](/crosswalker/reference/ui-cli-parity/) is:
+Crosswalker exports one complete, recorded [mapping set](/concepts/terminology/) as a NIST OSCAL **1.2.3 Mapping Collection**. This is not a Profile or a Catalog generator. Use **Import and export: export a control mapping collection** in the command palette. Choose the folder containing the release, then its JSON bindings file. The command writes a new sibling named `<folder>.export.oscal.json`; move an earlier export before repeating it. The [CLI equivalent](/reference/ui-cli-parity/) is:
 
 ```sh
 cw export --vault ./vault --folder Maps --format oscal --bindings releases/bindings.json --out collection.json
@@ -54,11 +54,17 @@ cw export --vault ./vault --folder Maps --format oscal --bindings releases/bindi
 
 `prefix` matches local ids verbatim: `demo-a:s` must resolve to `s` in that catalog. Use an explicit `ids` entry for exceptions. The catalog itself determines whether the id belongs to a control or a statement. Recorded title, version and description can supply missing metadata. Approximate matches, release-lineage assertions and `NOT` cannot be exported as control relationships. `no_relationship` means the requirements do not overlap; it does not negate some other relationship.
 
-OSCAL is also a model for Crosswalker's own [versioning approach](/crosswalker/concepts/ontology-evolution/#schemaver--versioning-for-data). The [EvolutionPattern](/crosswalker/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) considers OSCAL the `forbidden` breaking changes model.
+OSCAL is also a model for Crosswalker's own [versioning approach](/concepts/ontology-evolution/#schemaver--versioning-for-data). The [EvolutionPattern](/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) considers OSCAL the `forbidden` breaking changes model.
 
 ## Links
 
 - [pages.nist.gov/OSCAL](https://pages.nist.gov/OSCAL/)
 - [OSCAL GitHub](https://github.com/usnistgov/OSCAL)
 - [OSCAL Registry](https://registry.oscal.io/documents)
-- [Framework versioning: OSCAL](/crosswalker/concepts/framework-versioning/)
+- [Framework versioning: OSCAL](/concepts/framework-versioning/)
+
+## Related
+
+- [Registry](/reference/registry/)
+- [Framework versioning](/concepts/framework-versioning/)
+- [UI and CLI parity](/reference/ui-cli-parity/)

@@ -25,17 +25,17 @@ date: 2026-04-04
 
 Source: `BUNDLED_RECIPES` in `src/import/recipe-registry.ts` and `stacks/public-grc-demo.stack.json`.
 
-Funds [CTID](/crosswalker/reference/registry/ctid/) via MITRE Engenuity.
+Funds [CTID](/reference/registry/ctid/) via MITRE Engenuity.
 
 ## In Crosswalker
 
 Recommended [recipes](/concepts/terminology/#recipe) for new recognized imports are `mitre-attack-technique-linked`, `mitre-d3fend-linked` and `mitre-f3-technique-linked`. Their flat counterparts remain available as previous defaults, not automatic migrations for existing sets (source: `src/import/recipe-registry.ts`). ATT&CK's bundled technique recipe reads the Excel `techniques` sheet, not STIX JSON; the public demo separately imports `mitre-attack-mitigation` from the `mitigations` sheet (source: `stacks/public-grc-demo.stack.json`, `recipes/import/mitre-attack-mitigation.json`).
 
-F3 recommends the bundled linked recipe (`mitre-f3-technique-linked`), with parent links and tactic hub notes; `mitre-f3-technique-flat` remains available as the previous default. It shares technique ids with ATT&CK, so a vault holding both can contain two notes for one id string; see the [2026-10-27 log](/crosswalker/agent-context/zz-log/2026-10-27-mitre-f3-added/).
+F3 recommends the bundled linked recipe (`mitre-f3-technique-linked`), with parent links and tactic hub notes; `mitre-f3-technique-flat` remains available as the previous default. It shares technique ids with ATT&CK, so a vault holding both can contain two notes for one id string; see the [2026-10-27 log](/agent-context/zz-log/2026-10-27-mitre-f3-added/).
 
 ## Related
 
 - [attack.mitre.org](https://attack.mitre.org/)
 - [d3fend.mitre.org](https://d3fend.mitre.org/)
 - [MITRE Fight Fraud Framework (F3)](https://ctid.mitre.org/fightfraud)
-- [Framework versioning: ATT&CK](/crosswalker/concepts/framework-versioning/#mitre-attck--the-gold-standard)
+- [Framework versioning: ATT&CK](/concepts/framework-versioning/#mitre-attck--the-gold-standard)

@@ -9,15 +9,15 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside type="note">
-**Audience: risk/GRC, internal-audit, and compliance teams.** This is a *recommended implementation* of Crosswalker for a specific domain — not a universal Crosswalker concept (Crosswalker is a general [ontology-lifecycle-management](/crosswalker/concepts/ontology-lifecycle/) system; this is one applied use). Per-role entry points: [internal audit](/crosswalker/examples/for-internal-audit/) · [GRC / risk (operational compliance)](/crosswalker/examples/for-grc-isrm/) · [regulatory compliance](/crosswalker/examples/for-regulatory-compliance/).
+**Audience: risk/GRC, internal-audit, and compliance teams.** This is a *recommended implementation* of Crosswalker for a specific domain — not a universal Crosswalker concept (Crosswalker is a general [ontology-lifecycle-management](/concepts/ontology-lifecycle/) system; this is one applied use). Per-role entry points: [internal audit](/examples/for-internal-audit/), [GRC / risk (operational compliance)](/examples/for-grc-isrm/), [regulatory compliance](/examples/for-regulatory-compliance/).
 </Aside>
 
 <Aside type="tip">
-The unifying answer to "which tool should each team use?" is **not a single product — it's a shared data model**. Whatever tools internal-audit, GRC/risk, and compliance pick, if they all expose the *same* core entities with real relationships, the teams stay relatable instead of running three disconnected databases (or three spreadsheets pretending not to be). This page describes that model. Crosswalker is one way to implement it; so are the [related tools](/crosswalker/concepts/related-tooling/).
+The unifying answer to "which tool should each team use?" is **not a single product — it's a shared data model**. Whatever tools internal-audit, GRC/risk, and compliance pick, if they all expose the *same* core entities with real relationships, the teams stay relatable instead of running three disconnected databases (or three spreadsheets pretending not to be). This page describes that model. Crosswalker is one way to implement it; so are the [related tools](/concepts/related-tooling/).
 </Aside>
 
 <Aside type="caution">
-**Two senses of "compliance" — keep them distinct.** *Obligation-centric (regulatory) compliance* — tracking laws + reg changes (Reg E/Z, BSA/AML, UDAAP) — is a different job from *control-centric (operational) compliance* — maintaining a control library + framework crosswalks. Crosswalker is a **control-centric** tool. In the table below, the "Compliance" column is the regulatory team's control-mapping touchpoints — their obligation-tracking system itself lives elsewhere. See [control-centric vs obligation-centric compliance](/crosswalker/concepts/compliance-control-vs-obligation/) and [for regulatory compliance](/crosswalker/examples/for-regulatory-compliance/).
+**Two senses of "compliance" — keep them distinct.** *Obligation-centric (regulatory) compliance* — tracking laws + reg changes (Reg E/Z, BSA/AML, UDAAP) — is a different job from *control-centric (operational) compliance* — maintaining a control library + framework crosswalks. Crosswalker is a **control-centric** tool. In the table below, the "Compliance" column is the regulatory team's control-mapping touchpoints — their obligation-tracking system itself lives elsewhere. See [control-centric vs obligation-centric compliance](/concepts/compliance-control-vs-obligation/) and [for regulatory compliance](/examples/for-regulatory-compliance/).
 </Aside>
 
 ## The problem this solves
@@ -28,9 +28,9 @@ A **unified risk model** (sometimes "unified operational risk model" / URO) fixe
 
 ## CRI Profile as the spine
 
-For a financial institution, **CRI Profile is the authority-of-record** for the GRC/InfoSec team. Every other framework crosswalks *to* it ([NIST CSF 2.0](/crosswalker/reference/registry/nist/), 800-53, ISO 27001, FFIEC, NCUA) via a standards-based method ([OLIR](/crosswalker/reference/registry/olir/) or [STRM](/crosswalker/reference/registry/strm/)) so the relationships are auditable and survive framework version changes.
+For a financial institution, **CRI Profile is the authority-of-record** for the GRC/InfoSec team. Every other framework crosswalks *to* it ([NIST CSF 2.0](/reference/registry/nist/), 800-53, ISO 27001, FFIEC, NCUA) via a standards-based method ([OLIR](/reference/registry/olir/) or [STRM](/reference/registry/strm/)) so the relationships are auditable and survive framework version changes.
 
-The **control** is what you test. The **[crosswalk](/crosswalker/concepts/terminology/#crosswalk)** shows which other requirements to review. For example, a reviewer can follow a CRI mapping to a CSF requirement and decide whether the same evidence applies. Coverage does not transfer: the report counts only valid, approved [evidence links](/crosswalker/concepts/terminology/#evidence-link) tied directly to each control's identifier.
+The **control** is what you test. The **[crosswalk](/concepts/terminology/#crosswalk)** shows which other requirements to review. For example, a reviewer can follow a CRI mapping to a CSF requirement and decide whether the same evidence applies. Coverage does not transfer: the report counts only valid, approved [evidence links](/concepts/terminology/#evidence-link) tied directly to each control's identifier.
 
 <Aside type="note">
 CRI-at-center is the FI default. The same model works with any top-of-house authority — swap CRI for whichever framework your domain treats as canonical (e.g. a biomedical ontology, a library taxonomy). The structure is general; the spine is a choice.
@@ -38,7 +38,7 @@ CRI-at-center is the FI default. The same model works with any top-of-house auth
 
 ## The shared entities
 
-Per-team role on each shared entity — **Owns** = system-of-record · Uses = active (creates/updates) · Reads = consumer/reference · – = minimal. Entity definitions follow the table.
+Per-team role on each shared entity — **Owns** = system-of-record, Uses = active (creates/updates), Reads = consumer/reference, – = minimal. Entity definitions follow the table.
 
 | Shared entity | Internal Audit | Compliance | GRC / risk |
 |---|---|---|---|
@@ -71,7 +71,7 @@ Per-team role on each shared entity — **Owns** = system-of-record · Uses = ac
 ## How it operates
 
 - **Internal Audit** doesn't get a separate control universe — its tests point at the shared control objects and write back to the shared finding register.
-- **Compliance** keeps its own obligation-tracking system, but maps each regulatory obligation *down* to the same controls, so a reg change surfaces exactly which controls and evidence are affected. (This is [obligation-centric compliance](/crosswalker/concepts/compliance-control-vs-obligation/) connecting to the [control-centric](/crosswalker/concepts/compliance-control-vs-obligation/) spine.)
+- **Compliance** keeps its own obligation-tracking system, but maps each regulatory obligation *down* to the same controls, so a reg change surfaces exactly which controls and evidence are affected. (This is [obligation-centric compliance](/concepts/compliance-control-vs-obligation/) connecting to the [control-centric](/concepts/compliance-control-vs-obligation/) spine.)
 - **GRC/risk** owns the spine (authorities, requirements, controls) and collects evidence for teams to assess and reuse.
 - Nobody owns everything; each team **Owns** the entities it's accountable for and **Reads** the rest — which is what keeps it relatable.
 
@@ -86,12 +86,12 @@ The unified risk model is a **data / ontology model** — what the shared object
 | **NIST RMF (SP 800-37)** | The lifecycle: categorize → select → implement → assess → authorize → monitor | The model's controls, assessments, evidence, and findings are the RMF lifecycle's working set; CRI/CSF/800-53 are the catalogs it draws from. |
 
 <Aside type="note">
-Don't confuse the **IIA Three Lines Model** (a formal *accountability* structure: 1st/2nd/3rd line) with the informal **[control-centric vs obligation-centric](/crosswalker/concepts/compliance-control-vs-obligation/)** *tooling* distinction. They're orthogonal — one is about who's responsible, the other about what a tool's atomic unit is.
+Don't confuse the **IIA Three Lines Model** (a formal *accountability* structure: 1st/2nd/3rd line) with the informal **[control-centric vs obligation-centric](/concepts/compliance-control-vs-obligation/)** *tooling* distinction. They're orthogonal — one is about who's responsible, the other about what a tool's atomic unit is.
 </Aside>
 
 ## Where Crosswalker fits
 
-Crosswalker implements the **control + crosswalk** core of this model in plain text. Concept notes describe controls and requirements. In notes form, `crosswalk-edge` notes record [typed mappings](/crosswalker/reference/registry/strm/) between frameworks. Junction notes link controls to evidence. Crosswalker is **not** a full GRC platform. The teams' other functions (reg-CMS, audit workpapers, TPRM questionnaires) live in [related tools](/crosswalker/concepts/related-tooling/) that connect at the shared control.
+Crosswalker implements the **control + crosswalk** core of this model in plain text. Concept notes describe controls and requirements. In notes form, `crosswalk-edge` notes record [typed mappings](/reference/registry/strm/) between frameworks. Junction notes link controls to evidence. Crosswalker is **not** a full GRC platform. The teams' other functions (reg-CMS, audit workpapers, TPRM questionnaires) live in [related tools](/concepts/related-tooling/) that connect at the shared control.
 
 How to evaluate whether *any* tool fits this model (the test to apply to every candidate):
 
@@ -104,10 +104,10 @@ Tools that force a rigid audit-only or vendor-only schema fight the model; tools
 
 ## Related
 
-- [Related tooling (GRC, audit, compliance, risk)](/crosswalker/concepts/related-tooling/) — the tools each team uses + where Crosswalker fits
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/) — the plain-text-ownership differentiator
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) · [Query primitives](/crosswalker/concepts/query-primitives/) — how the model is emitted + queried
-- [Institutional landscape](/crosswalker/concepts/institutional-landscape/) — who creates/maintains/mandates the authorities the spine points at
-- [Terminology](/crosswalker/concepts/terminology/) — concept note, junction note, crosswalk edge, evidence link
-- Registry: [CRI](/crosswalker/reference/registry/cri/) · [OLIR](/crosswalker/reference/registry/olir/) · [STRM](/crosswalker/reference/registry/strm/) · [OSCAL](/crosswalker/reference/registry/oscal/) · [SSSOM](/crosswalker/reference/registry/sssom/)
-- [Framework corpus + tooling checkpoint](/crosswalker/agent-context/zz-log/2026-05-29-framework-corpus-and-tooling-checkpoint/) — the working doc for building a real corpus toward this model
+- [Related tooling (GRC, audit, compliance, risk)](/concepts/related-tooling/) — the tools each team uses + where Crosswalker fits
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/) — the plain-text-ownership differentiator
+- [Hierarchy primitives](/concepts/hierarchy-primitives/), [Query primitives](/concepts/query-primitives/) — how the model is emitted + queried
+- [Institutional landscape](/concepts/institutional-landscape/) — who creates/maintains/mandates the authorities the spine points at
+- [Terminology](/concepts/terminology/) — concept note, junction note, crosswalk edge, evidence link
+- Registry: [CRI](/reference/registry/cri/), [OLIR](/reference/registry/olir/), [STRM](/reference/registry/strm/), [OSCAL](/reference/registry/oscal/), [SSSOM](/reference/registry/sssom/)
+- [Framework corpus + tooling checkpoint](/agent-context/zz-log/2026-05-29-framework-corpus-and-tooling-checkpoint/) — the working doc for building a real corpus toward this model
