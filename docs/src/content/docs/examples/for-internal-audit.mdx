@@ -9,7 +9,7 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside type="note">
-**Audience: internal audit.** The key move: audit doesn't maintain its *own* control universe — it tests against the **shared controls** in the [unified risk model](/crosswalker/examples/unified-risk-model/) and writes to the **shared finding register**. That keeps audit, GRC, and compliance looking at the same reality.
+**Audience: internal audit.** The key move: audit doesn't maintain its *own* control universe — it tests against the **shared controls** in the [unified risk model](/examples/unified-risk-model/) and writes to the **shared finding register**. That keeps audit, GRC, and compliance looking at the same reality.
 </Aside>
 
 ## What you own in the model
@@ -25,16 +25,16 @@ import { Aside } from '@astrojs/starlight/components';
 ## How you get into it
 
 1. **Reuse the shared control library.** Your audit programs reference the same control objects GRC/risk maintains — no parallel control universe to keep in sync.
-2. **Map tests to controls.** Follow the [crosswalk](/crosswalker/concepts/terminology/#crosswalk) from the tested control to related requirements and assess what the result means for each. A pass or fail does not roll up automatically. The coverage report counts valid, approved [evidence links](/crosswalker/concepts/terminology/#evidence-link) for that control, not test outcomes.
+2. **Map tests to controls.** Follow the [crosswalk](/concepts/terminology/#crosswalk) from the tested control to related requirements and assess what the result means for each. A pass or fail does not roll up automatically. The coverage report counts valid, approved [evidence links](/concepts/terminology/#evidence-link) for that control, not test outcomes.
 3. **Write findings to the shared register.** A finding records *against* the control/requirement that failed — visible to GRC and compliance, who own remediation alongside you.
 4. **Plan risk-based.** Use the shared risk scenarios (tagged to CRI functions) to scope the audit universe.
 
 ## Why this beats a siloed audit tool
 
-A standalone audit workpaper engine ([Pentana / Ideagen](/crosswalker/concepts/related-tooling/), AuditBoard) keeps its own objectives-risks-controls-tests library. That's fine — but if it doesn't share the control objects with GRC, you get drift: audit tests one control definition, GRC manages another. In the unified model, **the control is one object**; audit tests it, GRC maintains it, compliance maps obligations to it. Crosswalker can hold that shared control + crosswalk layer your audit tool points at.
+A standalone audit workpaper engine ([Pentana / Ideagen](/concepts/related-tooling/), AuditBoard) keeps its own objectives-risks-controls-tests library. That's fine — but if it doesn't share the control objects with GRC, you get drift: audit tests one control definition, GRC manages another. In the unified model, **the control is one object**; audit tests it, GRC maintains it, compliance maps obligations to it. Crosswalker can hold that shared control + crosswalk layer your audit tool points at.
 
 ## Related
 
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — the shared model
-- [For GRC / risk](/crosswalker/examples/for-grc-isrm/) — who owns the control library you test
-- [Related tooling](/crosswalker/concepts/related-tooling/) — audit engines (Pentana, AuditBoard) + where they connect
+- [Unified risk model](/examples/unified-risk-model/) — the shared model
+- [For GRC / risk](/examples/for-grc-isrm/) — who owns the control library you test
+- [Related tooling](/concepts/related-tooling/) — audit engines (Pentana, AuditBoard) + where they connect

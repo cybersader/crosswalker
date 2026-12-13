@@ -6,13 +6,13 @@ tags: [grc, evidence-mapping, frameworks-mapping]
 
 ## The evidence mapping problem
 
-Every GRC practitioner knows this pain: you have **evidence** (policies, procedures, audit findings, screenshots, technical configs) scattered across wikis, SharePoint, OneNote, and email. You have **[frameworks](/crosswalker/concepts/framework-standards/)** (NIST, CIS, MITRE, CRI, FFIEC) in massive spreadsheets. And you need to prove to [auditors](/crosswalker/concepts/institutional-landscape/#the-entities) that specific evidence satisfies specific controls.
+Every GRC practitioner knows this pain: you have **evidence** (policies, procedures, audit findings, screenshots, technical configs) scattered across wikis, SharePoint, OneNote, and email. You have **[frameworks](/concepts/framework-standards/)** (NIST, CIS, MITRE, CRI, FFIEC) in massive spreadsheets. And you need to prove to [auditors](/concepts/institutional-landscape/#the-entities) that specific evidence satisfies specific controls.
 
 **Status last verified:** 2026-08-28 — verified in real Obsidian against the ATT&CK release-drift report and selected housekeeping re-baseline flow.
 
-This is **evidence mapping** — the core work of compliance — and the tools are broken. Understanding [who owns what](/crosswalker/concepts/institutional-landscape/) in the ontology ecosystem helps explain why.
+This is **evidence mapping** — the core work of compliance — and the tools are broken. Understanding [who owns what](/concepts/institutional-landscape/) in the ontology ecosystem helps explain why.
 
-**Built for GRC first; works for any structured framework or taxonomy.** Every example on this page is compliance, and the one-click imports that ship today are all compliance sources. Nothing in the note format is compliance-specific, though, and that works in your favor: the non-GRC structures your team already maintains — vendor questionnaires, internal control taxonomies, asset and service hierarchies, skills matrices — go through the same guided import, so they can live in the same vault and link to the same evidence instead of a separate tool. [Why the core stays domain-neutral](/crosswalker/concepts/what-makes-crosswalker-unique/#5-domain-neutral-core-grc-first-launch-surfaces).
+**Built for GRC first; works for any structured framework or taxonomy.** Every example on this page is compliance, and the one-click imports that ship today are all compliance sources. Nothing in the note format is compliance-specific, though, and that works in your favor: the non-GRC structures your team already maintains — vendor questionnaires, internal control taxonomies, asset and service hierarchies, skills matrices — go through the same guided import, so they can live in the same vault and link to the same evidence instead of a separate tool. [Why the core stays domain-neutral](/concepts/what-makes-crosswalker-unique/#5-domain-neutral-core-grc-first-launch-surfaces).
 
 ### Two worlds that don't talk to each other
 
@@ -27,15 +27,15 @@ The gap between these worlds is where compliance teams spend most of their time 
 
 ### Why spreadsheets fail at evidence mapping
 
-- **No bidirectional linking** — you can write "AC-2 → MFA Policy" in a cell, but the MFA Policy document doesn't know it's been mapped. Update the evidence and the mapping is instantly stale. This is the [referential integrity gap](/crosswalker/agent-context/constraint-enforcement/#the-referential-integrity-gap) that [file-based systems](/crosswalker/concepts/file-based-graph-database/) face.
-- **No metadata about the mapping itself**: a bare link doesn't say who reviewed the evidence, when, or how much of the control it covers. A [junction note](/crosswalker/concepts/terminology/#evidence-link) records those details for each evidence link.
-- **No cross-framework traceability**: when an auditor asks you to trace a CRI statement through CSF to an 800-53 control and its evidence, [crosswalks](/crosswalker/concepts/terminology/#crosswalk) show the relationships you imported.
-- **No easy gap check**: [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) lists existing links. Use **Crosswalker: Evidence: create coverage report** to find controls with no valid evidence.
-- **Sync is impossible** — frameworks update, evidence moves, people leave. The mapping sheet becomes a graveyard of stale references. This is the [ontology evolution](/crosswalker/concepts/ontology-evolution/) problem — and it's [never fully solved](/crosswalker/concepts/operational-landscape/#tier-4-operational-maintenance-ongoing), only managed.
+- **No bidirectional linking** — you can write "AC-2 → MFA Policy" in a cell, but the MFA Policy document doesn't know it's been mapped. Update the evidence and the mapping is instantly stale. This is the [referential integrity gap](/agent-context/constraint-enforcement/#the-referential-integrity-gap) that [file-based systems](/concepts/file-based-graph-database/) face.
+- **No metadata about the mapping itself**: a bare link doesn't say who reviewed the evidence, when, or how much of the control it covers. A [junction note](/concepts/terminology/#evidence-link) records those details for each evidence link.
+- **No cross-framework traceability**: when an auditor asks you to trace a CRI statement through CSF to an 800-53 control and its evidence, [crosswalks](/concepts/terminology/#crosswalk) show the relationships you imported.
+- **No easy gap check**: [Obsidian Bases](/concepts/metadata-ecosystem/) lists existing links. Use **Crosswalker: Evidence: create coverage report** to find controls with no valid evidence.
+- **Sync is impossible** — frameworks update, evidence moves, people leave. The mapping sheet becomes a graveyard of stale references. This is the [ontology evolution](/concepts/ontology-evolution/) problem — and it's [never fully solved](/concepts/operational-landscape/#tier-4-operational-maintenance-ongoing), only managed.
 
 ### The multi-framework regulatory pressure
 
-Financial institutions using CRI Profile must simultaneously demonstrate compliance with NIST CSF, FFIEC CAT, CISA CPG, and sometimes NYDFS and SEC requirements. Each regulator uses different terminology for overlapping requirements. Without systematic [crosswalking](/crosswalker/agent-context/framework-crosswalks/), teams map the same evidence to the same concept in 5 different spreadsheets.
+Financial institutions using CRI Profile must simultaneously demonstrate compliance with NIST CSF, FFIEC CAT, CISA CPG, and sometimes NYDFS and SEC requirements. Each regulator uses different terminology for overlapping requirements. Without systematic [crosswalking](/agent-context/framework-crosswalks/), teams map the same evidence to the same concept in 5 different spreadsheets.
 
 This isn't just inefficiency — it's a compliance risk. Inconsistent mappings across frameworks signal to auditors that the organization doesn't truly understand its control environment.
 
@@ -108,15 +108,15 @@ If the same policy partly addresses `IA-5`, record a separate link with `IA-5` a
 
 Importing NIST 800-53 and CIS Controls gives you the catalogs. Crosswalker does **not** infer that controls are equivalent just because both catalogs are installed.
 
-To connect them, get a [mapping file](/crosswalker/reference/framework-data-sources/#crosswalk-data-sources) for those versions. For a `.sssom.tsv` file, run **Crosswalker: Import and export: import crosswalk mapping file**, select the file and review the mappings before importing.
+To connect them, get a [mapping file](/reference/framework-data-sources/#crosswalk-data-sources) for those versions. For a `.sssom.tsv` file, run **Crosswalker: Import and export: import crosswalk mapping file**, select the file and review the mappings before importing.
 
-Follow the [crosswalk](/crosswalker/concepts/terminology/#crosswalk) to see which controls to compare. A reviewer decides whether the same evidence supports each one. The mapping itself adds no evidence coverage.
+Follow the [crosswalk](/concepts/terminology/#crosswalk) to see which controls to compare. A reviewer decides whether the same evidence supports each one. The mapping itself adds no evidence coverage.
 
 ### Query your compliance posture
 
 Two different tools answer two different kinds of question, and it is worth knowing which is which.
 
-[Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) answers questions **about links that exist**:
+[Obsidian Bases](/concepts/metadata-ecosystem/) answers questions **about links that exist**:
 - "Which links record **partial** coverage?" (filter by `coverage`)
 - "What evidence was **last validated more than 90 days ago**?" — date filter
 - "Which evidence links are **not approved**?" (filter by `status`)
@@ -205,11 +205,11 @@ Every view above is a report on evidence you **have**. For the gap list — the 
 
 Controls and evidence links are plain Markdown notes. You can store mappings as notes or as a tab-separated table. The files live in your vault, so you can version them with Git and read them outside Obsidian.
 
-Owning the files does not override the framework publisher's terms. Importing for internal use, redistributing the source, and sharing generated notes can be different acts. Check the [per-framework licence posture](/crosswalker/reference/framework-data-sources/#licence-posture) before a vault containing imported framework content leaves your organization.
+Owning the files does not override the framework publisher's terms. Importing for internal use, redistributing the source, and sharing generated notes can be different acts. Check the [per-framework licence posture](/reference/framework-data-sources/#licence-posture) before a vault containing imported framework content leaves your organization.
 
 ### Handle framework updates without panic
 
-When NIST publishes CSF 3.0, re-import alongside 2.0. Your evidence links to 2.0 controls stay intact. Migrate at your own pace using the [version-tagged folder approach](/crosswalker/concepts/framework-versioning/). No more "framework update breaks everything" emergencies.
+When NIST publishes CSF 3.0, re-import alongside 2.0. Your evidence links to 2.0 controls stay intact. Migrate at your own pace using the [version-tagged folder approach](/concepts/framework-versioning/). No more "framework update breaks everything" emergencies.
 
 ## Supported frameworks
 
@@ -227,14 +227,14 @@ Crosswalker imports **any structured data** from CSV, XLSX, or JSON. These sourc
 | SCF 2026 | Controls from the Secure Controls Framework workbook |
 | OLIR-style crosswalk files | Framework-to-framework mapping rows as typed crosswalk notes |
 
-[MITRE ENGAGE](/crosswalker/reference/framework-data-sources/#mitre-engage) has no bundled recipe. For the full hierarchy, combine the goals, approaches and activities using the workbook's mapping sheets before importing the result with the guided wizard.
+[MITRE ENGAGE](/reference/framework-data-sources/#mitre-engage) has no bundled recipe. For the full hierarchy, combine the goals, approaches and activities using the workbook's mapping sheets before importing the result with the guided wizard.
 
-For other CSV, XLSX or JSON exports, use the same guided mapping to choose how to turn the data into notes. See [framework data sources](/crosswalker/reference/framework-data-sources/) for technical details.
+For other CSV, XLSX or JSON exports, use the same guided mapping to choose how to turn the data into notes. See [framework data sources](/reference/framework-data-sources/) for technical details.
 
 ## Getting started
 
-1. [Install Crosswalker](/crosswalker/getting-started/installation/)
-2. [Import your first framework](/crosswalker/getting-started/quick-start/)
+1. [Install Crosswalker](/getting-started/installation/)
+2. [Import your first framework](/getting-started/quick-start/)
 3. Start creating evidence notes and linking them to controls
 4. Build compliance dashboards with Obsidian Bases
 5. When audit time comes, your evidence trail is already built
@@ -243,8 +243,14 @@ For other CSV, XLSX or JSON exports, use the same guided mapping to choose how t
 
 ## Resources
 
-- [The problem](/crosswalker/concepts/problem/) — why one folder per note is not enough, with a worked evidence example
-- [Evidence links](/crosswalker/concepts/terminology/#evidence-link): how a junction note connects a control to a document
-- [Framework standards & tools](/crosswalker/concepts/framework-standards/) — comprehensive reference
-- [Framework data sources](/crosswalker/reference/framework-data-sources/) — publisher files, licence posture, bundled recipes, and silent-failure gotchas
-- [Ecosystem](/crosswalker/concepts/ecosystem/) — where Crosswalker fits in the GRC landscape
+- [The problem](/concepts/problem/) — why one folder per note is not enough, with a worked evidence example
+- [Evidence links](/concepts/terminology/#evidence-link): how a junction note connects a control to a document
+- [Framework standards & tools](/concepts/framework-standards/) — comprehensive reference
+- [Framework data sources](/reference/framework-data-sources/) — publisher files, licence posture, bundled recipes, and silent-failure gotchas
+- [Ecosystem](/concepts/ecosystem/) — where Crosswalker fits in the GRC landscape
+
+## Related
+
+- [Quick start](/getting-started/quick-start/)
+- [Evidence coverage and review](/concepts/evidence-coverage-and-review/)
+- [Framework data sources](/reference/framework-data-sources/)

@@ -6,11 +6,11 @@ sidebar:
 tags: [frameworks, import-transforms, frameworks-nist, frameworks-mitre]
 ---
 
-Crosswalker ships recognized-source imports for the framework files below today. This page is the canonical technical reference for obtaining each source, choosing the matching [recipe](/crosswalker/concepts/terminology/#recipe), selecting the exact worksheet and header row, checking the real record count, and avoiding imports that look successful but are wrong.
+Crosswalker ships recognized-source imports for the framework files below today. This page is the canonical technical reference for obtaining each source, choosing the matching [recipe](/concepts/terminology/#recipe), selecting the exact worksheet and header row, checking the real record count, and avoiding imports that look successful but are wrong.
 
 **Status last verified:** 2026-11-03 — F3 and CPRT linked defaults checked against their previous recipe bytes, held-source CLI imports and regression tests: F3 retains 138 row identities with 8 tactic hubs, 55 parent links and 191 memberships; CPRT retains 679 concept identities with 17 folder index hubs. The public demo build validates all generated notes. These checks cover the F3 and CPRT bindings only. Earlier, 2026-11-02: the public demo now uses the linked defaults in `recipes/import/`; ATT&CK technique identities, dotted parents and tactic hub membership verified by `tests/demo-public-sources.test.ts` and a passing real-build `tests/cli/demo-smoke.test.ts`. This re-check covers the demo bindings only. Earlier, 2026-10-30: shared-namespace qualification and endpoint counts checked against `src/generation/import-set.ts`, the identity-planner regression tests and deterministic public demo builds. ATT&CK v16.1 and flat D3FEND source bindings checked against the held workbook/CSVs and demo recipes; crosswalk transformations checked against `tools/lib/demo-public-sources.ts` and `src/import/stack/mapping-readers.ts`. This is scoped verification, not a re-check of other source families. Earlier: the MITRE F3 binding, source bytes and demo links re-checked against the tracked v1.2 workbook, pinned upstream commit `281be11eed4670e763a2ed57dd2274948f54a523`, both demo-only recipes and a validated demo build (sources: `Frameworks/mitre-f3-source.json`, `tests/mitre-f3-demo-recipes.test.ts`, `tests/cli/demo-smoke.test.ts`); other rows unchanged since 2026-09-24, when stack mapping sources verified against a local real-file stack run (`tests/e2e/local-real-stack.spec.ts`); nested stack recipe IDs and layouts verified against `recipes/import/nist-800-53-nested.json` and `recipes/import/cri-profile-v2-2-nested.json`; historic source row counts retain their earlier verification.
 
-The bundled recipes live in the [Crosswalker plugin repository](https://github.com/cybersader/crosswalker/tree/main/recipes/import). Community recipes and contribution guidance live in [crosswalker-recipes](https://github.com/cybersader/crosswalker-recipes). Framework content is not bundled in the plugin release: obtain each source from its publisher and confirm that the publisher's terms fit your use. Selected redistributable sources, including F3, are tracked separately in the [repository corpus](/crosswalker/reference/framework-corpus/#tracked-f3-source-files) for offline demo builds.
+The bundled recipes live in the [Crosswalker plugin repository](https://github.com/cybersader/crosswalker/tree/main/recipes/import). Community recipes and contribution guidance live in [crosswalker-recipes](https://github.com/cybersader/crosswalker-recipes). Framework content is not bundled in the plugin release: obtain each source from its publisher and confirm that the publisher's terms fit your use. Selected redistributable sources, including F3, are tracked separately in the [repository corpus](/reference/framework-corpus/#tracked-f3-source-files) for offline demo builds.
 
 ## Silent-failure checklist
 
@@ -45,7 +45,7 @@ Each framework section below distinguishes the recommendation for a new import, 
 
 ## Stack detail variants
 
-The [framework stack](/crosswalker/getting-started/quick-start/) selects `nist-800-53-linked` and `cri-profile-v2-2-nested` for its NIST 800-53 and CRI slots (source: `src/import/stack/stack-model.ts`). Ordinary file recognition continues to propose `nist-800-53-r5-flat` and `cri-profile-v2-2-flat`. The linked NIST variant makes family and control folders with index notes, enhancement notes, and parent and children links. The nested CRI variant makes function, category, and subcategory folder notes and diagnostic-statement notes. Both keep their flat counterpart's source binding, frontmatter, and body projections (source: `recipes/import/nist-800-53-linked.json`, `recipes/import/cri-profile-v2-2-nested.json`).
+The [framework stack](/getting-started/quick-start/) selects `nist-800-53-linked` and `cri-profile-v2-2-nested` for its NIST 800-53 and CRI slots (source: `src/import/stack/stack-model.ts`). Ordinary file recognition continues to propose `nist-800-53-r5-flat` and `cri-profile-v2-2-flat`. The linked NIST variant makes family and control folders with index notes, enhancement notes, and parent and children links. The nested CRI variant makes function, category, and subcategory folder notes and diagnostic-statement notes. Both keep their flat counterpart's source binding, frontmatter, and body projections (source: `recipes/import/nist-800-53-linked.json`, `recipes/import/cri-profile-v2-2-nested.json`).
 
 Choose **Top framework levels as notes** to omit NIST enhancements and CRI diagnostic statements for that run; ATT&CK and CSF are unchanged. This is a row filter, not a rewrite of the bundled recipes (source: `src/import/stack/stack-model.ts` and `src/import/run-recognized-import.ts`). Switching detail on an existing import set is not supported yet. Start a new set for a different detail level; refresh an existing set only with its recorded recipe.
 
@@ -58,11 +58,11 @@ Choose **Top framework levels as notes** to omit NIST enhancements and CRI diagn
 | CRI Profile to NIST 800-53 | Optional. The CRI to 800-53 OLIR workbook, with `Focal Document Element` / `Reference Document Element` headers. Every sheet whose headers appear in its first 50 rows is read; other sheets are listed as skipped. The CRI Profile Mappings Catalog is a different table and is not accepted here. | Local only; check CRI licence terms for the exact use. |
 | CRI Profile to MITRE ATT&CK | Optional. The CTID Mappings Explorer JSON for the CRI Profile, from the [publisher](https://center-for-threat-informed-defense.github.io/mappings-explorer/); same `mapping_objects` shape as the 800-53 bundle. | Local only. Exact duplicate rows are skipped and counted. |
 
-The [framework crosswalk guide](/crosswalker/agent-context/framework-crosswalks/) describes how the plugin converts these files into linked edge notes. No CTID or CRI mapping rows ship in the bundle.
+The [framework crosswalk guide](/agent-context/framework-crosswalks/) describes how the plugin converts these files into linked edge notes. No CTID or CRI mapping rows ship in the bundle.
 
 ## Private-room demo add-on
 
-Build the public demo first, then run the separate [private add-on workflow](/crosswalker/concepts/producing-vaults-outside-obsidian/#private-demo-two-separate-steps). `demo:build` remains public and unchanged. `demo:add-licensed` reads files you already hold; it downloads nothing and distributes no licensed source content. The acknowledgement is a safety gate, not a licence grant. Keep the enriched vault local or in a private room, and confirm the publisher terms for the intended audience and use.
+Build the public demo first, then run the separate [private add-on workflow](/concepts/producing-vaults-outside-obsidian/#private-demo-two-separate-steps). `demo:build` remains public and unchanged. `demo:add-licensed` reads files you already hold; it downloads nothing and distributes no licensed source content. The acknowledgement is a safety gate, not a licence grant. Keep the enriched vault local or in a private room, and confirm the publisher terms for the intended audience and use.
 
 **Private add-on last verified:** 2026-10-30 against `scripts/demo-add-licensed.mjs`, `src/import/stack/licensed-workbook-readers.ts`, `src/import/stack/referenced-frameworks.ts`, the recipes below and two byte-identical CRI/CIS/SCF runs against locally held workbooks. The earlier CRI/CIS-only run was also byte-identical across two fresh copies. Counts below are aggregate observations of those releases, not bundled source data.
 
@@ -86,7 +86,7 @@ CIS files are also searched under `_licensed/` directly beneath `--sources-dir`.
 
 ### Referenced frameworks: identifiers without licensed text
 
-A [referenced-framework note](/crosswalker/concepts/terminology/#referenced-framework-note) holds a target identifier from a publisher's crosswalk, not the target framework's title, description or requirements. The private SCF manifest (`scripts/lib/private-scf-manifest.mjs`) pins its selected column names, labels and ontology keys. It selects current base sources rather than every historical edition, implementation group, assessment variant or national overlay. ISO, AICPA, PCI, cloud, industrial, privacy, AI and jurisdictional sources remain distinct; identical local identifiers in different frameworks never merge.
+A [referenced-framework note](/concepts/terminology/#referenced-framework-note) holds a target identifier from a publisher's crosswalk, not the target framework's title, description or requirements. The private SCF manifest (`scripts/lib/private-scf-manifest.mjs`) pins its selected column names, labels and ontology keys. It selects current base sources rather than every historical edition, implementation group, assessment variant or national overlay. ISO, AICPA, PCI, cloud, industrial, privacy, AI and jurisdictional sources remain distinct; identical local identifiers in different frameworks never merge.
 
 - Existing CSF, SP 800-53 and CIS notes are used where present. ATT&CK resolves only the public Persistence sample; absent techniques are counted and excluded, never replaced by identifier-only notes. This SCF release has no CRI-named column. `CR CMM 2026` is a different source, not an alias for CRI.
 - Each distinct source/target pair becomes one mapping using the existing unspecified-relation convention, `skos:relatedMatch`. No exact, broader or narrower relationship is invented. Source assertions, repeated pairs, missing source identifiers, missing endpoints and identifier-only note counts are reported by column.
@@ -97,7 +97,7 @@ A [referenced-framework note](/crosswalker/concepts/terminology/#referenced-fram
 
 ### Resolution and release limits
 
-- Mapping adapters reuse the [stack readers](#stack-mapping-sources), write temporary SSSOM files outside the repository and import them through `cw`. Each external release explicitly uses [set-qualified mapping identities](/crosswalker/development/setup/#build-commands-raw), so overlapping assertions from independent releases coexist. Existing CLI defaults and public demo output do not change.
+- Mapping adapters reuse the [stack readers](#stack-mapping-sources), write temporary SSSOM files outside the repository and import them through `cw`. Each external release explicitly uses [set-qualified mapping identities](/development/setup/#build-commands-raw), so overlapping assertions from independent releases coexist. Existing CLI defaults and public demo output do not change.
 - Endpoint resolution uses actual note `curie` properties across the vault, never folder names. Formatting normalization is limited to SP 800-53 zero padding / whitespace and CSF single-digit suffix padding. **No CRI version migration is inferred.** The older files' CRI endpoints all resolved as written against the imported 2.2 notes in this verification; this proves identifier presence, not semantic equivalence across releases.
 - The public ATT&CK sample is incomplete. Rows without both endpoint notes are excluded and counted by missing subject, missing object or both; blank mapping endpoints and duplicate JSON assertions are reported separately. The catalog logs each absent counterpart sheet instead of pretending to import its mappings.
 - Workbook readers preserve displayed identifiers and expand declared merged cells only. They do not generically fill missing mapping endpoints. Subject-tag enrichment is a separate cross-sheet join because the shipped row recipe cannot express that join. Tags assigned by the per-statement sheet are retained even when its tag-list lookup is stale.
@@ -337,7 +337,7 @@ ID.RM-03: [Withdrawn: Moved into GV.RM-02]
 
 Source: `Frameworks/csf2.xlsx`, sheet `CSF 2.0`, counted 2026-08-28.
 
-**Import it as crosswalk edges, not as a field on the concept.** A split is the reason. `ID.AM-06` was replaced by two subcategories, so one flat `previous_ids` property would have to hold a list and could never say anything per replacement. As [crosswalk edges](/crosswalker/concepts/terminology/#crosswalk) it is two ordinary assertions, `superseded_by`, sharing a subject; a merge is N edges sharing an object; and the successor walk that answers "what replaced this control" is the same closure query every other predicate uses.
+**Import it as crosswalk edges, not as a field on the concept.** A split is the reason. `ID.AM-06` was replaced by two subcategories, so one flat `previous_ids` property would have to hold a list and could never say anything per replacement. As [crosswalk edges](/concepts/terminology/#crosswalk) it is two ordinary assertions, `superseded_by`, sharing a subject; a merge is N edges sharing an object; and the successor walk that answers "what replaced this control" is the same closure query every other predicate uses.
 
 The bundled `nist-csf-2-withdrawal-lineage` recipe emits exactly that: 127 edges from `nist-csf-1-1:<old id>` to `nist-csf-2:<new id>`, each recording NIST as the mapping provider and preserving NIST's own disposition verb in `lineage_disposition`. The subject side is `nist-csf-1-1` because the withdrawn identifiers are CSF v1.1 identifiers; CSF 2.0 lists them only to record that they are gone. That is what makes the lineage useful after an upgrade: an approval recorded against `nist-csf-1-1:ID.AM-06` in a vault since re-imported at CSF 2.0 has no concept of its own left, and the edges are what turn "this link points at nothing" into "this control was replaced by these two".
 
@@ -400,11 +400,11 @@ Get the pinned workbook through [MITRE's release spreadsheets](https://attack.mi
 
 ## MITRE Fight Fraud Framework (F3)
 
-**What it is:** a matrix of fraud adversary behaviours (tactics and techniques), built like [ATT&CK](#mitre-attck-enterprise) but aimed at fraud teams in financial services. Published in 2026 by the MITRE [Center for Threat-Informed Defense](/crosswalker/reference/registry/ctid/).
+**What it is:** a matrix of fraud adversary behaviours (tactics and techniques), built like [ATT&CK](#mitre-attck-enterprise) but aimed at fraud teams in financial services. Published in 2026 by the MITRE [Center for Threat-Informed Defense](/reference/registry/ctid/).
 
 **Obtain it:** the [F3 site](https://ctid.mitre.org/fightfraud) or the [F3 repository](https://github.com/center-for-threat-informed-defense/fight-fraud-framework). The repository's `public/` folder holds every published format. The repository has no release tags; its content changelog runs ahead of the data files, which are labelled v1.2.
 
-**Tracked source:** [`Frameworks/f3-excel-v1.2.xlsx`](https://github.com/cybersader/crosswalker/blob/main/Frameworks/f3-excel-v1.2.xlsx), downloaded 2026-10-29 from upstream commit [`281be11eed4670e763a2ed57dd2274948f54a523`](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/commit/281be11eed4670e763a2ed57dd2274948f54a523). The [source record](https://github.com/cybersader/crosswalker/blob/main/Frameworks/mitre-f3-source.json) pins file digests and counts; the [carried Apache licence](https://github.com/cybersader/crosswalker/blob/main/Frameworks/LICENSES/mitre-f3-LICENSE.txt) permits redistribution with attribution. See the [corpus inventory](/crosswalker/reference/framework-corpus/#tracked-f3-source-files).
+**Tracked source:** [`Frameworks/f3-excel-v1.2.xlsx`](https://github.com/cybersader/crosswalker/blob/main/Frameworks/f3-excel-v1.2.xlsx), downloaded 2026-10-29 from upstream commit [`281be11eed4670e763a2ed57dd2274948f54a523`](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/commit/281be11eed4670e763a2ed57dd2274948f54a523). The [source record](https://github.com/cybersader/crosswalker/blob/main/Frameworks/mitre-f3-source.json) pins file digests and counts; the [carried Apache licence](https://github.com/cybersader/crosswalker/blob/main/Frameworks/LICENSES/mitre-f3-LICENSE.txt) permits redistribution with attribution. See the [corpus inventory](/reference/framework-corpus/#tracked-f3-source-files).
 
 | Recipe role | Recipe id and scope |
 |---|---|
@@ -441,7 +441,7 @@ The previous flat recipe, `mitre-f3-technique-flat` (`recipes/import/mitre-f3-te
 
 `demo:build` imports the full `Techniques` sheet with the shipped `recipes/import/mitre-f3-technique-linked.json` recipe. The former demo-only linked and Tactics-sheet recipes are retired: facet hubs replace the separate tactic concepts, so all F3 navigation belongs to one import set. It produces **138 technique notes + 8 tactic hub notes, 55 resolved parent links and 191 tactic memberships** (sources: the pinned workbook, `tests/mitre-f3-demo-recipes.test.ts` and `tests/cli/demo-smoke.test.ts`). Each hub lists its members in identity order; multi-tactic membership makes this a connected graph, not a strict single-parent tree.
 
-The shipped default `mitre-f3-technique-linked` is used by recognized imports and `demo:build`. Its dotted-id parent templates omit the empty result for top-level techniques. The previous flat recipe remains byte-identical for existing imports and replay. Tactic hubs list techniques; they do not import the separate Tactics sheet or its tactic descriptions. The [2026-10-29 follow-up log](/crosswalker/agent-context/zz-log/2026-10-29-f3-real-data-in-demo/) records the earlier demo-specific implementation, now superseded by this shipped recipe.
+The shipped default `mitre-f3-technique-linked` is used by recognized imports and `demo:build`. Its dotted-id parent templates omit the empty result for top-level techniques. The previous flat recipe remains byte-identical for existing imports and replay. Tactic hubs list techniques; they do not import the separate Tactics sheet or its tactic descriptions. The [2026-10-29 follow-up log](/agent-context/zz-log/2026-10-29-f3-real-data-in-demo/) records the earlier demo-specific implementation, now superseded by this shipped recipe.
 
 **Known limits:** F3 and ATT&CK tactic hub names can coincide in one vault. Navigation disambiguates duplicate basenames within one import, not across separate imports.
 
@@ -456,7 +456,7 @@ The shipped default `mitre-f3-technique-linked` is used by recognized imports an
 
 (Counts source: tracked `Frameworks/f3-excel-v1.2.xlsx`, `Techniques` and `Tactics` sheets, re-checked 2026-10-29.)
 
-F3 overlaps ATT&CK **by shared identifiers, not by a published crosswalk**. A reused technique id is the same string in both frameworks, and F3 publishes no mapping file stating how the two relate. Whether a reused id should resolve to the same concept as an ATT&CK import is an open question, recorded in the [2026-10-27 log](/crosswalker/agent-context/zz-log/2026-10-27-mitre-f3-added/). Today the recipe mints every F3 note under its own `mitre-f3` ontology, and recognition by id pattern claims only the `F` ids for F3.
+F3 overlaps ATT&CK **by shared identifiers, not by a published crosswalk**. A reused technique id is the same string in both frameworks, and F3 publishes no mapping file stating how the two relate. Whether a reused id should resolve to the same concept as an ATT&CK import is an open question, recorded in the [2026-10-27 log](/agent-context/zz-log/2026-10-27-mitre-f3-added/). Today the recipe mints every F3 note under its own `mitre-f3` ontology, and recognition by id pattern claims only the `F` ids for F3.
 
 ### Gotchas
 
@@ -592,7 +592,7 @@ The held file has **183 rows** (source: `Frameworks/d3fend.csv`; regression: `te
 
 ## Public demo crosswalk sources
 
-These files are held inputs, not plugin-bundled content. `demo:build --sources-dir <checkout>` reads them without modifying that checkout. Derived [SSSOM](/crosswalker/agent-context/framework-crosswalks/) tables are temporary; notes are written only through `cw import`.
+These files are held inputs, not plugin-bundled content. `demo:build --sources-dir <checkout>` reads them without modifying that checkout. Derived [SSSOM](/agent-context/framework-crosswalks/) tables are temporary; notes are written only through `cw import`.
 
 | Held file in `Frameworks/` | Obtain and licence | Demo treatment |
 |---|---|---|
@@ -603,7 +603,7 @@ These files are held inputs, not plugin-bundled content. `demo:build --sources-d
 
 The held CSF concept workbook and the existing demo SSSOM contain the same **740 distinct endpoint pairs**, with no added or removed pairs and no strength values, so the demo skips a duplicate set (sources: that workbook, `recipes/import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv`, `mappingPairDiff` in `tools/lib/demo-public-sources.ts`).
 
-**Resolved endpoint binding:** all **89** expanded mitigation-to-D3FEND rows now resolve both their mitigation subject and defensive-technique object (sources: the real-source `demo:build` report and `tests/cli/demo-smoke.test.ts`). Techniques and mitigations share the `mitre-attack` namespace but have disjoint identifiers, so newly built mitigation sets keep `mitre-attack:M…` identities. Only an exact identity collision scopes a whole new set to its own release. Existing sets keep their recorded identity scheme on chosen refresh; they are not silently migrated. See the [shared-namespace identity decision](/crosswalker/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/).
+**Resolved endpoint binding:** all **89** expanded mitigation-to-D3FEND rows now resolve both their mitigation subject and defensive-technique object (sources: the real-source `demo:build` report and `tests/cli/demo-smoke.test.ts`). Techniques and mitigations share the `mitre-attack` namespace but have disjoint identifiers, so newly built mitigation sets keep `mitre-attack:M…` identities. Only an exact identity collision scopes a whole new set to its own release. Existing sets keep their recorded identity scheme on chosen refresh; they are not silently migrated. See the [shared-namespace identity decision](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/).
 
 **Tracked fidelity gap:** source relation words are passed to import in both `source_relation` and standard SSSOM `comment` (`relation=<word>`). The current notes-form importer projects neither field into generated edge notes (source: `src/import/sssom-importer.ts`, `buildSyntheticRecipe`). No direction claim or duplicate sidecar note substitutes for that missing general projection capability.
 
@@ -665,7 +665,7 @@ Crosswalks between frameworks require separate mapping files:
 | CSF 2.0 ↔ CIS v8 | [CIS Controls Mapping to CSF 2.0](https://www.cisecurity.org/controls/v8) |
 | D3FEND ↔ NIST 800-53 | D3FEND semantic mappings (`d3fend_to_nist80053.csv`) |
 
-See [framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) for matching methods and configuration details.
+See [framework crosswalks](/agent-context/framework-crosswalks/) for matching methods and configuration details.
 
 ---
 
@@ -673,9 +673,9 @@ See [framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) for
 
 - [Crosswalker recipes](https://github.com/cybersader/crosswalker-recipes) — contribute and maintain community recipes
 - [Bundled import recipes](https://github.com/cybersader/crosswalker/tree/main/recipes/import) — the recipes shipped with the plugin
-- [Framework corpus](/crosswalker/reference/framework-corpus/) — broader GRC source directory and licence-tier framing
-- [ETL and import](/crosswalker/concepts/etl-and-import/) — how structured records become vault notes
-- [Framework standards and tools](/crosswalker/concepts/framework-standards/) — links to framework publishers and related tooling
-- [Framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) — crosswalk configuration
-- [Helper functions](/crosswalker/agent-context/helper-functions/) — transform implementations
-- [Config schema design](/crosswalker/agent-context/config-schema-design/) — recipe configuration history
+- [Framework corpus](/reference/framework-corpus/) — broader GRC source directory and licence-tier framing
+- [ETL and import](/concepts/etl-and-import/) — how structured records become vault notes
+- [Framework standards and tools](/concepts/framework-standards/) — links to framework publishers and related tooling
+- [Framework crosswalks](/agent-context/framework-crosswalks/) — crosswalk configuration
+- [Helper functions](/agent-context/helper-functions/) — transform implementations
+- [Config schema design](/agent-context/config-schema-design/) — recipe configuration history

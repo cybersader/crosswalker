@@ -116,7 +116,7 @@ Start with a [template](#recipe-template) or save your own instructions. A [spec
 
 | Term | Meaning |
 | --- | --- |
-| <span id="saved-query"></span>**[Saved query](/reference/commands/#explore-frameworks-and-saved-queries)** | A reusable question with a template, parameters and view shape. Its folder holds the definition in `index.md` and the generated `view.base` you can embed in notes (source: `src/views/apply-query-to-note.ts`). |
+| <span id="saved-query"></span>**[Saved query](/reference/commands/#explore-frameworks-and-saved-queries)** | A reusable question with a template, parameters and view shape. Its folder holds the definition in `index.md` and the generated `view.base` you can embed in notes (source: `src/views/apply-query-to-note.ts`). [Saved queries](/features/saved-queries/): create, embed and refresh a view. |
 | <span id="live-view"></span>**[Live view](/concepts/metadata-ecosystem/#obsidian-bases)** | A view that reads current data when it runs or refreshes. Embedding it does not freeze what the reader sees. |
 | <span id="materialized-snapshot"></span>**[Materialized snapshot](/reference/commands/#explore-frameworks-and-saved-queries)** | A point-in-time copy. **Save a snapshot of the current query** records the question, parameters and timestamp, not all the displayed results (source: `src/main.ts`, `src/views/materialize.ts`). |
 | <span id="query-verbs"></span>**[Query verbs (query primitives)](/concepts/query-primitives/)** | Operations that define a question. The eight verbs are `filter`, `traverse`, `bind`, `project`, `aggregate`, `anti-join`, `set-op` and `diff` (source: `concepts/query-primitives.mdx`). |

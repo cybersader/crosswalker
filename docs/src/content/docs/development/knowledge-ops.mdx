@@ -7,7 +7,7 @@ sidebar:
   order: 12
 ---
 
-Knowledge operations (keeping project knowledge aligned with shipped behavior) combines mechanical gates with cross-document review. A checkable invariant belongs in CI; a contextual decision belongs in the contributor and agent checklists, following the [workflow audit](/crosswalker/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/).
+Knowledge operations (keeping project knowledge aligned with shipped behavior) combines mechanical gates with cross-document review. A checkable invariant belongs in CI; a contextual decision belongs in the contributor and agent checklists, following the [workflow audit](/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/).
 
 **Status last verified:** 2026-10-30 — verified against `.github/workflows/static-checks.yml`, `package.json` and the check scripts it invokes.
 
@@ -23,7 +23,7 @@ Run all **7 static checks (source: `.github/workflows/static-checks.yml`)** befo
 | `bun run check:not-content` | Inline HTML/SVG diagrams are isolated from prose styling | `scripts/check-not-content.mjs` |
 | `bun run check:log-labels` | Decision-log labels lead with the filename's month and day | `scripts/check-log-labels.mjs` |
 | `bun run check:links` | Internal links resolve, including generated route families | `scripts/check-links.mjs` |
-| `bun run check:parity` | Every plugin command and CLI verb is registered, missing sides have explicit gaps, and the generated [parity table](/crosswalker/reference/ui-cli-parity/) matches | `scripts/check-parity.mjs`, `tools/parity/capabilities.ts` |
+| `bun run check:parity` | Every plugin command and CLI verb is registered, missing sides have explicit gaps, and the generated [parity table](/reference/ui-cli-parity/) matches | `scripts/check-parity.mjs`, `tools/parity/capabilities.ts` |
 
 `bun run parity:write` regenerates the marked parity table, including its counts, after a registry change. It is a repair command, not a substitute for `check:parity` or behavior tests. Source parsing uses the existing root TypeScript dependency; frontmatter and MDX checks use docs dependencies.
 
@@ -33,12 +33,12 @@ A passing parity inventory does not mean all actions have both interfaces. Track
 
 The same boundary applies to living-page freshness, roadmap updates, decision records, milestone completion and meaningful cross-links. Agent instructions and the pull request template cover those judgments; none can be replaced by a table drift check. This page describes the checks currently wired in Static Checks, not a claim that every proposed knowledge-operations gate has shipped.
 
-Lint, focused unit tests, fixture drift, plugin builds and docs builds remain separate verification surfaces. See [testing](/crosswalker/development/testing/) and [development setup](/crosswalker/development/setup/). On the shared development host, run heavy checks one at a time under containment; retain the existing worker limits. An exit caused by resource termination is an interrupted run, not a pass or a product failure.
+Lint, focused unit tests, fixture drift, plugin builds and docs builds remain separate verification surfaces. See [testing](/development/testing/) and [development setup](/development/setup/). On the shared development host, run heavy checks one at a time under containment; retain the existing worker limits. An exit caused by resource termination is an interrupted run, not a pass or a product failure.
 
 ## Related
 
-- [UI and CLI parity](/crosswalker/reference/ui-cli-parity/)
-- [Parity decision](/crosswalker/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/)
-- [Contributing](/crosswalker/development/contributing/)
-- [Development setup](/crosswalker/development/setup/)
-- [Workflow audit and agent design](/crosswalker/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/)
+- [UI and CLI parity](/reference/ui-cli-parity/)
+- [Parity decision](/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/)
+- [Contributing](/development/contributing/)
+- [Development setup](/development/setup/)
+- [Workflow audit and agent design](/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/)

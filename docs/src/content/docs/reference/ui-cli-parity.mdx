@@ -11,9 +11,9 @@ Every user action the plugin performs on a vault must also be reachable from `cw
 
 **Status last verified:** 2026-10-30 — verified against `src/main.ts` command registrations, `cli/crosswalker.ts` dispatch, the import wizard, settings, recipe library, mapping review and evidence editor; inventory recorded in `tools/parity/capabilities.ts`.
 
-**Stack build coverage last verified:** 2026-12-10 against `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `src/import/stack/stack-browser-build.ts`, `tests/cli/stack-ui-parity.test.ts` and the [stack build command](/crosswalker/reference/commands/#build-a-vault-from-a-stack-file).
+**Stack build coverage last verified:** 2026-12-10 against `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `src/import/stack/stack-browser-build.ts`, `tests/cli/stack-ui-parity.test.ts` and the [stack build command](/reference/commands/#build-a-vault-from-a-stack-file).
 
-The UI stays primary. Wizard steps, previews, pickers and navigation need no command line twin; the vault action they produce does. A script, an agent, CI and a person should be able to use the same engine for the [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/). This makes [schema-as-primitive](/crosswalker/concepts/etl-and-import/) practical without maintaining a second implementation. The [decision record](/crosswalker/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/) captures the owner's direction.
+The UI stays primary. Wizard steps, previews, pickers and navigation need no command line twin; the vault action they produce does. A script, an agent, CI and a person should be able to use the same engine for the [ontology lifecycle](/concepts/ontology-lifecycle/). This makes [schema-as-primitive](/concepts/etl-and-import/) practical without maintaining a second implementation. The [decision record](/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/) captures the owner's direction.
 
 ## Current inventory
 
@@ -92,7 +92,7 @@ A green gate means **every registered action is accounted for**, not that all ga
 
 The code inventory corrects two assumptions in the initial decision card:
 
-- **Refresh already exists.** `cw import --set` refreshes a chosen set; `cw replay` uses its kept [recipe](/crosswalker/concepts/terminology/) revision. Set listing and deletion are still gaps. The existing UI deletion command is the protected developer test-import reset, not a general-purpose set-management screen.
+- **Refresh already exists.** `cw import --set` refreshes a chosen set; `cw replay` uses its kept [recipe](/concepts/terminology/) revision. Set listing and deletion are still gaps. The existing UI deletion command is the protected developer test-import reset, not a general-purpose set-management screen.
 - **A built-in recipe list is not a saved library.** `cw recipes` lists built-ins only. Reading a recipe file with `cw import --recipe` does not save it into the library.
 
 Typed mapping table import and table-form selection are also tracked gaps: `cw import` dispatches `.sssom.tsv` files, not the plugin's separate typed-table importer, and exposes no storage choice. A configurable wizard default is not a new capability for each toggle: import outcomes represent recipe-controlled naming, hierarchy, properties and links. Runtime-only preferences and developer affordances are recorded as not planned where appropriate, never presented as covered.
@@ -104,7 +104,7 @@ Typed mapping table import and table-form selection are also tracked gaps: `cw i
 3. **Approvals:** expose mapping and evidence review with the same safeguards, not generic property edits.
 4. **Recipe library:** save, browse, reuse and share portable recipes through both surfaces.
 
-These are the **UI/CLI parity backlog** under [Deterministic avenues: command line and live demo](/crosswalker/reference/roadmap/#deterministic-avenues-command-line-and-live-demo). The table's plans reference this order; other gaps follow it or explain why no twin is planned. No new CLI verbs ship in this change.
+These are the **UI/CLI parity backlog** under [Deterministic avenues: command line and live demo](/reference/roadmap/#deterministic-avenues-command-line-and-live-demo). The table's plans reference this order; other gaps follow it or explain why no twin is planned. No new CLI verbs ship in this change.
 
 ## Adding or changing a capability
 
@@ -117,8 +117,8 @@ The checker parses TypeScript syntax without running the plugin. It inventories 
 
 ## Related
 
-- [Knowledge operations gates](/crosswalker/development/knowledge-ops/) — mechanical enforcement and review boundaries
-- [Development setup](/crosswalker/development/setup/) — commands and pre-commit gates
-- [Producing vaults outside Obsidian](/crosswalker/concepts/producing-vaults-outside-obsidian/) — what the command line produces and what the host derives
-- [UI parity audit](/crosswalker/agent-context/zz-log/2026-06-12-ui-parity-audit/) — the original headless-to-UI direction
-- [Command line and live demo, near term](/crosswalker/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/)
+- [Knowledge operations gates](/development/knowledge-ops/) — mechanical enforcement and review boundaries
+- [Development setup](/development/setup/) — commands and pre-commit gates
+- [Producing vaults outside Obsidian](/concepts/producing-vaults-outside-obsidian/) — what the command line produces and what the host derives
+- [UI parity audit](/agent-context/zz-log/2026-06-12-ui-parity-audit/) — the original headless-to-UI direction
+- [Command line and live demo, near term](/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/)

@@ -14,32 +14,32 @@ This is the **directory of security & GRC frameworks worth crosswalking** — sc
 **Public mapping binding last verified:** 2026-10-30 against the deterministic public demo and `tests/cli/demo-smoke.test.ts`. This verifies mitigation endpoint resolution only, not other corpus acquisition or licence statuses.
 
 <Aside type="tip" title="Using these in practice">
-Having the frameworks is step one. Turning them into a working crosswalk graph — cleaning inputs, importing concepts, mapping across frameworks, and storing the transform logic — is the real work. See: [unified risk model](/crosswalker/examples/unified-risk-model/), [for internal audit](/crosswalker/examples/for-internal-audit/), [for GRC / risk](/crosswalker/examples/for-grc-isrm/), [for regulatory compliance](/crosswalker/examples/for-regulatory-compliance/), [ETL & import pipeline](/crosswalker/concepts/etl-and-import/).
+Having the frameworks is step one. Turning them into a working crosswalk graph — cleaning inputs, importing concepts, mapping across frameworks, and storing the transform logic — is the real work. See: [unified risk model](/examples/unified-risk-model/), [for internal audit](/examples/for-internal-audit/), [for GRC / risk](/examples/for-grc-isrm/), [for regulatory compliance](/examples/for-regulatory-compliance/), [ETL & import pipeline](/concepts/etl-and-import/).
 </Aside>
 
 <Aside type="note" title="Scope">
-Not a general framework catalog — every entry sits in the security / GRC / risk / audit space. Crosswalker's architecture is general-domain, but this corpus is deliberately narrowed to the [compliance & risk problem domains](/crosswalker/concepts/compliance-control-vs-obligation/) that are the primary launch use case.
+Not a general framework catalog — every entry sits in the security / GRC / risk / audit space. Crosswalker's architecture is general-domain, but this corpus is deliberately narrowed to the [compliance & risk problem domains](/concepts/compliance-control-vs-obligation/) that are the primary launch use case.
 </Aside>
 
 ## The landscape — frameworks worth crosswalking
 
-**Status** = whether usable source data is in hand: ✅ acquired; ⚠️ partial (a crosswalk or subset); 📥 still to source. *(Whether a framework has been **ingested and tested through Crosswalker** is a separate status that comes online as we run the [ingestion → mapping pipeline](/crosswalker/concepts/etl-and-import/) — see "Using these in practice" above.)* **License**: 🟢 public / free; 🟡 registration / restrictive-CC; 🔴 purchase / copyrighted. **Source** links go to durable landing pages, not download URLs.
+**Status** = whether usable source data is in hand: ✅ acquired; ⚠️ partial (a crosswalk or subset); 📥 still to source. *(Whether a framework has been **ingested and tested through Crosswalker** is a separate status that comes online as we run the [ingestion → mapping pipeline](/concepts/etl-and-import/) — see "Using these in practice" above.)* **License**: 🟢 public / free; 🟡 registration / restrictive-CC; 🔴 purchase / copyrighted. **Source** links go to durable landing pages, not download URLs.
 
 ### Threat-informed & adversary frameworks (MITRE family + friends)
 
 | Framework | What it is | Lic | Status | Source |
 |---|---|---|---|---|
-| MITRE ATT&CK (Enterprise/Mobile/ICS) | Adversary tactics & techniques; [public demo](/crosswalker/reference/framework-data-sources/#public-demo-binding) imports full Enterprise v16.1 plus a separate mitigation set; Mobile/ICS remain later imports | 🟢 | ✅ | [attack.mitre.org](https://attack.mitre.org/) |
-| MITRE D3FEND | Defensive countermeasures ontology; [flat catalog and two mapping tables](/crosswalker/reference/framework-data-sources/#mitre-d3fend) imported in the public demo | 🟢 | ✅ | [d3fend.mitre.org](https://d3fend.mitre.org/) |
+| MITRE ATT&CK (Enterprise/Mobile/ICS) | Adversary tactics & techniques; [public demo](/reference/framework-data-sources/#public-demo-binding) imports full Enterprise v16.1 plus a separate mitigation set; Mobile/ICS remain later imports | 🟢 | ✅ | [attack.mitre.org](https://attack.mitre.org/) |
+| MITRE D3FEND | Defensive countermeasures ontology; [flat catalog and two mapping tables](/reference/framework-data-sources/#mitre-d3fend) imported in the public demo | 🟢 | ✅ | [d3fend.mitre.org](https://d3fend.mitre.org/) |
 | MITRE Engage | Adversary engagement / **cyber deception & denial** (ex-Shield) | 🟢 | ✅ | [engage.mitre.org](https://engage.mitre.org/) |
-| MITRE Fight Fraud Framework (F3) | Fraud adversary tactics & techniques for financial services; reuses some ATT&CK ids ([details](/crosswalker/reference/framework-data-sources/#mitre-fight-fraud-framework-f3)) | 🟢 | ✅ | [ctid.mitre.org/fightfraud](https://ctid.mitre.org/fightfraud) |
+| MITRE Fight Fraud Framework (F3) | Fraud adversary tactics & techniques for financial services; reuses some ATT&CK ids ([details](/reference/framework-data-sources/#mitre-fight-fraud-framework-f3)) | 🟢 | ✅ | [ctid.mitre.org/fightfraud](https://ctid.mitre.org/fightfraud) |
 | MITRE CAPEC | Common Attack Pattern Enumeration | 🟢 | ✅ | [capec.mitre.org](https://capec.mitre.org/) |
 | MITRE CWE | Common Weakness Enumeration | 🟢 | ✅ | [cwe.mitre.org](https://cwe.mitre.org/) |
 | CVE / NVD + CISA KEV | Known + exploited vulnerabilities | 🟢 | ⚠️ ATT&CK↔CVE + KEV↔ATT&CK | [nvd.nist.gov](https://nvd.nist.gov/) |
 | MITRE ATLAS | Adversarial AI/ML threat matrix | 🟢 | ✅ | [atlas.mitre.org](https://atlas.mitre.org/) |
 | MITRE CAR | Cyber Analytics Repository (detections) | 🟢 | ✅ | [car.mitre.org](https://car.mitre.org/) |
 | MITRE VERIS | Incident classification taxonomy | 🟢 | ✅ | [verisframework.org](https://verisframework.org/) |
-| CTID resource packs | ATT&CK mappings + threat-informed-defense projects; [800-53 to ATT&CK 16.1](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources) imported in the public demo, other capability packs deferred | 🟢 | ✅ | [ctid.mitre.org](https://ctid.mitre.org/) |
+| CTID resource packs | ATT&CK mappings + threat-informed-defense projects; [800-53 to ATT&CK 16.1](/reference/framework-data-sources/#public-demo-crosswalk-sources) imported in the public demo, other capability packs deferred | 🟢 | ✅ | [ctid.mitre.org](https://ctid.mitre.org/) |
 | Lockheed Cyber Kill Chain | 7-stage intrusion model | 🟡 | ✅ | [lockheedmartin.com](https://www.lockheedmartin.com/en-us/capabilities/cyber/cyber-kill-chain.html) |
 | Diamond Model | Intrusion analysis model | 🟢 | ✅ | [activeresponse.org](https://www.activeresponse.org/the-diamond-model/) |
 
@@ -119,23 +119,23 @@ Not a general framework catalog — every entry sits in the security / GRC / ris
 | IIA Three Lines Model | Risk governance roles | 🟢 | ✅ | [theiia.org](https://www.theiia.org/) |
 
 <Aside type="tip" title="Pulling the missing ones">
-Most 📥 items have a free machine-readable door (MITRE on GitHub/STIX, NIST via CPRT/OSCAL, OWASP on GitHub, EU law via EUR-Lex ELI permalinks, US regulations via [federalregister.gov](https://www.federalregister.gov/) JSON/XML). The 🔴 purchase-only ones (ISO, COBIT, COSO, HITRUST, SWIFT) usually have a **proxy** — [SCF](/crosswalker/reference/registry/scf/)'s STRM mapping columns encode publisher relationships, so identifier-only references can support crosswalking without copying the target's prose. This does not grant permission to redistribute the mapping data itself; review its terms separately.
+Most 📥 items have a free machine-readable door (MITRE on GitHub/STIX, NIST via CPRT/OSCAL, OWASP on GitHub, EU law via EUR-Lex ELI permalinks, US regulations via [federalregister.gov](https://www.federalregister.gov/) JSON/XML). The 🔴 purchase-only ones (ISO, COBIT, COSO, HITRUST, SWIFT) usually have a **proxy** — [SCF](/reference/registry/scf/)'s STRM mapping columns encode publisher relationships, so identifier-only references can support crosswalking without copying the target's prose. This does not grant permission to redistribute the mapping data itself; review its terms separately.
 </Aside>
 
 ## Public demo coverage
 
-**Status last verified:** 2026-10-30 — scoped to ATT&CK v16.1, D3FEND and their held public crosswalk source bindings (`scripts/demo-build.mjs`, the source files named in the [data-sources reference](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources), and `tests/cli/demo-smoke.test.ts`). Other landscape acquisition rows are unchanged.
+**Status last verified:** 2026-10-30 — scoped to ATT&CK v16.1, D3FEND and their held public crosswalk source bindings (`scripts/demo-build.mjs`, the source files named in the [data-sources reference](/reference/framework-data-sources/#public-demo-crosswalk-sources), and `tests/cli/demo-smoke.test.ts`). Other landscape acquisition rows are unchanged.
 
-The demo now uses the full Enterprise v16.1 technique catalog and separate mitigation notes, alongside NIST CSF 2.0, SP 800-53 r5 and F3. D3FEND adds a flat defensive-technique catalog, NIST control mappings and ATT&CK **mitigation** mappings. CTID's 800-53-to-ATT&CK set targets 16.1. The CSF concept crosswalk is checked against the existing CSF mapping before deciding whether a separate set adds information. Source counts, download links, licences, transformation rules and the relation-field projection gap live in the [canonical source reference](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources).
+The demo now uses the full Enterprise v16.1 technique catalog and separate mitigation notes, alongside NIST CSF 2.0, SP 800-53 r5 and F3. D3FEND adds a flat defensive-technique catalog, NIST control mappings and ATT&CK **mitigation** mappings. CTID's 800-53-to-ATT&CK set targets 16.1. The CSF concept crosswalk is checked against the existing CSF mapping before deciding whether a separate set adds information. Source counts, download links, licences, transformation rules and the relation-field projection gap live in the [canonical source reference](/reference/framework-data-sources/#public-demo-crosswalk-sources).
 
 | Public crosswalk input | Demo import status |
 |---|---|
 | CTID SP 800-53 Rev. 5 to ATT&CK 16.1 | Separate publisher mapping set; exact duplicate and `non_mappable` rows counted separately |
 | CSF 2.0 concept crosswalk to SP 800-53 | Same pairs as the existing CSF-to-800-53 set; not imported separately |
 | D3FEND NIST semantic table | Separate conservative related mappings; publisher relation direction unverified |
-| ATT&CK mitigation-to-D3FEND table | Separate mapping set; empty mapping cells counted and skipped. All endpoints resolve after [collision-based identity selection](/crosswalker/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/); no publisher identifiers are rewritten |
+| ATT&CK mitigation-to-D3FEND table | Separate mapping set; empty mapping cells counted and skipped. All endpoints resolve after [collision-based identity selection](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/); no publisher identifiers are rewritten |
 
-**Release follow-up:** fetch the current 800-53 rev5 release as a new set. The demo CSV does not record a minor release and lacks IA-13; the held OSCAL archive's revision history identifies IA-13 as a 5.1.1 addition, and its current catalog is 5.2.0. Reuse that held archive where appropriate rather than guessing the CSV's version. The separate Mobile ATT&CK import planned with the STIX reader can resolve the publisher's Mobile-matrix endpoint in its Enterprise mapping. Neither gap authorizes retargeting identifiers or inventing stub concepts (sources: `Frameworks/NIST_SP-800-53_rev5_catalog_load.csv`, the held `nist.gov-SP800-53_rev5` archive metadata, and `Frameworks/mobile-attack.json`; [source-reference context](/crosswalker/reference/framework-data-sources/#public-demo-crosswalk-sources)).
+**Release follow-up:** fetch the current 800-53 rev5 release as a new set. The demo CSV does not record a minor release and lacks IA-13; the held OSCAL archive's revision history identifies IA-13 as a 5.1.1 addition, and its current catalog is 5.2.0. Reuse that held archive where appropriate rather than guessing the CSV's version. The separate Mobile ATT&CK import planned with the STIX reader can resolve the publisher's Mobile-matrix endpoint in its Enterprise mapping. Neither gap authorizes retargeting identifiers or inventing stub concepts (sources: `Frameworks/NIST_SP-800-53_rev5_catalog_load.csv`, the held `nist.gov-SP800-53_rev5` archive metadata, and `Frameworks/mobile-attack.json`; [source-reference context](/reference/framework-data-sources/#public-demo-crosswalk-sources)).
 
 ## Tracked F3 source files
 
@@ -149,11 +149,11 @@ The full public F3 v1.2 source now ships in the repository, rather than relying 
 | [`Frameworks/LICENSES/mitre-f3-LICENSE.txt`](https://github.com/cybersader/crosswalker/blob/main/Frameworks/LICENSES/mitre-f3-LICENSE.txt) | Unmodified upstream Apache License 2.0; also copied into the generated F3 demo folder as `LICENSE.txt`, and as `LICENSE.md` (same text in a code block) for hosts that accept only Markdown |
 | [`Frameworks/mitre-f3-source.json`](https://github.com/cybersader/crosswalker/blob/main/Frameworks/mitre-f3-source.json) | Upstream SHA, download date, source paths, file digests and verified counts |
 
-Counts source: the tracked workbook's `Techniques` and `Tactics` sheets, pinned in `Frameworks/mitre-f3-source.json` and checked by `tests/mitre-f3-demo-recipes.test.ts`. The [data-sources reference](/crosswalker/reference/framework-data-sources/#mitre-fight-fraud-framework-f3) explains the shipped linked default and the preserved previous default. The [2026-10-29 follow-up](/crosswalker/agent-context/zz-log/2026-10-29-f3-real-data-in-demo/) records the move from sample rows to the full linked catalog without changing existing recipe digests.
+Counts source: the tracked workbook's `Techniques` and `Tactics` sheets, pinned in `Frameworks/mitre-f3-source.json` and checked by `tests/mitre-f3-demo-recipes.test.ts`. The [data-sources reference](/reference/framework-data-sources/#mitre-fight-fraud-framework-f3) explains the shipped linked default and the preserved previous default. The [2026-10-29 follow-up](/agent-context/zz-log/2026-10-29-f3-real-data-in-demo/) records the move from sample rows to the full linked catalog without changing existing recipe digests.
 
 ## Licensing & copyright — what Crosswalker can share
 
-This corpus gives broad licence tiers across the landscape. For the supported sources Crosswalker imports today, use the neighbouring [framework data sources reference](/crosswalker/reference/framework-data-sources/#licence-posture) for publisher-specific cautions, exact acquisition routes, and the distinction between obtaining a source and sharing generated notes.
+This corpus gives broad licence tiers across the landscape. For the supported sources Crosswalker imports today, use the neighbouring [framework data sources reference](/reference/framework-data-sources/#licence-posture) for publisher-specific cautions, exact acquisition routes, and the distinction between obtaining a source and sharing generated notes.
 
 Raw framework sources split three ways for handling:
 
@@ -165,17 +165,17 @@ Raw framework sources split three ways for handling:
 
 The raw corpus lives at repo-root `Frameworks/` — **local-by-default** (fail-closed gitignore); copyrighted source files go in `Frameworks/_licensed/` and are never committed.
 
-The part that matters for *using* them: Crosswalker's **transform logic** (the import recipes) is distinct from the **generated output** (concept notes and crosswalk junction notes). Generated notes can reproduce licensed source text directly; for example, `recipes/import/scf-2026-flat.json` copies the control description with only whitespace trimming. Importing a source does not make its output safe to publish. The [schema-as-primitive](/crosswalker/concepts/etl-and-import/) idea makes the format reusable, not the publisher's content freely redistributable.
+The part that matters for *using* them: Crosswalker's **transform logic** (the import recipes) is distinct from the **generated output** (concept notes and crosswalk junction notes). Generated notes can reproduce licensed source text directly; for example, `recipes/import/scf-2026-flat.json` copies the control description with only whitespace trimming. Importing a source does not make its output safe to publish. The [schema-as-primitive](/concepts/etl-and-import/) idea makes the format reusable, not the publisher's content freely redistributable.
 
 <Aside type="caution" title="Review before sharing">
-Obtaining a source, redistributing it, and sharing generated notes are different acts. Keep restricted raw files in `_licensed/` and generated output private until you have reviewed the publisher's terms for the exact version, fields, audience, and use. Recipes and mapping data also need their own redistribution review; see the [licence posture reference](/crosswalker/reference/framework-data-sources/#licence-posture) before publishing.
+Obtaining a source, redistributing it, and sharing generated notes are different acts. Keep restricted raw files in `_licensed/` and generated output private until you have reviewed the publisher's terms for the exact version, fields, audience, and use. Recipes and mapping data also need their own redistribution review; see the [licence posture reference](/reference/framework-data-sources/#licence-posture) before publishing.
 </Aside>
 
 ## Related
 
-- [ETL & import pipeline](/crosswalker/concepts/etl-and-import/) — how sources get cleaned, ingested, and mapped (schema-as-primitive)
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — the CRI-centered shared model this corpus feeds
-- [Using in practice](/crosswalker/examples/) — per-domain implementations (internal audit, GRC/risk, regulatory compliance)
-- [Control-centric vs obligation-centric compliance](/crosswalker/concepts/compliance-control-vs-obligation/) — why control frameworks and regulations sit differently
-- [Registry](/crosswalker/reference/registry/) — each framework's home page + canonical facts
-- [Framework data sources](/crosswalker/reference/framework-data-sources/) — canonical acquisition, licence, bundled-recipe, verified binding, count, and import-gotcha reference
+- [ETL & import pipeline](/concepts/etl-and-import/) — how sources get cleaned, ingested, and mapped (schema-as-primitive)
+- [Unified risk model](/examples/unified-risk-model/) — the CRI-centered shared model this corpus feeds
+- [Using in practice](/examples/) — per-domain implementations (internal audit, GRC/risk, regulatory compliance)
+- [Control-centric vs obligation-centric compliance](/concepts/compliance-control-vs-obligation/) — why control frameworks and regulations sit differently
+- [Registry](/reference/registry/) — each framework's home page + canonical facts
+- [Framework data sources](/reference/framework-data-sources/) — canonical acquisition, licence, bundled-recipe, verified binding, count, and import-gotcha reference
