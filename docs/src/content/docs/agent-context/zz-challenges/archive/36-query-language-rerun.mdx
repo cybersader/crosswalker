@@ -5,13 +5,13 @@ tags: [research, rerun, query-language, datalog, sql, sparql, cypher, graphql, c
 date: 2026-05-08
 sidebar:
   label: "Ch 36 · Query language (rerun 12)"
-  order: 36
+  order: 1036
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-:::note[Status: OPEN — deliverable landed 2026-05-09, brief not yet archived]
-Research has run: [Ch 36 deliverable](/crosswalker/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/). The [Bases query layer synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) that absorbs these verdicts is not finalized, so the brief stays open here and remains re-runnable. It moves to [the archive](/crosswalker/agent-context/zz-challenges/archive/) once that log closes it.
+:::tip[Resolved 2026-05-09 — archived]
+Users write YAML recipes. The engine runs SQL and keeps rule logic internal. [Study](/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/), [synthesis](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-36--query-language-rerun-ch-12-2026-05-09).
 :::
 
 :::caution[Rerun of an archived challenge]
@@ -45,7 +45,7 @@ This makes Ch 36 **less urgent**. The broader query-language question (Bases DSL
 A query engine has multiple language surfaces:
 
 - **What the user types** in a `.base` file or codeblock (Bases DSL, SQL, SPARQL, Datalog, custom?)
-- **What the recipe author writes** in YAML (`query:` block — pending [Ch 31](/crosswalker/agent-context/zz-challenges/31-recipe-query-block-schema-design/))
+- **What the recipe author writes** in YAML (`query:` block — pending [Ch 31](/crosswalker/agent-context/zz-challenges/archive/31-recipe-query-block-schema-design/))
 - **What the engine compiles to** internally (SQL recursive CTE, Datalog rule, Cypher pattern, native API call)
 - **What inter-tier protocols use** (Arrow Flight? GraphQL? custom?)
 
@@ -75,7 +75,7 @@ For each, document: what's it good at? what's it weak at? what's the substrate-b
 | **Cypher / openCypher / GQL** | Cypher: Neo4j; openCypher: community; GQL: ISO/IEC 39075 (2024) | Native graph traversal; readable | Substrate-bound (Neo4j primary; GQL emerging) |
 | **GraphQL** | Spec | Typed selection sets; field-level args | Doesn't express closure / anti-join / aggregation natively |
 | **Bases DSL** (Obsidian) | Vendor-specific | Native to Crosswalker's primary mechanism | Limited primitives (no joins, no recursion, no anti-join) |
-| **Custom Crosswalker DSL** | ❌ | Tailored to ontology-web semantics | Anti-pattern per [Ch 27](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/); rejected as "fourth language" |
+| **Custom Crosswalker DSL** | ❌ | Tailored to ontology-web semantics | Anti-pattern per [Ch 27](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/); rejected as "fourth language" |
 
 ### 2. Surface × language matrix
 
@@ -180,9 +180,9 @@ The deliverable must produce:
 - [GQL (ISO/IEC 39075)](https://www.iso.org/standard/76120.html)
 
 **Sister challenges:**
-- [Ch 29 — Query verbs validation](/crosswalker/agent-context/zz-challenges/29-ontology-web-query-verbs-validation/) — primitive vocabulary
-- [Ch 31 — Recipe `query:` block schema](/crosswalker/agent-context/zz-challenges/31-recipe-query-block-schema-design/) — YAML surface
-- [Ch 33 — Multi-modal landscape](/crosswalker/agent-context/zz-challenges/33-multi-modal-query-engine-landscape-audit/) — substrate alternatives
+- [Ch 29 — Query verbs validation](/crosswalker/agent-context/zz-challenges/archive/29-ontology-web-query-verbs-validation/) — primitive vocabulary
+- [Ch 31 — Recipe `query:` block schema](/crosswalker/agent-context/zz-challenges/archive/31-recipe-query-block-schema-design/) — YAML surface
+- [Ch 33 — Multi-modal landscape](/crosswalker/agent-context/zz-challenges/archive/33-multi-modal-query-engine-landscape-audit/) — substrate alternatives
 
 ## Hand-off
 

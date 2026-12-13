@@ -23,6 +23,8 @@ Choose the framework if prompted. The report starts with **every indexed [concep
 
 The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. Link diagnostics, including exclusions and missing review baselines, span the **whole index**, not just the selected framework (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
 
+When a covered control rests only on web links, the report adds a line and a list headed **Controls covered only by web links**, showing the control, its evidence link notes and the site name only. Crosswalker cannot check whether a web page still exists or has changed (source: `src/views/evidence-report.ts`).
+
 [Obsidian Bases](/concepts/terminology/#metadata-ecosystem-terms) can [list existing links](/concepts/metadata-ecosystem/#obsidian-bases). A missing link has no row to list. Backlinks also include navigation and unrelated references, so **backlink counts are never coverage**. See [why the report starts with controls](/agent-context/zz-log/2026-08-21-evidence-closeout/) (source: `src/views/recipe-templates.ts`).
 
 ## Follow a policy through review

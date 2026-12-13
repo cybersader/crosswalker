@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 29: Ontology-web query verbs adversarial validation](/crosswalker/agent-context/zz-challenges/29-ontology-web-query-verbs-validation/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #14 (revised) and #15 (new Layer A/B boundary). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 29: Ontology-web query verbs adversarial validation](/crosswalker/agent-context/zz-challenges/archive/29-ontology-web-query-verbs-validation/). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #14 (revised) and #15 (new Layer A/B boundary). Preserved verbatim.
 :::
 
 # Adversarial Validation of the Crosswalker 7-Primitive Layer-A Query Set

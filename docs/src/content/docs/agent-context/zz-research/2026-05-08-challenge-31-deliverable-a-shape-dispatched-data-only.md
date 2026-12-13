@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 31: Recipe `query:` block schema design](/crosswalker/agent-context/zz-challenges/31-recipe-query-block-schema-design/). One of two parallel deliverables ([B: data-only typed tree with JSONata-only expression language](/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-b-jsonata-typed-tree/)). Both converge strongly on the architecture (data-only schema; `shape` discriminator; per-shape primitive sub-schemas; SchemaVer versioning; JSONata for filter expressions; lifecycle integration with Ch 28) but diverge on JSON Schema discriminator style (this deliverable uses `oneOf` + `const`; deliverable B uses `if`/`then`/`else`). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-08 in response to [Challenge 31: Recipe `query:` block schema design](/crosswalker/agent-context/zz-challenges/archive/31-recipe-query-block-schema-design/). One of two parallel deliverables ([B: data-only typed tree with JSONata-only expression language](/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-b-jsonata-typed-tree/)). Both converge strongly on the architecture (data-only schema; `shape` discriminator; per-shape primitive sub-schemas; SchemaVer versioning; JSONata for filter expressions; lifecycle integration with Ch 28) but diverge on JSON Schema discriminator style (this deliverable uses `oneOf` + `const`; deliverable B uses `if`/`then`/`else`). Preserved verbatim.
 :::
 
 # Challenge 31 — JSON Schema Design for the Additive `query:` Block in Crosswalker

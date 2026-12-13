@@ -7,7 +7,7 @@ sidebar:
 tags: [milestone, v0-1, bases, query-layer]
 ---
 
-**Status: In progress.** The remaining decision is whether imports must add working [Bases](/concepts/metadata-ecosystem/) views directly to concept notes for v0.1. A [saved query](/features/saved-queries/) inserted by hand does not satisfy that requirement. [Query delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v016-phase-47--3-command-ux-split-embed-existing--browse-queries-2026-05-18--done) and [workbench delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#frameworks-arrive-furnished-2026-07-11-third-batch) in Unreleased.
+**Status: In progress.** The remaining decision is whether imports must add working [Bases](/concepts/metadata-ecosystem/) views directly to concept notes for v0.1. A [saved query](/features/saved-queries/) inserted by hand does not satisfy that requirement. Stack builds already write standalone `.base` query files and a Start here note (stack `query` step, `src/import/stack/stack-browser-build.ts`). Wizard imports write none, and no generated concept note contains a view. [Query delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v016-phase-47--3-command-ux-split-embed-existing--browse-queries-2026-05-18--done) and [workbench delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#frameworks-arrive-furnished-2026-07-11-third-batch) in Unreleased.
 
 **Status last verified:** 2026-12-13 — verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/`, `src/import/sssom-importer.ts`, `src/generation/`, `recipes/v0-1/`, `tests/recipe-query-block.test.ts`, `tests/materialize.test.ts`, `tests/e2e/`, the changelog and commit history.
 
@@ -108,8 +108,8 @@ Hierarchy rendering, a full query wizard, bounded per-ontology caches, derivatio
 
 **Decision and research references:**
 
-- [Ch 27: Bases query architecture](/agent-context/zz-challenges/27-bases-query-layer-architecture/)
-- [Ch 28: stress test of the query design](/agent-context/zz-challenges/28-bases-query-layer-followon-stress-test/)
+- [Ch 27: Bases query architecture](/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/)
+- [Ch 28: stress test of the query design](/agent-context/zz-challenges/archive/28-bases-query-layer-followon-stress-test/)
 - [Settled query architecture decisions](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#1-settled--locked-architectural-commitments)
 - [Ch 30: view shapes](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09)
 - [Ch 36: query languages](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-36--query-language-rerun-ch-12-2026-05-09)

@@ -9,7 +9,7 @@ sidebar:
 ---
 
 :::tip[Origin and lifecycle]
-Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 35: Graph→tabular bridging rerun (of Ch 10)](/crosswalker/agent-context/zz-challenges/35-graph-to-tabular-bridging-rerun/). Original Ch 10 brief (archived) asked for SSSOM/GRC mapping; this rerun asks the same question for arbitrary ontology webs (BioPortal, OBO Foundry, OLS, UMLS scale). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #16 (Tier 3 reframe) + D1 Ch 35 nuance callout (locked 2026-05-09: SSSOM TSV import + materialized closure-table moves to v0.1.6). Preserved verbatim.
+Fresh-agent research deliverable produced 2026-05-09 in response to [Challenge 35: Graph→tabular bridging rerun (of Ch 10)](/crosswalker/agent-context/zz-challenges/archive/35-graph-to-tabular-bridging-rerun/). Original Ch 10 brief (archived) asked for SSSOM/GRC mapping; this rerun asks the same question for arbitrary ontology webs (BioPortal, OBO Foundry, OLS, UMLS scale). Absorbed into the [Ontology-web query engine synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — see Settled #16 (Tier 3 reframe) + D1 Ch 35 nuance callout (locked 2026-05-09: SSSOM TSV import + materialized closure-table moves to v0.1.6). Preserved verbatim.
 :::
 
 # Crosswalker Challenge 35: Graph→Tabular Bridging at Ontology-Web Scale

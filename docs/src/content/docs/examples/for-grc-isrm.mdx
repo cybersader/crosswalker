@@ -9,10 +9,10 @@ sidebar:
 import { Aside } from '@astrojs/starlight/components';
 
 <Aside type="tip">
-**This is Crosswalker's home turf.** GRC/risk does *operational / control compliance* (control-centric): maintain a control library, map it to many frameworks at once, collect evidence once, reuse it. That's exactly the [control + crosswalk spine](/crosswalker/concepts/related-tooling/#where-crosswalker-fits) Crosswalker is built to be. (The other "compliance" — tracking regulatory changes — is [obligation-centric](/crosswalker/examples/for-regulatory-compliance/), a different job.)
+**This is Crosswalker's home turf.** GRC/risk does *operational / control compliance* (control-centric): maintain a control library, map it to many frameworks at once, collect evidence once, reuse it. That's exactly the [control + crosswalk spine](/concepts/related-tooling/#where-crosswalker-fits) Crosswalker is built to be. (The other "compliance" — tracking regulatory changes — is [obligation-centric](/examples/for-regulatory-compliance/), a different job.)
 </Aside>
 
-## What you own in the [unified risk model](/crosswalker/examples/unified-risk-model/)
+## What you own in the [unified risk model](/examples/unified-risk-model/)
 
 GRC/risk is the **system-of-record owner** for the spine: authorities/frameworks, requirements, the control library, risk scenarios, and evidence. Everyone else reads these; you maintain them.
 
@@ -27,18 +27,18 @@ GRC/risk is the **system-of-record owner** for the spine: authorities/frameworks
 
 ## How you get into it
 
-1. **Stand up the spine.** Import your top-of-house authority ([CRI Profile](/crosswalker/reference/registry/cri/)) and the frameworks you map to ([NIST CSF 2.0](/crosswalker/reference/registry/nist/), 800-53, ISO 27001) via `Crosswalker: Start here: import structured data` → concept notes per framework.
-2. **Import the [crosswalks](/crosswalker/concepts/terminology/#crosswalk).** Two of these arrive without a separate file: the CRI Profile recipe reads the workbook's own NIST CSF mapping column, and the framework stack imports a built-in CSF to 800-53 mapping. For any other pair, use `Crosswalker: Import and export: import crosswalk mapping file` with an [SSSOM](/crosswalker/reference/registry/sssom/) mapping file (`.sssom.tsv`). In notes form, each `crosswalk-edge` note records a [typed relationship](/crosswalker/reference/registry/strm/) between requirements.
+1. **Stand up the spine.** Import your top-of-house authority ([CRI Profile](/reference/registry/cri/)) and the frameworks you map to ([NIST CSF 2.0](/reference/registry/nist/), 800-53, ISO 27001) via `Crosswalker: Start here: import structured data` → concept notes per framework.
+2. **Import the [crosswalks](/concepts/terminology/#crosswalk).** Two of these arrive without a separate file: the CRI Profile recipe reads the workbook's own NIST CSF mapping column, and the framework stack imports a built-in CSF to 800-53 mapping. For any other pair, use `Crosswalker: Import and export: import crosswalk mapping file` with an [SSSOM](/reference/registry/sssom/) mapping file (`.sssom.tsv`). In notes form, each `crosswalk-edge` note records a [typed relationship](/reference/registry/strm/) between requirements.
 3. **Check mappings and evidence separately.** Use a coverage matrix to see which requirements are mapped. Run `Crosswalker: Evidence: create coverage report` to find controls with no valid evidence or only partial coverage.
-4. **Collect evidence once, review each use.** Follow the crosswalk to assess whether the same document supports another control. Coverage counts only valid, approved [evidence links](/crosswalker/concepts/terminology/#evidence-link) attached directly to that control's identifier.
+4. **Collect evidence once, review each use.** Follow the crosswalk to assess whether the same document supports another control. Coverage counts only valid, approved [evidence links](/concepts/terminology/#evidence-link) attached directly to that control's identifier.
 
 ## Where the line is
 
-Crosswalker is the relatable control/crosswalk backbone — not a full GRC platform. Evidence-automation pipelines, risk quantification, and BCP/IR workflows live in your other tools (see [related tooling](/crosswalker/concepts/related-tooling/)); they connect to Crosswalker at the **shared control**.
+Crosswalker is the relatable control/crosswalk backbone — not a full GRC platform. Evidence-automation pipelines, risk quantification, and BCP/IR workflows live in your other tools (see [related tooling](/concepts/related-tooling/)); they connect to Crosswalker at the **shared control**.
 
 ## Related
 
-- [Unified risk model](/crosswalker/examples/unified-risk-model/) — the shared model you anchor
-- [For internal audit](/crosswalker/examples/for-internal-audit/) · [For regulatory compliance](/crosswalker/examples/for-regulatory-compliance/)
-- [Related tooling](/crosswalker/concepts/related-tooling/) — control-centric neighbors (CISO Assistant, RegScale, SCF)
-- [Query primitives](/crosswalker/concepts/query-primitives/) — the verbs behind coverage/gap views
+- [Unified risk model](/examples/unified-risk-model/) — the shared model you anchor
+- [For internal audit](/examples/for-internal-audit/), [For regulatory compliance](/examples/for-regulatory-compliance/)
+- [Related tooling](/concepts/related-tooling/) — control-centric neighbors (CISO Assistant, RegScale, SCF)
+- [Query primitives](/concepts/query-primitives/) — the verbs behind coverage/gap views

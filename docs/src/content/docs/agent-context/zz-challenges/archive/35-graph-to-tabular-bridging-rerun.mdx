@@ -5,13 +5,13 @@ tags: [research, rerun, graph-to-tabular, ontology-web, scale, bioportal, obo-fo
 date: 2026-05-08
 sidebar:
   label: "Ch 35 · Graph→tabular (rerun 10)"
-  order: 35
+  order: 1035
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-:::note[Status: OPEN — deliverable landed 2026-05-09, brief not yet archived]
-Research has run: [Ch 35 deliverable](/crosswalker/agent-context/zz-research/2026-05-09-challenge-35-graph-to-tabular-bridging-rerun/). The [Bases query layer synthesis log](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) that absorbs these verdicts is not finalized, so the brief stays open here and remains re-runnable. It moves to [the archive](/crosswalker/agent-context/zz-challenges/archive/) once that log closes it.
+:::tip[Resolved 2026-05-09 — archived]
+Precompute ancestry in SQLite and include SSSOM mapping imports in v0.1.6. Reserve external graph servers for larger workloads. [Study](/agent-context/zz-research/2026-05-09-challenge-35-graph-to-tabular-bridging-rerun/), [synthesis](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018).
 :::
 
 :::caution[Rerun of an archived challenge]
@@ -118,7 +118,7 @@ The deliverable must NOT recommend:
 3. **Reintroducing libSQL / Turso / Limbo** — Ch 24 rejected
 4. **Speculative tier added** (T4? T5?) — 3 tiers was the design commitment
 5. **Forgetting that Crosswalker is a vault-native plugin** — server-side substrates only as Tier 3 escape hatches
-6. **Cross-vault federation** — explicitly out of scope per [Ch 27/28 anti-patterns](/crosswalker/agent-context/zz-challenges/27-bases-query-layer-architecture/)
+6. **Cross-vault federation** — explicitly out of scope per [Ch 27/28 anti-patterns](/crosswalker/agent-context/zz-challenges/archive/27-bases-query-layer-architecture/)
 
 ## Success criteria for the deliverable
 
@@ -146,10 +146,10 @@ The deliverable must produce:
 - [In-progress synthesis log §9](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/)
 
 **Sister challenges:**
-- [Ch 33 — Multi-modal landscape audit](/crosswalker/agent-context/zz-challenges/33-multi-modal-query-engine-landscape-audit/)
+- [Ch 33 — Multi-modal landscape audit](/crosswalker/agent-context/zz-challenges/archive/33-multi-modal-query-engine-landscape-audit/)
 - [Ch 34 — Streaming / chunked execution](/crosswalker/agent-context/zz-challenges/34-streaming-chunked-query-execution/)
-- [Ch 36 — Query language rerun](/crosswalker/agent-context/zz-challenges/36-query-language-rerun/)
-- [Ch 37 — Tier 2 scale model rerun](/crosswalker/agent-context/zz-challenges/37-tier-2-scale-model-rerun/)
+- [Ch 36 — Query language rerun](/crosswalker/agent-context/zz-challenges/archive/36-query-language-rerun/)
+- [Ch 37 — Tier 2 scale model rerun](/crosswalker/agent-context/zz-challenges/archive/37-tier-2-scale-model-rerun/)
 
 **External:**
 - [BioPortal](https://bioportal.bioontology.org/) — ontology-web scale reference

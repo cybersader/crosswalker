@@ -2,7 +2,7 @@
 
 [Documentation roadmap](https://crosswalker.io/reference/roadmap/)
 
-Crosswalker helps you import frameworks into Obsidian, map them to one another and to evidence, and query the results. **The next release is not ready yet.** `0.1.6` is the latest prerelease tag. A milestone number describes work, not necessarily a published version.
+Crosswalker helps you import frameworks into Obsidian, map them to one another and to evidence, and query the results. **The next release is not ready yet.** If the milestone hub and this page disagree, the hub wins. `0.1.6` is the latest prerelease tag. A milestone number describes work, not necessarily a published version.
 
 **Status last verified:** 2026-12-13 — verified against the [milestone hub](https://crosswalker.io/reference/roadmap/milestones/), `manifest.json`, git tags, `src/`, `cli/`, `spec/`, tests, [Unreleased](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#unreleased--v01-implementation-in-progress-2026-05-04--present) and merged changes through PR #184.
 
@@ -16,7 +16,7 @@ The foundations through [v0.1.5](https://crosswalker.io/reference/roadmap/milest
 | [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) Portability | Check the typed table in desktop Excel, exercise OSCAL export and time a large vault in Obsidian. Decide where exports go and confirm replay and interchange limits. |
 | [v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) Release | Prove the whole path from source to verified package, close interface and public wording gaps, check the candidate build and mobile install, then choose the tag. Store submission is optional and on hold. |
 
-**Next:** finish those checks before declaring v0.1 complete. The [size target](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) was met on a production build, not yet on a final candidate. Preserve user data and reject false completion before pursuing [ingestion optimizations](https://crosswalker.io/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
+**Next:** finish those checks before declaring v0.1 complete. The [size target](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) was met on the 2026-12-11 production build. It has not been re-measured since, and no check enforces it. Preserve user data and reject false completion before pursuing [ingestion optimizations](https://crosswalker.io/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
 
 ## Deterministic avenues: command line and live demo
 
