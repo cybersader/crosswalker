@@ -78,6 +78,7 @@ import {
 	type MappingSetRecord,
 	type PinnedMappingSetIdentity,
 } from '../mappings/mapping-set';
+import { reviewResetSummary } from '../mappings/mapping-review-refresh';
 import { mappingTablePath, mergeReviewColumns, writeMappingTable } from '../mappings/mapping-table-writer';
 import manifest from '../../manifest.json';
 import { SSSOM_CURIE_PREFIX, sssomEdgeCurie } from '../generation/crosswalk-identity';
@@ -168,6 +169,8 @@ export interface SssomImportResult {
 	reviewCarried?: number;
 	/** Table refresh only: rows in the old file the new source no longer produces. */
 	rowsDropped?: number;
+	/** Removed rows with a recorded decision, a subset of rowsDropped. */
+	reviewsDropped?: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
 	/** Persisted receipt location when `executionRecording` was enabled. */
@@ -570,6 +573,7 @@ async function runImportSssom(
 		debug,
 	);
 	result.generation = gen;
+	result.summary.unshift(...reviewResetSummary(gen.mappingReviewResets));
 
 	if (!gen.success) {
 		debug?.error('sssom-import', 'generation-failed', 'SSSOM import: generation failed', {
@@ -779,7 +783,7 @@ function optionalCell(value: unknown): string | undefined {
  *   would leave one set with two row populations. Refused; conversion is its
  *   own job.
  * - a refresh wiping the review columns a person typed into the file. They are
- *   carried by `row_id` (`mergeReviewColumns`).
+ *   matched by `row_id` first, then by unambiguous changed pairs (`mergeReviewColumns`).
  * - a new set overwriting a different set's table that happens to sit at the
  *   same path. The new set takes a set-qualified name instead
  *   (`<stem>.<import-set-id>.mapping-table.tsv`); only a taken qualified path
@@ -877,6 +881,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 	});
 	let rows: MappingTableRow[] = assignMappingRowIds(facts, header.mapping_set_id);
 
+	let merged: ReturnType<typeof mergeReviewColumns> | undefined;
 	let path = mappingTablePath(input.folder, input.source, input.target);
 	if (refresh) {
 		const owned = (await readMappingTables(app)).filter((table) => {
@@ -899,10 +904,8 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
-		const merged = mergeReviewColumns(rows, existing.rows);
+		merged = mergeReviewColumns(rows, existing.rows, startTime, existing.header.mapping_set_id);
 		rows = merged.rows;
-		result.reviewCarried = merged.carried;
-		result.rowsDropped = merged.dropped;
 		path = existing.path;
 	} else if (app.vault.getAbstractFileByPath(path)) {
 		// Two sets for the same framework pair are legitimate (release isolation is
@@ -963,6 +966,18 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		return failedGeneration(importSet.id, retainedPath
 			? 'The original mapping recipe was saved, but the table write did not finish. A partial table may remain. Check that the destination is writable and inspect it before importing into a new set; saved files were not rolled back.'
 			: error instanceof Error ? error.message : String(error));
+	}
+	if (merged) {
+		const { carried, dropped, reviewsDropped } = merged;
+		result.summary.unshift(...reviewResetSummary(merged.resets, 'table'));
+		result.reviewCarried = carried;
+		result.rowsDropped = dropped;
+		result.reviewsDropped = reviewsDropped;
+		if (reviewsDropped) {
+			result.summary.unshift(dropped === 1
+				? 'Warning: The removed row had a review decision.'
+				: `Warning: ${reviewsDropped} of ${plural(dropped, 'removed row')} had a review decision.`);
+		}
 	}
 	result.tablePath = path;
 	result.rowsWritten = rows.length;

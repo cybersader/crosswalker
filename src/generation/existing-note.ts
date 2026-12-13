@@ -27,6 +27,7 @@
  */
 
 import { App, TFile, parseYaml } from 'obsidian';
+import { resetReviewNotes } from '../mappings/mapping-review-refresh';
 import { mergeFrontmatter } from './frontmatter-merge';
 import { splitNoteText } from './note-text';
 import {
@@ -128,7 +129,15 @@ export async function readExistingNote(app: App, file: TFile): Promise<ExistingN
 	return { frontmatter: parsed as Record<string, unknown>, body, frontmatterText };
 }
 
-export interface MergeExistingNoteArgs {
+/**
+ * `note` — ordinary generated notes. Legacy adoption requires exact equality.
+ * `facet-hub` — adoption replays `mergeHubBody`, which is already lossless,
+ *               so a facet hub never conflicts on its body.
+ * `implied-to-row` — only an observed implied concept whose generated H1
+ *               matches its recorded title may transition; all following
+ *               bytes, including user prose and the children region, survive.
+ */
+export type MergeExistingNoteArgs = {
 	app: App;
 	file: TFile;
 	/** The frontmatter this run rendered, before merging. */
@@ -137,19 +146,10 @@ export interface MergeExistingNoteArgs {
 	managedKeys: Set<string>;
 	/** The managed body this run rendered, WITHOUT region markers. */
 	freshManagedBody: string;
-	/**
-	 * `note` — ordinary generated notes. Legacy adoption requires exact equality.
-	 * `facet-hub` — adoption replays `mergeHubBody`, which is already lossless,
-	 *               so a facet hub never conflicts on its body.
-	 * `implied-to-row` — only an observed implied concept whose generated H1
-	 *               matches its recorded title may transition; all following
-	 *               bytes, including user prose and the children region, survive.
-	 */
-	kind: 'note' | 'facet-hub' | 'implied-to-row';
-}
+} & ({ kind: 'facet-hub' } | { kind: 'note' | 'implied-to-row'; runStartedAt: number });
 
 export type MergeOutcome =
-	| { ok: true; frontmatter: Record<string, any>; body: string; adopted: boolean }
+	| { ok: true; frontmatter: Record<string, any>; body: string; adopted: boolean; reviewReset?: string }
 	| { ok: false; code: ExistingNoteConflictCode; detail: string };
 
 /**
@@ -192,9 +192,20 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 	if (!scan.ok) return { ok: false, code: scan.code, detail: scan.detail };
 
 	let frontmatter: Record<string, any> = freshFrontmatter;
+	let reviewReset: string | undefined;
 	if (Object.keys(existing.frontmatter).length > 0) {
 		try {
 			frontmatter = mergeFrontmatter(existing.frontmatter, freshFrontmatter, managedKeys);
+			if (args.kind !== 'facet-hub' && existing.frontmatter.kind === 'crosswalk-edge' && frontmatter.kind === 'crosswalk-edge') {
+				const notes = resetReviewNotes(existing.frontmatter, frontmatter, args.runStartedAt);
+				if (notes !== undefined) {
+					frontmatter.review_status = 'proposed';
+					frontmatter.review_notes = notes;
+					delete frontmatter.reviewer;
+					delete frontmatter.review_date;
+					reviewReset = `${frontmatter.subject_id} to ${frontmatter.object_id}`;
+				}
+			}
 		} catch (err) {
 			// Was a `debug.warn` + "use new frontmatter as-is", i.e. a silent
 			// user-frontmatter-loss path. Refusing the note is the only honest answer.
@@ -208,7 +219,7 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 
 	if (findSpan(scan.spans, 'body')) {
 		const body = replaceRegion(existing.body, scan.spans, 'body', wrapRegion('body', freshManagedBody));
-		return { ok: true, frontmatter, body, adopted: false };
+		return { ok: true, frontmatter, body, reviewReset, adopted: false };
 	}
 
 	if (kind === 'implied-to-row') {
@@ -225,5 +236,5 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 
 	const adopted = adoptLegacyBody(existing.body, freshManagedBody, kind === 'facet-hub' ? 'replay-hub' : 'strict');
 	if (!adopted.ok) return { ok: false, code: adopted.code, detail: adopted.detail };
-	return { ok: true, frontmatter, body: adopted.body, adopted: true };
+	return { ok: true, frontmatter, body: adopted.body, reviewReset, adopted: true };
 }
