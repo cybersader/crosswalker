@@ -1,175 +1,81 @@
 ---
-title: "Query primitives"
-description: "Layer A of the Crosswalker query engine: the irreducible mechanism-neutral operations on an ontology web. 8 primitives — filter / traverse / bind / project / aggregate / anti-join / set-op / diff — locked by Ch 29 (2026-05-09). Each maps onto a specific execution mechanism (Bases-native, Tier 2 SQL helper, codeblock processor, materialized snapshot)."
-tags: [concept, query-engine, query-primitives, ontology-web, bases, sql, sparql, datalog, olap]
+title: Query primitives
+description: What Crosswalker's query verbs mean, which operations use the index, which work on rows already loaded and what can be combined today.
+tags: [concept, query-engine, query-primitives, bases, sql]
 sidebar:
-  label: "Query primitives"
+  label: Query primitives
   order: 12
 ---
 
-import { Aside } from '@astrojs/starlight/components';
+[Query primitives](/concepts/terminology/#query-verbs) are verbs for describing a question. “Which controls have no valid evidence?” asks for an **anti-join**, keeping controls with no matching evidence. To answer it in Obsidian, run **Crosswalker: Evidence: create coverage report**. Filtering a list of links cannot show a control that has no link.
 
-:::tip[Locked — Ch 29 outcome (2026-05-09)]
-The 8-primitive set below is the **locked** Layer A vocabulary as of [Ch 29 adversarial validation](/crosswalker/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/) (deliverable landed 2026-05-09; settled in [Settled #14 of the architecture synthesis](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/)). Cross-referenced against SPARQL 1.1, Codd relational algebra, Datalog, OLAP cube ops, GQL ISO/IEC 39075:2024, SSSOM, SKOS, NIST OLIR/IR 8477.
-:::
+**Status last verified:** 2026-12-13, verified against `src/tier2/queries.ts`, `src/tier2/schema.sql`, `src/tier2/evidence-coverage.ts`, `src/main.ts` and the `src/views/` helpers cited below.
 
-## What this page is
+## The eight verbs
 
-Crosswalker's query engine separates concerns into three layers:
+These are the [design vocabulary](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-29--ontology-web-query-verbs-validation-2026-05-09), not a menu of commands. The examples illustrate questions, not executable recipes.
 
-| Layer | What it is | Where vocabulary lives |
-|---|---|---|
-| **A — Query primitives** (this page) | Mechanism-neutral irreducible operations (the verbs) | Here |
-| **B — View shapes** | Mechanism-neutral visual presentations (the visuals) | [view-shapes](/crosswalker/concepts/view-shapes/) |
-| **C — Recipes** | Compositions: primitives + view shape + params | Recipe registry; user-facing surfaces |
+| Verb | Plain meaning | Example question |
+| --- | --- | --- |
+| `filter` | Keep rows that meet a condition. | Which controls are active? |
+| `traverse` | Follow relationships from a starting point. | Which broader requirements can I reach from this safeguard? |
+| `bind` | Add a calculated value to each row. | How far below our confidence threshold is each mapping? |
+| `project` | Keep only the fields you need. | Can I see just the identifiers and titles of the controls? |
+| `aggregate` | Summarize a group of rows. | How many valid evidence links does each control have? |
+| `anti-join` | Keep rows with no matching row in another collection. | Which framework entries lack a direct crosswalk to another installed framework? |
+| `set-op` | Combine or compare collections by a shared key. | Which control IDs appear in both teams' review lists? |
+| `diff` | Compare two versions by key and describe the changes. | Which controls were added, removed or retitled since the last review? |
 
-Recipes name domain-specific compositions like "Coverage Matrix" (`filter` NIST controls + `traverse` `maps-to` edge to ISO + `anti-join` evidence + Layer B `pivot` shape) — but every recipe decomposes into the same 8 primitives.
+[Closure](/concepts/terminology/#closure), the set of targets reachable by following links, is a form of traversal. A [pivot](/concepts/view-shapes/) displays summaries in a grid. Neither adds a verb.
 
-A fourth axis — **mechanism** (Bases-native / `registerBasesView` custom view / codeblock processor / materialized snapshot) — describes *how* a primitive actually executes in Obsidian. See [§How primitives map to mechanism](#how-primitives-map-to-mechanism) below.
+## What runs today
 
-## The 8 primitives
+[Obsidian Bases](/concepts/terminology/#bases) is the output query layer. It reads note properties directly. The [query index](/concepts/terminology/#tier-2) adds lookups, recursive walks and reports that need to account for missing relationships. It can also include [mappings stored as table rows](/concepts/mapping-sets-and-storage/) that Bases cannot list as individual notes. Other helpers are TypeScript functions that work on rows the caller has already loaded.
 
-| # | Primitive | What it does | Cross-domain precedent | Crosswalker mechanism |
-|---|---|---|---|---|
-| 1 | **filter** | Restrict a row-set by a predicate over its attributes. "Concepts where `framework == NIST`." | SPARQL `FILTER`, SQL `WHERE`, Datalog body literals, Bases filter | **Bases-native** (frontmatter filter); Tier 2 SQL `WHERE` |
-| 2 | **traverse** | Hop along a typed edge — single-step OR transitive (`depth=*` subsumes the old standalone `closure` per Ch 29; same shape as SPARQL property paths `:p+`/`:p*`, Cypher `[*1..n]`, Datalog recursion). "Follow `maps-to` from this concept (1 hop or transitively)." | SPARQL property path, SKOS `broader`/`narrower`, Cypher pattern, Datalog rule body | **Tier 2 SQL** via `mappings` table + recursive CTE (`closureFromConcept` shipped v0.1.5 P3); Obsidian `metadataCache.resolvedLinks` |
-| 3 | **bind** | Add a derived column from a formula over existing columns. "Compute `age_days = today - last_reviewed`." Required for evidence-freshness, predicate-normalization, and confidence-threshold queries. | SPARQL `BIND` / `(?old AS ?new)`, SQL computed columns / `AS`, Datalog head expressions, pandas `assign` | **Bases-native** (formulas); Tier 2 SQL computed columns; view-internal compute |
-| 4 | **project** | Choose which attributes to surface from a row. Thin output-shaping primitive distinct from `bind`. "Show only `control_id`, `title`, `status`." | SPARQL `SELECT`, SQL `SELECT col1, col2`, Bases columns | **Bases-native** (column set); Tier 2 SQL projection |
-| 5 | **aggregate** | Count / sum / avg / min / max / density / freshness over a row-set, optionally grouped. "Average mappings per control." | SPARQL `COUNT`/`AVG`/`MIN`/`MAX`, SQL aggregate functions + `GROUP BY`, Bases `summaries` (1-D), SSSOM mapping-density metrics | **Bases summaries** (1-D); Tier 2 SQL aggregates (multi-D); view-internal computation |
-| 6 | **anti-join** | "X without Y." LEFT rows that have NO matching record in RIGHT. "Controls without evidence." | SPARQL `MINUS` / `FILTER NOT EXISTS`, SQL `LEFT JOIN ... NULL` / `EXCEPT`, OLAP "gaps" report | **Tier 2 SQL** (Bases can't express); load-bearing for sparse-relation views. Implemented in `src/views/join-primitives.ts` (Phase 5). |
-| 7 | **set-op** | Union (∪), intersection (∩), or difference (⊖) of two row-sets keyed on a shared identifier. "Concepts in BOTH NIST and CIS"; "concepts in NIST union CIS." Not derivable from `filter` + `anti-join` alone (anti-join is one-sided). | SPARQL `UNION`, SQL `UNION/INTERSECT/EXCEPT`, Codd ∪/∩/⊖, Datalog disjunction | **Tier 2 SQL** primarily; view-internal for small sets. Single parameterized `set-op(left, right, mode)`. |
-| 8 | **diff** | Versioned ontology delta — what changed between two snapshots? Returns typed change records: added concepts, removed concepts, changed concepts (with field-level diffs). Required for audit-trail (v0.1.8). | OWL-ecco, CODEX, DynDiff, `git diff`, Unix `diff` | **Tier 2 SQL** + version-addressing in query params. Implemented in `src/views/diff-primitive.ts` (Phase 6). |
+| Verb and purpose | Implementation and input | Return value |
+| --- | --- | --- |
+| `filter`: select rows | `getConceptsByOntology` selects by `ontology_id` in the index. [`filter`](https://github.com/cybersader/Crosswalker/blob/main/src/views/filter-primitive.ts) tests loaded rows with a function. | Concept rows for that ontology, or the input rows that pass the test. |
+| `traverse`: follow links | `crosswalkBetween` reads stored mappings by source and target prefix. `closureFromConcept` walks the index recursively or reads its cache. | Direct mapping rows in their stored direction, including negations, or reachable targets with the shortest hop count. |
+| `bind`: calculate a field | [`bind`](https://github.com/cybersader/Crosswalker/blob/main/src/views/bind-primitive.ts) applies a function to each loaded row. | New rows with the named field set to the calculated value. |
+| `project`: select fields | Index queries use fixed column lists. For example, `getConceptsByOntology` selects `curie`, `title`, `status` and other fields. There is no general column selector in the composer. | A fixed record per match, not an arbitrary subset chosen by the caller. |
+| `aggregate`: summarize | [`evidenceCoverageByConcept`](https://github.com/cybersader/Crosswalker/blob/main/src/tier2/evidence-coverage.ts) groups indexed links by concept. [`computePivotGrid`](https://github.com/cybersader/Crosswalker/blob/main/src/views/pivot-grid.ts) groups loaded entries by two axes. | Counts and coverage state per concept, or a grid with axis keys and cells. |
+| `anti-join`: find missing matches | [`executeJoin`](https://github.com/cybersader/Crosswalker/blob/main/src/views/join-primitives.ts) in `anti` mode compares loaded rows. `conceptsWithoutValidEvidence` filters the indexed coverage results for `valid_count` equal to zero. | Unmatched left rows, or coverage records for concepts without a qualifying link. |
+| `set-op`: compare membership | [`setOp`](https://github.com/cybersader/Crosswalker/blob/main/src/views/set-op-primitive.ts) compares two loaded collections by key. | Rows from their union, intersection or left-side difference. |
+| `diff`: compare versions | [`diff`](https://github.com/cybersader/Crosswalker/blob/main/src/views/diff-primitive.ts) compares two supplied collections by key. | An object with `added`, `removed`, `changed` and optionally `unchanged`. Each change includes both rows and field differences. |
 
-**Net changes from the original 7-primitive candidate set (per Ch 29):**
-- Dropped standalone `closure` — folded into `traverse(depth=*)`. Same shape as SPARQL property paths.
-- Demoted `pivot` to **Layer B** (view shape, not value-producing primitive — see [view-shapes](/crosswalker/concepts/view-shapes/)).
-- Added `bind` — required for any computed column (evidence-freshness, predicate normalization).
-- Added `set-op` — required for union/intersection-style queries; cannot be composed from `anti-join` alone.
-- Added `diff` — required for v0.1.8 audit-trail and ontology-version delta queries.
+The [plugin methods](/concepts/system-architecture/#how-queries-reach-the-reader) wrap these [index helpers](https://github.com/cybersader/Crosswalker/blob/main/src/tier2/queries.ts): `queryConcepts` looks up concepts, `queryCrosswalk` reads direct mappings and `queryClosure` finds reachable targets. The helpers return selected fields, not every [indexed column](https://github.com/cybersader/Crosswalker/blob/main/src/tier2/schema.sql).
 
-## How primitives map to mechanism
+### A path is not a reviewed mapping
 
-Crosswalker has [four execution mechanisms](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) where these primitives run:
+Traversal excludes negated assertions. In reverse, a symmetric relationship keeps its name, while a directional one uses its inverse. After the first hop, the relationship must stay the same and be transitive, meaning it can be chained. Two narrower-than links can form a path; two approximate matches cannot. Omitting the relationship filter does not allow mixed chains.
 
-| Mechanism | Primitives that run here | When |
-|---|---|---|
-| **Bases-native** (filter expressions, formulas, summaries) | filter, bind, project, aggregate (1-D) | Default for simple queries; desktop + mobile + (future) Publish |
-| **Tier 2 SQL helpers** (`plugin.queryConcepts/Crosswalk/Closure` + Phase 5 join + Phase 6 set-op/diff) | filter, traverse, bind, project, aggregate, anti-join, set-op, diff | When Bases can't express the operation (joins, recursion, anti-joins, set-ops, deltas) |
-| **Custom Bases view** (e.g. `crosswalkerPivot` via `registerBasesView`) | Whatever Layer B shape consumes Layer A output | When a custom rendering is the right Layer B presentation and Bases' built-in views can't express it |
-| **Materialized snapshot** (`_crosswalker/queries/<slug>/materialized/result.json`) | All primitives — output is fully resolved before write | Audit-trail attestation; Publish parity; offline use. Deferred to v0.1.8 per [D1](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) |
+The result tells you what is reachable, not who approved it. Neither lookup restricts mappings to approved claims. See [relationship semantics](/concepts/relationship-semantics/#authored-claims-versus-derived-suggestions) and the [rules for each relationship](https://github.com/cybersader/Crosswalker/blob/main/src/tier2/predicate-characteristics.ts).
 
-Recipes (Layer C) name a primitive composition + a Layer B view shape; the engine picks the right mechanism for each primitive based on what's expressible at that layer.
+## What composes today
 
-## Worked example: "Coverage gaps for NIST 800-53"
+The [query composer](https://github.com/cybersader/Crosswalker/blob/main/src/views/query-composer.ts), `composeQuery`, starts with a named collection of rows. It can filter that input (`where`), apply joins in order, then filter the result (`having`). The caller supplies the collections and the filter functions. `having` does not group or count rows.
 
-User question: "Which NIST 800-53 controls have NO evidence covering them?"
+For example, [Unmapped framework entries](/reference/commands/#unmapped-framework-entries) collects entries and the endpoints of direct cross-framework mappings. It [uses an anti-join](https://github.com/cybersader/Crosswalker/blob/main/src/views/unmapped-framework-report.ts) on their IDs. The [evidence coverage report](/concepts/evidence-coverage-and-review/) asks a different question: it starts with every indexed concept in the chosen framework and counts qualifying evidence links, including zero.
 
-Decomposition into primitives:
+The composer does not fetch data, interpret recipe expressions, chain arbitrary verbs or choose a renderer. [Saved queries](/features/saved-queries/) use registered view templates. A generic [query code block processor](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d2-codeblock-processor-timing--v016-or-v017) is deferred.
 
-1. **filter** — `concepts WHERE ontology_id == "nist-800-53"` → all NIST controls
-2. **anti-join** — that row-set MINUS `concepts WHERE EXISTS junction WHERE junction.subject == concept.curie AND junction.object.kind == "evidence"` → controls without evidence
+### Example: compare control titles
 
-Mechanism: anti-join is not Bases-native, so this query runs through Tier 2 SQL. Result renders via:
-- A Bases-native table view (Bases reads the SQL result via `plugin.queryAntiJoin()`)
-- The `crosswalkerPivot` view as a "gaps" filter
-- A materialized snapshot at `_crosswalker/queries/<slug>/materialized/result.json` for v0.1.8 audit
+This TypeScript example uses the repository helper from a file at the repository root, not an Obsidian code block. It supplies its own before and after rows. A saved query's [snapshot](/features/saved-queries/#share-a-view-or-save-a-snapshot) does not supply them.
 
-## Worked example: "Concepts in both NIST CSF and CIS"
+```ts
+import { diff } from './src/views/diff-primitive';
 
-User question: "Which concepts appear in BOTH NIST CSF and CIS Controls v8?"
-
-Decomposition:
-
-1. **filter** — `concepts WHERE ontology_id == "nist-csf"` → row-set A
-2. **filter** — `concepts WHERE ontology_id == "cis-v8"` → row-set B
-3. **set-op** — `setOp(A, B, mode: 'intersection', keyOf: <shared-curie>)`
-
-This query is **inexpressible** without `set-op` — `anti-join` is one-sided (A minus B), and `filter` cannot cross row-sets. Hence Ch 29's verdict that `set-op` is a true Layer A primitive.
-
-## Worked example: "What changed in NIST CSF v1.1 → v2.0?"
-
-User question: "Tell me which concepts were added, removed, or modified between two snapshots of an ontology."
-
-Decomposition:
-
-1. **filter** — `concepts WHERE ontology_id == "nist-csf" AND version == "v1.1"` → row-set BEFORE
-2. **filter** — `concepts WHERE ontology_id == "nist-csf" AND version == "v2.0"` → row-set AFTER
-3. **diff** — `diff(BEFORE, AFTER, keyOf: curie)` → `{added: [], removed: [], changed: [{before, after, changedFields}]}`
-
-`diff` is the load-bearing primitive for v0.1.8 audit-trail attestations. Without it, ontology-version delta queries require ad-hoc composition that doesn't survive snapshot semantics (the BEFORE and AFTER sets live in different versions of the same ontology, not different relations within one graph).
-
-## Worked example: "Evidence older than 1 year"
-
-User question: "Which evidence records have a `last_reviewed` date older than 365 days?"
-
-Decomposition:
-
-1. **filter** — `junctions WHERE object.kind == "evidence"` → all evidence junctions
-2. **bind** — `bind('age_days', row => today - row.last_reviewed)` → adds computed column
-3. **filter** — `bind_result WHERE age_days > 365` → stale evidence
-
-`bind` is required here. Without it, you can't introduce computed dimensions without changing the source data (ETL would have to pre-compute the age field — a violation of the Layer A "transform at query time" contract).
-
-## What's NOT a primitive (and why)
-
-| Looks like a primitive but isn't | Why not | What it actually is |
-|---|---|---|
-| **Sort / order by** | Display concern, not value-producing | Layer B view-shape config |
-| **Limit / pagination** | Display concern | Layer B |
-| **Inner / outer / left / right join (positive sense)** | Decomposes into `traverse` (1-hop join via predicate) + `filter` | Compositional; Phase 5's join-primitives.ts implements these as a unified `executeJoin` for performance, but algebraically they reduce to traverse + filter |
-| **Pivot** (2D crosstab) | Demoted to Layer B per Ch 29 — presentation, not value-producing | Layer B view shape; consumes Layer A row-set output |
-| **Equivalence / OWL reasoning** | Domain-specific to OWL; out of scope (Ch 29 explicit non-goal) | External reasoner's output becomes input `skos:exactMatch` triples to `traverse` |
-| **Rank / similarity scoring** | Embedding-derived; same shape as `bind` (computed column) | Use `bind('similarity', vectorFn)` then `filter` + Layer B `sort` |
-| **Window functions** | Presentation concern over a result set | Layer B (analytics over a result) |
-| **Constraint propagation / satisfaction** | Reasoning, not querying | Out of scope per Ch 29 |
-| **Subquery / nesting** | Property of the algebra (closed under composition), not a primitive | The algebra by definition supports it |
-| **Federation / SERVICE** | Crosswalker is a single-vault tool; cross-vault is a deployment concern | Out of scope |
-| **CONSTRUCT / graph-output** | Output-shape concern over a query result | Layer C (serialization) — exporters in v0.1.7 |
-
-## Algebraic closure
-
-The 8 primitives are **closed under composition** — any composition of primitives takes row-sets to row-sets, so primitives can be chained arbitrarily. This is the formal sense in which the algebra is complete:
-
-```
-filter → row-set
-traverse → row-set
-bind → row-set (extended with new column)
-project → row-set (with subset of columns)
-aggregate → row-set (often 1-row; group-by produces N-rows)
-anti-join → row-set (subset of left)
-set-op → row-set (union/intersection/difference of two sets)
-diff → row-set (3-record structure: added/removed/changed)
+const before = [{ curie: 'demo:AC-2', title: 'Account review' }];
+const after = [{ curie: 'demo:AC-2', title: 'Quarterly account review' }];
+const changes = diff(before, after, { keyOf: 'curie' });
 ```
 
-Any "query" is a directed acyclic graph of primitive applications terminating at a Layer B view shape (or a materialized JSON snapshot).
-
-## Engine-neutrality
-
-Per [Commitment #5 (runtime-agnostic recipe schema)](/crosswalker/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/#4-the-most-important-commitment-runtime-agnostic-recipe-schema), the 8 primitives are mechanism-neutral. The same recipe declaring `traverse(depth=*)` + `anti-join` can be evaluated by:
-- Crosswalker's bundled TypeScript engine (today, v0.1.6+)
-- An external Python CLI (Path C, deferred to v0.5+)
-- An MCP server delegating to a SQL backend
-- A future Datalog runtime (Nemo / Soufflé)
-
-The primitives are the **portable contract**. Recipe authors don't pick a runtime — they pick verbs.
+The [CURIE](/concepts/terminology/#curie), a prefixed identifier, stays the same. `changes.changed` contains one record with a `title` change. `changes.added` and `changes.removed` are empty. Use a key that is unique and stable across both inputs: the helper cannot infer that a new identifier replaces an old one.
 
 ## Related
 
-**Concept pillars**:
-- [View shapes](/crosswalker/concepts/view-shapes/) — Layer B (visual presentations)
-- [Beyond compliance: querying connected vocabularies](/concepts/what-makes-crosswalker-unique/#beyond-compliance-querying-connected-vocabularies), the cross-domain examples
-- [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Bases capabilities + limits
-- [System architecture](/crosswalker/concepts/system-architecture/) — Layer 4 (Query)
-- [Hierarchy primitives](/crosswalker/concepts/hierarchy-primitives/) — emission-side primitives (Crosswalker's render() function)
-- [Terminology](/crosswalker/concepts/terminology/)
-
-**Decision logs**:
-- [Bases query layer architecture synthesis](/crosswalker/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) — Settled #14 locks the 8-primitive set
-- [Phase 5 scope log](/crosswalker/agent-context/zz-log/2026-05-18-phase-5-scope-join-primitive-substrate/) — implements `anti-join` (primitive #6) + join sub-modes (inner/left/right/full)
-- [Query state location synthesis](/crosswalker/agent-context/zz-log/2026-05-18-query-state-location-synthesis/) — where primitive outputs persist (Layout B+)
-- [v0.1.5 Tier 2 sidecar shipped](/crosswalker/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/) — `closureFromConcept` recursive CTE (implements `traverse(depth=*)`)
-
-**Research deliverables**:
-- [Ch 29 — 8-primitive validation](/crosswalker/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/) — adversarial cross-reference to SPARQL/Datalog/OLAP/SKOS/SSSOM prior art; locked verdict above
-- [Ch 36 — Query language rerun](/crosswalker/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/) — compositional language stack (YAML recipes → SQL recursive CTE → Bases YAML)
-- [Ch 33 — Multi-modal engine audit](/crosswalker/agent-context/zz-research/2026-05-09-challenge-33-multi-modal-query-engine-landscape-audit/) — how other engines expose primitive sets
+- [Saved queries: create, embed and refresh a view](/features/saved-queries/)
+- [View shapes: what displays the answer](/concepts/view-shapes/)
+- [Recipe query fields and constraints](/agent-context/v0-1-schema-spec/#query-building-blocks)
+- [Evidence coverage and review](/concepts/evidence-coverage-and-review/)

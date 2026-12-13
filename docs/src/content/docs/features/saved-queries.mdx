@@ -1,0 +1,73 @@
+---
+title: Saved queries
+description: Create a live framework list or mapping matrix, reuse it in review notes and record the settings without mistaking them for a copy of the results.
+tags: [queries, bases, crosswalks, grc]
+---
+
+A [saved query](/concepts/terminology/#saved-query) is a question you can reuse. For example, put the same mapping matrix in your audit plan and your weekly review note. Both notes show a [live view](/concepts/terminology/#live-view) of current data. Neither keeps a copy of last week's results.
+
+**Status last verified:** 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. Screens described from source strings, not re-screenshotted.
+
+## Create a mapping matrix
+
+Enable Obsidian's [Bases](/concepts/terminology/#bases) core plugin. For this example, use a [mapping set](/concepts/terminology/#mapping-set) imported as individual notes. If you have only a framework, try **Controls by family** instead and choose **Framework**.
+
+1. Open a Markdown note for editing. Place the cursor where you want the view.
+2. Open the [command palette](/reference/commands/#explore-frameworks-and-saved-queries) and run **Crosswalker: Explore data: create a query in the current note**.
+3. In **Insert query into note**, choose **Configure** beside **Mapping coverage matrix**.
+4. Check **Mapping set** and **Confidence Threshold**. The threshold excludes lower scores, but mappings without a score still qualify. Choose **Apply**.
+
+The note gets an embed, a reference to the saved view. Each cell counts matching mapping notes for a source and target pair. A blank pair does not prove a control has no evidence. A control absent from all matching mappings might not even appear on an axis.
+
+**Can't find a set?** The picker selects the only eligible set automatically. It omits sets with no notes and [mappings stored in a single table](/concepts/mapping-sets-and-storage/), because Bases needs a note for each entry (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
+
+## Choose a template
+
+These names come from the [shipped recipes](https://github.com/cybersader/Crosswalker/tree/main/recipes/v0-1) and the [registered view templates](https://github.com/cybersader/Crosswalker/blob/main/src/views/recipe-templates.ts). The [picker catalogue](https://github.com/cybersader/Crosswalker/blob/main/src/views/recipe-loader.ts) and the templates it can apply differ for evidence.
+
+| Template | What you get |
+| --- | --- |
+| **Mapping coverage matrix** | Counts mapping notes in one set by source and target, excluding negated mappings. |
+| **Mapping coverage matrix by tactic** | Adds an optional exact match on the mapping note's `tactic` property, not a separate axis. |
+| **Crosswalk density by framework pair** | Lists non-negated mapping notes across sets with a framework-pair label and a count summary, not one ranked row per pair. |
+| **Controls by family** | Lists entries from one framework; the optional filter needs an exact `family` property value, so a folder name alone will not match. |
+| **Framework hierarchy** | Shows folder, parent and file name in a table because the tree renderer is reserved. |
+| **Approved evidence links by control** | Lists approved full or partial evidence links, but this registered template has no shipped picker entry and does not check all the conditions of the coverage report. |
+
+**For evidence gaps**, run **Crosswalker: Evidence: create coverage report**. The [report](/concepts/evidence-coverage-and-review/) starts with controls, including those without a qualifying link. **Orphan controls (no evidence linked)** can appear in the picker, but its Bases template was withdrawn: filtering existing links cannot find missing ones. Applying a recipe without a registered template fails with `template-missing` (source: `src/views/apply-query-to-note.ts`).
+
+**For mapping gaps**, run **Crosswalker: Unmapped framework entries** or choose **Unmapped framework entries** in the query browser. This [separate report](/reference/commands/#unmapped-framework-entries) finds entries without a direct crosswalk to another installed framework. It is not a saved query template.
+
+## Embed or browse saved queries
+
+- **Reuse a view:** Open another Markdown note, place the cursor and run **Crosswalker: Explore data: embed a saved query in the current note**. In **Embed an existing query**, select a query. Both notes now refer to the same view.
+- **Find the settings:** Run **Crosswalker: Explore data: browse saved queries**. In **Browse queries**, select a row to open the query's `index.md`. With a Markdown editor open, the row action **Embed in active note** inserts the view there instead.
+- **Remove a reference:** Delete just the embed from your note. **Delete query folder** in the browser deletes the whole query after confirmation and breaks its embeds in other notes.
+
+Sources: `src/views/embed-existing-query-modal.ts`, `src/views/browse-queries-modal.ts` and `src/views/insert-base-block.ts`.
+
+## Change settings without losing edits
+
+Each query owns a [folder](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/) under `_crosswalker/queries/`. For example, a new matrix might insert `![[mapping-coverage-matrix/view.base]]` in your note. Open the corresponding `mapping-coverage-matrix` folder to find:
+
+- **`index.md`** holds the settings in `crosswalker_query` in the [frontmatter](/concepts/terminology/#frontmatter), the properties at the top of the note. To change a parameter, edit its value under `params` here.
+- **`view.base`** is generated. Run **Crosswalker: Maintenance: refresh saved query views** to rebuild views from their settings. Refresh skips matching views and can replace edits to the generated file, so **do not hand-edit `view.base`**.
+
+Refreshing rebuilds view definitions. You do not need to recreate a query to see changes to the notes it reads (sources: `src/views/query-frontmatter-schema.ts`, `src/views/regenerate-query-views.ts`).
+
+## Share a view or save a snapshot
+
+A reader with the same vault data and Bases enabled can use the standard tables and lists without Crosswalker. The [pivot view](/concepts/terminology/#crosswalker-pivot), including its heatmap shading, needs Crosswalker to draw the grid. Without it, the files remain but the pivot does not render.
+
+If the pivot exceeds **250,000 cells** (distinct rows times distinct columns, including empty pairs), Crosswalker stops before displaying it. Try a smaller mapping set or a tighter filter (source: `src/views/crosswalker-pivot-view.ts`, `HARD_CELL_CEILING`).
+
+To record the settings, open the query's **`index.md`** in the editor, not the review note containing the embed. Run **Crosswalker: Explore data: save a snapshot of the current query**.
+
+The [snapshot](/concepts/terminology/#materialized-snapshot) records the query ID, folder name, recipe ID, view shape, parameters and timestamp, **not the displayed rows or pivot cells**. Each save replaces `materialized/result.json` in the query folder. If you need a dated record of what you reviewed, keep the results separately.
+
+## Related
+
+- [Commands for frameworks and saved queries](/reference/commands/#explore-frameworks-and-saved-queries)
+- [View shapes and which ones render](/concepts/view-shapes/)
+- [Query primitives: what each operation can answer](/concepts/query-primitives/)
+- [Evidence coverage and review](/concepts/evidence-coverage-and-review/)
