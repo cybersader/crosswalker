@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
+
+- If two notes from the same import exchanged file names, **Replace existing** used to write each control's generated content into the other's note, leave your assessment in place and report success. Crosswalker now refuses both rows without changing either note. The message names both notes and explains how to move them back. The check also protects generated family notes, folder indexes (level hubs) and notes created when converting a mapping table to notes.
+- If you identify controls by number but name notes by title, a publisher can change the number without changing the file name. A refresh now refuses that row instead of updating it in place. Move the old note aside, refresh, then copy your assessment to the new note after checking the requirement.
+- A layout change can take two refreshes if one note needs to move before another can take its place. If the source swaps two titles used as file names, neither location becomes free. Swap the note names using a temporary name, then refresh. See [Import ownership and refresh](https://crosswalker.io/concepts/import-ownership-and-refresh/#known-limits) for examples.
+
+### Fixed: a missing evidence document no longer counts toward coverage (2026-12-12)
+
+- An approved link to a missing vault file no longer counts. The report lists the link and the path it expected. You can still save a link before adding its document. The editor warns you that it will not count, and the link note says so too. Evidence given as a web address still counts as before, without a check.
+- If Crosswalker cannot confirm a file, for example while the vault is loading, it sets the link aside and warns at the top of the report that coverage may be understated. If every vault file lookup is inconclusive, Crosswalker keeps the previous report instead of writing a new one. Wait for the vault to finish loading, then run the report again.
+
 ### Added: v0.1.8 execution recording, package signing and verification, run-history and package UI, CLI audit commands, and logging hardening (2026-12-11)
 
 - **Execution recording and execution-linked provenance (PR 2):** Added create-once execution receipt stores (`VaultExecutionStore`, `SeparateReceiptDestinationStore`, `FsExecutionStore`), `ExecutionRecorder` across `import`, `replay`, `crosswalk-import`, `export`, and `stack-build`, durable non-stripped NDJSON audit events (`src/audit/execution/audit-events.ts`), and additive `_crosswalker.execution_id` provenance stamped only on notes written during a run (unchanged replays perform zero note writes while emitting one receipt).

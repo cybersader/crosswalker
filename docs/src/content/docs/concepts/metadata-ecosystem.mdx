@@ -198,7 +198,7 @@ Obsidian Bases is ideal for flat compliance views:
 
 The `_crosswalker` block records provenance (where the note came from). `source_ref` identifies the source, with `source_ref.source_hash` when available. An optional `execution_id` links the note to the run that wrote it (`src/generation/provenance.ts`).
 
-To find **controls without valid evidence**, run **Crosswalker: Evidence: create coverage report**. It matches `subject_curie` to the control's [stable identifier](/crosswalker/concepts/terminology/#curie). Only approved `has_evidence` links marked `full` or `partial` count. The report excludes expired or stale links and links to controls that have changed since their recorded review. Partial evidence alone leaves a control partially covered.
+To find **controls without valid evidence**, run **Crosswalker: Evidence: create coverage report**. It matches `subject_curie` to the control's [stable identifier](/crosswalker/concepts/terminology/#curie). Only approved `has_evidence` links marked `full` or `partial` count, and for vault links Crosswalker must [find the evidence file](/concepts/evidence-coverage-and-review/#check-the-evidence-document). The report excludes expired or stale links and links to controls that have changed since their recorded review. Partial evidence alone leaves a control partially covered.
 
 ### Migration path
 

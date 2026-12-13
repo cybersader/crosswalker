@@ -62,7 +62,7 @@ Depending on the recipe, the [workbench](/features/import-wizard/#map-the-shapes
 
 An [import set](/concepts/terminology/#import-set) is the collection of notes one import owns. **Import as a new set** is the default for a fresh import. To update existing controls, choose their set explicitly or use [Run again](/features/config-system/#run-again). The folder alone does not prove ownership. Crosswalker can find a control by its recorded identity within that set and move the existing note if the layout changes. [Import ownership and refresh](/concepts/import-ownership-and-refresh/) states the full rules and their known limits.
 
-Under **If files exist**, **Skip existing (safe)** keeps existing control content and adds new notes. Managed folder indexes can still update their lists of children. **Stop on conflict** marks the run as failed if it encounters an existing file. Other rows can still be written. **Replace existing** updates the parts Crosswalker manages:
+Under **If files exist**, **Skip existing (safe)** keeps existing control content and adds new notes. Managed folder indexes can still update their lists of children. **Stop on conflict** marks the run as failed if it finds an existing file for the same control. Other rows can still be written. **Replace existing** updates the parts Crosswalker manages:
 
 | Part of the note | What happens on replacement |
 | --- | --- |
@@ -77,6 +77,7 @@ In Markdown source, look for comments such as `<!-- crosswalker:body:end -->`. L
 
 - **Missing from the source:** A complete refresh reports [orphaned notes](/concepts/terminology/#import-set), notes the set owns but the import no longer produces. It does not delete them. Check your filters before deciding whether to remove them.
 - **Duplicate or conflicting identity:** Crosswalker reports ambiguous identities. It refuses a later row that repeats an identity or output path, and refuses to take over a control owned by another set. Check the IDs and naming rules, then confirm the intended set.
+- **Different control at the expected path:** Even within the same import set, Crosswalker refuses the row if the note records another control's CURIE. Follow the [message about which notes to move](/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control) before refreshing again.
 - **Blocked destination:** Crosswalker refuses to overwrite an unrelated note or one whose properties it cannot read. Choose a different destination for a new import, or fix the reported note's properties before retrying.
 - **Partial run:** Files already created, moved or updated stay in the vault. A failed row does not roll them back. Review the errors, fix the cause and refresh the intended set. If the orphan check could not run, no list does **not** mean every control is still present.
 
