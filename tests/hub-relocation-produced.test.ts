@@ -190,6 +190,30 @@ describe('a hub this run relocated', () => {
 			});
 		});
 
+	it('keeps the shared note and checks orphans when folder indexes are turned off and back on', async () => {
+		const { app, files, setId } = await relocateThenResolve();
+		const recorded = frontmatterOf(files.get(SHARED)!).curie;
+		files.set(SHARED, files.get(SHARED)! + '\nKeep this prose.\n');
+		const source = parsed();
+		if (!Array.isArray(source.rows)) throw new Error('Expected an in-memory fixture');
+		source.rows.push({ id: 'T3', name: 'Three', tactic: 'ops' });
+		source.rowCount++;
+		for (const levelHubs of ['none', 'notes'] as const) {
+			const result = await generateFromRecipe(app, source, recipe({ hubFolder: FOLDER, levelHubs }), {
+				basePath: BASE, overwriteMode: 'replace', createFolders: true, sourceFileName: 'source.csv', importSet: { id: setId },
+			});
+			expect(result.errors).toEqual([]);
+			expect(result.orphansChecked).toBe(true);
+			expect(result.orphans ?? []).not.toContainEqual(expect.objectContaining({ curie: recorded }));
+			expect(result.moved ?? []).toEqual([]);
+			expect([...files.keys()].filter((path) => path.endsWith('/ops.md'))).toEqual([SHARED]);
+			expect(files.get(SHARED)).toContain('Keep this prose.');
+			expect(frontmatterOf(files.get(SHARED)!)).toMatchObject({
+				kind: 'hub', curie: recorded, members: ['[[T1]]', '[[T2]]', '[[T3]]'],
+			});
+		}
+	});
+
 	it.each(['hub', 'facet'])('neither writer takes over another %s at a shared path', async (kind) => {
 		const { app, files, setId } = await relocateThenResolve();
 		const other = `relocating-hubs:${kind}/other`;

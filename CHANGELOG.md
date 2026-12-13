@@ -15,6 +15,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Fixed: refreshing a shared-value index leaves a different note at its path untouched (2026-12-13)
 
 - If a department index was missing, refreshing it could turn a control note at that path into the index while keeping the control's assessment. Crosswalker now leaves the note alone, names both identifiers and the path in the [import results](https://crosswalker.io/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control), and continues with the other indexes. Folder indexes also check the recorded identifier before reusing another index note.
+- If a shared-value index needs the same path as a control or another shared-value index, the error explains which setting to change instead of telling you to move a note that the next refresh would move back. A shared department index keeps updating when you turn **Folder indexes** off.
 
 ### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
 

@@ -4393,11 +4393,11 @@ async function resolveHubTarget(
 		levelValues?: LayoutValue[];
 		index?: OwnedHubValueIndex;
 		/** AM-20: a facet and folder index can share one note. */
-		sharedFacet?: { facet: HubNote; level: HubNote };
+		sharedFacet?: { facet: HubNote; level?: HubNote };
 		/** Only the level hub writer has its own identity check after resolution. */
 		deferIdentityTo?: 'level-hub-writer';
 	} = {},
-): Promise<{ existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; refusal?: AddressRefusal }> {
+): Promise<{ existingFile: TFile | null; writePath: string; moveFrom?: string; adoptedAlias?: string; retainedLevelCurie?: string; refusal?: AddressRefusal }> {
 	// AM-12: the OWNED index. A hub held by another set is refused by the caller
 	// before this runs, so anything found here belongs to the set being written.
 	const byIdentity = curie ? ownedIndex.get(curie) : null;
@@ -4450,20 +4450,26 @@ async function resolveHubTarget(
 		const stamp = vaultWideIndex.provenanceAt(direct.path);
 		let occupantCurie = stamp && stamp !== 'unreadable' ? stamp.curie : null;
 		const shared = options.sharedFacet;
-		if (producedThisRun?.has(direct.path) || shared) {
+		if (producedThisRun?.has(direct.path) || (shared && occupantCurie)) {
 			const read = await readNoteFrontmatterState(app, direct, {});
 			if (read.state === 'unreadable') {
 				return { existingFile: null, writePath: desiredPath, refusal: { reason: 'unreadable', path: direct.path, setId: null } };
 			}
 			const fm = read.state === 'ok' ? read.frontmatter : {};
 			occupantCurie = typeof fm.curie === 'string' ? fm.curie.trim() : null;
-			// AM-20: the level writer runs last, so a shared note records the
-			// level's identity. Require that exact planned identity (or its legacy
-			// form) AND evidence of this facet. Only the level writer claims it.
+			// AM-20: a shared note records the folder index's identity. Ownership
+			// was checked by addressRefusal above: tags and members alone never
+			// authorize writing a personal note. When folder indexes are off, keep
+			// the owned identity so turning them back on finds the same note.
 			const tag = readStringArray(shared?.facet.frontmatter.tags)?.[0];
-			if (shared && occupantCurie && (shared.level.curie === occupantCurie || shared.level.legacyCuries?.includes(occupantCurie))
-				&& fm.kind === 'hub' && Array.isArray(fm.members) && tag && readStringArray(fm.tags)?.includes(tag)) {
-				return { existingFile: direct, writePath: desiredPath };
+			if (shared && occupantCurie && fm.kind === 'hub' && Array.isArray(fm.members)
+				&& tag && readStringArray(fm.tags)?.includes(tag)) {
+				if (!shared.level && ownedIndex.get(occupantCurie)?.path === direct.path) {
+					return { existingFile: direct, writePath: desiredPath, retainedLevelCurie: occupantCurie };
+				}
+				if (shared.level?.curie === occupantCurie || shared.level?.legacyCuries?.includes(occupantCurie)) {
+					return { existingFile: direct, writePath: desiredPath };
+				}
 			}
 		}
 		if (curie && occupantCurie && occupantCurie !== curie && !legacyCuries?.includes(occupantCurie)) {
@@ -5768,8 +5774,12 @@ async function applyEnrichment(
 	// 2. Facet hub notes — create or merge, preserving user body prose + user keys.
 	const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
 	const levelsByPath = new Map(enrichment.levelHubs.notes.map((level) => [normalizePath(level.path), level]));
+	const facetPath = (hub: HubNote) => normalizePath(options.basePath ? `${options.basePath}/${hub.path}` : hub.path);
+	// Include later writers too: on refresh the second facet may already occupy
+	// the path when the first one is considered, before either has written.
+	const facetPaths = new Map(enrichment.hubs.map((hub) => [hub.curie, facetPath(hub)]));
 	for (const hub of enrichment.hubs) {
-		const fullPath = options.basePath ? normalizePath(`${options.basePath}/${hub.path}`) : normalizePath(hub.path);
+		const fullPath = facetPath(hub);
 		const frontmatter: Record<string, any> = { ...hub.frontmatter };
 		frontmatter._crosswalker = buildProvenance(
 			{ sourceFile: options.sourceFileName, sourceVersion: options.sourceVersion, sourceHash: options.sourceHash, recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId },
@@ -5804,11 +5814,30 @@ async function applyEnrichment(
 			indexes.vaultWide,
 			importSet.id,
 			producedThisRun,
-			level ? { sharedFacet: { facet: hub, level } } : undefined,
+			{ sharedFacet: { facet: hub, level } },
 		);
 		if (target.refusal) {
+			const mismatch = target.refusal.mismatch;
+			if (mismatch) {
+				const { occupantCurie, curie, path } = mismatch;
+				const otherFacet = facetPaths.get(occupantCurie) === path;
+				if (otherFacet || producedThisRun.has(path) || recordsByPath.get(path)?.curie === occupantCurie
+					|| level?.curie === occupantCurie || level?.legacyCuries?.includes(occupantCurie)) {
+					// Moving a note cannot fix a plan that puts it straight back. All
+					// facets share one folder, so changing it cannot separate two facets.
+					const action = otherFacet
+						? 'Choose Tags only under Shared-value hubs, or prefix one tag value in the recipe’s target.also_emit.tags so the indexes have different file names.'
+						: 'Change the control’s File name template or set target.enrichment.hub_note_folder in the recipe to a separate folder for shared-value hubs.';
+					result.errors.push({ row: 0, message: `Planning collision: ${occupantCurie} and ${curie} both need ${path}. ${action}` });
+					continue;
+				}
+			}
 			reportAddressRefusal(result, debug, target.refusal, 0, hubCurie ?? undefined);
 			continue;
+		}
+		if (target.retainedLevelCurie) {
+			frontmatter.curie = target.retainedLevelCurie;
+			frontmatter.kind = 'hub';
 		}
 		// AM-31. The within-run duplicate guard, at a hub writer. A facet value and
 		// a row identity, or two facet values whose slug collapses (`Access Control`
@@ -5855,17 +5884,17 @@ async function applyEnrichment(
 			// non-destructive, so an equality rule would REGRESS a working path and
 			// stop hubs updating. A facet hub therefore never conflicts on its body,
 			// only on unreadable properties or corrupt markers.
-			// AM-31. The superseded identity is claimed too, and by the same rule: if
-			// something else in this run already produced it, two writers disagree
-			// about one identity and neither may proceed silently.
-			if (target.adoptedAlias) {
-				const firstClaim = claimProducedCurie(producedCuries, curieOrigins, target.adoptedAlias, {
+			// AM-31. Account for the existing identity too, whether superseded
+			// or kept on behalf of a folder index that is no longer planned.
+			const recordedCurie = target.adoptedAlias ?? target.retainedLevelCurie;
+			if (recordedCurie) {
+				const firstClaim = claimProducedCurie(producedCuries, curieOrigins, recordedCurie, {
 					row: 0, path: existing.path, kind: 'hub',
 				});
 				if (firstClaim) {
 					result.errors.push({
 						row: 0,
-						message: duplicateHubCurieMessage(target.adoptedAlias, existing.path, firstClaim),
+						message: duplicateHubCurieMessage(recordedCurie, existing.path, firstClaim),
 					});
 					continue;
 				}

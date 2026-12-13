@@ -116,14 +116,14 @@ describe.each(['recipe', 'wizard'] as const)('facet notes and identity (%s path)
 			enrichment: { facet_notes: 'notes', level_hubs: 'none' },
 		},
 	};
-	function invoke(app: any, source: Row[], importSet: ImportSetOption) {
+	function invoke(app: any, source: Row[], importSet: ImportSetOption, recipe = facetRecipe) {
 		const options = { basePath: base, overwriteMode: 'replace' as const, createFolders: true,
 			sourceFileName: 'synthetic.csv', importSet };
 		return entry === 'recipe'
-			? generateFromRecipe(app, data(source), facetRecipe, { ...options, curieLocalPart: (row) => String(row.id) })
-			: generateNotes(app, data(source), { name: facetRecipe.recipe, mapping: {
+			? generateFromRecipe(app, data(source), recipe, { ...options, curieLocalPart: (row) => String(row.id) })
+			: generateNotes(app, data(source), { name: recipe.recipe, mapping: {
 				hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{id}.md', sanitize: true },
-			} } as any, { ...options, recipeOverride: facetRecipe });
+			} } as any, { ...options, recipeOverride: recipe });
 	}
 
 	it('creates a missing facet on the first import', async () => {
@@ -159,8 +159,43 @@ describe.each(['recipe', 'wizard'] as const)('facet notes and identity (%s path)
 		const { app, files } = vault();
 		const result = await invoke(app, [...rows, { family: 'other', id: 'ops' }], 'new');
 		expect(fm(files.get(path)!).curie).toBe('synthetic:ops');
-		expect(result.errors.map((e) => e.message)).toContainEqual(expect.stringContaining(
-			`The note at ${path} records synthetic:ops, but this import writes ${curie} at that address.`));
+		expect(result.errors.map((e) => e.message)).toContain(
+			`Planning collision: synthetic:ops and ${curie} both need ${path}. `
+			+ 'Change the control’s File name template or set target.enrichment.hub_note_folder in the recipe to a separate folder for shared-value hubs.');
+	});
+
+	it.each([false, true])('reports a stable planning collision between tag namespaces (later index already present: %s)', async (seedOwner) => {
+		const { app, files, rename } = vault();
+		const withTags = (...tags: string[]): Recipe => ({ ...facetRecipe, target: { ...facetRecipe.target, also_emit: { tags } } });
+		const owner = 'synthetic:facet/owner/ops';
+		const both = withTags('department/{family}', 'owner/{family}');
+		if (seedOwner) await invoke(app, rows, 'new', withTags('owner/{family}'));
+		const set = () => ({ id: fm(files.get(path)!)._crosswalker.import_set.id });
+		const first = await invoke(app, rows, seedOwner ? set() : 'new', both);
+		const retained = seedOwner ? owner : curie;
+		const refused = seedOwner ? curie : owner;
+		const expected = `Planning collision: ${retained} and ${refused} both need ${path}. `
+			+ 'Choose Tags only under Shared-value hubs, or prefix one tag value in the recipe’s target.also_emit.tags so the indexes have different file names.';
+		expect(first.errors).toEqual([{ row: 0, message: expected }]);
+		expect(first.orphansChecked).toBe(false);
+		expect(fm(files.get(path)!)).toMatchObject({ curie: retained, tags: [seedOwner ? 'owner/ops' : 'department/ops'] });
+		const second = await invoke(app, rows, set(), both);
+		expect(second.errors).toEqual(first.errors);
+		expect(second.orphansChecked).toBe(false);
+		expect(rename).not.toHaveBeenCalled();
+		expect(fm(files.get(path)!)).toMatchObject({ curie: retained, tags: [seedOwner ? 'owner/ops' : 'department/ops'] });
+	});
+
+	it('leaves unreadable properties written this run untouched and continues to the next index', async () => {
+		const { app, files } = vault();
+		const broken = '---\nnot a mapping entry\n---\nKeep this text.\n';
+		const create = app.vault.create;
+		app.vault.create = async (name: string, text: string) => create(name, name === path ? broken : text);
+		const result = await invoke(app, [...rows, { family: 'other', id: 'ops' },
+			{ family: 'sales', id: 'ZZ-4' }, { family: 'sales', id: 'ZZ-5' }], 'new');
+		expect(result.conflicts).toContainEqual(expect.objectContaining({ path, curie, code: 'frontmatter-unreadable' }));
+		expect(files.get(path)).toBe(broken);
+		expect(fm(files.get(`${base}/sales.md`)!).members).toEqual(['[[ZZ-4]]', '[[ZZ-5]]']);
 	});
 
 	it('updates a facet in place when the plan explicitly recognizes its legacy identifier', async () => {
