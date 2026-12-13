@@ -42,11 +42,13 @@ The wizard reads structured records. A stack coordinates imports, and mapping fi
 | Excel workbook (XLSX or XLS) | Worksheet and header row | Reads displayed cell text, so an ID displayed as `4.10` need not become `4.1`. One primary sheet, not an automatic merge of the workbook. | `src/import/parsers/xlsx-parser.ts` |
 | JSON, flat | Leave the record path blank for an array of objects at the root | Each object becomes a row. A root object needs an explicit path. | `src/import/parsers/json-parser.ts` |
 | JSON, nested | A record list, such as `$.groups[*].controls[*]` | Follows named keys and expands arrays with `[*]`. No numeric indexes or filter expressions in the path. Nested values inside a selected record survive. | `src/import/parsers/json-source-core.ts` |
-| [Framework stack](/concepts/terminology/#framework-stack) | [Set up a framework stack](/reference/commands/#import-and-reuse-an-import-setup), then choose frameworks, mappings and inputs | Coordinates supported sources. It is not another file reader. A [stack file](/reference/commands/#build-a-vault-from-a-stack-file) is a separate build plan. | `src/import/stack/stack-modal.ts`, `stack-run.ts` |
+| [Framework stack](/concepts/terminology/#framework-stack) | [Set up a framework stack](/reference/commands/#import-and-reuse-an-import-setup), then choose frameworks, mappings and inputs | Coordinates supported framework sources and reads two publisher mapping formats you add to it: NIST OLIR workbooks and CTID mapping JSON. A [stack file](/reference/commands/#build-a-vault-from-a-stack-file) is a separate build plan. | `src/import/stack/stack-modal.ts`, `stack-run.ts`, `mapping-readers.ts` |
 | [Crosswalk mapping file (SSSOM)](/reference/registry/sssom/#import-a-mapping-file) | The mapping file command, or `cw import` with `.sssom.tsv` | Reads relationships between identifiers. No user-supplied import recipe. | `src/import/sssom-importer.ts`, `cli/crosswalker.ts` |
 | [Typed mapping table (STRM)](/reference/registry/strm/#import-and-export-a-typed-table) | The typed table command in Obsidian | Converts the expected TSV columns to the shared mapping import format. Reads a companion release file if present. Not a generic spreadsheet importer. | `src/import/strm-importer.ts` |
 
 Neither mapping exchange format is the vault's own [mapping table](/concepts/terminology/#mapping-table) (`.mapping-table.tsv`). See [mapping sets and storage](/concepts/mapping-sets-and-storage/) for the choice between notes and a table.
+
+A file that parses is not yet a correct import: publisher workbooks can hide banner rows, shifted headers and identifiers that collapse as numbers. Check the [silent-failure checklist](/reference/framework-data-sources/#silent-failure-checklist) before trusting a plausible row count.
 
 **Not supported as direct sources:** JSON Lines (JSONL), XML, YAML, PDF and prose documents. The wizard does not fetch a source from a URL. [Extract records first](/examples/extraction-tooling/) or [write notes directly](#when-to-use-your-own-tools).
 
@@ -61,6 +63,7 @@ Follow a control from a workbook to its note. These are the steps of a recipe im
 | [Apply the recipe](/features/config-system/) | The target rules say which levels become folders, files or headings and which values go in each note. | `spec/recipe.schema.json` |
 | [Render](/concepts/terminology/#render) | Compute the [address](/concepts/terminology/#address) (path and optional heading) and note content from the recipe and record. | `src/render/index.ts` |
 | [Generate](/features/generation-engine/) | Check identity and ownership against the vault before creating or updating a note. | `src/generation/generation-engine.ts` |
+| Validate | Check each note's properties against the [note schema](/agent-context/v0-1-schema-spec/) (`spec/tier1.schema.json`) before writing. A row that fails is refused. | `src/validation/validator.ts`, `src/generation/generation-engine.ts` |
 
 For example, the recipe might propose `Access/AC-2.md`. On a [refresh](/concepts/terminology/#refresh), Crosswalker looks for the control's [identity](/concepts/terminology/#curie) in the [import set](/concepts/terminology/#import-set) you chose, the records that import owns.
 A matching path alone does not give it permission to replace a note. See [what follows a moved note](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note).
@@ -82,6 +85,10 @@ The [recipe library](/features/config-system/#browse-use-or-share-recipes) holds
 - **Identifier or parent column:** if `AC-2` means “control 2 in family AC”, a template such as `{id|split(-,0)}` extracts `AC`. If the publisher supplies a `parent_id` field instead, use that field rather than guessing from the name.
 - **[Nested records](/agent-context/v0-1-schema-spec/#source-nest):** choose `$.groups[*]` and use `source.nest` to walk each group's `controls` if you need the parent. Selecting `$.groups[*].controls[*]` alone gives you the controls, not their enclosing groups. A [section record](/concepts/terminology/#section-record) can go under a heading in its nearest ancestor's note instead of getting a note of its own.
 - **[Outline](/agent-context/v0-1-schema-spec/#source-outline):** `source.outline` reads rows in order. Each row fills its own depth column. A control belongs to the preceding family until another family starts. Skipping a required parent depth is an error.
+
+- **Several values in one cell:** when a cell lists values that cut across the hierarchy, such as the tactics on an ATT&CK technique, a list-valued tag template writes one tag per value, and enrichment can give each value its own index note (`src/render/template.ts`, `src/generation/enrich.ts`).
+
+Two rules follow. **State the hierarchy once:** if levels are already folders with parent links, do not repeat them as nested tags; keep tags for values that cut across the hierarchy. **Derive parents only from what the source asserts:** a dotted identifier is the publisher's assertion, a column the file lacks is not. The linked ATT&CK recipe takes a sub-technique's parent from its identifier (`recipes/import/mitre-attack-technique-linked.json`).
 
 Use `nest` or `outline`, not both (sources: `spec/recipe.schema.json`, `src/source/nest.ts`, `src/source/outline.ts`).
 
@@ -113,7 +120,7 @@ The engine accepts [restricted JSONata expressions](/agent-context/v0-1-schema-s
 **A failed import does not roll back earlier writes.** The important distinction is when the engine discovers the problem (`src/generation/generation-engine.ts`, `src/source/index.ts`).
 
 - **Before any output folder or note:** a filter naming a nonexistent column, such as `famliy` instead of `family`, stops generation. Nested and outline imports also check the full shaped collection for duplicate identities before writing. A refresh that would change the set's pinned nested identity rule is refused here too.
-- **One row refused:** if two flat rows would write the same file, the later row is refused. Other rows can still succeed. Crosswalker also refuses to replace an unrelated note at the destination.
+- **One row refused:** if two flat rows would write the same file, the later row is refused. Other rows can still succeed. Crosswalker also refuses to replace an unrelated note at the destination. A row whose generated properties fail the note schema is refused.
 - **Run stopped after writes began:** in a flat import, a later lookup can find two matches where the recipe requires `one`. The source error stops processing, but notes already written stay in the vault. A predicate returning a non-boolean value during iteration can also stop the run.
 
 Check the [failure report](/features/generation-engine/#if-a-control-disappears-or-an-import-fails), correct the source or recipe and [refresh the intended set](/concepts/import-ownership-and-refresh/#when-a-write-is-refused). An incomplete run cannot establish which notes disappeared from the source.
@@ -165,6 +172,7 @@ Crosswalker is not these tools rebranded. It is the *general ingestion target* t
 
 ## Related
 
+- [The problem](/concepts/problem/), [vision](/agent-context/vision/) and [what makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/): why the note format, not the importer, is the commitment.
 - [System architecture](/concepts/system-architecture/#the-pipeline): what reads the vault after import.
 - [Recipe and note schema reference](/agent-context/v0-1-schema-spec/): fields, examples and known enforcement gaps.
 - [Artifact roles and authority](/concepts/artifact-roles-and-authority/): how a recipe differs from its output and the record of a run.
