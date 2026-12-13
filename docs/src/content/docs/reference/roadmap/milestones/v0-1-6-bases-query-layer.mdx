@@ -15,7 +15,7 @@ tags: [milestone, v0-1, bases, query-layer]
 
 - [ ] Generate working Bases views inside concept notes during import, or record a scope decision to defer this. Verify every emitted query in Obsidian, including the absence of legacy query syntax.
 - [ ] Answer “What evidence covers AC-2?” and “Which ISO controls map to the NIST AC family?” in Bases with no extra plugins. A separate report is not proof of those queries.
-- [ ] Demonstrate a rendered control-by-framework matrix with the expected cells. `tests/e2e/crosswalker-pivot-view.spec.ts` checks registration and file contents, not rendered results.
+- [x] 2026-12-13: Check the rendered control-by-framework matrix in Obsidian, including row and column headers, a count of two and an empty cell (`tests/e2e/pivot-cells.spec.ts`).
 
 ## Phase status
 
@@ -50,6 +50,8 @@ Build dates are historical. A test file, a screenshot or inclusion in `tests/man
 - [x] 2026-05-18: Guard large pivots. The 100,000-cell signal in `src/views/pivot-grid.ts` is not a forced pair picker; `src/views/crosswalker-pivot-view.ts` stops display above 250,000 cells.
 - [x] 2026-05-18: Save query settings manually. `materialized/result.json` is replaced, not a history of displayed data (`src/views/materialize.ts`).
 - [x] 2026-12-13: Document query folders, templates, examples and snapshots in [Saved queries](/features/saved-queries/).
+- [x] 2026-12-13: Create **Controls by family** and **Mapping coverage matrix** through the command in Obsidian and check which controls appear in the rendered results (`tests/e2e/saved-query-results.spec.ts`).
+- [x] 2026-12-13: Test migration to per-query folders, preservation of edited definitions and repeat runs in Jest (`tests/migrate-query-layout.test.ts`). Manual migration checks remain open.
 - [ ] Verify the full template inventory, generated examples and links from the import, recipe, metadata and GRC guides.
 - [ ] Confirm the original first-run exclusion prompt for `_crosswalker/views/` or retire it explicitly. `tests/e2e/materialize-command.spec.ts` contains placeholders, not passing assertions.
 - [ ] Decide whether to retain the original result snapshot proposal: timestamped Markdown, generated-file flags, an ignore rule for `_crosswalker/audit/` and a latest pointer. Neither the settings snapshot nor a release package implements it.

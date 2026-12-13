@@ -14,7 +14,6 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 ## Remaining before closure
 
 - [ ] Open a typed mapping table (STRM TSV) in desktop Microsoft Excel. Confirm the OLIR column order and that tabs, quotes and multiline cells survive. `tests/export/strm-tsv-exporter.test.ts` checks the bytes, not Excel.
-- [ ] Run the OSCAL export command in real Obsidian. Check an eligible release and a refusal. `tests/e2e/export-typed-mappings.spec.ts` exercises the typed table, not OSCAL.
 - [ ] Time a live 10,000-mapping vault in Obsidian and check responsiveness. `tests/export/large-mapping-export.test.ts` measures a synthetic host instead.
 - [ ] Resolve the [destination question](#open-questions). Keep the [release-wide replay and interchange checks](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) separate.
 
@@ -27,6 +26,7 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 - [x] 2026-12-10: Check the OLIR header and quoting against the template, not an assumed STRM JSON schema. Validate eligible [OSCAL Mapping Collections](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-export-one-control-mapping-release-as-oscal-json-2026-12-10) against the pinned NIST schema (`tests/export/oscal-mapping-collection.test.ts`).
 - [x] 2026-12-10: Validate complete SSSOM output against the pinned upstream schema and `sssom-py`; keep incomplete inputs visible as warnings or validation failures ([external results](https://github.com/cybersader/crosswalker/pull/136), `tests/export/sssom-conformance.test.ts`).
 - [x] 2026-12-10: Check deterministic mapping exports and host responsiveness for the synthetic workload above. [Large exports](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-large-folder-exports-yield-to-the-host-2026-12-10).
+- [x] 2026-12-13: Run the [OSCAL export](/reference/registry/oscal/) command in Obsidian. Verify the sibling JSON file against the pinned schema and check both mappings. Confirm that an approximate match gets an actionable refusal and no export file (`tests/e2e/export-oscal.spec.ts`).
 
 ### Track 1: reusable recipes
 
