@@ -157,7 +157,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	const { summary, rows, excluded } = input;
 	const gaps = rows.filter((r) => r.coverage_state === 'uncovered');
 	const partial = rows.filter((r) => r.coverage_state === 'partial');
-	const webOnly = rows.filter((r) => r.web_only_addresses?.length);
+	const webOnly = rows.filter((r) => r.web_only_links?.length);
 
 	const out: string[] = [];
 
@@ -207,7 +207,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 
 	if (webOnly.length > 0) {
 		out.push(
-			`${webOnly.length} covered ${webOnly.length === 1 ? 'control relies' : 'controls rely'} only on web links. `
+			`${webOnly.length} ${webOnly.length === 1 ? 'control with coverage relies' : 'controls with coverage rely'} only on web links. `
 			+ 'Crosswalker cannot check whether a web page still exists or has changed.',
 		);
 		out.push('');
@@ -272,11 +272,11 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push('## Controls covered only by web links');
 		out.push('');
 		out.push(
-			'This list includes both full and partial coverage. To let Crosswalker check that a document is present, '
-			+ 'save a copy in the vault and link to that copy.',
+			'This list includes both full and partial coverage. Open an evidence link note to see the full address. '
+			+ 'To let Crosswalker check that a document is present, save a copy in the vault and link to that copy.',
 		);
 		out.push('');
-		out.push(...renderConceptTable(webOnly, limit, 'addresses'));
+		out.push(...renderConceptTable(webOnly, limit, 'web'));
 		out.push('');
 	}
 
@@ -443,16 +443,21 @@ function renderChangedJunctionTable(rows: ExcludedJunction[], limit: number): st
 }
 
 /** A control table, truncated loudly rather than silently. */
-function renderConceptTable(rows: EvidenceCoverageRow[], limit: number, column: 'count' | 'addresses' = 'count'): string[] {
-	const out = column === 'addresses'
-		? ['| Control | Web addresses |', '|---|---|']
+function renderConceptTable(rows: EvidenceCoverageRow[], limit: number, columns: 'count' | 'web' = 'count'): string[] {
+	const out = columns === 'web'
+		? ['| Control | Evidence links | Site |', '|---|---|---|']
 		: ['| Control | Valid links |', '|---|---:|'];
 	for (const row of rows.slice(0, limit)) {
 		const label = row.title && row.title !== row.curie ? `${row.title} (${row.curie})` : row.curie;
-		const detail = column === 'addresses'
-			? row.web_only_addresses?.map(url => `\`${cell(url.replace(/[`\r\n]/g, encodeURIComponent))}\``).join('; ')
-			: row.valid_count;
-		out.push(`| [[${cell(row.vault_path)}\\|${cell(label)}]] | ${detail} |`);
+		const control = `[[${cell(row.vault_path)}\\|${cell(label)}]]`;
+		if (columns === 'web') {
+			const links = row.web_only_links ?? [];
+			const notes = links.map(link => `[[${cell(link.vault_path)}]]`);
+			const sites = new Set(links.map(({ site }) => site ? `\`${cell(site.replace(/`/g, '%60'))}\`` : 'web address'));
+			out.push(`| ${control} | ${notes.join('; ')} | ${[...sites].join('; ')} |`);
+		} else {
+			out.push(`| ${control} | ${row.valid_count} |`);
+		}
 	}
 	if (rows.length > limit) {
 		out.push('');

@@ -10,7 +10,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Added: the evidence report shows which controls rely only on web links (2026-12-13)
 
-- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now counts and lists fully or partially covered controls whose only qualifying evidence is on the web, with the addresses they rely on. Coverage totals and percentages are unchanged. Crosswalker cannot check whether a web page still exists or has changed. To let it check that a document is present, save a copy in the vault and link to that copy.
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now shows when a control relies only on web evidence, whether coverage is full or partial. For example: “1 control with coverage relies only on web links. Crosswalker cannot check whether a web page still exists or has changed.” **Controls covered only by web links** links to the evidence notes and shows only site names, not full addresses. Coverage totals and percentages are unchanged.
 
 ### Fixed: a refresh no longer gives a control another control's assessment (2026-12-12)
 

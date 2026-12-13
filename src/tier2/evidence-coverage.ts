@@ -110,8 +110,8 @@ export interface EvidenceCoverageRow {
 	/** Of those, the ones asserting `coverage: partial`. */
 	partial_count: number;
 	coverage_state: CoverageState;
-	/** Distinct addresses, only when every counting link (full or partial) is a web link. */
-	web_only_addresses?: string[];
+	/** Only when every counting link (full or partial) is a web link. Never carry the full URL into a report. */
+	web_only_links?: { vault_path: string; site: string | null }[];
 }
 
 /** Aggregate posture for one ontology. Every field is a count of concepts. */
@@ -206,8 +206,8 @@ export interface SetAsideEvidenceLink {
  */
 export interface EvidenceDocumentCheck {
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
-	/** Final web addresses keyed by link note, like the set-aside decisions. */
-	readonly webAddresses: ReadonlyMap<string, string>;
+	/** Web link note to hostname. A null site means the address could not be parsed, not that the link was excluded. */
+	readonly webSites: ReadonlyMap<string, string | null>;
 	/**
 	 * Links whose document was looked up in the vault (web addresses and empty
 	 * values are not). When every one of them came back `evidence-unchecked`,
@@ -355,7 +355,7 @@ export async function evidenceCoverageByConcept(
 				COUNT(j.vault_path) AS valid_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'full' THEN 1 ELSE 0 END), 0) AS full_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'partial' THEN 1 ELSE 0 END), 0) AS partial_count,
-				${documents?.webAddresses.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths
+				${documents?.webSites.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths
 			FROM concepts c
 			LEFT JOIN junction_notes_with_freshness j
 				ON j.subject_curie = c.curie
@@ -381,11 +381,12 @@ export async function evidenceCoverageByConcept(
 		};
 		// Use the exact links counted here: one can expire during the document
 		// check. A partial vault link rules out web-only coverage even alongside
-		// a full web link. Deduplicate addresses only after comparing link counts.
+		// a full web link. The site can be unknown even when a web link counts.
 		if (row.valid_count > 0 && r[6] && documents) {
 			const paths = JSON.parse(r[6]) as string[];
-			const addresses = paths.flatMap(path => documents.webAddresses.get(path) ?? []);
-			if (addresses.length === row.valid_count) row.web_only_addresses = [...new Set(addresses)];
+			if (paths.every(path => documents.webSites.has(path))) {
+				row.web_only_links = paths.map(path => ({ vault_path: path, site: documents.webSites.get(path) ?? null }));
+			}
 		}
 		return row;
 	});
@@ -614,7 +615,7 @@ export async function checkEvidenceDocuments(
 	});
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
-	const webAddresses = new Map<string, string>();
+	const webSites = new Map<string, string | null>();
 	let lookedUp = 0;
 	for (const r of rows) {
 		const vaultPath = String(r[0]);
@@ -641,23 +642,32 @@ export async function checkEvidenceDocuments(
 		}
 		if (verdict.entry) {
 			setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
-		} else if (verdict.webAddress) {
-			webAddresses.set(vaultPath, verdict.webAddress);
+		} else if (verdict.webSite !== undefined) {
+			webSites.set(vaultPath, verdict.webSite);
 		}
 	}
-	return { setAside, lookedUp, webAddresses };
+	return { setAside, lookedUp, webSites };
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */
 interface EvidenceVerdict {
 	lookedUp: boolean;
 	entry: Omit<SetAsideEvidenceLink, 'vault_path'> | null;
-	webAddress?: string;
+	webSite?: string | null;
 }
 
-/** External locations still count without a lookup. Only HTTP(S) names a web page in the report. */
+/** External locations such as obsidian://, file:// and mailto: still count without a lookup, but are not web links. */
 function webAddressEvidence(location: string): EvidenceVerdict {
-	return { lookedUp: false, entry: null, webAddress: /^https?:\/\//i.test(location) ? location : undefined };
+	const verdict: EvidenceVerdict = { lookedUp: false, entry: null };
+	if (!/^https?:\/\//i.test(location)) return verdict;
+	// Reports may be shared separately from the vault. Keep login details,
+	// private paths and tokens in the link note, even if parsing fails.
+	try {
+		verdict.webSite = new URL(location).hostname || null;
+	} catch {
+		verdict.webSite = null;
+	}
+	return verdict;
 }
 
 async function judgeEvidenceObject(
