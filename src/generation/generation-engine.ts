@@ -102,6 +102,7 @@ import {
 	type OwnedHubsByFolder,
 } from './enrich';
 import { wrapManagedBody, scanRegions, findSpan, replaceRegion } from './managed-body';
+import { recordReviewReset } from '../mappings/mapping-review-refresh';
 // AM-75. `splitNoteText` is THE one reader that knows where a note's frontmatter
 // ends. The held-host writer works on raw bytes and must agree with it exactly,
 // so it asks that reader rather than carrying a second copy of the fence rule.
@@ -1158,6 +1159,7 @@ export async function generateNotes(
 					// continues. `generateFromRecipe` calls the same function; a fix that
 					// lands on one path only is how a "removed" behaviour comes back.
 					let bodyToWrite: string;
+					let reviewReset: string | undefined;
 					if (existingFile instanceof TFile) {
 						const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
 						const managedKeys = computeManagedKeys(noteData.frontmatter, userPreserve, declaredManagedKeys);
@@ -1180,12 +1182,14 @@ export async function generateNotes(
 							managedKeys,
 							freshManagedBody: noteData.body,
 							kind: takingOverImplied ? 'implied-to-row' : 'note',
+							runStartedAt: startTime,
 						});
 						if (!outcome.ok) {
 							recordConflict(result, debug, writePath, noteData.curie, outcome.code, outcome.detail);
 							return;
 						}
 						noteData.frontmatter = outcome.frontmatter;
+						reviewReset = outcome.reviewReset;
 						bodyToWrite = outcome.body;
 					} else {
 						bodyToWrite = wrapManagedBody(noteData.body);
@@ -1203,6 +1207,7 @@ export async function generateNotes(
 					// Create or update file
 					if (existingFile instanceof TFile) {
 						const changed = await writeMergedNote(app, existingFile, noteData.frontmatter, bodyToWrite, options.executionRecorder);
+						if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 						(changed ? result.updated : result.upToDate).push(writePath);
 						debug?.info(
 							'generation',
@@ -4081,6 +4086,7 @@ export async function generateFromRecipe(
 			// properties cannot be understood is a per-note conflict: file untouched,
 			// run continues.
 			let body: string;
+			let reviewReset: string | undefined;
 			if (existingFile instanceof TFile) {
 				const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
 				const managedKeys = computeManagedKeys(frontmatter, userPreserve, declaredManagedKeys);
@@ -4105,6 +4111,7 @@ export async function generateFromRecipe(
 					managedKeys,
 					freshManagedBody: managedBody,
 					kind: takingOverImplied ? 'implied-to-row' : 'note',
+					runStartedAt: startTime,
 				});
 				if (!outcome.ok) {
 					recordConflict(result, debug, writePath, curie, outcome.code, outcome.detail);
@@ -4113,6 +4120,7 @@ export async function generateFromRecipe(
 				Object.keys(frontmatter).forEach((k) => delete frontmatter[k]);
 				Object.assign(frontmatter, outcome.frontmatter);
 				body = outcome.body;
+				reviewReset = outcome.reviewReset;
 			} else {
 				body = wrapManagedBody(managedBody);
 			}
@@ -4122,6 +4130,7 @@ export async function generateFromRecipe(
 			const content = buildNoteContent(frontmatter, body);
 			if (existingFile instanceof TFile) {
 				const changed = await writeMergedNote(app, existingFile, frontmatter, body, options.executionRecorder);
+				if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 				(changed ? result.updated : result.upToDate).push(writePath);
 			} else {
 				await app.vault.create(writePath, content);
