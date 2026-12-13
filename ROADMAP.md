@@ -13,10 +13,10 @@ The foundations through [v0.1.5](https://crosswalker.io/reference/roadmap/milest
 | Active milestone | What remains before closure |
 |---|---|
 | [v0.1.6](https://crosswalker.io/reference/roadmap/milestones/v0-1-6-bases-query-layer/) Queries | Decide whether imports must insert [Bases views](https://crosswalker.io/features/saved-queries/) automatically. Verify rendered answers and complete the manual checks. |
-| [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) Portability | Check the typed table in desktop Excel and time a large vault in Obsidian. Decide where exports go and confirm replay and interchange limits. |
+| [v0.1.7](https://crosswalker.io/reference/roadmap/milestones/v0-1-7-exporters/) Portability | Check the typed table in desktop Excel. Assess large-vault responsiveness and resolve gaps in table pivots and OSCAL command-line output. Decide where exports go and confirm replay and interchange limits. |
 | [v0.1-RC](https://crosswalker.io/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) Release | Prove the whole path from source to verified package, close interface and public wording gaps, check the candidate build and mobile install, then choose the tag. Store submission is optional and on hold. |
 
-**Next:** finish those checks before declaring v0.1 complete. The [size target](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) was met on the 2026-12-11 production build. It has not been re-measured since, and no check enforces it. Preserve user data and reject false completion before pursuing [ingestion optimizations](https://crosswalker.io/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
+**Next:** finish those checks before declaring v0.1 complete. The [size target](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) was met again on 2026-12-13. The Quality gate now checks the compressed release files after the production build. Preserve user data and reject false completion before pursuing [ingestion optimizations](https://crosswalker.io/agent-context/zz-log/2026-09-05-ingestion-safety-and-staged-performance/).
 
 ## Deterministic avenues: command line and live demo
 
