@@ -125,7 +125,7 @@ The **Advanced** group is expanded when you open its section page (source: `src/
 | Preview row limit | 100 | Stores a preview-size preference from 10 to 500 in increments of 10, but the current wizard does not read this setting. |
 | Fast query index | On | Maintains a rebuildable background search index for fast queries and reports whether it is stored on this device or rebuilt in memory at startup. |
 | Evidence link folder | `Evidence/Junctions` | Sets the destination for links created by the evidence-link command. |
-| Coverage report folder | `Reports` | Sets the destination for generated evidence coverage reports, which are rebuilt on each run. |
+| Coverage report folder | `Reports` | Sets the destination for evidence coverage reports. Crosswalker keeps the previous report if [every attempted evidence file check is inconclusive](/concepts/evidence-coverage-and-review/#check-the-evidence-document). |
 | Query index file | `.crosswalker.sqlite` | Sets the background index file location relative to the vault root. |
 
 **Notes or table:** table storage keeps a mapping set in a single spreadsheet-style file rather than individual notes, so it is not visible to Bases, graph view, or backlinks. Turning off **Open mapping tables in Crosswalker** does not remove the **Review a mapping table** command or the Installed stacks route; reload Obsidian for file-explorer behavior to change.

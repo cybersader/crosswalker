@@ -279,7 +279,7 @@ From the [save-and-exact-replay register](/crosswalker/agent-context/zz-log/2026
 
 **What this is.** "Exact replay" needs a definition you can test. Byte-identical files are not achievable today: every note records a produced-at timestamp and producer version, and `user_preserve` regions hold edits the user owns and Crosswalker must not overwrite. Option (a) promises equivalence of the **managed projection** — everything Crosswalker owns matches, excluding run-scoped provenance and user-owned regions. Option (b) promises byte-identity, but only into an empty destination.
 
-**In practice.** An acceptance definition plus a test suite over `src/generation/provenance.ts` and `src/generation/frontmatter-merge.ts`; [conventions](/crosswalker/concepts/conventions/) and [consistency models](/crosswalker/concepts/consistency-models/) state the promise publicly. Definition is small; the test suite is medium. Low reversibility — narrowing a published promise later is a breaking claim.
+**In practice.** An acceptance definition plus a test suite over `src/generation/provenance.ts` and `src/generation/frontmatter-merge.ts`; [conventions](/concepts/system-architecture/#what-identifies-a-record) and [consistency models](/crosswalker/concepts/consistency-models/) state the promise publicly. Definition is small; the test suite is medium. Low reversibility — narrowing a published promise later is a breaking claim.
 
 **Pros of (a).** It is true in a real vault where users have edited notes, and it is what an auditor actually needs: the managed facts match.
 
