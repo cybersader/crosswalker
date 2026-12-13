@@ -1,43 +1,64 @@
 ---
 title: Key decisions
-description: Technical decisions made during development and their rationale.
+description: Settled choices by topic, with a guide to current behavior and the decision record behind each choice.
 tags: [architecture]
 ---
 
-## Resolved decisions
+Use the first link in each entry for current behavior and the remaining links for the decision behind it. A decision sets direction; the [milestone hub](/reference/roadmap/milestones/) tracks delivery. See [open questions](/agent-context/open-questions/) for choices still outstanding.
 
-### Plugin name: Crosswalker
-**Decision**: Name the plugin "Crosswalker" (not Frameworker, OntologyMapper, etc.)
-**Rationale**: "Crosswalk" is the established GRC term for mapping between frameworks. Memorable, searchable, domain-specific.
+**Status last verified:** 2026-12-13, verified against `spec/README.md`, `src/`, `cli/crosswalker.ts`, `tools/parity/capabilities.ts`, the milestone hub and the linked decision records.
 
-### TypeScript plugin over Python-only
-**Decision**: Build an Obsidian plugin in TypeScript, keep Python tool as a standalone
-**Rationale**: Plugin provides native UI, settings, and Obsidian API access. Python tool remains useful for CLI/batch workflows.
+## The contract and the two hosts
 
-### No Dataview dependency
-**Decision**: Plugin outputs standard frontmatter, doesn't require Dataview
-**Rationale**: Works with Obsidian Bases (built-in), Dataview, or plain browsing. No forced dependency on community plugins.
+- The [schema contract](/agent-context/v0-1-schema-spec/) governs valid records regardless of which tool writes them. The managed vault files, not the index, are authoritative. [Artifact roles decision](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/)
+- [Obsidian and `cw`](/concepts/system-architecture/#two-hosts-one-import-engine) share the TypeScript import engine. [Engine choice](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) and [command line decision](/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/)
+- [Outside producers](/concepts/producing-vaults-outside-obsidian/) can write conforming files without wizard state. Discover installed frameworks by recorded identity, not path. [Outside-the-plugin decision](/agent-context/zz-log/2026-10-29-outside-the-plugin-invariant/)
 
-### Config-driven, not hardcoded frameworks
-**Decision**: General import wizard instead of per-framework importers
-**Rationale**: Any structured data source works. Users define column mappings, not the plugin. More flexible, less maintenance.
+## Recipes, library and replay
 
-### PapaParse for CSV parsing
-**Decision**: Use PapaParse with streaming over manual parsing
-**Rationale**: Battle-tested library, handles edge cases (quoted fields, encoding), streaming prevents memory issues with large files.
+- Edit the [portable recipe](/concepts/terminology/#import-recipe) by preserving the original document and applying supported changes, not by reconstructing it from a smaller editor model. [Fidelity decision](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/)
+- Keep [library recipes and older saved configurations](/features/config-system/) separate. Saving a variation records its origin. [Library decision](/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/)
+- [Run again](/features/config-system/#run-again) keeps the local source and set choice separate from the portable recipe. With the same source and recipe, replay compares managed content, not whole-file bytes. [Replay guarantee](/agent-context/zz-log/2026-09-06-save-and-exact-replay-gate-1-ratification/) and [run binding](/agent-context/zz-log/2026-10-02-recipe-run-again-synthesis/)
 
-### Fingerprint-based config matching
-**Decision**: Generate data fingerprints to suggest saved configs
-**Rationale**: Reduces repetitive column mapping when re-importing similar files. Threshold-based to avoid false positives.
+## Import sets, identity and refresh
 
-### `_crosswalker` metadata in generated notes
-**Decision**: Include import metadata in every generated note
-**Rationale**: Enables re-import, tracking, and debugging. Prefixed to avoid collision with user properties.
+- The [import set](/concepts/import-ownership-and-refresh/) owns its records. Refresh is explicit and matches identities even after a move. [Ownership](/agent-context/zz-log/2026-08-21-import-set-ownership/) and [identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/)
+- [Shared prefixes](/concepts/import-ownership-and-refresh/#when-catalogs-share-identifiers) alone do not prove a collision. Compare exact identifiers and keep an existing set's identity rules fixed. [Collision decision](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/)
 
-### Output path configurable, default "Ontologies"
-**Decision**: Let users choose where generated folders go, default to `Ontologies/`
-**Rationale**: Some users want `Frameworks/`, some want nested paths. Sensible default with full override.
+## Mappings, storage and release records
 
-### Artifact roles and authority
-**Decision**: Authority follows ontological role, not storage location, format, lifecycle phase, or UI model. Use the minimal Schema Contract / Knowledge Set / Recipe model; keep Execution Record and Package Manifest separate; treat Tier 1 as the canonical managed representation rather than a root artifact.
-**Pointer**: [Concept model](/crosswalker/concepts/artifact-roles-and-authority/) · [2026-07-21 synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/)
+- Store a [mapping set](/concepts/mapping-sets-and-storage/) as individual notes or one table. Keep that choice on refresh. [Storage decision](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/)
+- A [release record](/concepts/terminology/#release-record) identifies the mapping release independently of the import that owns it. Do not refresh a set with a different release identity. [Release decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) and [typed tables and recipe columns](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
+- Reuse a [crosswalk column's mapping set](/concepts/mapping-sets-and-storage/#other-ways-mappings-arrive) by recorded producer and column recipe, not folder name. [Producer decision](/agent-context/zz-log/2026-09-24-edge-set-producer-and-detail-refresh/)
+
+## Evidence and coverage
+
+- Use a [junction note](/concepts/relationship-semantics/) for the claim that evidence supports a control. A crosswalk does not transfer that approval. [Evidence model](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [coverage rules](/agent-context/zz-log/2026-08-21-evidence-closeout/)
+- [Review changed requirements](/concepts/evidence-coverage-and-review/#when-a-framework-changes) rather than carrying approval to a successor automatically. [Release change decision](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
+
+## Evidence beyond the vault
+
+- [Approval is not confirmation](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed). Keep qualifying web evidence in the total and distinguish controls relying on it alone. [Reporting decision and remaining questions](/agent-context/zz-log/2026-12-13-evidence-beyond-vault-files-synthesis/)
+
+## Query layer
+
+- Use [Obsidian Bases for output](/concepts/system-architecture/#how-queries-reach-the-reader). Keep the saved query's definition beside its generated view. [Bases decision](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) and [query location](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/)
+- Build the [SQLite index](/concepts/system-architecture/#how-the-index-rebuilds) from vault records. Use a worker for persistent storage where available, with a visible fallback. [Index decision](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/)
+
+## Audit records and packages
+
+- [Run receipts and package inventories](/features/run-history-and-packages/) answer different questions. Record vault-bound runs by default; Git and package signing are optional. [Audit decision](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/)
+
+## Schema change rules
+
+- [Version the contracts](/development/schema-evolution/), distinguish additive changes from breaks, document migration and require consent for destructive changes. [Compatibility policy](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/)
+
+## UI and command line parity
+
+- Give each user action a [UI and `cw` route](/reference/ui-cli-parity/) or track the missing route explicitly. [Parity decision](/agent-context/zz-log/2026-10-30-ui-cli-parity-rule/)
+
+## Related
+
+- [Decision log by date](/agent-context/zz-log/)
+- [Tradeoffs](/agent-context/tradeoffs/)
+- [Terminology](/concepts/terminology/)

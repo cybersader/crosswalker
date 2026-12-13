@@ -1,30 +1,22 @@
 ---
 title: Config schema design (historical proposal)
-description: Original FrameworkConfig and LinkConfig proposals from April 2026. Superseded by the unified v0.1 schema spec (which renames FrameworkConfig → ImportRecipe).
+description: The April 2026 FrameworkConfig and LinkConfig proposals, superseded by the portable import recipe contract.
 sidebar:
   order: 46
 tags: [import-config, frameworks-mapping, architecture, historical]
 ---
 
-:::caution[Superseded by the v0.1 schema spec]
-This page is the **original proposal** for `FrameworkConfig` from April 2026. It is preserved as historical design rationale.
-
-The **canonical, current spec** is the [v0.1 schema spec](/crosswalker/agent-context/v0-1-schema-spec/), which:
-- Renames `FrameworkConfig` → **`ImportRecipe`** for general-ontology positioning ([naming history](/crosswalker/agent-context/v0-1-schema-spec-history/#naming-history-frameworkconfig--importrecipe))
-- Renames `framework_id`/`framework_version` → `ontology_id`/`ontology_version` in `_crosswalker` metadata
-- Renames `LinkConfig` → `CrosswalkConfig` (a sub-element of `ImportRecipe`)
-- Consolidates `_crosswalker` metadata, junction notes, and Tier 2 sidecar SQL into the same unified spec
-
-Build against the v0.1 schema spec. This page documents the design path that led there.
+:::caution[Historical design record, not current behavior]
+The April 2026 `FrameworkConfig` and `LinkConfig` proposals below are not supported file formats. Use the [schema reference](/agent-context/v0-1-schema-spec/) and [recipe library](/features/config-system/) instead. The [portable recipe decision](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) separates the [import recipe](/concepts/terminology/#import-recipe), the instructions for an import, from the settings a particular editor can display. See the [naming history](/agent-context/v0-1-schema-spec-history/#naming-history-frameworkconfig--importrecipe).
 :::
 
-## Current state
+## Starting point in April 2026
 
-The plugin's `CrosswalkerConfig` (in `src/types/config.ts`) handles column mapping for a single import session. But it doesn't support framework-specific transforms, crosswalk link definitions, or community config sharing. This page proposes the extended config schema.
+The proposal aimed to extend the column settings for a single import with framework-specific transforms, crosswalk definitions and sharing.
 
 ## Proposed FrameworkConfig
 
-Defines how to import a specific framework — which sheets to load, how to map columns, and what transforms to apply.
+This draft specified which sheets to load, how to map columns and what transforms to apply.
 
 ```typescript
 interface FrameworkConfig {
@@ -86,7 +78,7 @@ interface TransformConfig {
 
 ## Proposed LinkConfig
 
-Defines how to create crosswalk links between two imported frameworks.
+This draft described how to create links between two imported frameworks.
 
 ```typescript
 interface LinkConfig {
@@ -129,7 +121,7 @@ interface LinkConfig {
 
 ## Composition
 
-A full `CrosswalkerConfig` wraps a `FrameworkConfig` plus optional `LinkConfig[]`:
+The proposed `CrosswalkerConfig` wrapped a `FrameworkConfig` plus optional `LinkConfig[]`:
 
 ```typescript
 interface CrosswalkerConfig {
@@ -149,32 +141,29 @@ interface CrosswalkerConfig {
 
 ## Community sharing model
 
-Configs can be exported as JSON for sharing:
+The proposal described sharing JSON like this:
 
 1. **Export**: User configures an import, saves config, exports as `.crosswalker.json`
 2. **Share**: Upload to GitHub, share in community forums, include in template vaults
 3. **Import**: Another user imports the config file, adjusting paths as needed
 4. **Version pinning**: Config includes `compatibility` field for minimum plugin version
 
-**Future**: A community config registry (like npm for framework configs) where users can `crosswalker install nist-800-53-r5` to get a pre-built import configuration.
+**Unadopted idea**: A community registry where users could `crosswalker install nist-800-53-r5` to get a pre-built import configuration.
 
 ## Relation to saved configs
 
-The current [config system](/crosswalker/features/config-system/) uses fingerprinting to auto-match saved configs to new imports. FrameworkConfig extends this with:
+The proposal would have extended saved configuration matching with:
 
 - **Source file pattern matching**: Detect which framework a file contains by its name or column patterns
 - **Sheet-level configuration**: Auto-select the right sheets for multi-sheet frameworks
 - **Transform presets**: Apply framework-specific transforms without manual configuration
 
-The [config selection algorithm](/features/config-system/#config-matching) would score FrameworkConfig matches higher than generic column-mapping matches, enabling "one-click re-import" for known frameworks.
+The proposal would have ranked framework-specific matches above generic column matches. It did not distinguish choosing an import layout from choosing the notes to refresh.
 
 ---
 
-## Resources
+## Related
 
-### Related pages
-- [Config system](/crosswalker/features/config-system/) — current save/load/match
-- [Config selection](/features/config-system/#config-matching) — fingerprinting and scoring
-- [Framework crosswalks](/crosswalker/agent-context/framework-crosswalks/) — crosswalk mapping details
-- [Helper functions](/crosswalker/agent-context/helper-functions/) — transform implementations
-- [Framework data sources](/crosswalker/reference/framework-data-sources/) — per-framework specifications
+- [Saved configurations and recipe matching](/features/config-system/)
+- [Framework crosswalks](/agent-context/framework-crosswalks/)
+- [Historical Python helpers](/agent-context/helper-functions/)

@@ -1,114 +1,41 @@
 ---
 title: Prior art
-description: Existing tools, research, and the history of the Crosswalker project.
+description: From the Frameworker idea and retired Python importer to the shared import engine, with related work on structured relationships.
 tags: [architecture, import, obsidian-plugins]
 ---
+
+Crosswalker grew out of a practical question: how can a team keep a [framework](/concepts/terminology/#framework-terms) beside its own policies and assessments, and explain which records belong together? This is project history, not a current comparison of competing products.
+
+**Status last verified:** 2026-12-13, verified against the retired importer in Git history before `bfd41cc0`, `src/import/import-wizard.ts`, `cli/crosswalker.ts` and the decision records below.
 
 ## Project history
 
 ### Origins: Obsidian Frameworker
-The project began as "Frameworker" — a concept for mapping plaintext markdown files to taxonomical frameworks with CSV import, YAML frontmatter, and 2-way sync. The core insight: GRC involves massive knowledge work, and keeping structured frameworks side-by-side with the knowledge we create could change how compliance teams operate.
 
-### Python tool (1500+ lines)
-The `frameworks_to_obsidian.py` script was the first implementation (removed from the repository on 2026-11-16; `cw import` with recipes replaced it, and git history keeps it). It took tabular framework data (CSV/XLSX) and translates it into hierarchical Obsidian vault structures with:
-- Folder taxonomy generation from hierarchy columns
-- Markdown notes with YAML frontmatter
-- WikiLinks between framework nodes (crosswalks)
-- Custom transforms per framework (tag aggregation, regex normalization, hierarchical forward-fill)
+The early Frameworker idea combined CSV import, Markdown files and YAML properties. The goal was to keep a structured catalog alongside the notes people wrote about it. Two-way synchronization was an idea, not a guarantee.
 
-**Supported frameworks**: MITRE ATT&CK + D3FEND + ENGAGE, NIST 800-53, CSF v2, CIS v8, CRI Profile
+### Python tool
 
-**Architecture**: Load → Clean → Transform → Deduplicate → Configure → Generate → Link
+The first importer, `frameworks_to_obsidian.py`, read tabular data, cleaned it, built folder hierarchies and wrote Markdown with properties and links. It handled differences between sources in code. Examples included collecting CRI tags, filling gaps within D3FEND hierarchy groups and normalizing identifiers for comparison.
 
-### Obsidian plugin
-The plugin extends the Python tool into a general-purpose [import wizard](/crosswalker/features/import-wizard/) with a UI, config system, and broader format support. It makes the import process accessible to non-developers.
+The [historical helper sketches](/agent-context/helper-functions/) show the matching, path and grouped fill strategies. They are not an API. The project removed the script on 2026-11-16 (`bfd41cc0`).
 
-### Obsidian & Cyber Working Group
-An open-source community building resources for using Obsidian in cybersecurity:
-- Framework crosswalk engine
-- Starter vaults for SecOps, GRC, and personal branding
-- Knowledge organization meta-framework [**SEACOW**](https://github.com/cybersader/cyberbase) — lives in the `cybersader/cyberbase` public vault. See the [SEACOW + folder-tag-sync prior-art log](/crosswalker/agent-context/zz-log/2026-04-10-seacow-and-folder-tag-sync-prior-art/) for how it connects to Crosswalker's Foundation decisions.
-- [**obsidian-folder-tag-sync**](https://github.com/cybersader/obsidian-folder-tag-sync) — the project owner's other active plugin (lives in the same `plugin_development/` workspace as Crosswalker) that provides bidirectional folder↔tag sync for polyhierarchy. Direct reuse candidate for Crosswalker's generation engine — see the [prior-art log](/crosswalker/agent-context/zz-log/2026-04-10-seacow-and-folder-tag-sync-prior-art/) and the [roadmap research item](/crosswalker/reference/roadmap/).
+### Obsidian plugin and command line
+
+The [import wizard](/features/import-wizard/) makes layout and field choices visible. [Recipes](/features/config-system/) let people save or share those choices. The [command line](/reference/commands/) runs the same TypeScript import engine against a folder of files. See the [engine decision](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) and [decision to add `cw`](/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/).
 
 ## The edge metadata gap
 
-A key discovery during research: **no existing Obsidian plugin can attach data to relationships between notes**. Every plugin evaluated falls short:
+A line between a policy and a control does not tell a reviewer who approved the policy for that control or when the judgment expires. **Edge metadata** means information about a relationship rather than about either endpoint. The project explored [inline annotations](/agent-context/link-metadata-system/) before [choosing a separate evidence note](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/). See [relationship semantics](/concepts/relationship-semantics/) for the distinction between evidence and a comparison across frameworks.
 
-| Plugin | What it does | Why it's not enough |
-|--------|-------------|-------------------|
-| **Breadcrumbs V4** | Edge fields and field groups | Individual key:value pairs per edge only — no structured JSON metadata |
-| **Juggl** | Graph visualization with typed links | No powerful query/reasoning over the graph; needs export/import |
-| **Excalibrain** | Visual graph like Juggl/Breadcrumbs | Display-only, no metadata encoding |
-| **Graph Link Types** | Turns Dataview inline tags into graph edges | Display-only, no additional metadata |
-| **Semantic Canvas** | Another graph view with link types | Display-only |
-| **Supercharged Links** | CSS styling based on target note YAML | Visual only, no edge data |
+## Related work
 
-This gap is what motivated the [link metadata system](/crosswalker/agent-context/link-metadata-system/) — using Dataview inline fields with dot notation and JSON to encode structured metadata on links.
+- [SEACOW and folder and tag sync](/agent-context/knowledge-organization/) explored how one file can serve several classifications.
+- The [DFD-Excalidraw System](https://github.com/cybersader/DFD-Excalidraw-System) provided a comparison for modeling both things and connections as Markdown records. See [consistency models](/concepts/consistency-models/) for the theory and [what Crosswalker checks](/agent-context/constraint-enforcement/) for the implementation.
+- [Related tooling](/concepts/related-tooling/) and [framework standards](/concepts/framework-standards/) provide context for comparing workflows, rather than assuming a particular product cannot perform one.
 
-## Existing tools in this space
+## Related
 
-### GRC platforms
-- **ServiceNow GRC**, **Archer**, **LogicGate** — Enterprise GRC with proprietary databases
-- **Drata**, **Vanta** — Automated compliance, SaaS-locked
-- **CISO Assistant** — Open-source, 80+ frameworks, auto-mapping between standards
-- Trade-off: Full-featured but expensive (commercial) or limited UI (open-source), locked-in
-
-### Framework mapping tools
-- **SCF with STRM** — Set Theory Relationship Mapping, mathematical approach to crosswalking
-- **Apptega** — Commercial crosswalking platform
-- **HITRUST MyCSF** — Compliance framework tool
-- **RegScale** — OSCAL-native compliance automation
-- See [framework standards](/crosswalker/concepts/framework-standards/) for full list
-
-### Knowledge/note tools
-- **Obsidian + [Dataview](/crosswalker/concepts/metadata-ecosystem/)** — Flexible but no structured import
-- **Notion databases** — Good structure but no graph navigation
-- **Roam Research** — Graph-first but no filesystem
-
-### Gap
-No tool bridges structured framework data and a personal/team knowledge base with typed, queryable links. That's the Crosswalker niche.
-
-## Related Obsidian plugins
-
-| Plugin | Overlap | Difference |
-|--------|---------|-----------|
-| Dataview | Queries generated data | Doesn't import structured data |
-| Folder Notes | Folder-as-note pattern | No import or generation |
-| Metadata Menu | Property management | No bulk import from external files |
-| Database Folder | Table views | No external data import wizard |
-| Obsidian Bases | Built-in table/card views | No external data import |
-
-## Python tool technical details
-
-### Helper functions
-- `match_value()` — flexible string/array/regex matcher for crosswalking
-- `build_full_path_components()` / `split_folders()` — path construction
-- `sanitize_column_name()` — normalize column headers
-- `hierarchical_ffill()` — grouped forward-fill for merged cells in Excel
-
-### Core engine
-- **Taxonomy builder** — DataFrame + config → folders + markdown files
-- **Linker** — two frameworks + matching rules → inject WikiLinks
-
-### Per-framework transforms
-- **CRI**: Tag aggregation from subject areas
-- **NIST 800-53**: Regex ID normalization for assessment procedures
-- **D3FEND**: Hierarchical forward-fill for ontology structure
-- **CIS v8**: Preamble extraction from control descriptions
-
-See [helper functions](/crosswalker/agent-context/helper-functions/) for algorithm specifications and [framework data sources](/crosswalker/reference/framework-data-sources/) for per-framework sheet and column details.
-
-## Cross-project learnings: DFD-Excalidraw System
-
-The [DFD-Excalidraw System](https://github.com/cybersader/DFD-Excalidraw-System) is a separate project that transforms Excalidraw diagrams into a queryable markdown-based graph database — solving identical problems to Crosswalker:
-
-| Shared Problem | DFD Solution | Crosswalker Application |
-|---------------|-------------|------------------------|
-| [File-based graph database](/crosswalker/concepts/file-based-graph-database/) | Markdown files as nodes (Assets) and edges (Transfers) | Framework notes as nodes, WikiLinks as edges |
-| No referential integrity | Defensive scripts that self-heal on each run | Import wizard validates before generating |
-| Schema versioning | `dfd-asset-v1`, `dfd-transfer-v1` identifiers | `_crosswalker.schema_version` field |
-| Orphan detection | Forward scan + Bases audit views | Backlink-count detection via Bases |
-| Data model resilience | [4-tier metadata system](/crosswalker/agent-context/constraint-enforcement/#metadata-tiers) | `_crosswalker` metadata tiers |
-| [Eventual consistency](/crosswalker/concepts/consistency-models/) | Manual sync via script runs | Manual sync via re-import |
-
-Key insight from DFD: **design for lazy detection, not eager prevention**. File-based systems can never be ACID-compliant, so the focus should be on surfacing inconsistencies (via Bases views) and providing repair tools (re-import, link cleanup), not trying to prevent all invalid states.
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
+- [The problem](/concepts/problem/)
+- [Vision](/agent-context/vision/)

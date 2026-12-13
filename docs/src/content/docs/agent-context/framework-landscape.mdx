@@ -1,110 +1,27 @@
 ---
 title: Framework landscape
-description: Overview of common compliance frameworks and their data structures.
+description: How to distinguish control hierarchies, many-to-many classifications and publisher mappings before importing a framework.
 tags: [frameworks, frameworks-nist, frameworks-mitre, grc]
 ---
 
-## Major frameworks
+Start with the unit you want to assess or navigate. A [framework](/concepts/terminology/#framework-terms) may organize controls by family, classify techniques under several tactics or connect an entry to another catalog. Those are different relationships, even if they arrive in adjacent columns.
 
-### NIST SP 800-53 Rev. 5
-- **Authored by**: [NIST](/crosswalker/reference/registry/nist/)
-- **Structure**: Family > Control > Enhancement
-- **Example**: AC (Access Control) > AC-2 (Account Management) > AC-2(1)
-- **Size**: ~1000+ controls with enhancements
-- **Format**: Available as CSV, XLSX, [OSCAL](/crosswalker/reference/registry/oscal/) XML/JSON
-- **Links**: Related controls, assessment procedures
+**Status last verified:** 2026-12-13, verified against `recipes/import/`, `src/import/recipe-registry.ts` and the [framework data source inventory](/reference/framework-data-sources/). Use the inventory for supported releases, files, worksheets and access terms.
 
-### NIST Cybersecurity Framework (CSF) 2.0
-- **Authored by**: [NIST](/crosswalker/reference/registry/nist/)
-- **Structure**: Function > Category > Subcategory
-- **Example**: Protect (PR) > Identity Management (PR.AA) > PR.AA-01
-- **Size**: ~100 subcategories
-- **Crosswalks**: Maps to 800-53, [CIS](/crosswalker/reference/registry/cis/), [ISO](/crosswalker/reference/registry/iso/) 27001
+## How to read the structure
 
-### CIS Controls v8
-- **Authored by**: [CIS](/crosswalker/reference/registry/cis/) (Center for Internet Security)
-- **Structure**: Control > Safeguard > Implementation Group
-- **Example**: Control 1 > 1.1 (Establish asset inventory) > IG1
-- **Size**: 18 controls, 153 safeguards
-- **Crosswalks**: Maps to [NIST](/crosswalker/reference/registry/nist/) CSF, 800-53
+| Framework | What to look for | Import implication |
+| --- | --- | --- |
+| [NIST](/reference/registry/nist/) SP 800-53 | A family, a control such as `AC-2` and an enhancement such as `AC-2(1)` | Decide whether the assessment needs individual enhancements. A family name alone cannot identify a control. |
+| NIST CSF | Functions group categories, which group subcategories such as `PR.AA-01`. | Keep the subcategory identifier when connecting the outcome to controls elsewhere. |
+| [CRI Profile](/reference/registry/cri/) | Diagnostic statements sit below subcategories. A separate column relates entries to CSF. | Keep the Profile hierarchy distinct from the [crosswalk](/agent-context/framework-crosswalks/). |
+| [CIS Controls](/reference/registry/cis/) | A control groups safeguards. Implementation groups classify applicability. | Treat group membership as a way to filter safeguards, not as another child below a safeguard. |
+| [MITRE](/reference/registry/mitre/) ATT&CK and Fight Fraud Framework | A technique can have sub-techniques and belong to multiple tactics. | A parent link can describe the technique hierarchy while tags group entries by tactic. Keep each catalog's identity separate. |
 
-### MITRE ATT&CK
-- **Authored by**: [MITRE](/crosswalker/reference/registry/mitre/)
-- **Structure**: Tactic > Technique > Sub-technique
-- **Example**: Execution (TA0002) > T1059 (Command Scripting) > T1059.001 (PowerShell)
-- **Size**: ~200 techniques with sub-techniques
-- **Related**: D3FEND (defensive), ENGAGE (deception), F3 (fraud; reuses ATT&CK ids). Maintained crosswalks to NIST 800-53 via [CTID](/crosswalker/reference/registry/ctid/).
+Examples come from the NIST, CRI, CIS and MITRE recipes in `recipes/import/`. A [recipe](/concepts/terminology/#import-recipe) determines what becomes a note, a property or a link. The hierarchy in the source does not dictate a single folder layout.
 
-### MITRE Fight Fraud Framework (F3)
-- **Authored by**: [MITRE](/crosswalker/reference/registry/mitre/), through [CTID](/crosswalker/reference/registry/ctid/)
-- **Structure**: Tactic > Technique > Sub-technique, the same shape as ATT&CK; one technique can sit under several tactics
-- **Audience**: fraud and financial-crime teams in financial services
-- **Identifiers**: new techniques use `F` ids; some techniques and most tactics reuse ATT&CK ids unchanged
-- **Crosswalks**: none published. The overlap with ATT&CK is by shared ids only ([open question](/crosswalker/agent-context/zz-log/2026-10-27-mitre-f3-added/))
+## Related
 
-### CRI Profile v2.0
-- **Authored by**: [CRI](/crosswalker/reference/registry/cri/) (Cyber Risk Institute)
-- **Structure**: Function > Category > Subcategory > Diagnostic Statement
-- **Size**: Comprehensive financial sector framework
-- **Crosswalks**: [NIST](/crosswalker/reference/registry/nist/) CSF, [FFIEC](/crosswalker/reference/registry/ffiec/), CISA CPG
-
-## Data format patterns
-
-| Framework | ID Pattern | Hierarchy depth |
-|-----------|-----------|----------------|
-| NIST 800-53 | `AC-2`, `AC-2(1)` | 3 (family/control/enhancement) |
-| NIST CSF | `PR.AA-01` | 3 (function/category/subcategory) |
-| CIS v8 | `1.1`, `1.2` | 2-3 (control/safeguard/IG) |
-| MITRE ATT&CK | `T1059`, `T1059.001` | 2-3 (tactic/technique/sub) |
-| MITRE F3 | `F1002`, `F1002.001` (plus reused ATT&CK `T` ids) | 2-3 (tactic/technique/sub) |
-
-Understanding these patterns informs column type detection and auto-mapping.
-
-## Version history
-
-Frameworks change — see [framework versioning](/crosswalker/concepts/framework-versioning/) for deep coverage and [ontology evolution](/crosswalker/concepts/ontology-evolution/) for the general problem.
-
-| Framework | Current Version | Last Major Change | Migration Docs |
-|-----------|----------------|-------------------|---------------|
-| NIST CSF | 2.0 | Feb 2024 (added GOVERN function) | [Transition spreadsheet](https://www.nist.gov/document/csf-11-csf-20-core-transition-changes) |
-| NIST 800-53 | Rev 5 Update 1 | Sep 2020 (65 new controls, 2 new families) | [Comparison workbook](https://csrc.nist.gov/files/pubs/sp/800/53/r5/upd1/final/docs/sp800-53r4-to-r5-comparison-workbook.xlsx) |
-| MITRE ATT&CK | v16.x | Biannual (Apr/Oct), sub-techniques Jul 2020 | [Versions archive](https://attack.mitre.org/resources/versions/) |
-| CIS Controls | v8.1 | May 2021 (20→18 controls) | [Change log](https://www.cisecurity.org/insights/white-papers/cis-controls-v8-change-log) |
-| CRI Profile | v2.1 | Feb 2024 (added Extend function) | [v2.0 mapping](https://cyberriskinstitute.org/cri-issues-profile-version-2-0/) |
-| MITRE F3 | v1.2 data files | 2026 first release; changelog in the repository, no release tags | [F3 repository](https://github.com/center-for-threat-informed-defense/fight-fraud-framework) |
-| MITRE D3FEND | Ongoing | Continuous ontology updates | [D3FEND Resources](https://d3fend.mitre.org/resources/) |
-
-## Real-world adoption: CRI Profile
-
-From an FS-ISAC Spring Summit 2024 session on adopting CRI Profile v2.0:
-
-### Implementation challenges
-- **Scale**: The CRI Profile is a massive spreadsheet with hundreds of diagnostic statements across multiple mapping sheets
-- **Tooling gap**: Organizations like Sallie Mae adopted CRI using tools like Axio, but many still rely on large Excel files
-- **SaaS demand**: Strong demand for SaaS solutions that can handle CRI's complexity without manual spreadsheet management
-
-### Mapping complexity
-- [CRI](/crosswalker/reference/registry/cri/) maps to [NIST](/crosswalker/reference/registry/nist/) CSF, [FFIEC](/crosswalker/reference/registry/ffiec/) CAT, CISA CPG, and other financial-sector standards
-- Organizations need to maintain continuous compliance across all mapped frameworks simultaneously
-- Evidence collection must link back to specific diagnostic statements — exactly what Crosswalker's typed-link system is designed for
-
-### Maturity assessment
-- CRI provides a maturity model for assessing control implementation
-- GRC policy alignment requires mapping organizational policies to CRI framework categories
-- The assessment process is iterative — not a one-time mapping but ongoing evidence management
-
-## Additional frameworks
-
-### OWASP Top 10
-Application security risks — relevant for AppSec teams mapping to broader frameworks.
-
-### DETT&CT
-Detection and analytics framework building on MITRE ATT&CK.
-
-### Cyber Kill Chain
-Lockheed Martin's attack lifecycle model — commonly referenced alongside ATT&CK.
-
-### Diamond Model
-Threat intelligence framework for analyzing cyber intrusions — complements ATT&CK's technique focus.
-
-See [framework standards](/crosswalker/concepts/framework-standards/) for complete links and resources.
+- [Hierarchy choices](/concepts/hierarchy-primitives/)
+- [Relationship semantics](/concepts/relationship-semantics/)
+- [Changing framework releases](/concepts/change-and-migration/)

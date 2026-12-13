@@ -1,86 +1,25 @@
 ---
 title: Knowledge organization
-description: How to organize framework knowledge in Obsidian — structural primitives, meta-frameworks, and the hierarchy vs. graph tension.
+description: How earlier work on folder and tag hierarchies helps separate where a note lives from the ways people find it.
 tags: [obsidian, data-model]
 ---
 
-## The organization problem
+A technique has one file path but can belong to several tactics. This is [polyhierarchy](/concepts/hierarchy-primitives/): an entry can sit under more than one parent. The [hierarchy carrier](/concepts/terminology/#hierarchy-carrier) is the way the vault shows those relationships. The examples here explain the earlier work behind the question, not a required vault layout.
 
-Compliance frameworks are structured hierarchies, but the knowledge work around them (evidence, reviews, policies) is graph-shaped. Organizing this in a filesystem requires choosing between competing structural primitives.
-
-## Structural primitives in Obsidian
-
-### Folders
-- **Strict hierarchy** — each item has exactly one parent
-- Best for: consumable outputs, framework taxonomies, published structures
-- Limitation: single classification only
-
-### Tags
-- **Overlapping hierarchies** — items can belong to multiple categories
-- Best for: clustering, cross-cutting concerns (e.g., `#access-management` across multiple frameworks)
-- Nested tags enable sub-classification: `#framework/nist/ac`
-
-### Links
-- **Flexible relationships** — any note can link to any other
-- Best for: evidence mapping, cross-references, ad-hoc connections
-- Limitation: no metadata about the relationship (Crosswalker addresses this)
-
-### Metadata / Properties
-- **Structured information** — typed key-value pairs in YAML frontmatter
-- Best for: queryable attributes (status, reviewer, date, framework version)
-- Powers Dataview queries and Obsidian Bases views
-
-## How Crosswalker uses each
-
-| Primitive | Crosswalker Usage |
-|-----------|------------------|
-| **Folders** | Framework hierarchy (Family → Control → Enhancement) |
-| **Tags** | Cross-cutting categories from framework data |
-| **Links** | Cross-framework references and evidence mapping |
-| **Metadata** | Frontmatter properties from source columns + `_crosswalker` tracking |
+**Status last verified:** 2026-12-13, verified against the [prior-art record](/agent-context/zz-log/2026-04-10-seacow-and-folder-tag-sync-prior-art/) and `recipes/import/mitre-attack-technique-linked.json`.
 
 ## SEACOWr meta-framework
 
-**Prior art by the project owner** — SEACOW is a meta-framework for knowledge organization inside filesystem-primitive worlds, developed and lives in [`cybersader/cyberbase`](https://github.com/cybersader/cyberbase) ([search the repo](https://github.com/search?q=repo%3Acybersader%2Fcyberbase+seacow&type=code)). It's not abstract theory — it's working convention from years of real use. Crosswalker should treat it as Foundation-phase prior art, not as a decontextualized thinking tool.
+The project's author used [SEACOW in Cyberbase](https://github.com/cybersader/cyberbase) to ask how knowledge is organized around a system and the people who use it. The name groups **System**, **Entity** and **Activities**: capture, output, work and relations. For an assessment, ask what enters the vault, what a reviewer needs to produce, what work happens in between and which records must stay connected.
 
-A thinking tool for organizing knowledge platforms, applicable to how Crosswalker structures output:
+## Folder paths and tags
 
-- **S**ystem — the platform (Obsidian, with its specific capabilities)
-- **E**ntity — the user (GRC analyst, security engineer, auditor)
-- **A**ctivities:
-  - **C**apture — how knowledge enters (Crosswalker import wizard)
-  - **O**utput — how knowledge exits (reports, queries, exports)
-  - **W**ork — how knowledge is processed (evidence mapping, gap analysis)
-  - **(r)elation** — how concepts connect (typed links, crosswalks)
+The author's [folder and tag sync plugin](https://github.com/cybersader/obsidian-folder-tag-sync) explored keeping folder paths and tags in sync. The useful distinction is between a primary location and additional ways to find the same item.
 
-This framework helps answer "where should this go?" when structuring imported data.
+For example, the linked ATT&CK recipe derives a sub-technique's parent from its identifier and groups techniques by tactic with tags. A reader can find one technique through several tactics without maintaining a copy under each. This example describes the recipe, not a dependency on the other plugin.
 
-See the [04-10 SEACOW + folder-tag-sync prior-art log](/crosswalker/agent-context/zz-log/2026-04-10-seacow-and-folder-tag-sync-prior-art/) for how SEACOW's axes map onto Crosswalker's current Foundation decisions, and the [roadmap research item](/crosswalker/reference/roadmap/) tracking what Crosswalker should formally adopt from it.
+## Related
 
-## Polyhierarchy via tags — obsidian-folder-tag-sync
-
-**More prior art from the project owner** — the [`cybersader/obsidian-folder-tag-sync`](https://github.com/cybersader/obsidian-folder-tag-sync) plugin (active development, lives in the same `plugin_development/` workspace as Crosswalker) provides **bidirectional sync between folder paths and Obsidian tags with regex-based rules**. A note in `Frameworks/NIST-800-53/AC/AC-2.md` can automatically carry `#framework/nist/ac-2` and vice versa.
-
-**Why it matters for Crosswalker:** the filesystem is a rigid hierarchy, but compliance knowledge is inherently polyhierarchical — a control can belong to multiple NIST families, a technique to multiple MITRE tactics, and an evidence note to multiple framework controls across multiple frameworks. folder-tag-sync's pattern (primary folder location + synthesized parallel tag hierarchy) is a **proven working solution** to this problem. Crosswalker's generation engine could reuse the mechanism directly, or at minimum cite it as the reference implementation.
-
-See the [04-10 prior-art log](/crosswalker/agent-context/zz-log/2026-04-10-seacow-and-folder-tag-sync-prior-art/) for the full list of reuse opportunities and the roadmap research item tracking the reuse decision.
-
-## PARA + Taxonomies
-
-The classic PARA system (Projects, Areas, Resources, Archive) can be extended with a Taxonomies/Ontologies category for framework structures. In a Crosswalker context:
-
-| Category | Content |
-|----------|---------|
-| Projects | Active compliance assessments |
-| Areas | Ongoing security domains |
-| Resources | Reference materials, policies |
-| Archive | Completed assessments |
-| **Taxonomies** | Imported framework hierarchies (Crosswalker output) |
-
-## Design implications for Crosswalker
-
-1. **Output path should be configurable** — different users organize differently
-2. **Frameworks should be self-contained** — each import in its own folder subtree
-3. **Cross-references via links, not folders** — crosswalks don't need shared folder hierarchy
-4. **Metadata enables querying** — frontmatter properties make frameworks queryable without specific plugins
-5. **Tags for cross-cutting concerns** — framework categories that span multiple hierarchies
+- [Project history](/agent-context/prior-art/)
+- [Framework structures](/agent-context/framework-landscape/)
+- [How the wizard maps structure](/features/import-wizard/#map-the-shapes)

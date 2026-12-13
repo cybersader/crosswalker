@@ -1,45 +1,46 @@
 ---
 title: Open questions
-description: Unresolved design questions for future development.
+description: Outstanding product, engineering and research decisions, what is known and what would resolve each one.
 tags: [architecture, data-model-evolution, evidence-mapping]
 ---
 
-## Import behavior
+This register tracks decisions, not every unfinished task. For example, [refresh is explicit](/concepts/import-ownership-and-refresh/) and [evidence has its own record](/concepts/relationship-semantics/). Those are [settled choices](/agent-context/decisions/), even where older research briefs ask about alternatives.
 
-- **Re-import strategy**: When importing a file that was previously imported, should we overwrite, merge, or create new notes? What about user edits to generated notes?
-- **Column type inference**: How aggressive should auto-detection be? Current heuristics may misclassify columns.
-- **Multi-file import**: Should the wizard support importing multiple files in one session, with cross-linking between them?
+**Status last verified:** 2026-12-13, verified against `ROADMAP.md`, the [milestone hub](/reference/roadmap/milestones/), `manifest.json`, the implementation sources below and the linked research and decision records.
 
-## Link metadata
+## Release and usability
 
-- **Link syntax**: Should typed links use inline Dataview fields (`type:: [[Target]] {json}`) or a custom syntax? What's most compatible with future Obsidian features?
-- **Link direction**: When two frameworks crosswalk, should links be injected in source notes, target notes, or both?
-- **Link updates**: When a framework is re-imported, how do existing typed links get preserved?
+- **Should imports put Bases views in generated notes?** People can already [embed saved queries](/reference/commands/#explore-frameworks-and-saved-queries). Decide which views, if any, generation should add automatically and whether that blocks [v0.1.6 closure](/reference/roadmap/milestones/v0-1-6-bases-query-layer/).
+- **Where should exports go?** The plugin writes beside the selected folder (`src/export/write-export-file.ts`). Choose between a vault destination and a system file picker after comparing the workflows in [v0.1.7](/reference/roadmap/milestones/v0-1-7-exporters/#open-questions).
+- **What version comes next?** `manifest.json` says `0.1.6`. Choose the next public version after the [release checks and bundle review](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#open-questions). Milestone numbers do not set the release number.
 
-## Performance
+## Evidence beyond vault files
 
-- **Large frameworks**: NIST 800-53 has ~1000+ controls. How does generation perform at scale? Need benchmarks.
-- **Streaming threshold**: Is 5MB the right cutoff for streaming mode? Should it be row-count based instead?
+[Approved web links can count without confirmation](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed). The [December decision](/agent-context/zz-log/2026-12-13-evidence-beyond-vault-files-synthesis/#what-this-unblocks-and-what-remains-open) leaves these choices open:
 
-## User experience
+- **Who checks the source?** The pilot assumes people or external tools. Decide whether Crosswalker itself should ever contact outside systems, and what access a reliable comparison requires.
+- **Where do checks live?** Approval belongs to a link. Measure how often one check serves multiple controls and how much history accumulates before choosing per-link storage, separate records, a source log or an external reference.
+- **What changes coverage?** A failed check, an inconclusive attempt and a missing result mean different things. Test each case and decide when to suspend credit.
+- **Should the headline require confirmation?** It does not today. Compare totals with and without that requirement, including cases where the approved version cannot be identified.
+- **Should Crosswalker import OSCAL Assessment Results?** [Mapping export](/reference/registry/oscal/) does not import assessments. Identify a concrete exchange that preserves the distinction between an observation and a reviewer's judgment.
 
-- **Wizard flow**: Is 4 steps the right number? Could steps 2 and 3 (configure + preview) be combined?
-- **Error recovery**: What happens when generation fails mid-way? Should we support rollback?
-- **Mobile support**: Obsidian mobile has limited file picker capabilities. How to handle?
+## Scale and compatibility
 
-## Data model resilience
+- **Where does performance break down?** [Import planning holds rows in memory](/concepts/import-ownership-and-refresh/#known-limits). Measure peak memory and latency during [large imports](/agent-context/zz-challenges/02-architecture-at-scale/) and [multi-step queries](/agent-context/zz-challenges/34-streaming-chunked-query-execution/) before choosing what to stream or process in batches.
+- **When should cached paths be discarded?** The projector clears cached paths after mapping changes or a successful prune (`src/tier2/projector.ts`). Compare stale results and rebuilding costs before adopting [finer invalidation rules](/reference/roadmap/milestones/v0-1-5-tier-2-sidecar/#open-questions).
+- **Can the vector extension ship reliably?** SQLite works without `sqlite-vec`. Its [packaging revisit](/agent-context/zz-log/2026-05-06-wasm-a-pivot-synthesis/) was due 2026-11-06. No follow-up decision is logged. Test current packaging in the plugin runtime before lifting the deferral.
+- **How long should old formats remain readable?** The [compatibility policy](/development/schema-evolution/#open-questions-and-gaps) sets a minimum. Define which release starts the clock and which older files must pass compatibility tests.
 
-These are the hardest open questions. See [data model resilience](/crosswalker/agent-context/data-model-resilience/) and [ontology evolution](/crosswalker/concepts/ontology-evolution/) for background research.
+## Change and research
 
-- **Version-tagged vs. overwrite**: Should re-import create a new version folder ([SCD Type 2](/crosswalker/concepts/ontology-evolution/#how-to-handle-it-slowly-changing-dimensions)) or overwrite in place (Type 1)? Or let the user choose?
-- **User annotations**: If a user adds custom content to a generated note and then re-imports, how do we preserve their additions while updating the generated parts?
-- **ID aliasing**: When a framework renames an ID (e.g., ATT&CK [sub-technique migration](/crosswalker/concepts/framework-versioning/#mitre-attck--the-gold-standard)), how should old links resolve? Frontmatter aliases? Redirect notes?
-- **Crosswalk staleness**: If Framework A updates but the A↔B crosswalk doesn't, how do we detect and surface this? See [OLIR maintenance model](/crosswalker/concepts/framework-versioning/#who-maintains-crosswalks).
-- **Changelog ingestion**: ATT&CK publishes machine-readable STIX changelogs. Should Crosswalker consume these to automate migration? What about frameworks without machine-readable changelogs?
-- **Bitemporal queries**: Should `_crosswalker` metadata support both valid-time (when the framework version was published) and transaction-time (when we imported it)?
+- **How should teams plan a migration?** [Changed controls can require another review](/concepts/change-and-migration/). Test the [proposed change operations](/agent-context/zz-challenges/01-primitives-atomicity/) against real splits and merges. Decide the [editable plan format and who maintains trusted release information](/concepts/change-and-migration/#open-questions).
+- **Where else should variable depth apply?** [Folder expansion works](/agent-context/zz-log/2026-07-11-shape-workbench-architecture-synthesis/). Use [uneven hierarchies](/agent-context/zz-challenges/42-variable-depth-hierarchy-generation/) to test whether computed heading depths, tag paths or graph relationships need new layout rules beyond [existing output options](/agent-context/v0-1-schema-spec/#variable-depth-folders).
+- **Should reused technique IDs connect F3 and ATT&CK?** Their [recipes keep separate identities](/agent-context/framework-crosswalks/#outside-the-current-stack). Compare how a shared identity or a reviewed crosswalk would affect [independent release updates](/agent-context/zz-log/2026-10-27-mitre-f3-added/#5-open-question-should-a-shared-id-mean-the-same-concept).
+- **What should organize a shared risk model?** [Research received, not adopted](/agent-context/zz-log/2026-06-01-unified-control-model-ontological-foundations/). Choose a trial crosswalk and default profiles to test [a common framework](/agent-context/zz-challenges/39-unified-model-spine/), [controls versus risks or obligations](/agent-context/zz-challenges/40-backbone-entity/) and [audit's role before naming the model](/agent-context/zz-challenges/41-audit-role-and-naming/).
+- **Which differences matter in practice?** [Earlier comparisons](/agent-context/zz-challenges/03-competitive-landscape/) only partly answer this. Try the same import, review and release change in alternative tools and document where the results differ.
+- **Which assumptions still lack evidence?** The [first-principles brief](/agent-context/zz-challenges/04-first-principles-audit/) was partly answered. Check remaining claims against the [current architecture](/concepts/system-architecture/) and identify counterexamples before reopening a decision.
 
-## Ecosystem
+## Related
 
-- **OSCAL output**: What subset of OSCAL should we target? Full catalog or just control mappings?
-- **Community configs**: How to distribute and discover shared import configurations?
-- **Pivot framework**: Should Crosswalker support importing [SCF's STRM data](/crosswalker/concepts/schema-matching/#the-interlingua--pivot-approach) as a meta-framework that enables automatic crosswalking between any frameworks mapped through it?
+- [Research briefs](/agent-context/zz-challenges/) and [submitted studies](/agent-context/zz-research/)
+- [Roadmap](/reference/roadmap/)

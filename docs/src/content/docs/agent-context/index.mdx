@@ -1,23 +1,37 @@
 ---
-title: Agent context & exploration
-description: Development knowledge, design decisions, research, and exploration notes for contributors and AI agents.
+title: Agent context
+description: Where to find current behavior, design decisions, open questions, research and superseded proposals.
 tags: [development]
 ---
 
-This section contains internal project knowledge useful for development, AI-assisted coding, and exploration. It includes design decisions, prior art research, open questions, and an exploration log.
+For what Crosswalker does now, start with the [system architecture](/concepts/system-architecture/) and [terminology](/concepts/terminology/). For a specific choice, use the [decisions index](/agent-context/decisions/). A research brief asks a question; a study may recommend an answer without the project adopting it.
 
-Unlike the rest of the docs, this section is written for **contributors and AI agents** rather than end users. It provides the "why" behind design choices and captures institutional knowledge that would otherwise be lost between sessions.
+**Status last verified:** 2026-12-13, verified against `docs/src/content/docs/agent-context/`, `spec/README.md`, `.claude/` and the [milestone hub](/reference/roadmap/milestones/).
 
-## What's here
+## Current guides
 
-- **[Prior art](/crosswalker/agent-context/prior-art/)** — Existing tools, research, and the history of this project
-- **[Vision](/crosswalker/agent-context/vision/)** — Short and long-term goals, design principles
-- **[Decisions](/crosswalker/agent-context/decisions/)** — Key technical decisions and their rationale
-- **[Open questions](/crosswalker/agent-context/open-questions/)** — Unresolved design questions
-- **[Tradeoffs](/crosswalker/agent-context/tradeoffs/)** — Known tradeoffs and their justifications
-- **[Framework landscape](/crosswalker/agent-context/framework-landscape/)** — Overview of compliance frameworks and their data structures
-- **[Decision log](/crosswalker/agent-context/zz-log/)** — Dated decisions, syntheses, and running notes from development and research sessions
+| If you need to… | Start here |
+| --- | --- |
+| Understand the product | [Vision](/agent-context/vision/), [tradeoffs](/agent-context/tradeoffs/) and [prior art](/agent-context/prior-art/) |
+| Import or produce vault files | [Agent tooling](/agent-context/agent-tooling/), [schema reference](/agent-context/v0-1-schema-spec/) and [validation boundaries](/agent-context/constraint-enforcement/) |
+| Understand the data | [Framework landscape](/agent-context/framework-landscape/), [crosswalks](/agent-context/framework-crosswalks/) and [knowledge organization](/agent-context/knowledge-organization/) |
+| Update a catalog without losing assessments | [Data model resilience](/agent-context/data-model-resilience/) and [import ownership](/concepts/import-ownership-and-refresh/) |
+| Write interface copy | [UI lexicon](/agent-context/ui-lexicon/) |
 
-## For AI agents
+The documentation source lives under `docs/src/content/docs/`. The repository's `.claude/` contains contributor instructions, agent definitions and skills, not a second copy of these pages.
 
-If you're an AI coding assistant working on this project, start here to understand context that isn't obvious from the code alone. The `.claude/` folder in the repo contains the source versions of these documents with agent-specific instructions.
+## Registers and records
+
+- [Settled decisions](/agent-context/decisions/) and [open questions](/agent-context/open-questions/) separate commitments from decisions still needed. For delivery status, use the [milestone hub](/reference/roadmap/milestones/).
+- [Decision log](/agent-context/zz-log/) (`zz-log/`): dated decisions, reasoning and delivery records. Check later decisions before treating an old design as current.
+- [Research challenges](/agent-context/zz-challenges/) (`zz-challenges/`): assignments and archived briefs. A brief can remain here after research arrives.
+- [Research deliverables](/agent-context/zz-research/) (`zz-research/`): studies as submitted, separate from decisions.
+
+## Historical design records
+
+These explain earlier proposals, not supported interfaces: [configuration schema](/agent-context/config-schema-design/), [Python helpers](/agent-context/helper-functions/), [inline link metadata](/agent-context/link-metadata-system/) and [its syntax](/agent-context/link-metadata-syntax-spec/). For older contract discussions, see [schema history](/agent-context/v0-1-schema-spec-history/).
+
+## Related
+
+- [Roadmap](/reference/roadmap/)
+- [How to contribute](/development/contributing/)

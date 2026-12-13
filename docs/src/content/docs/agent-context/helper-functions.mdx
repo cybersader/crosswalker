@@ -1,21 +1,25 @@
 ---
-title: Helper function specifications
-description: Reusable data transformation functions — matching, path building, normalization, and hierarchical forward-fill.
+title: Python helpers (historical design)
+description: Matching, path construction, column keys and grouped forward-fill in the retired Python importer.
 sidebar:
   order: 45
 tags: [import-transforms, architecture]
 ---
 
-These functions were developed during the Python tool phase and define the core transformation logic. The TypeScript plugin equivalents follow the same algorithms.
+:::caution[Historical design record, not current behavior]
+These sketches describe the retired Python importer. They are not specifications for the [TypeScript engine](/concepts/system-architecture/#two-hosts-one-import-engine) used by the plugin and `cw`. See the [engine decision](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/) and [command line decision](/agent-context/zz-log/2026-10-27-cli-and-live-demo-near-term/).
+
+For example, the sketch below keeps the hyphen in `Risk-ID`. The wizard's `normalizeKey` in `src/import/import-wizard.ts` produces `risk_id`. For current [recipe](/concepts/terminology/#import-recipe) rules, use the [schema reference](/agent-context/v0-1-schema-spec/).
+:::
 
 ## match_value(source, target, mode)
 
-Compares two values using one of three matching strategies. Used for crosswalk linking — determining whether a control in Framework A corresponds to one in Framework B.
+This sketch compared values to find potential correspondences between controls in different frameworks.
 
 **Parameters:**
-- `source` — the value to search for
-- `target` — the value to search within
-- `mode` — matching strategy: `"exact"`, `"array-contains"`, or `"regex"`
+- `source`: the value to search for
+- `target`: the value to search within
+- `mode`: matching strategy: `"exact"`, `"array-contains"`, or `"regex"`
 
 **Pseudocode:**
 ```
@@ -41,10 +45,10 @@ function match_value(source, target, mode):
 
 **Edge cases:**
 - Null/empty values always return false (no match)
-- `array-contains` splits on both commas AND whitespace — `"AC-1, AC-2 AC-3"` produces `["AC-1", "AC-2", "AC-3"]`
+- `array-contains` splits on both commas AND whitespace: `"AC-1, AC-2 AC-3"` produces `["AC-1", "AC-2", "AC-3"]`
 - `regex` treats the source as the pattern and target as the string to search
 
-**Used in:** Crosswalk linking pipeline, config matching fingerprints.
+**Original use:** Crosswalk linking pipeline, config matching fingerprints.
 
 ## build_full_path_components(code)
 
@@ -75,7 +79,7 @@ function build_full_path_components(code):
 
 ## split_folders(code)
 
-Simple split for folder creation — separates an ID into individual segments.
+This split an ID into individual folder names.
 
 **Input/Output examples:**
 ```
@@ -90,7 +94,7 @@ function split_folders(code):
   return split(code, /[.-]/)
 ```
 
-**Difference from build_full_path_components:** `split_folders` produces folder names (`ID/AM/1/`), while `build_full_path_components` produces cumulative IDs for hierarchy preservation. Use `split_folders` when each segment is a standalone folder name; use `build_full_path_components` when folder names should show their full path context.
+**Difference from build_full_path_components:** `split_folders` produces folder names (`ID/AM/1/`), while `build_full_path_components` produces cumulative IDs for hierarchy preservation. The former suits standalone names and the latter retains parent context.
 
 ## sanitize_column_name(column)
 
@@ -120,11 +124,11 @@ function sanitize_column_name(col):
   return name
 ```
 
-**Used in:** Column mapping during import wizard, frontmatter key generation.
+**Original use:** Converting column names to frontmatter keys.
 
 ## hierarchical_ffill(dataframe, columns)
 
-Grouped forward-fill for hierarchical data with merged cells. This is the most complex helper — standard forward-fill fails for hierarchical data because it doesn't respect group boundaries.
+Grouped forward-fill for hierarchical data with merged cells. Simple forward-fill can cross a group boundary.
 
 **The problem:** Framework spreadsheets often use merged cells for hierarchy levels. When loaded into a table, merged cells become empty:
 
@@ -136,7 +140,7 @@ Grouped forward-fill for hierarchical data with merged cells. This is the most c
 | | | GV.RM-02 |
 | PROTECT | Access Control | PR.AC-01 |
 
-A naive forward-fill on "Function" correctly fills `GOVERN` down. But a naive forward-fill on "Category" would incorrectly fill `Organizational Context` into the `Risk Management` rows if "Function" changed.
+Filling “Function” down repeats `GOVERN` correctly. Suppose the first category under `PROTECT` were blank instead of `Access Control`. Filling “Category” down independently would carry `Risk Management` across the function boundary.
 
 **The solution:** Fill each column grouped by its parent columns.
 
@@ -169,13 +173,11 @@ function hierarchical_ffill(df, columns):
 | GOVERN | Risk Management | GV.RM-02 |
 | PROTECT | Access Control | PR.AC-01 |
 
-**Used for:** D3FEND ontology (deeply nested hierarchy), CRI Profile structure, any framework with merged Excel cells.
+**Original use:** D3FEND ontology (deeply nested hierarchy), CRI Profile structure, any framework with merged Excel cells.
 
 ---
 
-## Resources
+## Related
 
-### Related pages
-- [Prior art](/crosswalker/agent-context/prior-art/) — Python tool implementation history
-- [Framework data sources](/crosswalker/reference/framework-data-sources/) — which frameworks use which helpers
-- [Transformation system](/features/generation-engine/#column-roles) — column roles and naming styles
+- [Project history](/agent-context/prior-art/)
+- [Column roles in the generation engine](/features/generation-engine/#column-roles)
