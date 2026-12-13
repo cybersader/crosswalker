@@ -1,38 +1,40 @@
 ---
 title: Framework crosswalks
-description: How Crosswalker imports publisher mappings and links their endpoints to framework notes.
+description: Where the guided stack gets its mappings, how it stores them and when to reconnect missing endpoints.
 tags: [frameworks-mapping, evidence-mapping-links]
 ---
 
-A [crosswalk](/crosswalker/concepts/terminology/#core-terms) is a publisher assertion between two framework concepts. Crosswalker writes it as an edge note: the two CURIE identities remain queryable, while managed wikilinks make both endpoint notes visible in the Obsidian graph. The edge is kept even when one endpoint has not been imported. See [SSSOM](/crosswalker/reference/registry/sssom/) for the interchange format and [STRM](/crosswalker/reference/registry/strm/) for the relationship vocabulary.
+A [crosswalk](/concepts/terminology/#crosswalk) records how two framework entries relate. For example, a publisher can say that a CSF outcome overlaps a NIST 800-53 control. That is not a claim that either one is satisfied. [Evidence links](/concepts/relationship-semantics/) record a different judgment.
 
-**Status last verified:** 2026-09-23 — verified against `src/import/stack/stack-run.ts`, `mapping-readers.ts`, `src/import/sssom-importer.ts`, `src/generation/edge-endpoints.ts`, and `src/import/recipe-registry.ts`.
+**Status last verified:** 2026-12-13, verified against `src/import/recipe-registry.ts`, `src/import/stack/`, `src/import/sssom-importer.ts`, `src/generation/edge-endpoints.ts` and `recipes/import/`.
 
 ## Mapping paths available now
 
-| Connection | Source and import path | Relationship handling |
-|---|---|---|
-| CRI Profile to NIST CSF 2.0 | The CRI workbook's declared crosswalk column is emitted as edge notes during the CRI framework import. No second mapping file is needed. | The recipe declares its predicate; qualifiers are retained as justification. |
-| NIST CSF 2.0 to NIST 800-53 | The stack ships a public-domain NIST-derived SSSOM TSV dated 2026-05-04; a recognized OLIR workbook can be used instead. | OLIR `equal`, `subset of`, `superset of`, and `intersects with` become SKOS predicates; unknown relationships become related matches. |
-| CRI Profile to NIST 800-53 | Optional local CRI OLIR-shaped workbook; never bundled. Its published Focal/Reference direction is reversed when the slot asks for CRI to 800-53, including broad/narrow relation direction. | NIST identifiers are de-padded only on the NIST side. |
-| NIST 800-53 to MITRE ATT&CK | Local CTID Mappings Explorer JSON `mapping_objects`; never bundled. The stack expects ATT&CK release 16.1. | `capability_id` identifies the NIST subject; `attack_object_id` identifies the ATT&CK object. `mitigates` and unspecified types become an overlapping relationship, not an exact match. |
+**Set up a framework stack** loads framework entries before processing separate mapping files. The CRI-to-CSF connection is different: it comes from the framework import itself. For downloads and licence terms, use [framework data sources](/reference/framework-data-sources/).
 
-The workbook reader uses formatted Excel text, so numeric-looking identifiers are not silently changed by number parsing. NIST 800-53 IDs use their unpadded canonical form (`AC-2`, `AC-2(1)`); CSF and CRI identifiers retain their zeros. Family-level IDs remain valid mapping assertions, but a family without its own imported concept note has no endpoint wikilink.
+| Connection | Input and direction |
+| --- | --- |
+| CRI Profile to NIST CSF | The CRI [recipe](/concepts/terminology/#import-recipe) turns its crosswalk column into separate mapping notes. It keeps qualifiers as justification. No second file is needed. |
+| NIST CSF to NIST 800-53 | The stack includes a NIST-derived [SSSOM](/reference/registry/sssom/) mapping file. A recognized OLIR workbook can supply the mappings instead. |
+| CRI Profile to NIST 800-53 | Optional local OLIR workbook. The reader reverses the publisher's direction, including broad and narrow relationships. The multi-framework catalog is not this workbook. |
+| NIST 800-53 or CRI Profile to MITRE ATT&CK | Use the corresponding [CTID](/reference/registry/ctid/) Mappings Explorer JSON export. CRI is optional. The capability is the subject and the technique the object. Only `equivalent` becomes an exact match. A conflicting declared ATT&CK release stops the import. |
+
+The OLIR reader uses formatted spreadsheet text and removes padding from NIST 800-53 identifiers, not CRI or CSF identifiers. An unrecognized relationship becomes a related match. Check [relationship direction](/concepts/relationship-semantics/#read-a-mapping-from-its-subject) before interpreting it. Sources: `MAPPING_PRESETS` and `ATTACK_MAPPING_RELEASE` in `src/import/recipe-registry.ts`, `src/import/stack/mapping-readers.ts`, `src/import/stack/stack-run.ts` and `recipes/import/cri-profile-v2-2-nested.json`.
 
 ## Import order and reconnection
 
-**Set up a framework stack** imports framework slots first and mapping slots second. Each mapping import creates its own import set and runs through the same SSSOM importer that builds edge notes elsewhere in the plugin. The completion screen counts notes by the discovered import sets and lists unresolved endpoints with an action. **Reconnect mappings** explicitly refreshes the mapping set IDs recorded during this run; it does not guess a target from a filename or framework label. If a set is gone, reimport that publisher file as a new set. The current run record lives in the open setup modal, not a durable installed-stack registry; persistence is future work.
+For a separate mapping file, choose [mapping storage](/concepts/mapping-sets-and-storage/) when creating the set. Notes give each assertion its own properties and can link to both endpoint notes in the graph. A single `.mapping-table.tsv` per set supports bulk review but does not create backlinks or graph edges for its rows. Both forms keep the identifiers even when an endpoint cannot be linked.
 
-A missing endpoint is not evidence that the assertion is false. It can mean the corresponding framework was not imported at that detail, or two notes claim the same identity. Crosswalker does not fabricate a concept to fill the link. Import the missing concepts or resolve duplicate identities and then explicitly reconnect the mapping. See [framework versioning](/crosswalker/concepts/framework-versioning/) for why releases need separate provenance, and [data sources](/crosswalker/reference/framework-data-sources/) for acquisition and licence guidance.
+A missing endpoint may mean the other framework is absent, a detail level omitted that entry or several notes claim its identifier. Import the missing entries or resolve the ambiguity. For separately imported mappings, **Reconnect mappings** uses the input still held by the open completion screen and the exact [import set](/concepts/terminology/#import-set) IDs from that run. It does not select a set by filename. If the set is gone, import the mapping again as a new set (`src/import/stack/stack-run.ts`).
+
+**What survives closing setup:** the guided stack saves its definition and records confirmed results in plugin settings, including set IDs and fingerprints of the source and recipe. The temporary input for reconnecting is not the saved run record. See `saveDefinition` and `recordFact` in `src/import/stack/stack-modal.ts`, `src/import/stack/stack-persistence.ts` and [Installed stacks](/concepts/mapping-sets-and-storage/#choose-where-to-review).
 
 ## Outside the current stack
 
-ATT&CK to D3FEND and CSF to CIS appear in publisher mapping catalogs but are not stack mapping slots today. The [MITRE Fight Fraud Framework (F3)](/crosswalker/reference/framework-data-sources/#mitre-fight-fraud-framework-f3) has no published crosswalk at all yet: it shares technique and tactic ids with ATT&CK directly instead of mapping to it, and whether a shared id should resolve to the same concept is an [open question](/crosswalker/agent-context/zz-log/2026-10-27-mitre-f3-added/). The old `frameworks_to_obsidian.py` tool and its exact-match/regex table are retired; neither describes the plugin's current mapping behavior. The in-repository headless OLIR and melt converters remain available separately for local corpus work; stack users do not need to run them.
+A shared local ID is not itself a crosswalk. For example, [F3](/agent-context/zz-log/2026-10-27-mitre-f3-added/) and ATT&CK can reuse a technique code, but their bundled recipes use different namespaces (`recipes/import/mitre-f3-technique-linked.json` and `recipes/import/mitre-attack-technique-linked.json`). For other pairs, see [standalone mapping imports](/reference/commands/#import-and-review-mappings).
 
 ## Related
 
-- [Terminology](/crosswalker/concepts/terminology/)
-- [Schema matching and pivots](/crosswalker/concepts/schema-matching/)
-- [Framework data sources](/crosswalker/reference/framework-data-sources/)
-- [SSSOM](/crosswalker/reference/registry/sssom/)
-- [STRM](/crosswalker/reference/registry/strm/)
+- [Framework landscape](/agent-context/framework-landscape/)
+- [Mapping release records and refresh](/concepts/mapping-sets-and-storage/#what-survives-a-refresh)
+- [Relationship vocabulary](/reference/registry/strm/)

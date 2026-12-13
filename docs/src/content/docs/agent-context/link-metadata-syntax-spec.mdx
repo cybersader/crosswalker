@@ -1,12 +1,16 @@
 ---
-title: Link metadata syntax specification
-description: Complete specification of the typed-link syntax — wrapping styles, link types, regex patterns, and the two-tier priority system.
+title: Inline link syntax (historical design)
+description: Rejected proposal for adding relationship data inside a line of Markdown, including parsing and priority rules.
 sidebar:
   order: 25
 tags: [evidence-mapping-links, obsidian-metadata, architecture]
 ---
 
-This is the **formal specification** for Crosswalker's typed-link syntax. For the conceptual overview, see [link metadata system](/crosswalker/agent-context/link-metadata-system/).
+:::caution[Historical design record, not current behavior]
+Crosswalker rejected this inline syntax. The [2026-04-10 decision](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) chose [junction notes](/concepts/terminology/#evidence-link), separate notes that record how evidence supports a control. Use [relationship semantics](/concepts/relationship-semantics/) for the current records and [evidence coverage and review](/concepts/evidence-coverage-and-review/) for what counts. The examples below are not plugin input.
+:::
+
+The [original proposal](/agent-context/link-metadata-system/) combined a relationship name, a target and optional data on one line.
 
 ## Anatomy of a typed link
 
@@ -20,7 +24,7 @@ This is the **formal specification** for Crosswalker's typed-link syntax. For th
 |-----------|----------|-------------|
 | **Wrapper** | Optional | `[...]`, `(...)`, or none |
 | **dotKey** | Required | Namespace + relationship type (dot notation) |
-| **`::`** | Required | Dataview inline field separator |
+| **`::`** | Required | Inline field separator in the proposal |
 | **Destination** | Optional | WikiLink, Markdown link, or plain text |
 | **Metadata** | Optional | JSON object or quoted string |
 
@@ -32,7 +36,7 @@ This is the **formal specification** for Crosswalker's typed-link syntax. For th
 | **Square brackets** | `[key:: value]` | Hidden (shows link only) | Partially hidden | Clean reading experience |
 | **Parentheses** | `(key:: value)` | Inline, less intrusive | Inline | Compact inline annotations |
 
-All three are valid Dataview inline fields. The choice is purely presentational — all are parsed identically.
+The draft assumed these wrappers changed presentation without changing the parsed data. The display columns record that expectation, not tested viewing behavior.
 
 ## Link types
 
@@ -63,7 +67,7 @@ framework_here.reviewer:: "Person_1"
 framework_here.score:: 9
 framework_here.approved:: True
 ```
-- No link destination — just a value
+- No link destination: just a value
 - Sets a default property for all links from this note
 
 ## Metadata values
@@ -87,9 +91,9 @@ framework_here.approved:: True
 | `(framework_here.score:: 9)` | Plain (default for page) | `()` | Number |
 | `[framework_here.score:: [[AC-2]] {9}]` | WikiLink + number | `[]` | Number |
 
-## Production regex
+## Proposed regex
 
-The following regex extracts all components from any valid typed-link syntax:
+The draft proposed this parser for the examples above:
 
 ```javascript
 /^(?:\[|\()?(?<dotKey>framework_here(?:\.\w+)*)::\s*(?:\[\[(?<wikilink>[^|\]]+)(?:\|(?<wikiAlias>[^\]]+))?\]\]|\[(?<mdText>[^\]]+?)\]\((?<mdLink>[^)]+?)\)|(?<plainLink>[^"\[\]\(\)\s{}]+))?\s*(?:(?<json>\{[^}]*\})|"(?<quotedValue>[^"]+)")?(?=\]|\)|$)/
@@ -108,7 +112,7 @@ The following regex extracts all components from any valid typed-link syntax:
 | `json` | JSON object string | `{"sufficient": true}` |
 | `quotedValue` | Quoted string value | `Person_1` |
 
-### What the regex handles
+### Intended matches
 
 - Optional wrapper: `[`, `(`, or nothing at start
 - Dot-notation keys of any depth: `fw`, `fw.type`, `fw.type.subtype`
@@ -118,7 +122,7 @@ The following regex extracts all components from any valid typed-link syntax:
 
 ## Two-tier priority system
 
-When multiple inline fields reference the same framework, a priority system determines how metadata merges. The system has two tiers based on whether an explicit link destination is present.
+The proposed merge order depended on whether the field included a destination. These priority tiers have no connection to the storage tiers in the [system architecture](/concepts/system-architecture/).
 
 ### Tier 1: With link (higher priority)
 
@@ -146,35 +150,18 @@ From highest to lowest:
 
 ### Fallback chain
 
-After inline fields, lower-priority sources fill in remaining properties:
+The draft would have filled remaining properties from these lower-priority sources:
 
-5. **YAML frontmatter** — `framework_here` keys in the note's frontmatter
-6. **Folder-level defaults** — inherited from parent folder notes (if implemented)
-7. **Global defaults** — plugin settings
+5. **YAML frontmatter**: `framework_here` keys in the note's frontmatter
+6. **Folder-level defaults**: inherited from parent folder notes (if implemented)
+7. **Global defaults**: plugin settings
 
-## Ecosystem compatibility
+## Compatibility assumption
 
-| Component | Properties (native) | Dataview | Bases | Datacore |
-|-----------|:------------------:|:--------:|:-----:|:--------:|
-| dotKey parsing | No | Yes (inline fields) | No | TBD |
-| WikiLink resolution | Yes (backlinks) | Yes | Yes (backlinks) | TBD |
-| JSON metadata extraction | No | Via DataviewJS | No | TBD |
-| Priority merging | No | Via DataviewJS | No | TBD |
-| Tabular display of results | No | TABLE/DataviewJS | Yes (native) | TBD |
+The rejected design depended on Dataview inline fields. Its compatibility notes distinguished ordinary link resolution from the custom processing needed to parse dotKeys, extract JSON, merge priorities and display the results. A frontmatter view could not read those values directly. The [Bases decision](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) took a different path.
 
-**Key insight**: The full typed-link system requires DataviewJS (or future Datacore) for parsing and priority resolution. [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) can surface notes based on frontmatter properties but cannot process inline field syntax or edge metadata.
+## Related
 
-This is an intentional design trade-off: frontmatter for queryable flat metadata, inline fields for relationship-level metadata that needs custom processing.
-
----
-
-## Resources
-
-### Obsidian syntax
-- [Dataview: Adding Metadata](https://blacksmithgu.github.io/obsidian-dataview/annotation/add-metadata/) — inline field docs
-- [Obsidian: Internal Links](https://help.obsidian.md/Linking+notes+and+files/Internal+links) — WikiLink syntax
-
-### Related pages
-- [Link metadata system](/crosswalker/agent-context/link-metadata-system/) — conceptual overview
-- [Metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) — Properties, Dataview, Bases, Datacore
-- [Tradeoffs](/crosswalker/agent-context/tradeoffs/) — design decisions
+- [Original link metadata proposal](/agent-context/link-metadata-system/)
+- [Obsidian metadata ecosystem](/concepts/metadata-ecosystem/)
+- [Obsidian internal links](https://help.obsidian.md/Linking+notes+and+files/Internal+links)

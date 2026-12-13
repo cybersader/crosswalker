@@ -1,63 +1,45 @@
 ---
 title: Vision
-description: Crosswalker's product identity, operating model, machine-actionability, implementation horizon, and design principles.
+description: Why Crosswalker keeps framework knowledge, evidence and decisions useful as sources change.
 tags: [architecture, grc]
 ---
 
+Crosswalker's aim is to keep structured knowledge useful after the first import. A team should be able to trace a requirement to its source, explain which evidence supports it and revisit that judgment when the requirement changes.
+
+**Status last verified:** 2026-12-13, verified against the [milestone hub](/reference/roadmap/milestones/), `spec/README.md`, `src/import/recipe-runs.ts`, `src/mappings/mapping-set.ts` and `src/audit/`.
+
 ## Product identity
 
-**Crosswalker supports acquiring, shaping, connecting, understanding, sharing, and maintaining ontology-shaped knowledge over time.**
-
-The product is an [ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/) system, not only an importer or Recipe runner — in one sentence, a structural [reification](/crosswalker/concepts/terminology/#reification) and ontology lifecycle management engine. Import is the entry point; durable value comes from keeping structured knowledge navigable, connected, explainable, portable, and maintainable as sources and local needs evolve.
+The [ontology lifecycle](/concepts/ontology-lifecycle/) is the work of acquiring a structured collection, shaping it for use, connecting it to other collections, querying it, sharing it and maintaining it over time. Import is the starting point. [Reification](/concepts/terminology/#reification) means making a source entry or relationship into something a person can inspect and work with. The person importing decides which parts need their own notes and which belong inside another note.
 
 ## Operating model
 
-**Crosswalker manages schema-governed Knowledge Sets using machine-evaluable declarative Recipes.**
+| Role | Question it answers |
+| --- | --- |
+| [Schema Contract](/concepts/terminology/#schema-contract) | Which records or instructions are valid? |
+| [Knowledge Set](/concepts/terminology/#knowledge-set) | Which concepts or claims are we managing? |
+| [Recipe](/concepts/terminology/#recipe) | What should the import do? |
+| [Execution Record](/concepts/terminology/#execution-record) | What happened when it ran? |
+| [Package Manifest](/concepts/terminology/#package-manifest) | Which files did we share? |
 
-| Role | Meaning |
-|---|---|
-| [Schema Contract](/crosswalker/concepts/artifact-roles-and-authority/#schema-contract-governing-meta-artifact) | Governs which representations are valid |
-| [Knowledge Set](/crosswalker/concepts/artifact-roles-and-authority/#knowledge-set-what-is-asserted) | Extensional family: the concepts and assertions being managed |
-| [Recipe](/crosswalker/concepts/artifact-roles-and-authority/#recipe-what-should-be-done) | Intensional family: portable intended behavior |
-| Tier 1 | Canonical Crosswalker-managed representation and local authority, not a root artifact family |
-
-The system's deeper mechanism is [data morphology](/crosswalker/agent-context/zz-log/2026-06-04-data-morphology/): decode and re-embody source shapes on the write side; project and present useful shapes on the read side.
-
-## Machine-actionability
-
-**Crosswalker makes ontology knowledge machine-actionable through portable recipes, schemas, queries, and mappings.**
-
-- **Portable Recipes** make repeatable behavior inspectable, validatable, shareable, and replayable.
-- **Schema Contracts** let the plugin, external tools, scripts, agents, and future runtimes produce or consume conforming artifacts.
-- **Queries** turn governed knowledge into answers and views without replacing canonical Tier 1 authority.
-- **Mappings** connect concepts across Knowledge Sets while preserving typed assertions and provenance.
+The [managed vault records](/concepts/terminology/#tier-1-authority) are the local source of truth. A query or a chart can present the same knowledge differently without taking ownership of it. See [artifact roles](/concepts/artifact-roles-and-authority/) and [how data changes shape](/agent-context/zz-log/2026-06-04-data-morphology/).
 
 ## Current and planned
 
-| Horizon | Capabilities |
-|---|---|
-| **Current** | CSV/XLSX/JSON import; visual mapping and preview; schema-validated Tier 1 generation; portable ImportRecipe preservation; typed crosswalk records; Bases query surfaces; first export paths |
-| **Next** | Durable local Recipe library and browser; full-source portability proofs; first-class MappingSet identity and authoring; broader export/share workflows |
-| **Later** | Ontology evolution and migration; separate Execution Record and Package Manifest contracts; stronger audit, packaging, and community distribution |
+For working examples, see the [recipe library and Run again](/features/config-system/), [mapping sets and release records](/concepts/mapping-sets-and-storage/), [saved queries](/reference/commands/#explore-frameworks-and-saved-queries) and [run history and packages](/features/run-history-and-packages/). [Replay](/concepts/system-architecture/#what-identifies-a-record) compares managed content, not every byte in a note.
 
-Implementation status lives in the [milestone roadmap](/crosswalker/reference/roadmap/milestones/). Artifact roles and authority live in the [permanent concept model](/crosswalker/concepts/artifact-roles-and-authority/).
+The [milestone hub](/reference/roadmap/milestones/) tracks implementation and verification. The [roadmap](/reference/roadmap/) describes future work. In particular, [detecting a changed control](/concepts/change-and-migration/) is not the same as automatically migrating assessments to its successor.
 
 ## Design principles
 
-1. **Plain text first** — canonical managed knowledge remains readable Markdown and frontmatter.
-2. **Schema governed** — machine-readable contracts outrank any one engine or UI projection.
-3. **General ontology core, compliance-first experience** — internal primitives work across domains; launch workflows lead with GRC needs.
-4. **Portable and replaceable** — Recipes, schemas, mappings, and queries survive changes in tools and runtimes.
-5. **Retrieval centered** — structure and views help people decide what they need to know and reach it.
-6. **UI first, configuration as escape hatch** — every lifecycle stage needs an understandable interface; declarative files remain the programmatic path.
-7. **Authority is explicit** — authority follows ontological role, not storage location, format, lifecycle phase, or UI model.
-8. **No artifact-noun inflation** — new root nouns require genuinely independent identity, lifecycle, authority, and consumers.
+- Keep records readable in plain files. Let people and [outside tools](/development/emit-tier-1/) work to the same contracts.
+- Keep the model general enough for other domains, but [use familiar language](/agent-context/ui-lexicon/) for compliance work.
+- Give people control over the shape of the output and make it easy to find the underlying records from a result.
+- Offer [interface and command line routes](/reference/ui-cli-parity/) or record the gap. Do not make editing a configuration file the only way to express a routine choice.
+- Name a new artifact only when it has independent identity, lifecycle, authority and consumers. A change in storage alone is not a new kind of knowledge.
 
 ## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/)
-- [Ontology lifecycle](/crosswalker/concepts/ontology-lifecycle/)
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/)
-- [System architecture](/crosswalker/concepts/system-architecture/)
-- [ETL and import](/crosswalker/concepts/etl-and-import/)
-- [Artifact roles and authority synthesis](/crosswalker/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/)
+- [The problem](/concepts/problem/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/)
+- [Decision on artifact roles and authority](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/)

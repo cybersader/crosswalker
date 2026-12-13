@@ -1,88 +1,48 @@
 ---
 title: UI lexicon
-description: The canonical mapping from internal/KB vocabulary to what the plugin actually says on screen — and the rules that keep it that way.
+description: Preferred wording for plugin copy, labels in the current interface and the places where they still differ.
 tags: [ui, terminology, grc]
 ---
 
-Crosswalker's [terminology](/crosswalker/concepts/terminology/) page defines the KB's general-ontology
-vocabulary (concept, ontology, recipe, crosswalk, facet, hub…). That vocabulary is deliberately
-domain-neutral so the docs and internals read correctly for any structured source, not just
-compliance frameworks. But two rules constrain what the **plugin UI** — Notices, `setName`/`setDesc`,
-button labels, placeholders — is allowed to say:
+Use plain language a compliance team recognizes. The [glossary](/concepts/terminology/) defines the underlying concepts. This page distinguishes writing guidance from labels found in the plugin source.
 
-1. **Plain language, GRC-first.** User-facing surfaces (README, settings, wizard, modals) never expose
-   internal architecture vocabulary — STRM, SSSOM, Tier 2, sqlite-wasm, curie, and similar terms alienate
-   evaluators who are not plugin architects. See `feedback_readme_user_facing_surfaces`.
-2. **General-ontology words stay in docs/KB/internals.** "Ontology," "concept," and "framework mapping"
-   read fine in the KB; the shipped UI should read in plain English a GRC practitioner already knows.
-   See `feedback_general_ontology_positioning`.
+**Status last verified:** 2026-12-13, verified against `src/main.ts`, `src/settings/settings-tab.ts` and the interface sources listed below.
 
-Neither rule says "never use a KB term" — it says **translate deliberately**, and translate the *same*
-KB term to the *same* UI word everywhere it shows up. This page is that mapping. It exists because one
-KB word — **recipe** — and the UI word **configuration** turned out to blur several artifacts with different authority. A portable `ImportRecipe`, a legacy source-bound `SavedConfig`, a shape preset, and a query template are not interchangeable. The [artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) model supplies the boundary; this page supplies the screen copy.
+## The term to use
 
-## The recipe/configuration collision (why this page exists)
+Use sentence case, avoid em dashes and explain technical identifiers when a reader needs them. Prefer the framework's name to “ontology” in a task label. Keep distinct [artifacts](/concepts/artifact-roles-and-authority/) distinct even when the screen groups them together.
 
-| # | What it actually is | Authority | Public/UI direction |
-|---|---|---|---|
-| 1 | [`ImportRecipe`](/concepts/terminology/#import-recipe): portable instructions for shaping an import | Portable canonical artifact, preserved by `RecipeDocument.original` | **Recipe** |
-| 2 | `SavedConfig`: legacy source-bound convenience state from a prior import | Fingerprint-bound setup, not an `ImportRecipe` | **Saved configuration** |
-| 3 | A bundled, team-vetted `ImportRecipe` for a known source | Built-in portable default | **Built-in recipe** |
-| 4 | `ShapePreset`: a recipe template/default policy instantiated against detected source structure | Defaulting template, not the canonical recipe or saved configuration | **Preset** |
-| 5 | A Layer-C query composition that becomes a `.base` file once applied | Reusable query template | **Query template** |
+| Preferred term | Meaning |
+| --- | --- |
+| [Recipe](/concepts/terminology/#import-recipe) | Portable instructions for an import. A **built-in recipe** comes with the plugin. |
+| [Saved configuration](/features/config-system/#legacy-saved-configurations) | Older settings matched to a source's structure. Not a portable recipe. |
+| [Preset](/concepts/terminology/#recipe-roles) | Starting layout choices applied to the detected structure. |
+| Draft | An unfinished import the user can resume. |
+| Shape | How source data appears in the vault. Name the particular destination where possible. |
+| [Crosswalk](/concepts/terminology/#crosswalk) | A comparison between entries. Use **crosswalk mapping file** for the SSSOM exchange file. |
+| Query template | A starting pattern. A **saved query** is the result the user can browse or embed. |
+| Fast query index | The [rebuildable search data](/concepts/system-architecture/#how-the-index-rebuilds), not the user's original records. |
+| Identifier | A stable ID. When a [CURIE](/concepts/terminology/#curie) helps distinguish similar entries, show it alongside a readable name. |
 
-The [recipe library decision](/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) settled **Recipe** as the public term. Settings keeps **Import recipes** separate from **Saved configurations**.
+## What the interface says today
 
-## Canonical lexicon
+| Where | Wording in the source | Source |
+| --- | --- | --- |
+| Settings | “Import recipes”, “Saved configurations”, “Fast query index” | `src/settings/settings-tab.ts` |
+| Recipe library | “Save as recipe”, “Use this recipe”, “Built in” | `src/import/recipe-library-modal.ts` |
+| Configuration browser | “Saved configurations”, “Select a configuration” | `src/config/config-browser-modal.ts` |
+| Import workbench | “Preset” and seven shape cards: “Folders”, “File names”, “Tags”, “One file”, “Links”, “Properties”, “Crosswalks” | `src/import/workbench.ts`, `SHAPE_CARDS` in `src/import/mapping/view-model.ts` |
+| Commands | “Import and export: import crosswalk mapping file”, “Explore data: browse saved queries”, “Maintenance: reset search data” | `src/main.ts` |
+| Query picker | “Pick a query template; adjust params; click Apply…” (intro text) | `src/views/recipe-picker-modal.ts` |
+| Evidence | The control picker can show the identifier in parentheses; a conflict message can name the contested identity. | `src/views/evidence-link-modal.ts` |
 
-| Internal / KB term | User-facing term | Definition (≤7 words) | Where used |
-|---|---|---|---|
-| `ImportRecipe` | **Recipe** | Portable rules for shaping an import | “Save as recipe”, “Import recipes”, “Use this recipe” in `recipe-library-modal.ts` |
-| Bundled `ImportRecipe` (`RecipeRegistryEntry`, recognized-source fast path) | **Built-in recipe** | Ready-made rules for a known source | `recipe-library-modal.ts` and `settings-tab.ts`. The recognition card in `import-wizard.ts` still says “built-in configuration”. |
-| Legacy `SavedConfig` | **Saved configuration** | Source-bound settings from a prior import | “Saved configurations” in `config-browser-modal.ts` and `settings-tab.ts` |
-| User-saved `SavedConfig` provenance | **Yours** (badge) / **your saved config** (prose) | Your settings from a prior import | `mapping/view-model.ts` provenance |
-| `ShapePreset` (`mapping/presets.ts`) | **Preset** | A default policy for choosing note shapes | `workbench.ts` preset bar |
-| Legacy "saved mapping" phrase | **Saved configuration** | Older name for `SavedConfig` convenience state | Still appears in the precedence guidance in `settings-tab.ts` |
-| Query recipe / Layer C recipe (pivot/table/list/cards composition) | **Query template** | A starting pattern you fill in and apply | `recipe-picker-modal.ts`, `recipe-loader.ts`, `recipe-templates.ts` |
-| Materialized query instance (frontmatter + generated `.base` file) | **Query** | A saved, filterable view of your vault | `browse-queries-modal.ts`, `embed-existing-query-modal.ts`, command palette |
-| [SSSOM](/crosswalker/reference/registry/sssom/) mapping file | **Crosswalk mapping file** | A file listing how two frameworks' items relate | `sssom-import-modal.ts`, `main.ts` command (fix-list) |
-| [Crosswalk](/crosswalker/concepts/terminology/#core-terms) | **Crosswalk** (no change — already plain) | A link showing two framework items correspond | `crosswalker-pivot-view.ts`, docs |
-| Tier 2 / sqlite-wasm sidecar projection | **Fast query index** | A background cache that speeds up big-vault queries | `settings-tab.ts` (correct), `main.ts` command (applied 2026-08-28: the palette now reads "Maintenance: reset search data") |
-| Ontology (as a plugin-home noun, e.g. "installed ontologies") | **Framework** (or the specific source name) | The structured source you imported | `workspace-view.ts` (applied 2026-08-28: the heading now reads "Installed frameworks" and the status bar counts frameworks) |
-| `WizardDraft` | **Draft** | Your in-progress import, saved to resume later | `draft-store.ts`, `import-wizard.ts` |
-| Structural `Detection` | **What we found** / detected shape | The plugin's evidence-backed guess at your data's shape | `workbench.ts`, `import-wizard.ts` |
-| Six-primitive `Destination` (folder/name/tag/heading/link/property) | **Shape** | One of six ways your data can live in the vault | `workbench.ts` shape cards |
-| `ConceptIdentity` / CURIE | *(not surfaced — stays internal)* | Stable id for one concept across the vault | render engine only |
+## Open wording mismatches
 
-## Rules this page enforces
-
-- **Sentence case** on every UI string (Obsidian community-plugin lint requirement).
-- **No em dashes** in plugin UI copy — periods, colons, or commas instead (`feedback_no_em_dashes_in_ui`).
-- **One artifact, one name, everywhere it appears.** If a screen calls it a "configuration," no sibling
-  screen may call the same thing a "recipe," "mapping," or "preset."
-- **Call an `ImportRecipe` a recipe**, whether it is built in or saved by the user. A preset suggests defaults; a saved configuration remembers settings for a particular source.
-- **Query template ≠ query.** A template is what you pick and configure; a query is what exists in your
-  vault after you apply one. `browse-queries-modal.ts` and `embed-existing-query-modal.ts` already get
-  this right — the picker (`recipe-picker-modal.ts`) has been brought into line.
-- **KB-internal acronyms (STRM, SSSOM, Tier 0/1/2, curie) never appear unglossed in UI strings.** When a
-  command must reference one for disambiguation, prefer the plain description ("crosswalk mapping file,"
-  "fast query index") over the acronym.
-
-## Applied vs. flagged
-
-This pass (2026-07-11, `feat/render-report`) directly edited the artifact's editable surface —
-`src/config/**`, `src/views/recipe-picker-modal.ts`, `src/views/crosswalker-pivot-view.ts`,
-`src/import/draft-store.ts` — for the renames above that were self-contained. Renames that require
-touching `import-wizard.ts`, `workbench.ts`, `main.ts`, `settings-tab.ts`, or `workspace-view.ts` are
-listed as a fix list handed to those files' owners (see the delivery/session log for this pass), since
-those files are out of this pass's editable surface.
+- **Saved configuration:** the wizard says “Browse saved configs” (`src/import/import-wizard.ts`), the workbench says “your saved config” (`src/import/mapping/view-model.ts`) and settings also says “your saved mapping” (`src/settings/settings-tab.ts`). These refer to the older configuration, not a crosswalk or a portable recipe.
+- **Built-in recipe:** recognition still says “built-in configuration” in `src/import/import-wizard.ts` and `src/settings/settings-tab.ts`. The [library decision](/agent-context/zz-log/2026-10-02-recipe-library-gate-2-ratification/) uses “recipe”.
+- **Fast query index:** settings names the index, while the reset command calls it “search data” (`src/settings/settings-tab.ts`, `src/main.ts`).
 
 ## Related
 
-- [Artifact roles and authority](/crosswalker/concepts/artifact-roles-and-authority/) — canonical, editable, template, serialization, carrier, and package boundaries
-- [Terminology](/crosswalker/concepts/terminology/) — the full KB glossary this page maps *from*
-- [What makes Crosswalker unique](/crosswalker/concepts/what-makes-crosswalker-unique/)
-- Shape-first wizard spec: `.workspace/2026-07-05-shape-first-wizard-spec.md` §3c½ (preset vs. saved
-  mapping) — the spec-level source for the preset/config distinction this page locks into UI copy
-- Memories: `feedback_readme_user_facing_surfaces`, `feedback_general_ontology_positioning`,
-  `feedback_no_em_dashes_in_ui`
+- [Recipes and saved configurations](/features/config-system/)
+- [Command reference](/reference/commands/) and [settings](/reference/settings/)

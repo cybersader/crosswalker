@@ -1,45 +1,32 @@
 ---
 title: Tradeoffs
-description: Known tradeoffs in the current design and their justifications.
+description: What the project gains and gives up by keeping files authoritative, sharing one engine and making refresh and signing explicit.
 tags: [architecture, data-model]
 ---
 
-## General import vs. per-framework importers
+A team can read the vault without running Crosswalker. That choice also means Crosswalker cannot keep an outside editor from changing a note or deleting a linked policy. The [decisions index](/agent-context/decisions/) links each commitment to its history.
 
-**Chose**: General column-mapping wizard
-**Over**: Dedicated importers for each framework (NIST importer, CIS importer, etc.)
-**Why**: More flexible, less code to maintain, works with arbitrary data
-**Cost**: Users must understand their data structure; no "one-click NIST import"
-**Mitigation**: Saved configs + community-shared configs reduce setup friction
+**Status last verified:** 2026-12-13, verified against `src/generation/`, `cli/crosswalker.ts`, `src/tier2/`, `src/views/apply-query-to-note.ts`, `src/mappings/`, `src/settings/settings-data.ts` and the decisions below.
 
-## PapaParse bundled vs. native parsing
+## Where the data lives
 
-**Chose**: Bundle PapaParse (~50KB)
-**Over**: Custom CSV parser
-**Why**: Handles all edge cases (RFC 4180 compliance, encoding, streaming)
-**Cost**: Larger bundle size
-**Mitigation**: Tree-shaking removes unused PapaParse features
+| Choice | Benefit | Cost |
+| --- | --- | --- |
+| [Vault files over a database of record](/agent-context/zz-log/2026-07-21-artifact-roles-and-authority-synthesis/) | People and [other tools](/development/emit-tier-1/) can read or write the authoritative records directly. | A [partial import](/features/generation-engine/#if-a-control-disappears-or-an-import-fails) can leave changes behind. References can break. |
+| [Rebuildable SQLite index](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/) | Queries can follow relationships without rereading every note each time. | [Rebuilding](/concepts/system-architecture/#how-the-index-rebuilds) takes time. In-memory fallback loses the index when the session ends. |
+| [One storage form per mapping set](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/) | Choose individual notes for navigation or one table for [bulk review](/concepts/mapping-sets-and-storage/). | Many notes mean many files. Table rows lack native backlinks, graph edges and Bases entries. Changing forms needs conversion. |
 
-## Frontmatter over inline fields
+## How people work with it
 
-**Chose**: YAML frontmatter as primary metadata location
-**Over**: Inline Dataview fields in note body
-**Why**: Standard Obsidian properties, works with Bases and search, cleaner notes
-**Cost**: Less flexible for per-section metadata
-**Mitigation**: Body content supports inline fields for advanced users
+| Choice | Benefit | Cost |
+| --- | --- | --- |
+| [TypeScript in the plugin](/agent-context/zz-log/2026-05-04-bundle-engine-language-synthesis/), shared with [`cw`](/concepts/system-architecture/#two-hosts-one-import-engine) | Built-in recipes and custom imports use the same engine without a Python installation. | Import planning can [hold rows in memory](/concepts/import-ownership-and-refresh/#known-limits). An optional external engine is reserved, not bundled. |
+| [Obsidian Bases for query output](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) | [Saved views](/concepts/system-architecture/#how-queries-reach-the-reader) open inside Obsidian. | A native property view cannot by itself follow chains of mappings. Those lookups use the index. |
+| [Explicit refresh instead of guessing](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/) | A similar filename or layout cannot silently select another [import set](/concepts/terminology/#import-set) to replace. | The user must identify the right set. [Conflicting identities](/concepts/import-ownership-and-refresh/) can require a new set. |
+| [Unsigned run records by default](/agent-context/zz-log/2026-12-10-v0-1-8-audit-trail-gate-3-ratification/) | [Run history](/features/run-history-and-packages/) works without keys or Git. | A receipt alone does not authenticate its author. Signing a package and deciding whether to trust its signer are separate actions. |
 
-## Config matching vs. exact recall
+## Related
 
-**Chose**: Fingerprint-based fuzzy matching with threshold
-**Over**: Exact column-name matching only
-**Why**: Files evolve — columns get renamed, added, removed. Fuzzy handles this.
-**Cost**: Possible false positive suggestions
-**Mitigation**: User confirms before applying; threshold is configurable
-
-## Single plugin vs. plugin + Python
-
-**Chose**: Keep both — plugin for Obsidian UI, Python for CLI/batch
-**Over**: Replacing Python entirely with the plugin
-**Why**: Different use cases. CLI is better for automation, CI, and large batch imports.
-**Cost**: Two codebases to maintain
-**Mitigation**: Shared concepts, different implementations. Python is stable and feature-complete.
+- [Vision](/agent-context/vision/)
+- [What Crosswalker checks](/agent-context/constraint-enforcement/)
+- [Open questions](/agent-context/open-questions/)

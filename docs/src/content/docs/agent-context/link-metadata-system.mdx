@@ -1,55 +1,24 @@
 ---
-title: Link metadata system
-description: The theoretical foundation for typed links with edge metadata in Obsidian — how relationships between notes can carry structured data. Also known as edge metadata, typed link system, inline field metadata, or evidence-link edge model.
+title: Link metadata system (historical design)
+description: Why the original design put metadata on links and how the rejected inline approach would have worked.
 tags: [evidence-mapping-links, obsidian-metadata]
 ---
 
-:::note[Also known as — aliases across this KB]
-The same concept appears under several names depending on which angle you're looking at:
-
-- **Link metadata system** — this page's name; the most general umbrella
-- **Edge metadata** — the technical data-model term ([terminology entry](/crosswalker/concepts/terminology/#data-model-terms))
-- **Typed link system** — the product-level term; a link with a type + metadata ([terminology entry](/crosswalker/concepts/terminology/#core-terms))
-- **Evidence-link edge model** — the Foundation-phase decision name; specifically about document→framework implementation links ([terminology entry: Evidence link](/crosswalker/concepts/terminology/#core-terms))
-- **Inline field metadata** — the Dataview/Datacore-flavored term (legacy; we've [committed to Obsidian Bases](/crosswalker/reference/roadmap/), not Dataview)
-- **DotKey metadata** — this page's own internal term (`framework_here.applies_to::`)
-- **Implementation link** — the OSCAL-adjacent framing, referring to its Implementation Layer (`by-component`, `implementation-status`, `satisfied`)
-
-All of these point at the same core idea: **a link between two notes that carries structured data about the relationship, not just the endpoints.** Crosswalker's original motivation was this problem (before the ontology-to-ontology crosswalking story was added in the Foundation phase). Its current status is an open Foundation research item — see **[Challenge 07: Link metadata / edge model for evidence mapping](/crosswalker/agent-context/zz-challenges/archive/07-link-metadata-edge-model/)** and the [Foundation roadmap](/crosswalker/reference/roadmap/).
-:::
-
-:::caution[This page is SUPERSEDED by the 2026-04-10 evidence-link synthesis]
-**This page's inline-Dataview design is no longer Crosswalker's committed direction.** Read it as historical context only.
-
-The original design below relied on Dataview inline fields (`framework_here.applies_to:: [[AC-2]] {JSON}` syntax) as the storage and query mechanism. Crosswalker has since committed to [Obsidian Bases](/crosswalker/reference/roadmap/) as the viewing/querying layer — Bases cannot process inline fields, only flat-YAML frontmatter. That constraint (plus Bases' hard limits on nested objects and arrays of objects) eliminated every inline approach.
-
-**The committed direction is [junction notes](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/)** — one markdown file per edge, with a 13-field flat-YAML schema, isomorphic to OSCAL's `by-component` assembly. Two research sessions on 2026-04-10 independently converged on this architecture; the synthesis log carries the full decision with the proposed schema, three-dimensional status vocabulary, git-based audit trail, and OSCAL round-trip mapping.
-
-**What's still useful on this page:**
-- The conceptual framing of "edges carry metadata, not just endpoints" remains correct
-- The dotKey + destination + metadata conceptual shape inspired the junction note schema's relationship between the `link_type` discriminator, `evidence` / `control` wikilinks, and the metadata fields
-- The five-level priority hierarchy is no longer relevant (one junction note = one edge, no priority resolution needed)
-
-**Where to read next:**
-- [2026-04-10 evidence-link edge model synthesis](/crosswalker/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) — the committed direction with the proposed schema
-- [Challenge 07: Link metadata / edge model](/crosswalker/agent-context/zz-challenges/archive/07-link-metadata-edge-model/) — the fresh-agent research brief this resolved
-- [Terminology: Evidence link](/crosswalker/concepts/terminology/#core-terms) — canonical definition with aliases
-- [Roadmap: Evidence-framework edge model](/crosswalker/reference/roadmap/) — commitment tracking + 7 open sub-decisions
-
-This page is preserved as the original design record because it captures the motivating problem and the first attempt at a solution — essential context for anyone wondering "why junction notes" or "what was tried before." The rest of the page below is the historical design text.
+:::caution[Historical design record, not current behavior]
+Crosswalker rejected this inline syntax. The [2026-04-10 decision](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) chose [junction notes](/concepts/terminology/#evidence-link), separate notes that record how evidence supports a control. Use [relationship semantics](/concepts/relationship-semantics/) for the current records and [evidence coverage and review](/concepts/evidence-coverage-and-review/) for what counts. The examples below are not plugin input.
 :::
 
 ## The core problem
 
-Traditional markdown links only store a destination. You can link to `AC-2.md` but you can't express *why* — is it evidence? An implementation? A review? Crosswalker's future link system encodes **metadata about relationships**, not just the relationships themselves.
+A link to `AC-2.md` gives a destination but not the reason for the link. Did someone implement the control, review it or provide evidence for it? The original proposal tried to attach that information to the link itself. It called the relationship name a dotKey and the resulting annotation an inline field or typed link. The [research brief](/agent-context/zz-challenges/archive/07-link-metadata-edge-model/) called this the evidence-link edge model.
 
 ## Edge metadata
 
-Edge metadata is additional information stored *about* a link between two notes:
+The proposal represented edge metadata (information about a relationship) with:
 
 - A **dotKey** (e.g., `framework_here.reviewer`) naming the relationship type
-- A **value** — boolean, string, or JSON object with richer details
-- A **destination** — WikiLink or markdown link to the target note
+- A **value**: boolean, string, or JSON object with richer details
+- A **destination**: WikiLink or markdown link to the target note
 
 ### Syntax examples
 
@@ -73,15 +42,15 @@ framework_here.applies_to:: [AC-2](path/to/AC-2.md) {"status": "complete"}
 
 ## Dot notation use cases
 
-The dot notation in `framework_here.applies_to` serves three purposes:
+The draft used `framework_here.applies_to` in several ways:
 
-1. **Default value for outgoing links** — sets a default that applies to all links from this note
-2. **Boolean flag** — when no JSON follows, the relationship is implicitly `true`
-3. **Object default** — when JSON follows without a link, sets default properties for all links of that type
+1. **Default value for outgoing links**: sets a default that applies to all links from this note
+2. **Boolean flag**: when no JSON follows, the relationship is implicitly `true`
+3. **Object default**: when JSON follows without a link, sets default properties for all links of that type
 
 ## Priority structure
 
-When edge metadata appears in multiple places (frontmatter, inline tags, folder attributes), a priority hierarchy resolves conflicts:
+The draft proposed this order to resolve conflicts between notes, inline tags and folders:
 
 | Priority | Source | Example |
 |----------|--------|---------|
@@ -95,7 +64,7 @@ When edge metadata appears in multiple places (frontmatter, inline tags, folder 
 
 ## Regex parsing
 
-The system uses regex to extract structured data from inline link syntax:
+The proposed parser used a regular expression to extract data from a line like this:
 
 ```
 framework_here.applies_to:: [[ID 12]] {"sufficient": true, "control": true}
@@ -108,7 +77,7 @@ Captured groups:
 
 ## Query levels
 
-Relationships can be queried at different hierarchical levels:
+The proposal aimed to answer questions at different levels:
 
 ### Leaf-level query
 At a specific framework node (e.g., `AC-2.md`), find all notes that link to it with their metadata.
@@ -121,32 +90,18 @@ Search the entire vault for any note linking to any part of the framework, produ
 
 ## Relationship aggregation
 
-When multiple notes link to the same framework node, their metadata must be aggregated:
+The design also considered how to combine several references to the same control:
 
-- A single control might be referenced by 5 evidence notes, each with different reviewers and coverage levels
-- The aggregation uses the priority structure to merge conflicting values
-- Output can be nested (JSON/YAML), tabular, or pivoted by category
+- A single control might be referenced by several evidence notes, each with different reviewers and coverage levels
+- The draft used the priority structure to merge conflicting values
+- Proposed output could be nested (JSON/YAML), tabular, or pivoted by category
 
-## Current implementation status
+## Why the design stopped here
 
-The link metadata system is **designed but not yet implemented** in the Crosswalker plugin. The current MVP focuses on importing structured data. The link system is planned for Phase 2 — see the [roadmap](/crosswalker/reference/roadmap/).
+The retired approach depended on Dataview inline fields and custom parsing. Its compatibility notes assumed scripts would extract relationship data and merge defaults before displaying a table. [Obsidian Bases](/concepts/metadata-ecosystem/) could use note properties but not those inline defaults. A separate note gives each evidence relationship its own properties without merging competing defaults from multiple places.
 
-The original Python tool (`frameworks_to_obsidian.py`, since removed) generated basic WikiLinks between framework nodes. The plugin will eventually support the full typed-link syntax described here.
+## Related
 
-For the complete syntax reference including wrapping styles, link types, the production regex, and the two-tier priority system, see the [link metadata syntax specification](/crosswalker/agent-context/link-metadata-syntax-spec/).
-
-## Ecosystem compatibility
-
-The typed-link syntax relies on Dataview inline fields. The [Obsidian metadata ecosystem](/crosswalker/concepts/metadata-ecosystem/) is evolving:
-
-| Component | Properties (native) | Dataview | Bases (native) | Datacore |
-|-----------|:------------------:|:--------:|:--------------:|:--------:|
-| Frontmatter queries | Read only | Full | Full + formulas | Full |
-| Inline field queries | No | Yes | **No** | TBD |
-| Edge metadata extraction | No | Via DataviewJS | **No** | TBD |
-| Tabular display | No | TABLE queries | Native views | TBD |
-
-> [!important] Bases limitation
-> [Obsidian Bases](/crosswalker/concepts/metadata-ecosystem/) is tabular-only — it can query frontmatter properties but **cannot** process inline fields, traverse typed links, or extract edge metadata. DataviewJS (or future Datacore) is required for relationship-level queries.
-
-**Design principle**: Store all non-link metadata as YAML frontmatter (queryable everywhere). Reserve inline fields for typed-link edge metadata only (requires Dataview/Datacore).
+- [Historical syntax and priority rules](/agent-context/link-metadata-syntax-spec/)
+- [Decision to use Bases](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/)
+- [Current note schemas](/agent-context/v0-1-schema-spec/)
