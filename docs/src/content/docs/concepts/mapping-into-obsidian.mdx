@@ -24,8 +24,8 @@ Open `AC-2.md` and you can follow a link to `AC-1`. Open the note's properties a
     --tm-ev: #00d4aa;
   }
   :root[data-theme='light'] .sl-markdown-content .tm-edge-figure {
-    --tm-cw: #2f5fb5;
-    --tm-ev: #0a7a63;
+    --tm-cw: color-mix(in srgb, #2f5fb5 80%, var(--sl-color-white, #242424));
+    --tm-ev: var(--sl-color-accent-high, #064d3c);
   }
   .sl-markdown-content .tm-edge-title {
     font-size: 0.8rem;
@@ -190,7 +190,7 @@ The [recipe](/concepts/terminology/#recipe), the instructions for this import, u
 title: Guest accounts
 control_id: AC-2
 related_curies:
-  - nist-800-53:AC-1`}
+${'  '}- nist-800-53:AC-1`}
       </div>
     </div>
     <div>
@@ -260,9 +260,9 @@ object_id: iso27001:A.9.2.1
 match_type: related
 match_confidence: 0.85
 _crosswalker:
-  spec_version: https://crosswalker.dev/spec/tier1.schema.json
-  source_ref: {file: mappings.tsv}
-  produced_at: "2026-12-01T12:00:00Z"`}</div>
+${'  '}spec_version: https://crosswalker.dev/spec/tier1.schema.json
+${'  '}source_ref: {file: mappings.tsv}
+${'  '}produced_at: "2026-12-01T12:00:00Z"`}</div>
       <div class="tm-edge-status">
         <strong>Crosswalk edge:</strong> <code>predicate_id</code> names the relationship, here an overlap from <a href="/reference/registry/strm/">STRM</a>. The <a href="/reference/registry/sssom/">match fields</a> describe the mapping, not evidence coverage.
       </div>
@@ -291,9 +291,9 @@ object: "[[MFA Policy]]"
 coverage: partial
 status: approved
 _crosswalker:
-  spec_version: https://crosswalker.dev/spec/tier1.schema.json
-  source_ref: {file: evidence.csv}
-  produced_at: "2026-12-01T12:00:00Z"`}</div>
+${'  '}spec_version: https://crosswalker.dev/spec/tier1.schema.json
+${'  '}source_ref: {file: evidence.csv}
+${'  '}produced_at: "2026-12-01T12:00:00Z"`}</div>
       <div class="tm-edge-status">
         <strong>Junction note:</strong> <code>status</code> records review of the <a href="/concepts/terminology/#evidence-link">link</a>. Here the reviewer approved a claim of <em>partial</em> coverage, not full implementation.
       </div>
