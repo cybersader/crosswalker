@@ -53,7 +53,7 @@ query:
 
 Each axis needs `of` (the [ontology](/concepts/terminology/#ontology), or named collection) and `by` (the field supplying the labels). The cell needs `op`, the calculation to perform. Here the grid counts mappings for each `subject_id` and `object_id` pair. See the [shape-specific requirements](/agent-context/v0-1-schema-spec/#query-shapes) and [output fields](/agent-context/v0-1-schema-spec/#query-delivery-and-parameters).
 
-The [saved query picker](/features/saved-queries/#create-a-mapping-matrix) uses the recipe ID and parameters to fill a registered template. It does not translate arbitrary `primitives` into a view or automatically route results to a different output. [Applying a recipe](https://github.com/cybersader/Crosswalker/blob/main/src/views/apply-query-to-note.ts) without a matching template fails. The generic [query code block processor](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d2-codeblock-processor-timing--v016-or-v017) is deferred.
+The [saved query picker](/features/saved-queries/#choose-a-template) offers only built-in recipes with a registered template. It lists custom recipes separately with an explanation, even if their IDs match built-ins. [Applying a query](https://github.com/cybersader/Crosswalker/blob/main/src/views/apply-query-to-note.ts) fills the template with parameters; it does not translate arbitrary `primitives` into a view or automatically route results to a different output. The generic [query code block processor](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d2-codeblock-processor-timing--v016-or-v017) is deferred.
 
 ## What survives without Crosswalker?
 

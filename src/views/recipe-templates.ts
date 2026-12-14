@@ -164,10 +164,33 @@ views:
 };
 
 /**
- * Get the raw template for a recipe ID, or null if no template is registered.
+ * A saved definition or stack step names a built-in by ID. A vault file
+ * declares its own query, which we cannot execute even if its ID matches.
  */
+export function resolveQueryTemplate(request: {
+	id: string;
+	title?: string;
+	source?: 'shipped' | 'user';
+	validationError?: string;
+}): { ok: true; template: string } | { ok: false; message: string } {
+	if (request.validationError) return { ok: false, message: request.validationError };
+	const name = request.title?.trim() || request.id;
+	if (request.source === 'user') {
+		return { ok: false, message: `“${name}” is a custom query; only built-in queries can be applied for now.` };
+	}
+	if (request.id === 'orphan-controls-no-evidence') {
+		return { ok: false, message: `“${name}” was withdrawn because a saved view cannot find missing evidence links. Run “Evidence: create coverage report” instead.` };
+	}
+	const template = TEMPLATES[request.id];
+	if (typeof template !== 'string' || !template) {
+		return { ok: false, message: `No template is available for “${name}”. Choose a built-in query instead.` };
+	}
+	return { ok: true, template };
+}
+
 export function getRecipeTemplate(recipeId: string): string | null {
-	return TEMPLATES[recipeId] ?? null;
+	const result = resolveQueryTemplate({ id: recipeId });
+	return result.ok ? result.template : null;
 }
 
 /**

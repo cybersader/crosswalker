@@ -1,25 +1,4 @@
-/**
- * recipe-picker-modal.ts — Phase 4b modal UI.
- *
- * Entry point for `Crosswalker: Explore data: create a query in the current note`. Lists shipped + user
- * recipes; selecting one expands inline parameter controls; "Insert" calls
- * back with the final block text. Also offers a "Raw YAML escape" option for
- * power users (desktop-only — hidden on mobile per commitment #3).
- *
- * Architectural commitments respected:
- *   - #5 runtime-agnostic recipe schema: dispatch on `query.shape` STRING
- *     value from validated JSON; unknown shapes render as "Unknown shape"
- *     placeholders. New shapes never need picker code changes.
- *   - #3 mobile parity: picker modal works on mobile; raw-YAML escape is
- *     desktop-only with a "Edit on desktop" hint.
- *   - #2 closed mechanism set: `hierarchy` shape marked "Renderer coming
- *     soon" — still insertable (Bases native fallback to table view).
- *   - #6 Bases-not-Dataview: block emission is ` ```base ` only.
- *
- * Reuses Phase 3 modal CSS (.crosswalker-config-browser-modal et al) for
- * visual consistency with the saved-config browser + draft picker patterns.
- */
-
+/** Create a saved query from a built-in template and the selected parameters. */
 import { App, Modal, ButtonComponent } from 'obsidian';
 import CrosswalkerPlugin from '../main';
 import {
@@ -34,8 +13,10 @@ import {
 import { isMobile } from './mobile-detection';
 import type { CrosswalkerQueryFrontmatter } from './query-frontmatter-schema';
 
+export const QUERY_EDIT_TIP = 'Tip: edit params in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.';
+
 export type PickerAction =
-	| { action: 'insert'; recipeId: string; recipeName: string; shape: string; params: Record<string, unknown> }
+	| { action: 'insert'; source: LoadedRecipe['source']; recipeId: string; recipeName: string; shape: string; params: Record<string, unknown> }
 	| { action: 'cancel' };
 
 const SHAPE_BADGES: Record<string, { label: string; cls?: string; reserved?: boolean }> = {
@@ -43,9 +24,9 @@ const SHAPE_BADGES: Record<string, { label: string; cls?: string; reserved?: boo
 	table: { label: 'Table' },
 	list: { label: 'List' },
 	cards: { label: 'Cards' },
-	hierarchy: { label: 'Hierarchy · renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
-	graph: { label: 'Graph · renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
-	timeline: { label: 'Timeline · renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
+	hierarchy: { label: 'Hierarchy, renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
+	graph: { label: 'Graph, renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
+	timeline: { label: 'Timeline, renderer coming soon', cls: 'crosswalker-renderer-coming-soon', reserved: true },
 };
 
 export class RecipePickerModal extends Modal {
@@ -128,7 +109,7 @@ export class RecipePickerModal extends Modal {
 			const badge = titleRow.createEl('span', { cls: 'crosswalker-update-badge' });
 			badge.createEl('span', { text: '✎ Updating existing query', cls: 'crosswalker-update-badge-label' });
 			header.createEl('p', {
-				text: `Current template: ${this.existing.recipe} · query_id: ${this.existing.query_id}. Adjust params below + click Apply. The same .base file regenerates.`,
+				text: `Current template: ${this.existing.recipe}, query_id: ${this.existing.query_id}. Adjust params below + click Apply. The same .base file regenerates.`,
 				cls: 'setting-item-description',
 			});
 		} else {
@@ -138,24 +119,22 @@ export class RecipePickerModal extends Modal {
 			});
 		}
 
-		// Errors (if any recipes failed to load)
+		header.createEl('p', {
+			text: 'Looking for controls without evidence? Run “Evidence: create coverage report”.',
+			cls: 'setting-item-description',
+		});
+
+		const listContainer = contentEl.createEl('div', { cls: 'crosswalker-config-list crosswalker-recipe-list' });
 		if (this.errors.length > 0) {
-			const errBox = contentEl.createEl('div', { cls: 'crosswalker-recipe-load-errors' });
-			errBox.createEl('p', {
-				text: `${this.errors.length} recipe${this.errors.length === 1 ? '' : 's'} failed to load:`,
-				cls: 'crosswalker-warning',
-			});
-			const list = errBox.createEl('ul');
-			for (const e of this.errors.slice(0, 5)) {
-				list.createEl('li', {
-					text: `${e.originPath}: ${e.error}`,
-					cls: 'setting-item-description',
-				});
+			const group = listContainer.createEl('details', { cls: 'crosswalker-recipe-load-errors' });
+			group.open = this.errors.length <= 5;
+			group.createEl('summary', { text: `Recipes that cannot be used yet (${this.errors.length})` });
+			const list = group.createEl('ul');
+			for (const e of this.errors) {
+				list.createEl('li', { text: `${e.originPath}: ${e.error}`, cls: 'setting-item-description' });
 			}
 		}
 
-		// Recipe list
-		const listContainer = contentEl.createEl('div', { cls: 'crosswalker-config-list crosswalker-recipe-list' });
 		if (this.recipes.length === 0) {
 			const empty = listContainer.createEl('div', { cls: 'crosswalker-empty-state' });
 			empty.createEl('p', { text: 'No query templates available.' });
@@ -165,7 +144,7 @@ export class RecipePickerModal extends Modal {
 			}
 		}
 
-		// Footer — Raw YAML escape (desktop only) + Cancel
+		// Editing guidance and Cancel
 		this.renderFooter(contentEl);
 	}
 
@@ -184,7 +163,6 @@ export class RecipePickerModal extends Modal {
 		const badge = SHAPE_BADGES[recipe.shape] ?? { label: `Unknown shape (${recipe.shape})`, cls: 'crosswalker-renderer-coming-soon' };
 		const badgeEl = meta.createEl('span', { text: badge.label });
 		if (badge.cls) badgeEl.addClass(badge.cls);
-		meta.createEl('span', { text: '·', cls: 'crosswalker-meta-sep' });
 		meta.createEl('span', { text: recipe.source === 'shipped' ? 'Shipped' : 'User' });
 		if (recipe.description) {
 			titleArea.createEl('p', {
@@ -231,6 +209,7 @@ export class RecipePickerModal extends Modal {
 					const params = editor.getValues();
 					this.resolve({
 						action: 'insert',
+						source: recipe.source,
 						recipeId: recipe.id,
 						recipeName: recipe.title,
 						shape: recipe.shape,
@@ -242,12 +221,8 @@ export class RecipePickerModal extends Modal {
 
 	private renderFooter(container: HTMLElement): void {
 		const footer = container.createEl('div', { cls: 'crosswalker-browser-footer' });
-		// Phase 4.5: no raw-YAML escape — power-users hand-edit the
-		// `.base` file at _crosswalker/views/ directly OR write a JSON
-		// recipe to _crosswalker/recipes/ and use the picker. Either path
-		// is documented in `_crosswalker/SKILL.md`.
 		footer.createEl('span', {
-			text: isMobile() ? '' : 'Tip: edit the .base file at _crosswalker/views/ directly for advanced changes.',
+			text: isMobile() ? '' : QUERY_EDIT_TIP,
 			cls: 'setting-item-description',
 		});
 		const cancelBtn = footer.createEl('button', { text: 'Cancel' });

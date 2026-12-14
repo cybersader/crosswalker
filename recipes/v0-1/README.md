@@ -1,6 +1,6 @@
 # v0.1.6 reference recipes — `query:` block examples
 
-Five reference recipes, one per v0.1 view shape ([Ch 30 catalog](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-30-view-shape-taxonomy/)). Each recipe is a complete, schema-conformant Crosswalker recipe with both an emission `target.layout` AND an additive `query:` block ([Ch 31 schema design](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/)).
+The [saved query picker](https://crosswalker.io/features/saved-queries/#choose-a-template) ships only the examples below that have a built-in Bases template. Each recipe is a complete, schema-conformant Crosswalker recipe with both an emission `target.layout` AND an additive `query:` block ([Ch 31 schema design](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/)).
 
 ## Inventory
 
@@ -8,7 +8,8 @@ Five reference recipes, one per v0.1 view shape ([Ch 30 catalog](https://cybersa
 |---|---|---|---|
 | `coverage-matrix.json` | `pivot` | `crosswalkerPivot` (custom Bases view) | v0.1.6 — first-class. Launch-market Coverage Matrix. |
 | `crosswalk-density.json` | `table` | Bases-native Table view | v0.1.6 — first-class. |
-| `orphan-controls.json` | `list` | Bases-native List view | v0.1.6 — first-class. Demonstrates anti-join. |
+| `mitre-coverage.json` | `pivot` | Custom Bases view | Mapping coverage matrix by tactic. |
+| `orphan-controls.json` | `list` | None | Reference only, excluded from the picker. To find controls without qualifying evidence, run **Evidence: create coverage report**. |
 | `hierarchy-view.json` | `hierarchy` | `crosswalkerHierarchy` (custom view) | v0.1.7-v0.1.8 — schema declared in v0.1.6; renderer ships later. |
 | `list-view.json` | `list` | Bases-native List view | v0.1.6 — first-class. |
 

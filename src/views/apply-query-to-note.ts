@@ -18,7 +18,7 @@
 
 import type { App, Editor, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
-import { renderRecipeTemplate } from './recipe-templates';
+import { interpolate, resolveQueryTemplate } from './recipe-templates';
 import { insertEmbedAtCursor } from './insert-base-block';
 import {
 	newQueryId,
@@ -45,10 +45,13 @@ export type ApplyResult =
 			viewFile: string;
 			indexFile: string;
 			frontmatter: CrosswalkerQueryFrontmatter;
+			warning?: string;
 	  }
-	| { ok: false; reason: 'no-active-file' | 'template-missing' | 'frontmatter-write-failed' | 'base-file-write-failed' | 'slug-collision'; error?: string; existingSlug?: string };
+	| { ok: false; reason: 'no-active-file' | 'template-missing' | 'frontmatter-write-failed' | 'base-file-write-failed' | 'slug-collision'; error: string; existingSlug?: string };
 
 export interface ApplyOptions {
+	/** ID-only references target a built-in. A picker selection retains its source. */
+	source?: 'shipped' | 'user';
 	/** The recipe ID (e.g. 'nist-csf-coverage-matrix'). */
 	recipeId: string;
 	/** The recipe display name — used to derive the slug for CREATE. */
@@ -90,6 +93,10 @@ export interface ApplyOptions {
 export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResult> {
 	const { app, file, editor, recipeId, recipeName, shape, params, existingSlug, collisionMode = 'refuse', debug } = options;
 
+	const name = recipeName ?? recipeId;
+	const template = resolveQueryTemplate({ id: recipeId, title: name, source: options.source });
+	if (!template.ok) return { ok: false, reason: 'template-missing', error: template.message };
+
 	// 1. Decide CREATE vs UPDATE
 	const isUpdate = !!existingSlug;
 	let slug: string;
@@ -101,11 +108,11 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 		const indexPath = indexFileFor(existingSlug!);
 		const indexFile = app.vault.getAbstractFileByPath(indexPath);
 		if (!indexFile || !('path' in indexFile)) {
-			return { ok: false, reason: 'no-active-file', error: `Existing query folder missing: ${indexPath}` };
+			return { ok: false, reason: 'no-active-file', error: `Could not find “${name}” at ${indexPath}. Open Browse saved queries and check that it still exists.` };
 		}
 		const fmResult = await readQueryFrontmatter(app, indexFile as TFile);
 		if (!fmResult.present || !fmResult.data) {
-			return { ok: false, reason: 'frontmatter-write-failed', error: `Existing query has malformed frontmatter: ${(fmResult.errors ?? []).join('; ')}` };
+			return { ok: false, reason: 'frontmatter-write-failed', error: `Could not read the settings for “${name}”. Check the query properties in ${indexPath} and try again.` };
 		}
 		existingFrontmatter = fmResult.data;
 		slug = existingFrontmatter.slug;
@@ -120,7 +127,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 		const existing = app.vault.getAbstractFileByPath(candidatePath);
 		if (existing) {
 			if (collisionMode === 'refuse') {
-				return { ok: false, reason: 'slug-collision', existingSlug: baseSlug, error: `Query folder already exists at ${candidatePath}` };
+				return { ok: false, reason: 'slug-collision', existingSlug: baseSlug, error: `A query folder already exists at ${candidatePath}. Embed the saved query or choose another name.` };
 			} else if (collisionMode === 'auto-suffix') {
 				// Try up to 5 times to find a unique suffix
 				let resolvedSlug = baseSlug;
@@ -144,12 +151,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 	const viewFilePath = viewFileFor(slug);
 
 	// 2. Generate view.base content via recipe template
-	const baseBody = renderRecipeTemplate(recipeId, params);
-	if (baseBody === null) {
-		debug?.error('view', 'apply-no-template', `No template registered for recipe ${recipeId}`, { recipeId });
-		return { ok: false, reason: 'template-missing' };
-	}
-
+	const baseBody = interpolate(template.template, params);
 	const baseFileContent = buildBaseFileContent(baseBody, {
 		recipeId,
 		queryId,
@@ -164,7 +166,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
 		debug?.error('view', 'base-file-write-failed', `Failed to write view.base: ${msg}`, { viewFile: viewFilePath, error: msg });
-		return { ok: false, reason: 'base-file-write-failed', error: msg };
+		return { ok: false, reason: 'base-file-write-failed', error: `Could not save “${name}” to ${viewFilePath}. Check write access and free space, then try again.` };
 	}
 
 	// 4. Build + write index.md (canonical frontmatter)
@@ -176,29 +178,27 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 			  })
 			: buildFrontmatter({ query_id: queryId, slug, recipe: recipeId, shape, params, view_file: viewFilePath });
 
-	// Ensure index.md exists (with empty body) before processFrontMatter can write to it
-	if (!isUpdate) {
-		const indexExisting = app.vault.getAbstractFileByPath(indexPath);
-		if (!indexExisting) {
+	// The view may already exist when saving the definition fails.
+	const indexError = `The view for “${name}” was written, but its settings could not be saved to ${indexPath}. Check the file and write access before trying again.`;
+	try {
+		if (!isUpdate && !app.vault.getAbstractFileByPath(indexPath)) {
 			await writeFile(app, indexPath, buildIndexBody(frontmatter, slug));
 		}
-	}
-
-	const indexFile = app.vault.getAbstractFileByPath(indexPath) as TFile | null;
-	if (!indexFile) {
-		return { ok: false, reason: 'frontmatter-write-failed', error: `index.md missing after creation: ${indexPath}` };
-	}
-	const writeResult = await writeQueryFrontmatter(app, indexFile, frontmatter);
-	if (!writeResult.ok) {
-		const errMsg = (writeResult.errors ?? []).join('; ');
-		debug?.error('view', 'frontmatter-write-failed', `index.md frontmatter write failed: ${errMsg}`, { indexFile: indexPath, errors: writeResult.errors });
-		return { ok: false, reason: 'frontmatter-write-failed', error: errMsg };
+		const indexFile = app.vault.getAbstractFileByPath(indexPath) as TFile | null;
+		if (!indexFile) throw new Error('Missing query index after creation');
+		const writeResult = await writeQueryFrontmatter(app, indexFile, frontmatter);
+		if (!writeResult.ok) throw new Error(writeResult.errors?.join('; '));
+	} catch (err) {
+		debug?.error('view', 'frontmatter-write-failed', indexError, { indexFile: indexPath, error: String(err) });
+		return { ok: false, reason: 'frontmatter-write-failed', error: indexError };
 	}
 
 	// 5. Insert embed at host-note cursor (CREATE only — UPDATE preserves existing embeds)
+	let warning: string | undefined;
 	if (!isUpdate && editor) {
 		const insertResult = insertEmbedAtCursor(editor, viewFilePath);
 		if (!insertResult.ok) {
+			warning = `“${slug}” was saved, but the editor could not insert the link. Open a Markdown note and run “Explore data: embed a saved query in the current note”.`;
 			debug?.warn('view', 'embed-insert-failed', `Embed insertion failed (index.md + view.base still written)`, {
 				reason: insertResult.reason,
 				error: insertResult.error,
@@ -223,6 +223,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 		viewFile: viewFilePath,
 		indexFile: indexPath,
 		frontmatter,
+		warning,
 	};
 }
 

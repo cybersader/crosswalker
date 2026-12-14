@@ -132,6 +132,47 @@ describe('applyQueryToNote — CREATE flow (Layout B+)', () => {
 		expect(result.reason).toBe('template-missing');
 	});
 
+	it.each([
+		['orphan-controls-no-evidence', 'shipped', /withdrawn.*Evidence: create coverage report/i],
+		['not-installed', 'shipped', /no template.*choose.*built-in/i],
+		['constructor', 'shipped', /no template.*choose.*built-in/i],
+		['nist-csf-coverage-matrix', 'user', /custom.*built-in/i],
+	] as const)('refuses %s with the query name, cause and remedy before any writes', async (recipeId, source, message) => {
+		const app = makeApp();
+		const editor = makeMockEditor();
+		const options = { app: app as never, editor, file: null, recipeId, source, recipeName: 'Audit question', shape: 'list', params: {} };
+		const result = await applyQueryToNote(options);
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.error).toContain('Audit question');
+		expect(result.error).toMatch(message);
+		expect(result.error).not.toContain('template-missing');
+		expect(app.vault.__written.size).toBe(0);
+		expect(editor.replaceRange).not.toHaveBeenCalled();
+	});
+
+	it.each(['view.base', 'index.md'])('explains a failed %s write without exposing the raw exception', async name => {
+		const app = makeApp();
+		const create = app.vault.create;
+		app.vault.create = jest.fn(async (path, body) => {
+			if (path.endsWith(name)) throw new Error('EACCES: private details');
+			return create(path, body);
+		});
+		const result = await applyQueryToNote({ app: app as never, file: null, editor: null, recipeId: 'controls-by-family-list', shape: 'list', params: {} });
+		expect(result.ok).toBe(false);
+		if (result.ok) return;
+		expect(result.error).toContain(name);
+		expect(result.error).toMatch(/check|try again/i);
+		expect(result.error).not.toMatch(/EACCES|private details/);
+	});
+
+	it('reports how to embed a saved query if insertion failed', async () => {
+		const editor = makeMockEditor();
+		(editor.replaceRange as jest.Mock).mockImplementation(() => { throw new Error('editor closed'); });
+		const result = await applyQueryToNote({ app: makeApp() as never, file: null, editor, recipeId: 'controls-by-family-list', shape: 'list', params: {} });
+		expect(result).toMatchObject({ ok: true, warning: expect.stringMatching(/saved.*embed a saved query/i) });
+	});
+
 	it('refuse-and-prompt collision returns slug-collision result', async () => {
 		const app = makeApp({});
 		// Pre-populate a folder at the canonical path → simulates existing query

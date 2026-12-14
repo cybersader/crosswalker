@@ -1,45 +1,18 @@
-/**
- * recipe-loader.ts — Phase 4a foundation module.
- *
- * Loads recipes from two sources for the Phase 4 picker UX:
- *   1. **Shipped recipes** — the 6 reference recipes in `recipes/v0-1/*.json`,
- *      embedded into main.js at build time via static ES module imports.
- *      Always available; no vault dependency.
- *   2. **User recipes** — `.json` files under `_crosswalker/recipes/` in the
- *      vault, loaded at runtime via `app.vault.adapter.read()`. Optional.
- *
- * Architectural commitment #5 (runtime-agnostic recipe schema): every
- * recipe — shipped OR user-authored — flows through AJV validation
- * (`validateRecipe`). The loader never trusts disk; rejects invalid recipes
- * with structured errors. Phase 4 picker dispatches on `query.shape` STRING
- * value from validated JSON, not on TS discriminated unions — so a future
- * `cards` shape (v0.2) doesn't need loader code changes.
- */
-
+/** Load the picker model: only runnable recipes get cards and controls. */
 import { App, TFolder, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
-import { validateRecipe } from '../validation/validator';
+import { validateRecipe, type ValidationResult } from '../validation/validator';
+import { resolveQueryTemplate } from './recipe-templates';
 
-// Static imports — bundled at build time. Adding a new shipped recipe means
-// (a) drop a JSON file in `recipes/v0-1/`, (b) add an import + entry below.
-// Per commitment #5, the picker reads `query.shape` from JSON at runtime;
-// adding a new shape never requires picker code changes — only adding a new
-// recipe import here changes the shipped catalog.
+// Only Bases recipes ship in the picker. The orphan-controls reference
+// describes an evidence report, not a view (query.output.target = tier2).
 import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
 import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
-import orphanControls from '../../recipes/v0-1/orphan-controls.json';
 import hierarchyView from '../../recipes/v0-1/hierarchy-view.json';
 import listView from '../../recipes/v0-1/list-view.json';
 import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
 
-const SHIPPED_RECIPES: ReadonlyArray<Record<string, unknown>> = [
-	coverageMatrix as Record<string, unknown>,
-	crosswalkDensity as Record<string, unknown>,
-	orphanControls as Record<string, unknown>,
-	hierarchyView as Record<string, unknown>,
-	listView as Record<string, unknown>,
-	mitreCoverage as Record<string, unknown>,
-];
+const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mitreCoverage];
 
 // User recipes live here. Same gitignored folder as other plugin-emitted
 // files (per Phase 3 design); user-authored .json files are not gitignored
@@ -53,7 +26,7 @@ const USER_RECIPES_DIR = '_crosswalker/recipes';
 export interface LoadedRecipe {
 	/** Stable ID — the JSON's `recipe` field. */
 	id: string;
-	/** Origin — affects display in picker ("shipped" vs "user"). */
+	/** Trusted origin, never inferred from an ID or recipe contents. */
 	source: 'shipped' | 'user';
 	/** The raw recipe JSON, already AJV-validated. */
 	recipe: Record<string, unknown>;
@@ -68,9 +41,7 @@ export interface LoadedRecipe {
 }
 
 /**
- * A validation problem with a recipe load attempt — surfaced in the picker
- * as "this recipe couldn't load: ..." so users can see what's wrong instead
- * of the recipe just being silently absent.
+ * A recipe the picker cannot offer, with a user-facing explanation.
  */
 export interface RecipeLoadError {
 	source: 'shipped' | 'user';
@@ -99,68 +70,51 @@ export async function loadAllRecipes(
 	const recipes: LoadedRecipe[] = [];
 	const errors: RecipeLoadError[] = [];
 
-	// Shipped recipes — always present
-	for (const json of SHIPPED_RECIPES) {
-		const id = typeof json.recipe === 'string' ? json.recipe : 'unknown';
-		const originPath = `shipped:${id}`;
-		const result = validateRecipe(json, schemaStyle);
-		if (result.valid) {
-			recipes.push(buildLoadedRecipe(json, 'shipped', originPath));
+	function add(json: unknown, source: LoadedRecipe['source'], originPath: string): void {
+		const validation = validateRecipe(json, schemaStyle);
+		// Style A reports failures from every shape. Style B focuses the
+		// explanation on the declared shape without changing acceptance.
+		const validationError = validation.valid ? undefined
+			: explainInvalidRecipe(schemaStyle === 'A' ? validateRecipe(json, 'B') : validation);
+		const recipe = buildLoadedRecipe((json ?? {}) as Record<string, unknown>, source, originPath);
+		const result = resolveQueryTemplate({ ...recipe, validationError });
+		if (result.ok) {
+			recipes.push(recipe);
 		} else {
-			const err = (result.errors ?? []).join('; ');
-			errors.push({ source: 'shipped', originPath, error: err });
-			debug?.warn('view', 'recipe-validation-failed', `Shipped recipe ${id} failed validation`, {
-				id,
-				originPath,
-				error: err,
-			});
+			errors.push({ source, originPath, error: result.message });
+			if (validationError) debug?.warn('view', 'recipe-validation-failed', `Invalid recipe: ${originPath}`, { errors: validation.errors });
 		}
 	}
 
-	// User recipes — loaded from vault if `_crosswalker/recipes/` exists
+	for (const json of SHIPPED_RECIPES) add(json, 'shipped', `shipped:${json.recipe}`);
+	recipes.sort((a, b) => a.id.localeCompare(b.id));
+
 	try {
 		const folder = app.vault.getAbstractFileByPath(USER_RECIPES_DIR);
 		if (folder instanceof TFolder) {
 			for (const child of folder.children) {
-				if (!(child instanceof TFile)) continue;
-				if (!child.name.endsWith('.json')) continue;
+				if (!(child instanceof TFile) || !child.name.endsWith('.json')) continue;
+				let text: string;
 				try {
-					const text = await app.vault.read(child);
-					const json = JSON.parse(text) as Record<string, unknown>;
-					const id = typeof json.recipe === 'string' ? json.recipe : child.basename;
-					const result = validateRecipe(json, schemaStyle);
-					if (result.valid) {
-						recipes.push(buildLoadedRecipe(json, 'user', child.path));
-					} else {
-						const err = (result.errors ?? []).join('; ');
-						errors.push({ source: 'user', originPath: child.path, error: err });
-						debug?.warn('view', 'recipe-validation-failed', `User recipe ${child.path} failed validation`, {
-							id,
-							originPath: child.path,
-							error: err,
-						});
-					}
+					text = await app.vault.read(child);
+				} catch {
+					errors.push({ source: 'user', originPath: child.path, error: 'Could not read this file; check that it is available locally and try again.' });
+					continue;
+				}
+				try {
+					add(JSON.parse(text), 'user', child.path);
 				} catch (err) {
-					const msg = err instanceof Error ? err.message : String(err);
-					errors.push({ source: 'user', originPath: child.path, error: msg });
-					debug?.warn('view', 'recipe-parse-failed', `User recipe ${child.path} parse failed`, {
-						originPath: child.path,
-						error: msg,
-					});
+					const error = err instanceof SyntaxError
+						? 'This file is not valid JSON; check the quotes, commas and brackets.'
+						: 'Could not check this recipe; compare it with a built-in recipe and try again.';
+					errors.push({ source: 'user', originPath: child.path, error });
 				}
 			}
 		}
 	} catch (err) {
-		debug?.warn('view', 'user-recipes-scan-failed', 'User recipes folder scan failed', {
-			error: err instanceof Error ? err.message : String(err),
-		});
+		errors.push({ source: 'user', originPath: USER_RECIPES_DIR, error: 'Could not read this folder; check access and reopen the picker.' });
+		debug?.warn('view', 'user-recipes-scan-failed', 'User recipes folder scan failed', { error: String(err) });
 	}
-
-	// Sort: shipped first (preserves catalog order), then user alphabetically by ID
-	recipes.sort((a, b) => {
-		if (a.source !== b.source) return a.source === 'shipped' ? -1 : 1;
-		return a.id.localeCompare(b.id);
-	});
 
 	debug?.info('view', 'recipes-loaded', `Loaded ${recipes.length} recipes (${errors.length} errors)`, {
 		count: recipes.length,
@@ -170,6 +124,23 @@ export async function loadAllRecipes(
 	});
 
 	return { recipes, errors };
+}
+
+/** Show one field and a repair, not a dump of schema branches or file contents. */
+function explainInvalidRecipe(result: ValidationResult): string {
+	const issue = result.rawErrors?.[0];
+	if (!issue) {
+		const field = result.errors[0]?.split(':')[0] || 'recipe';
+		return `Check the value of “${field}” against a built-in recipe.`;
+	}
+	const field = issue.instancePath.slice(1).replace(/\//g, '.') || 'recipe';
+	switch (issue.keyword) {
+		case 'required': return `Add the missing “${String(issue.params.missingProperty)}” field to ${field}.`;
+		case 'type': return `Check “${field}”: the expected value is ${String(issue.params.type)}.`;
+		case 'enum': return `Choose a supported value for “${field}”: ${(issue.params.allowedValues as string[]).join(', ')}.`;
+		case 'additionalProperties': return `Remove the unrecognized field “${String(issue.params.additionalProperty)}” from ${field}.`;
+		default: return `Check the invalid value of “${field}” against a built-in recipe.`;
+	}
 }
 
 /**

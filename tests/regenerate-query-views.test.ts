@@ -174,6 +174,20 @@ describe('regenerateOne', () => {
 // ---------------------------------------------------------------------------
 
 describe('regenerateAll', () => {
+	it('directs withdrawn queries to coverage and leaves their files untouched', async () => {
+		const fm = { ...validFm('audit-gaps'), recipe: 'orphan-controls-no-evidence', shape: 'list' };
+		const file = new TFile('_crosswalker/queries/audit-gaps/index.md');
+		const app = makeApp({
+			markdownFiles: [file], frontmatter: { [file.path]: { crosswalker_query: fm } },
+			existingBaseFiles: { [fm.view_file]: 'keep this view' },
+		});
+		const result = await regenerateAll(app as never);
+		expect(result.errors).toEqual([{ note: file.path, reason: expect.stringMatching(/audit-gaps.*withdrawn.*Evidence: create coverage report/i) }]);
+		expect(app.vault.modify).not.toHaveBeenCalled();
+		expect(app.vault.create).not.toHaveBeenCalled();
+		expect(app.vault.__written.get(fm.view_file)).toBe('keep this view');
+	});
+
 	it('scans canonical query folders only; counts legacy separately', async () => {
 		const fmA = validFm('coverage-a', 'q-2026-05-15-aaaaaaaa');
 		const fmB = validFm('coverage-b', 'q-2026-05-15-bbbbbbbb');

@@ -677,6 +677,7 @@ These differences are not portability guarantees. Check the intended values befo
 - A whitespace-only outline level passes the recipe but fails the note's identity stamp (source: `spec/recipe.schema.json`, `source.outline.levels`; `spec/tier1.schema.json`, `import_set.outline_identity.levels`).
 - Query concept references allow uppercase prefixes but reject parentheses, so a valid note ID such as `nist:AC-2(1)` fails there (source: `spec/recipe.schema.json`, `ConceptRef`; `spec/tier1.schema.json`, `curie`).
 - A query filter object may be empty or combine several operators at once (source: `spec/recipe.schema.json`, `QueryFilter`).
+- A valid `query` block does not guarantee an executable view. The [saved query picker](/features/saved-queries/#choose-a-template) applies built-in templates only and explains why it cannot run custom recipes, even with matching IDs (sources: `spec/recipe.schema.json`, `query_block`; `src/views/recipe-templates.ts`).
 - The schema does not limit `header_row` to worksheets or parameter `kind` to `import-set` parameters as described (source: `spec/recipe.schema.json`, `source_join_from.header_row`, `QueryParam.kind`).
 
 ## Contract versions
