@@ -153,8 +153,7 @@ export function checkReceipts(run: Scenario, surface: 'ui' | 'cli') {
 				expect(item.action).toBe('updated');
 				expect(item.previous_sha256).toBe(hash(run.beforeRefresh[item.path]));
 			} else {
-				// All non-refresh destinations were absent, including the new
-				// mapping record currently mislabelled as updated.
+				expect(item.action).toBe('created');
 				expect(item).not.toHaveProperty('previous_sha256');
 			}
 		}

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: new mapping releases are recorded as created (2026-12-14)
+
+A first import now records the release note as created, including releases built from mapping columns. Updates include the previous file fingerprint. Enriching a new note during the same run no longer gives it a previous fingerprint. Existing receipts stay as written.
+
 ### Fixed: typed table imports reject conflicting sources (2026-12-14)
 
 A release file can fill in a missing document, but no longer replaces one named in a row. If rows use several prefixes on a side with one declared document, import and refresh stop before writing mappings and show which rows and sources disagree. A single prefix need not match the document’s name or address. If you imported a conflicting pair of files before, check the original table, correct the conflict and import again before sharing a new export.

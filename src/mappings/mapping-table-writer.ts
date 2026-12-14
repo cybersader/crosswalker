@@ -13,6 +13,7 @@
  * by the next refresh, and the thrown error tells the user so.
  */
 
+import type { ExecutionRecorder } from '../audit/execution';
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
 import { OCCURRENCE_KEY_FIELDS, serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
@@ -184,7 +185,7 @@ function parentOf(path: string): string {
  * import reported. The read-back mismatch is thrown, never swallowed, so a
  * half-written file is never reported as a success.
  */
-export async function writeMappingTable(app: App, plan: MappingTableWritePlan): Promise<{ bytes: number; created: boolean }> {
+export async function writeMappingTable(app: App, plan: MappingTableWritePlan, recorder?: ExecutionRecorder): Promise<{ bytes: number; created: boolean }> {
 	const path = normalizePath(plan.path);
 	const content = serializeMappingTable(plan.header, plan.rows);
 	const parent = parentOf(path);
@@ -196,11 +197,14 @@ export async function writeMappingTable(app: App, plan: MappingTableWritePlan): 
 	let file: TFile;
 	let created: boolean;
 	if (existing) {
+		const previousBytes = recorder && await app.vault.read(existing);
 		await app.vault.modify(existing, content);
+		recorder?.recordWrittenOutput({ path, action: 'updated', bytes: content, previousBytes, kind: 'mapping-table' });
 		file = existing;
 		created = false;
 	} else {
 		file = await app.vault.create(path, content);
+		recorder?.recordWrittenOutput({ path, action: 'created', bytes: content, kind: 'mapping-table' });
 		created = true;
 	}
 	let readBack: string | undefined;

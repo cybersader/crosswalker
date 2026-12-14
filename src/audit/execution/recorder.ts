@@ -438,7 +438,8 @@ export class ExecutionRecorder {
 
 		const action: ExecutionOutputWrittenItem['action'] =
 			existing.action === 'created' ? 'created' : item.action;
-		const previousSha = existing.previous_sha256 ?? item.previous_sha256;
+		// An enrichment pass can update a file created earlier in this run.
+		const previousSha = action === 'created' ? undefined : existing.previous_sha256 ?? item.previous_sha256;
 		const merged: ExecutionOutputWrittenItem = {
 			path: item.path,
 			action,

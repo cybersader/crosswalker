@@ -27,7 +27,7 @@
  * already SSSOM-shaped per v0.1.5 P3.
  */
 
-import { TFile, type App } from 'obsidian';
+import type { App } from 'obsidian';
 import type { ParsedData, GenerationResult } from '../types/config';
 import { generateFromRecipe } from '../generation/generation-engine';
 import { edgeEndpointIndex, resolveEdgeEndpoints, summarizeUnresolvedEndpoints, type UnresolvedEndpoint } from '../generation/edge-endpoints';
@@ -718,27 +718,11 @@ async function writeReleaseRecordNote(
 			app,
 			folder,
 			record,
-			recorder ? { executionId: recorder.executionId } : undefined,
+			recorder ? { executionId: recorder.executionId, recorder: recorder } : undefined,
 		);
 		if (outcome.state === 'no-mapping-note') {
 			result.summary.push('The release record for this mapping set was not written because none of its mapping notes could be read yet. Import the file again once indexing finishes to record it.');
 			return;
-		}
-		if (outcome.state === 'written' && recorder) {
-			const recordFile = app.vault.getAbstractFileByPath(outcome.path);
-			if (recordFile instanceof TFile) {
-				try {
-					const content = await app.vault.read(recordFile);
-					recorder.recordWrittenOutput({
-						path: outcome.path,
-						action: 'updated',
-						bytes: content,
-						kind: 'mapping-set',
-					});
-				} catch {
-					// Best-effort read-back.
-				}
-			}
 		}
 		debug?.info('sssom-import', 'release-record-written', `SSSOM import: release record ${outcome.state} ${outcome.path}`, { path: outcome.path, state: outcome.state });
 	} catch (error) {
@@ -931,34 +915,8 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		retainedPath = kept.path;
 	}
 	try {
-		const existingBefore = app.vault.getAbstractFileByPath(path);
-		let previousContent: string | undefined;
-		if (input.executionRecorder && existingBefore instanceof TFile) {
-			try {
-				previousContent = await app.vault.read(existingBefore);
-			} catch {
-				previousContent = undefined;
-			}
-		}
 		input.executionRecorder?.markOutputsReached();
-		const written = await writeMappingTable(app, { path, header, rows });
-		if (input.executionRecorder) {
-			const tableFile = app.vault.getAbstractFileByPath(path);
-			if (tableFile instanceof TFile) {
-				try {
-					const postContent = await app.vault.read(tableFile);
-					input.executionRecorder.recordWrittenOutput({
-						path,
-						action: written.created ? 'created' : 'updated',
-						bytes: postContent,
-						...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
-						kind: 'mapping-table',
-					});
-				} catch {
-					// Best-effort read-back.
-				}
-			}
-		}
+		const written = await writeMappingTable(app, { path, header, rows }, input.executionRecorder);
 		debug?.info('sssom-import', 'table-written', `SSSOM import: wrote mapping table ${path}`, {
 			path, rows: rows.length, bytes: written.bytes, created: written.created,
 		});

@@ -4880,7 +4880,8 @@ async function writeMergedNote(
 		const existing = await readExistingNote(app, file);
 		existingFrontmatter = existing.frontmatter;
 		onDisk = await app.vault.read(file);
-	} catch {
+	} catch (error) {
+		if (executionRecorder) throw error; // Never replace without the pre-write bytes.
 		const content = buildNoteContent(frontmatter, body);
 		await app.vault.modify(file, content);
 		recordNoteWrite(executionRecorder, file.path, 'updated', content, frontmatter);
@@ -5963,7 +5964,8 @@ async function applyEnrichment(
 				let facetOnDisk: string | null = null;
 				try {
 					facetOnDisk = await app.vault.read(existing);
-				} catch {
+				} catch (error) {
+					if (options.executionRecorder) throw error;
 					facetOnDisk = null;
 				}
 				if (facetOnDisk !== null && facetOnDisk === facetCandidate) {
@@ -6097,7 +6099,7 @@ async function applyEnrichment(
 				frontmatter._crosswalker = held.preserved;
 				const candidate = buildNoteContent(frontmatter, body);
 				let onDisk: string | null = null;
-				try { onDisk = await app.vault.read(existing); } catch { /* Fail closed on unreadable comparison. */ }
+				try { onDisk = await app.vault.read(existing); } catch (error) { if (options.executionRecorder) throw error; }
 				if (onDisk === candidate) continue;
 				frontmatter._crosswalker = held.stamped;
 				const impliedContent = buildNoteContent(frontmatter, body);
@@ -6482,7 +6484,8 @@ async function applyEnrichment(
 				let onDisk: string | null = null;
 				try {
 					onDisk = await app.vault.read(existing);
-				} catch {
+				} catch (error) {
+					if (options.executionRecorder) throw error;
 					// Unreadable here is not evidence of "unchanged": fall through to the
 					// write, which is exactly what this pass did before AM-62.
 					onDisk = null;

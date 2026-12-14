@@ -282,7 +282,7 @@ describe('Import & Replay execution recording + selective _crosswalker.execution
 		expect(run1.executionRecord!.outputs.state).toBe('recorded');
 		if (run1.executionRecord!.outputs.state === 'recorded') {
 			expect(run1.executionRecord!.outputs.items).toHaveLength(3);
-			expect(run1.executionRecord!.outputs.items.every((i) => i.action === 'created')).toBe(true);
+			expect(run1.executionRecord!.outputs.items.every((i) => i.action === 'created' && !('previous_sha256' in i))).toBe(true);
 		}
 		expect(env.adapterFiles.has(executionReceiptRelativePath(exec1))).toBe(true);
 
@@ -537,6 +537,14 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 		// The mapping-set release note written during the audited run must also carry _crosswalker.execution_id.
 		const releaseNotesAfterFirst = [...env.markdownFiles.entries()].filter(([, text]) => parseFrontmatter(text).kind === 'mapping-set');
 		expect(releaseNotesAfterFirst).toHaveLength(1);
+		const before = new Map(env.markdownFiles);
+		const created = first.executionRecord!.outputs;
+		if (created.state !== 'recorded') throw Error('Missing notes');
+		expect(created.items).toHaveLength(3);
+		for (const item of created.items) {
+			expect(item.action).toBe('created');
+			expect(item).not.toHaveProperty('previous_sha256');
+		}
 		const [releaseNotePath, releaseNoteAfterFirst] = releaseNotesAfterFirst[0];
 		expect((parseFrontmatter(releaseNoteAfterFirst)._crosswalker as Record<string, unknown>).execution_id).toBe(exec1);
 
@@ -578,6 +586,19 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 			},
 		}, quietDebug);
 		expect(third.generation?.success).toBe(true);
+		const updated = third.executionRecord!.outputs;
+		if (updated.state !== 'recorded') throw Error('Missing refresh');
+		expect(updated.items.map(item => item.path)).toContain(releaseNotePath);
+		expect(updated.items.length).toBeGreaterThan(1);
+		for (const item of updated.items) {
+			if (before.has(item.path)) {
+				expect(item.action).toBe('updated');
+				expect(item.previous_sha256).toBe(sha256DigestBytes(utf8EncodeBytes(before.get(item.path)!)));
+			} else {
+				expect(item.action).toBe('created');
+				expect(item).not.toHaveProperty('previous_sha256');
+			}
+		}
 		expect((parseFrontmatter(env.markdownFiles.get(releaseNotePath)!)._crosswalker as Record<string, unknown>).execution_id).toBe(exec3);
 	});
 
@@ -605,7 +626,17 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 			expect(res.executionRecord!.outputs.items).toHaveLength(1);
 			expect(res.executionRecord!.outputs.items[0].path).toBe(res.tablePath);
 			expect(res.executionRecord!.outputs.items[0].kind).toBe('mapping-table');
+			expect(res.executionRecord!.outputs.items[0].action).toBe('created');
+			expect(res.executionRecord!.outputs.items[0]).not.toHaveProperty('previous_sha256');
 		}
+		const before = env.adapterFiles.get(res.tablePath!)!;
+		const refresh = await importSssom(env.app as never, SSSOM_SAMPLE.replace('skos:broadMatch', 'skos:narrowMatch'), null, null, {
+			mappingForm: 'table', importSet: { id: res.generation!.importSetId! }, runTier2Projection: false,
+			executionRecording: { store, executionId: 'exec-xwalk-table-002' },
+		}, quietDebug);
+		expect(refresh.executionRecord!.outputs).toMatchObject({ state: 'recorded', items: [{
+			path: res.tablePath, action: 'updated', previous_sha256: sha256DigestBytes(utf8EncodeBytes(before)),
+		}] });
 	});
 
 	it('records failed not_reached receipt when STRM input is refused before writes', async () => {

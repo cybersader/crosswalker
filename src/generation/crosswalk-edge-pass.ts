@@ -579,27 +579,11 @@ export async function runCrosswalkEdgePass(
 					app,
 					destination,
 					record,
-					args.executionRecorder ? { executionId: args.executionRecorder.executionId } : undefined,
+					args.executionRecorder ? { executionId: args.executionRecorder.executionId, recorder: args.executionRecorder } : undefined,
 				);
 				if (outcome.state === 'no-mapping-note') {
 					recordWarnings.push(`The release record for crosswalk links from ${entry.column} was not written because none of its links could be read yet. Run the import again once indexing finishes to record it.`);
 				} else {
-					if (outcome.state === 'written' && args.executionRecorder) {
-						const recordFile = app.vault.getAbstractFileByPath(outcome.path);
-						if (recordFile instanceof TFile) {
-							try {
-								const content = await app.vault.read(recordFile);
-								args.executionRecorder.recordWrittenOutput({
-									path: outcome.path,
-									action: 'updated',
-									bytes: content,
-									kind: 'mapping-set',
-								});
-							} catch {
-								// Best effort read-back; receipt remains valid.
-							}
-						}
-					}
 					debug?.info('crosswalk-edge-pass', 'release-record', `Crosswalk release record ${outcome.state} ${outcome.path}`, { path: outcome.path, state: outcome.state });
 				}
 			} catch (error) {
