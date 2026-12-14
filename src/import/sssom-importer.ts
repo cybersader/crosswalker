@@ -783,7 +783,7 @@ function optionalCell(value: unknown): string | undefined {
  *   would leave one set with two row populations. Refused; conversion is its
  *   own job.
  * - a refresh wiping the review columns a person typed into the file. They are
- *   matched by `row_id` first, then by unambiguous changed pairs (`mergeReviewColumns`).
+ *   matched by claim and evidence before comparing changed pairs (`mergeReviewColumns`).
  * - a new set overwriting a different set's table that happens to sit at the
  *   same path. The new set takes a set-qualified name instead
  *   (`<stem>.<import-set-id>.mapping-table.tsv`); only a taken qualified path

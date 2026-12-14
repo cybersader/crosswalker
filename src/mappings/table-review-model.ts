@@ -87,8 +87,10 @@ export function reviewRowOf(row: MappingTableRow): ReviewRowView {
 	return view;
 }
 
-export function reviewRowsOf(table: MappingTableFile): ReviewRowView[] {
-	return table.rows.map(reviewRowOf);
+/** Rebuild the optimistic view from this snapshot and its current pending ids. */
+export function reviewRowsOf(table: MappingTableFile, pending: readonly ReviewEdit[] = []): ReviewRowView[] {
+	const rows = pending.length ? applyEdits(table.rows, pending).rows : table.rows;
+	return rows.map(reviewRowOf);
 }
 
 /** True when a row has no review status recorded. */

@@ -125,7 +125,7 @@ export function mappingRowId(base: MappingRowIdBase, ordinal: number): string {
  * Limitation: occurrences that differ only in excluded fields tie, and a tie is
  * broken by input order (the same rule as truly identical rows).
  */
-const OCCURRENCE_KEY_FIELDS = [
+export const OCCURRENCE_KEY_FIELDS = [
 	'subject_id', 'predicate_id', 'object_id', 'sssom_predicate', 'predicate_modifier',
 	'mapping_justification', 'confidence', 'subject_label', 'object_label', 'mapping_provider',
 ] as const;

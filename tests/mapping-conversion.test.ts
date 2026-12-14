@@ -375,6 +375,26 @@ describe('startConversion table to notes', () => {
 		expect(new Map(recipeCopies().map(path => [path, vault.written.get(path)]))).toEqual(beforeCopies);
 	});
 
+	it('round-trips a reviewed row through notes after its sibling is removed and its id changes', async () => {
+		const vault = makeVault();
+		const sibling = ROWS[0].replace('ManualMappingCuration', 'LexicalMatching');
+		const first = await importSssom(vault.app, sssom([ROWS[0], sibling]), null, null,
+			{ runTier2Projection: false, mappingForm: 'table', importSet: 'new-set-qualified' });
+		const setId = first.generation!.importSetId!;
+		const { header, rows } = parseMappingTable(vault.written.get(TABLE)!);
+		const reviewed = rows.find(row => row.mapping_justification === 'semapv:ManualMappingCuration')!;
+		reviewed.review_status = 'approved';
+		vault.written.set(TABLE, serializeMappingTable(header, rows));
+		const result = await importSssom(vault.app, sssom([ROWS[0]]), null, null,
+			{ runTier2Projection: false, mappingForm: 'table', importSet: { id: setId } });
+		expect(result.generation?.errors).toEqual([]);
+		const [kept] = parseMappingTable(vault.written.get(TABLE)!).rows;
+		expect(kept.row_id).not.toBe(reviewed.row_id);
+		expect((await startConversion(vault.app, {}, setId, 'notes')).ok).toBe(true);
+		expect((await startConversion(vault.app, {}, setId, 'table')).ok).toBe(true);
+		expect(parseMappingTable(vault.written.get(TABLE)!).rows).toMatchObject([{ row_id: kept.row_id, review_status: 'approved' }]);
+	});
+
 	it('round trip notes to table to notes leaves every review value equal', async () => {
 		const vault = makeVault();
 		const setId = await importNotes(vault);

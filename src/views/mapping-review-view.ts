@@ -27,7 +27,6 @@ import {
 	REVIEW_STATUSES,
 	filterRows,
 	isReviewStatus,
-	mergeEdit,
 	reviewRowsOf,
 	sortRows,
 	statusCounts,
@@ -82,7 +81,7 @@ export function statusLabel(status: string | undefined): string {
 }
 
 /** The status line after a save that found the file changed underneath and reloaded it. */
-const RELOADED_MESSAGE = 'The file changed since it was opened and was reloaded. Your edits were kept.';
+const RELOADED_MESSAGE = 'The file changed since it was opened and was reloaded.';
 
 /** Which grid control had focus, so a rebuild of the rendered rows can give it back. */
 interface GridFocus {
@@ -111,8 +110,6 @@ export class MappingReviewView extends ItemView {
 	private rowsById = new Map<string, ReviewRowView>();
 	/** Rows after search, filter and sort, in display order. */
 	private visible: ReviewRowView[] = [];
-	/** Edits not yet confirmed saved, re-applied when the store reloads the file. */
-	private unsaved = new Map<string, ReviewEdit>();
 	private selected = new Set<string>();
 	private searchText = '';
 	private statusFilter: StatusFilter = 'any';
@@ -246,7 +243,6 @@ export class MappingReviewView extends ItemView {
 		this.allRows = [];
 		this.rowsById = new Map();
 		this.visible = [];
-		this.unsaved = new Map();
 		this.selected = new Set();
 		this.searchText = '';
 		this.statusFilter = 'any';
@@ -302,13 +298,8 @@ export class MappingReviewView extends ItemView {
 	/** Take a table from the store: first load, or a reload after the file changed underneath. */
 	private useTable(table: MappingTableFile, reloaded: boolean): void {
 		this.table = table;
-		this.allRows = reviewRowsOf(table);
+		this.allRows = reviewRowsOf(table, this.store?.pendingEdits());
 		this.rowsById = new Map(this.allRows.map((row) => [row.row_id, row]));
-		for (const [rowId, edit] of this.unsaved) {
-			const row = this.rowsById.get(rowId);
-			if (row) applyToView(row, edit);
-			else this.unsaved.delete(rowId);
-		}
 		const activeId = this.visible[this.activeIndex]?.row_id;
 		this.recompute();
 		// A reloaded file can drop rows or move them out of the filter; the
@@ -348,7 +339,6 @@ export class MappingReviewView extends ItemView {
 		try {
 			for (const edit of edits) {
 				store.queueEdit(edit);
-				this.unsaved.set(edit.row_id, mergeEdit(this.unsaved.get(edit.row_id), edit));
 				const row = this.rowsById.get(edit.row_id);
 				if (row) applyToView(row, edit);
 				queued++;
@@ -364,7 +354,8 @@ export class MappingReviewView extends ItemView {
 
 	private onStoreStatus(store: TableReviewStore, status: ReviewSaveStatus, message?: string): void {
 		if (this.store !== store) return;
-		if (status === 'saved' && store.pendingCount() === 0) this.unsaved.clear();
+		const saved = status === 'saved' ? store.current() : undefined;
+		if (saved && saved !== this.table) this.useTable(saved, false);
 		this.setStatus(status, message);
 		if (status === 'error') this.syncReadOnly();
 	}
