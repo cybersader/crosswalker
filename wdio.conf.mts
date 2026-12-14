@@ -1,6 +1,8 @@
 import 'wdio-obsidian-service';
 import type { Options } from '@wdio/types';
-import { mkdirSync } from 'node:fs';
+import { SevereServiceError } from 'webdriverio';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'path';
 import { killOrphanedTestProcesses } from './tests/e2e/helpers/process-hygiene';
 
@@ -26,6 +28,17 @@ import { killOrphanedTestProcesses } from './tests/e2e/helpers/process-hygiene';
  */
 
 const REPO_ROOT = path.resolve('.');
+const BUNDLE = path.join(REPO_ROOT, 'main.js');
+const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
+
+// WDIO logs worker `before` errors and continues. Re-throw in Mocha itself
+// so a missing check or stale sandbox also stops the suite before its tests.
+let bundleFailure: Error | undefined = new Error('Installed plugin bundle was not checked.');
+const rootHooks = {
+	beforeAll() {
+		if (bundleFailure) throw bundleFailure;
+	},
+};
 
 /**
  * Purpose-built E2E seed: small deterministic state, zero duplicate canonical
@@ -68,7 +81,7 @@ async function buildPluginWithRetry(): Promise<void> {
 		result = attempt();
 	}
 	if (!result.ok) {
-		throw new Error('Plugin build failed (after retry, if attempted). See build output above.');
+		throw new SevereServiceError('Plugin build failed (after retry, if attempted). See build output above.');
 	}
 }
 export const config: Options.Testrunner = {
@@ -109,12 +122,19 @@ export const config: Options.Testrunner = {
 
   mochaOpts: {
     ui: 'bdd',
+    rootHooks,
     timeout: 60000,
   },
 
   logLevel: 'warn',
 
   onPrepare: async function () {
+    delete process.env.CROSSWALKER_E2E_SHA256;
+    try {
+      rmSync(BUNDLE, { force: true });
+    } catch (error) {
+      throw new SevereServiceError(`Could not clear the previous plugin build: ${String(error)}`);
+    }
     // (a) process hygiene — kill orphaned obsidian/chromedriver/esbuild
     // processes from a previous crashed/force-killed run before we start.
     const orphans = killOrphanedTestProcesses(REPO_ROOT);
@@ -127,7 +147,31 @@ export const config: Options.Testrunner = {
 
     // (b) build the plugin, with one retry on the esbuild deadlock flake.
     // The immutable seed needs no source-vault cleanup.
-    await buildPluginWithRetry();
+    try {
+      await buildPluginWithRetry();
+      process.env.CROSSWALKER_E2E_SHA256 = digest(BUNDLE);
+      console.log(`[wdio.onPrepare] Fresh plugin SHA-256: ${process.env.CROSSWALKER_E2E_SHA256}`);
+    } catch (error) {
+      if (error instanceof SevereServiceError) throw error;
+      throw new SevereServiceError(`Could not build and fingerprint the plugin: ${String(error)}`);
+    }
+  },
+
+  before: function (_caps, _specs, session) {
+    // beforeSession has already installed the plugin and set openVault. Do not
+    // wait for executeObsidian, which is registered concurrently with this hook.
+    try {
+      const options = session.requestedCapabilities['wdio:obsidianOptions'] as { openVault?: string };
+      const expected = process.env.CROSSWALKER_E2E_SHA256;
+      if (!options?.openVault || !expected) throw new Error('Missing sandbox vault or fresh build fingerprint.');
+      const actual = digest(path.join(options.openVault, '.obsidian', 'plugins', 'crosswalker', 'main.js'));
+      if (actual !== expected) throw new Error(`Plugin bundle mismatch: built ${expected}, installed ${actual}.`);
+      console.log(`[wdio.before] Installed plugin SHA-256: ${actual}`);
+      bundleFailure = undefined;
+    } catch (error) {
+      bundleFailure = new SevereServiceError(`Cannot confirm the installed plugin: ${String(error)}`);
+      throw bundleFailure;
+    }
   },
 
   // Obsidian 1.13 added "Open settings in a window" and defaults the
