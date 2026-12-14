@@ -12,6 +12,10 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 The picker explains why custom or unreadable recipes cannot run instead of offering to apply them. A matching ID no longer runs a built-in query in place of a custom definition. For controls without evidence, the picker and refresh command point to **Evidence: create coverage report**. Refresh leaves withdrawn queries untouched. The picker now directs edits to `index.md`, not the generated `view.base`.
 
+### Fixed: a damaged evidence link no longer blocks every framework report (2026-12-13)
+
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) flags incomplete results at the top and lists unreadable link notes separately with their paths and repair steps. Those links never count. If the index refresh itself fails or is interrupted, the previous report stays in place.
+
 ### Fixed: evidence links with no review decision appear in the report (2026-12-13)
 
 - The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now lists every excluded link, including links missing a status or coverage value. Open a link marked `no-review-decision` to review it. The rules for counting evidence have not changed.

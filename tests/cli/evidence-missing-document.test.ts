@@ -14,6 +14,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createFsApp } from '../../cli/fs-app';
+import { projectFromTier1 } from '../../src/tier2/projector';
 import { applyMigrations } from '../../src/tier2/migrations';
 import { CANONICAL_EVIDENCE_PREDICATE, checkEvidenceDocuments } from '../../src/tier2/evidence-coverage';
 import { vaultEvidenceResolver } from '../../src/tier2/evidence-documents';
@@ -168,5 +169,96 @@ describe('command line link resolution matches Obsidian', () => {
 
 	it('still finds a note by a partial path that ends at its folder', () => {
 		expect(resolve(['Frameworks/NIST/AC-1.md'], 'NIST/AC-1')).toBe('Frameworks/NIST/AC-1.md');
+	});
+});
+
+
+describe('coverage refresh on the filesystem host', () => {
+	const link = `---
+kind: junction-note
+curie: cwk:link
+subject: "[[AC-1]]"
+subject_curie: "nist:AC-1"
+predicate: has_evidence
+object: "[[Policy]]"
+status: approved
+coverage: full
+_crosswalker: {}
+---
+`;
+	let root: string;
+	let db: ReturnType<typeof createTestDb>;
+	function put(name: string, text: string) { fs.writeFileSync(path.join(root, name), text); }
+	beforeEach(async () => {
+		root = vaultWithFiles(['Policy.md']);
+		put('control.md', '---\ncurie: nist:AC-1\n_crosswalker: {}\n---\n');
+		put('other.md', '---\ncurie: cis:1\n_crosswalker: {}\n---\n');
+		put('other-link.md', link.replace('nist:AC-1', 'cis:1').replace('[[Policy]]', 'https://example.org/policy'));
+		put('link.md', link);
+		db = createTestDb();
+		await applyMigrations(db as any);
+	});
+	afterEach(() => db.close());
+
+	async function report(id = 'nist') {
+		const app = createFsApp(root) as any;
+		const written = await writeEvidenceReport({
+			app, openTier2: async () => ({ db: db as any }), reportFolder: 'Reports',
+			refreshForReport: () => projectFromTier1(app, db as any, { projectionMode: 'coverage' }),
+		}, id);
+		return fs.readFileSync(path.join(root, written), 'utf8');
+	}
+
+	it.each(['curie', 'subject', 'predicate', 'object'])('discloses a missing %s, never reuses its old approval, and recovers after repair', async field => {
+		expect(await report()).toContain('| Fully covered | 1 | 100% |');
+		put('link.md', link.replace(new RegExp(`^${field}:.*$`, 'm'), ''));
+		const text = await report();
+		expect(text).toContain('| No valid evidence | 1 | 100% |');
+		expect(text.split('## Summary')[0]).toMatch(/\[!warning\] Incomplete coverage[^#]*nist:AC-1/);
+		expect(text.split('## Links that could not be read')[1]).toContain(`[[link.md]]`);
+		expect(text).toContain(`Restore the \`${field}\` property`);
+		expect(text).not.toContain('Every evidence link in the vault counted');
+		const other = await report('cis');
+		expect(other).toContain('| Fully covered | 1 | 100% |');
+		expect(other).toContain('1 control with coverage relies only on web links.');
+		expect(other.split('## Summary')[0]).toContain('nist:AC-1');
+		put('link.md', link);
+		const fixed = await report();
+		expect(fixed).toContain('| Fully covered | 1 | 100% |');
+		expect(fixed).not.toMatch(/Incomplete coverage|Links that could not be read/);
+	});
+
+	it('does not turn a list of values into approval or coverage by string coercion', async () => {
+		put('link.md', link.replace('approved', '[approved]').replace('full', '[full]'));
+		const text = await report();
+		expect(text).toContain('| No valid evidence | 1 | 100% |');
+		expect(text).toMatch(/\[\[link.md\]\].*`status`.*`coverage`/);
+	});
+
+	it('reports a malformed properties block, without guessing a control from the path', async () => {
+		put('link.md', link.replace('subject_curie: "nist:AC-1"', 'subject_curie: [broken'));
+		const text = await report();
+		expect(text.split('## Summary')[0]).toContain('[!warning] Incomplete coverage');
+		expect(text).toContain('could not identify every affected control');
+		expect(text).toMatch(/\[\[link.md\]\].*properties.*Fix/);
+		expect(text).not.toContain('[broken');
+	});
+
+	it('reports a malformed required value and a broken YAML link with a recoverable control ID', async () => {
+		put('link.md', link.replace('"[[Policy]]"', '{bad: value}'));
+		put('malformed.md', link.replace('"[[Policy]]"', '[broken'));
+		const text = await report();
+		expect(text.split('## Summary')[0]).toContain('nist:AC-1');
+		expect(text).toMatch(/\[\[link.md\]\].*`object`/);
+		expect(text).toMatch(/\[\[malformed.md\]\].*properties.*Fix/);
+		expect(text).toContain('| No valid evidence | 1 | 100% |');
+	});
+
+	it('keeps the previous report if the refresh also encounters an unidentified broken note', async () => {
+		const original = await report();
+		put('link.md', link.replace('object:', 'missing:'));
+		put('control.md', '---\nkind: concept\ncurie: [bad\n_crosswalker: {}\n---\n');
+		await expect(report()).rejects.toThrow(/Could not refresh.*control.md.*properties/);
+		expect(fs.readFileSync(path.join(root, 'Reports/Evidence coverage - nist.md'), 'utf8')).toBe(original);
 	});
 });

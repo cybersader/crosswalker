@@ -31,7 +31,7 @@ import type {
 	SupersededSubject,
 	UnbaselinedJunction,
 } from '../tier2/evidence-coverage';
-import type { ProjectionStatus } from '../tier2/projector';
+import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
 
 /** Everything the renderer needs. Assembled by the command; never fetched here. */
 export interface EvidenceReportInput {
@@ -40,6 +40,7 @@ export interface EvidenceReportInput {
 	rows: EvidenceCoverageRow[];
 	excluded: ExcludedJunction[];
 	outsideFramework?: readonly string[];
+	unreadableLinks?: readonly UnreadableLink[];
 	/**
 	 * Valid links with no comparable review baseline, and why (Ch 43 §2.3).
 	 * These COUNT toward the numbers above; they are listed so a reader knows
@@ -171,6 +172,16 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 	out.push(`# Evidence coverage — ${input.ontologyId}`);
 	out.push('');
+
+	const unreadable = input.unreadableLinks ?? [];
+	if (unreadable.length) {
+		const ids = new Set(unreadable.map(link => link.subject_curie));
+		const unknown = ids.delete(null);
+		out.push('> [!warning] Incomplete coverage report');
+		if (ids.size) out.push(`> Coverage may be understated for: ${[...ids].join(', ')}.`);
+		if (unknown) out.push('> Crosswalker could not identify every affected control. Treat the totals as incomplete.');
+		out.push('> Unreadable links did not count. See [[#Links that could not be read]], fix the notes and run the report again.', '');
+	}
 
 	// First thing on the page, above even the disposability note: a report with
 	// unconfirmed links undercounts, and a reader who misses that reads the
@@ -346,11 +357,24 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push('');
 	}
 
+	if (unreadable.length) {
+		out.push('## Links that could not be read', '', '| Link | Control | Cause and repair |', '|---|---|---|');
+		for (const link of unreadable) {
+			const help = link.fields.length
+				? 'Link details are missing or invalid. ' + link.fields.map(field => `Restore the \`${field}\` property.`).join(' ')
+				: 'The properties block could not be read. Fix the formatting at the top of the note.';
+			out.push(`| [[${cell(link.vault_path)}]] | ${link.subject_curie ?? 'Unknown'} | ${help} |`);
+		}
+		out.push('');
+	}
+
 	// ---- Exclusions -------------------------------------------------------
 	out.push('## Links that did not count');
 	out.push('');
 	if (excluded.length === 0) {
-		out.push(input.outsideFramework?.length ? 'No links failed the evidence checks.' : 'Every evidence link in the vault counted toward the numbers above.');
+		out.push(unreadable.length || input.outsideFramework?.length
+			? 'No readable links failed the evidence checks.'
+			: 'Every evidence link in the vault counted toward the numbers above.');
 	} else {
 		out.push(
 			'Each of these exists in the vault but was not counted. The reason names what to change.',

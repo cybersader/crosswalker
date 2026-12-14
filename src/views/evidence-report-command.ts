@@ -24,7 +24,7 @@ import {
 } from '../tier2/evidence-coverage';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
 import { vaultJunctionObjectReader } from '../tier2/evidence-junction-reader';
-import { readProjectionStatus } from '../tier2/projector';
+import { readProjectionStatus, type ProjectionResult } from '../tier2/projector';
 import { asTier2Db, type Tier2DbLike } from '../tier2/db';
 import { readNoteFrontmatterState } from '../export/vault-reader';
 import { renderEvidenceReport } from './evidence-report';
@@ -104,6 +104,9 @@ class OntologyPickerModal extends FuzzySuggestModal<OntologyChoice> {
 	}
 }
 
+type ReportRefresh = Pick<ProjectionResult, 'success' | 'aborted' | 'notIndexed' | 'unreadableLinks' | 'coverageStamp'>
+	& { errors?: { vault_path: string }[] };
+
 /** Everything the runner needs from the plugin, narrowed for testability. */
 export interface EvidenceReportDeps {
 	app: App;
@@ -112,10 +115,31 @@ export interface EvidenceReportDeps {
 	 * Refresh canonical notes into the report data before reading it. Explicit
 	 * report actions do this even when background refresh-on-load is disabled.
 	 */
-	refreshForReport?: () => Promise<{ success: boolean; errors?: unknown[] }>;
+	refreshForReport?: () => Promise<ReportRefresh>;
 	reportFolder: string;
 	/** Injected so tests are deterministic. */
 	now?: () => Date;
+}
+
+const REFRESH_FAILED = 'Could not refresh the coverage data. Wait for indexing to finish, then try again. If this continues, reset the search data and retry.';
+
+/** Never use old rows after a failed, interrupted or incomplete pass. */
+async function refreshCoverage(deps: EvidenceReportDeps): Promise<ReportRefresh | undefined> {
+	if (!deps.refreshForReport) return undefined;
+	let result: ReportRefresh;
+	try {
+		result = await deps.refreshForReport();
+	} catch {
+		throw new Error(REFRESH_FAILED);
+	}
+	if (!result.success || result.aborted || result.notIndexed || result.errors?.length) {
+		const path = result.errors?.[0]?.vault_path;
+		if (path && !path.startsWith('<')) {
+			throw new Error(`Could not refresh the coverage data at ${path}. Check the note's properties and try again.`);
+		}
+		throw new Error(REFRESH_FAILED);
+	}
+	return result;
 }
 
 /**
@@ -128,6 +152,10 @@ export async function writeEvidenceReport(
 	deps: EvidenceReportDeps,
 	ontologyId: string,
 ): Promise<string> {
+	return writeRefreshedReport(deps, ontologyId, await refreshCoverage(deps));
+}
+
+async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string, refresh?: ReportRefresh): Promise<string> {
 	const { db } = await deps.openTier2();
 	const now = deps.now ?? (() => new Date());
 
@@ -157,7 +185,7 @@ export async function writeEvidenceReport(
 	}
 	const excluded = await diagnoseExcludedJunctions(db, documents);
 
-	const markdown = renderEvidenceReport({
+	const data = {
 		ontologyId,
 		summary: await evidenceCoverageSummary(db, ontologyId, documents),
 		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
@@ -165,7 +193,16 @@ export async function writeEvidenceReport(
 		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents),
 		superseded: await listSupersededSubjects(db, excluded),
-		status: await readProjectionStatus(db),
+		unreadableLinks: refresh?.unreadableLinks,
+	};
+	const status = await readProjectionStatus(db);
+	if (status.mode === 'partial' || status.succeeded === false
+		|| (refresh?.coverageStamp && (status.lastProjectedAt !== refresh.coverageStamp || status.mode !== 'full' || !status.succeeded))) {
+		throw new Error(REFRESH_FAILED);
+	}
+	const markdown = renderEvidenceReport({
+		...data,
+		status,
 		generatedAt: now().toISOString(),
 	});
 
@@ -226,18 +263,12 @@ export async function writeEvidenceReport(
  * and "you have no gaps" are easy to confuse.
  */
 export async function runEvidenceReportCommand(deps: EvidenceReportDeps): Promise<void> {
-	if (deps.refreshForReport) {
-		try {
-			const refreshed = await deps.refreshForReport();
-			if (!refreshed.success) {
-				const count = refreshed.errors?.length ?? 0;
-				new Notice(`Could not refresh the coverage data${count > 0 ? ` (${count} errors)` : ''}. Check the troubleshooting log and try again.`);
-				return;
-			}
-		} catch (err) {
-			new Notice(`Could not refresh the coverage data: ${err instanceof Error ? err.message : String(err)}`);
-			return;
-		}
+	let refresh: ReportRefresh | undefined;
+	try {
+		refresh = await refreshCoverage(deps);
+	} catch (error) {
+		new Notice(error instanceof Error ? error.message : REFRESH_FAILED);
+		return;
 	}
 
 	let db: Tier2DbLike;
@@ -262,7 +293,7 @@ export async function runEvidenceReportCommand(deps: EvidenceReportDeps): Promis
 
 	const generate = async (choice: OntologyChoice): Promise<void> => {
 		try {
-			const path = await writeEvidenceReport(deps, choice.id);
+			const path = await writeRefreshedReport(deps, choice.id, refresh);
 			const file = deps.app.vault.getAbstractFileByPath(path);
 			if (file instanceof TFile) await deps.app.workspace.getLeaf(true).openFile(file);
 			new Notice(`Evidence coverage report written to ${path}`);

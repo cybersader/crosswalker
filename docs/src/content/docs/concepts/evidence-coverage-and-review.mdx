@@ -51,7 +51,7 @@ _crosswalker:
 ---
 ```
 
-A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. A Crosswalker note the index cannot read, such as a junction without its own `curie` or with an empty `subject`, `predicate` or `object`, makes the whole refresh fail, so no report is written until that note is fixed (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`).
+A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. If Crosswalker can identify a damaged junction note, it leaves that link out and marks the report **Incomplete** above the summary. The warning names the affected control IDs when known. If an ID cannot be read, treat the whole report as incomplete. Under **Links that could not be read**, open the named note and fix its properties, such as a missing `curie` or an empty `subject`, `predicate` or `object`. Run the report again. A previous approval at the same path cannot fill the gap (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`, `src/views/evidence-report.ts`).
 
 | Check | What must be true for the link to count |
 | --- | --- |
@@ -120,12 +120,13 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 
 ## Check the index and report date
 
-The command refreshes the [query index](/concepts/terminology/#tiers) first. The refresh fails if Obsidian has not finished indexing every note, or if any Crosswalker note cannot be read into the index. **Could not refresh the coverage data** means no new report was written. If the message shows an error count, a note needs fixing; otherwise wait for indexing to finish. Then try again. An older report may still be open.
+The command refreshes the [query index](/concepts/terminology/#tiers) first. **Could not refresh the coverage data** means no new report was written. A failed or interrupted refresh, unfinished indexing or unreadable properties that cannot be identified as a link still stop the report. Check the properties of any note named in the message, wait for indexing to finish and try again. An older report may still be open.
 
 After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each successful run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
 
 ## What this does not tell you
 
+- **Which control did a damaged link belong to?** Crosswalker cannot infer this from a folder or filename. For malformed properties, the report can set a link aside only if it can still recognize the `kind: junction-note` and `_crosswalker` declarations. The link itself never counts. Other index refreshes remain strict (source: `src/tier2/projector.ts`).
 - **Does the document suffice?** The report checks that the vault file exists, not what it says or whether it applies to your audit period. Crosswalker cannot confirm that a web page exists or is unchanged (source: `src/tier2/evidence-documents.ts`, `src/tier2/evidence-coverage.ts`).
 - **Did the meaning change elsewhere?** A revised definition outside AC-2's source data can change the obligation without changing its fingerprint (source: `src/generation/hash.ts`).
 - **Were the mappings approved?** General mapping queries and successor lookups do not filter for approved mappings. Check their review status separately (source: `src/tier2/queries.ts`, `src/tier2/evidence-coverage.ts`).

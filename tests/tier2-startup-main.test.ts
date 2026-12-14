@@ -124,6 +124,17 @@ describe('runProjection full-pass coalescing', () => {
 		expect(mockProjectFromTier1).toHaveBeenCalledTimes(2);
 	});
 
+	it('serializes a coverage refresh behind a strict refresh without sharing their different error policies', async () => {
+		const plugin = makePlugin();
+		plugin.openTier2 = jest.fn().mockResolvedValue({ db: {} });
+		mockProjectFromTier1.mockResolvedValueOnce(result({ success: false })).mockResolvedValueOnce(result());
+		const strict = plugin.runProjection();
+		const coverage = plugin.runProjection('coverage');
+		expect((await strict).success).toBe(false);
+		expect((await coverage).success).toBe(true);
+		expect(mockProjectFromTier1.mock.calls.map(call => call[2].projectionMode)).toEqual(['full', 'coverage']);
+	});
+
 	it('clears the in-flight slot after rejection so a later pass can start', async () => {
 		const plugin = makePlugin();
 		plugin.openTier2 = jest.fn().mockResolvedValue({ db: {} });

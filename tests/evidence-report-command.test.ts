@@ -8,6 +8,7 @@
  * its chooser must not show a count that disagrees with the report it opens.
  */
 
+import { projectFromTier1 } from '../src/tier2/projector';
 import { applyMigrations } from '../src/tier2/migrations';
 import {
 	evidenceReportPath,
@@ -270,6 +271,51 @@ describe('writing the report', () => {
 		const app = mockApp();
 		const path = await writeEvidenceReport(deps(app), 'nist-800-53');
 		expect(app.files.get(path)).toContain('freshness unknown');
+	});
+
+	it('opens a report with the damaged link named, but refuses to proceed during cache lag', async () => {
+		const app = mockApp();
+		let pending = false;
+		const files = ['control.md', 'damaged.md'].map(path => ({ path, stat: { mtime: 1 } }));
+		const host = {
+			...app,
+			vault: { ...app.vault, getMarkdownFiles: () => files },
+			metadataCache: { getFileCache: (file: { path: string }) => {
+				if (file.path === 'control.md') return { frontmatter: { curie: 'nist:AC-1', _crosswalker: {} } };
+				if (pending) return null;
+				return { frontmatter: { kind: 'junction-note', _crosswalker: {}, subject_curie: 'nist:AC-1', object: '  ' } };
+			} },
+		};
+		const run = () => runEvidenceReportCommand({
+			...deps(host), refreshForReport: () => projectFromTier1(host as any, db, { projectionMode: 'coverage' }),
+		});
+		await run();
+		expect(app.opened).toEqual(['Reports/Evidence coverage - nist.md']);
+		expect(app.files.get(app.opened[0])).toMatch(/\[\[damaged.md\]\].*`curie`.*`subject`.*`predicate`.*`object`/);
+		pending = true;
+		await run();
+		expect(app.opened).toHaveLength(1);
+	});
+
+	it.each([
+		{ success: true, aborted: true },
+		{ success: true, notIndexed: 1 },
+		{ success: true, errors: [{ vault_path: 'broken.md' }] },
+		{ success: false, errors: [] },
+	])('stops before opening a stale index after an incomplete refresh: %j', async outcome => {
+		const app = mockApp();
+		const openTier2 = jest.fn(async () => ({ db }));
+		await runEvidenceReportCommand({ ...deps(app), openTier2, refreshForReport: async () => outcome });
+		expect(openTier2).not.toHaveBeenCalled();
+	});
+
+	it('does not write from a partial or failed index even if an earlier refresh succeeded', async () => {
+		const app = mockApp();
+		for (const [mode, ok] of [['partial', 'true'], ['full', 'false']]) {
+			db.exec(`INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('last_projection_mode', '${mode}'), ('last_projection_success', '${ok}')`);
+			await expect(writeEvidenceReport(deps(app), 'nist-800-53')).rejects.toThrow(/refresh.*try again/i);
+		}
+		expect(app.files.size).toBe(0);
 	});
 
 	it('refreshes report data before deciding whether an imported framework exists', async () => {
