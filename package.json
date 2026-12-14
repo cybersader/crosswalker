@@ -7,6 +7,7 @@
 		"dev": "bun run esbuild.config.mjs",
 		"typecheck": "tsc -noEmit -skipLibCheck && tsc -noEmit -skipLibCheck -p tsconfig.cli.json",
 		"build": "bun run typecheck && bun run esbuild.config.mjs production",
+		"notices:write": "node scripts/third-party-notices.mjs --write",
 		"serve": "bun scripts/serve.mjs",
 		"serve:docs": "bun scripts/serve.mjs docs",
 		"serve:plugin": "bun scripts/serve.mjs plugin",
