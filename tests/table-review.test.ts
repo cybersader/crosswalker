@@ -331,6 +331,60 @@ describe('TableReviewStore', () => {
 		expect(store.current()!.rows.find((row) => row.subject_id === 'demo-a:X-3')!.object_label).toBe('Target three renamed');
 	});
 
+	it('saves a pending edit on the same claim after a refresh reuses its number', async () => {
+		const [base] = rows();
+		const facts = ['a', 'b', 'c'].map(mapping_justification => ({ ...base, mapping_justification }));
+		const next = assignMappingRowIds(facts).sort((a, b) => a.row_id.localeCompare(b.row_id));
+		const old = assignMappingRowIds(next.slice(1));
+		const vault = mockVault({ [PATH]: tsv(old) });
+		const { store } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: old[0].row_id, review_status: 'approved' });
+		vault.files.set(PATH, tsv(next));
+		expect(await store.flush()).toMatchObject({ applied: 1, dropped: [], reloaded: true });
+		const saved = parseMappingTable(vault.files.get(PATH)!).rows;
+		expect(saved.filter(row => row.review_status)).toEqual([{ ...next[1], review_status: 'approved' }]);
+		await store.dispose();
+	});
+
+	it('remaps edits queued during a save, even after a refused save and reopen', async () => {
+		const [base] = rows();
+		const next = assignMappingRowIds([base, { ...base, mapping_justification: 'Another' }]);
+		const vault = mockVault({ [PATH]: tsv([base]) });
+		const { store, markers } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: base.row_id, review_status: 'approved' });
+		markers.push(marker());
+		expect((await store.flush()).outcome).toBe('refused');
+		markers.length = 0;
+		vault.files.set(PATH, tsv(next));
+		await store.load();
+		vault.files.set(PATH, tsv([base]));
+		const saving = store.flush();
+		store.queueEdit({ row_id: next[0].row_id, reviewer: 'Reviewer' });
+		expect(await saving).toMatchObject({ applied: 1, dropped: [] });
+		expect(await store.dispose()).toMatchObject({ applied: 1, dropped: [] });
+		expect(savedRows(vault).get(base.subject_id)).toMatchObject({ review_status: 'approved', reviewer: 'Reviewer' });
+	});
+
+	it('never applies a pending approval to a changed relationship or ambiguous replacement', async () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([base, { ...base, mapping_justification: 'Another' }]);
+		const vault = mockVault({ [PATH]: tsv(old) });
+		const { store } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: old[0].row_id, review_status: 'approved' });
+		const next = assignMappingRowIds(['new', 'another new'].map(mapping_justification => ({ ...base, mapping_justification })));
+		vault.files.set(PATH, tsv(next));
+		expect(await store.flush()).toMatchObject({ applied: 0, dropped: [old[0].row_id] });
+		vault.files.set(PATH, tsv([base]));
+		await store.load();
+		store.queueEdit({ row_id: base.row_id, review_status: 'approved' });
+		vault.files.set(PATH, tsv(assignMappingRowIds([{ ...base, predicate_modifier: 'NOT' }])));
+		expect(await store.dispose()).toMatchObject({ applied: 0, dropped: [base.row_id] });
+		expect(vault.writes).toEqual([]);
+	});
+
 	it('drops an edit whose row left the file, with a notice naming the count', async () => {
 		const notice = jest.spyOn(obsidian, 'Notice').mockImplementation(() => ({}) as never);
 		const vault = mockVault({ [PATH]: tsv() });

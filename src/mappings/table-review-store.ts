@@ -7,7 +7,7 @@
  * through the one table writer (`writeMappingTable`: write, read back, compare).
  *
  * Saving never writes the snapshot the view loaded. Every save reads the file
- * again and applies the pending edits to what is on disk now, by `row_id`.
+ * again and, if it changed, matches claims before applying edits by current id.
  * Failure mode prevented: a refresh, a sync tool or a hand edit that changed
  * the file after the view opened being silently overwritten by a stale copy.
  * A pending edit whose row is gone from the file is dropped with a notice that
@@ -39,7 +39,8 @@ import {
 	unreadableMappingTable,
 	type MappingTableFile,
 } from './mapping-table-reader';
-import { writeMappingTable } from './mapping-table-writer';
+import { matchRefreshRows, writeMappingTable } from './mapping-table-writer';
+import { sameRelationship } from './mapping-review-refresh';
 import { importSetIdOf, type ConversionMarker, type UnusableConversionMarker } from './conversion-marker';
 import { applyEdits, isReviewStatus, mergeEdit, type ReviewEdit } from './table-review-model';
 
@@ -148,6 +149,35 @@ function describe(readOnly: ReadOnlyReason): string {
 	return `${readOnly.reason} ${readOnly.action}`;
 }
 
+/** A refresh can reuse a pending edit's id for a different claim. Unlike a
+ * saved review, a pending decision must never follow a relationship reset. */
+function editTargets(before: MappingTableFile, after: MappingTableFile): Map<string, string> {
+	const ids = new Map<string, string>();
+	if (importSetIdOf(before.header.crosswalker_provenance) !== importSetIdOf(after.header.crosswalker_provenance)
+		|| before.header.mapping_set_id !== after.header.mapping_set_id
+		|| before.header.mapping_set?.mapping_set_version !== after.header.mapping_set?.mapping_set_version) return ids;
+	const { matches } = matchRefreshRows(after.rows, before.rows, before.header.mapping_set_id);
+	for (const row of after.rows) {
+		const old = matches.get(row.row_id);
+		if (old && sameRelationship(old, row)) ids.set(old.row_id, row.row_id);
+	}
+	return ids;
+}
+
+function retarget(edits: ReviewEdit[], ids: Map<string, string>, missing: string[]) {
+	const kept: ReviewEdit[] = [];
+	for (const edit of edits) {
+		const id = ids.get(edit.row_id);
+		if (id) kept.push({ ...edit, row_id: id });
+		else missing.push(edit.row_id);
+	}
+	return kept;
+}
+
+function notifyMissing(count: number): void {
+	if (count) new Notice(`Dropped edits for ${count} mapping${count === 1 ? '' : 's'} that ${count === 1 ? 'is' : 'are'} no longer in the table. The file changed since it was opened, for example by a refresh.`);
+}
+
 export class TableReviewStore {
 	private readonly path: string;
 	private readonly saveDelayMs: number;
@@ -161,6 +191,8 @@ export class TableReviewStore {
 	/** The bytes last loaded or written; a differing re-read means someone else wrote. */
 	private content: string | undefined;
 	private table: MappingTableFile | undefined;
+	/** A read-only reopen must not replace the snapshot that pending edits refer to. */
+	private editBase: MappingTableFile | undefined;
 	/** Set by `load`, or by a refused save; cleared only by the next `load`. */
 	private readOnly: ReadOnlyReason | undefined;
 	/** Why the last save did not go through, for the close notice. */
@@ -225,7 +257,11 @@ export class TableReviewStore {
 		}
 		this.table = table;
 		this.readOnly = await this.readOnlyReasonFor(table);
-		if (!this.readOnly && this.pending.size && !this.closing) this.scheduleSave();
+		if (!this.readOnly) {
+			if (this.editBase && this.pending.size) this.retargetPending(editTargets(this.editBase, table));
+			this.editBase = table;
+			if (this.pending.size && !this.closing) this.scheduleSave();
+		}
 		return this.readOnly ? { table, readOnly: this.readOnly } : { table };
 	}
 
@@ -372,6 +408,15 @@ export class TableReviewStore {
 		return undefined;
 	}
 
+	/** Also move edits queued while a write was in flight, or kept across reopen. */
+	private retargetPending(ids: Map<string, string>): void {
+		const dropped: string[] = [];
+		const kept = retarget([...this.pending.values()], ids, dropped);
+		this.pending.clear();
+		this.restore(kept);
+		notifyMissing(dropped.length);
+	}
+
 	/** Put taken edits back under any edit queued since, so newer values win. */
 	private restore(edits: ReviewEdit[]): void {
 		for (const edit of edits) {
@@ -403,7 +448,10 @@ export class TableReviewStore {
 			const table = mappingTableFromContent(this.path, content);
 			const readOnly = await this.readOnlyReasonFor(table);
 			if (readOnly) return this.refuse(edits, readOnly, reloaded);
-			const { rows, applied, missing } = applyEdits(table.rows, edits);
+			const ids = this.editBase && (reloaded || this.editBase !== this.table) ? editTargets(this.editBase, table) : undefined;
+			const dropped: string[] = [];
+			const { rows, applied, missing } = applyEdits(table.rows, ids ? retarget(edits, ids, dropped) : edits);
+			missing.push(...dropped);
 			if (applied > 0) {
 				await writeMappingTable(this.app, { path: this.path, header: table.header, rows });
 				this.content = serializeMappingTable(table.header, rows);
@@ -415,11 +463,12 @@ export class TableReviewStore {
 			this.lastFailure = undefined;
 			// After the write, so a failed save (which keeps every edit) does not
 			// announce a drop it will announce again on the retry.
-			if (missing.length) {
-				new Notice(`Dropped edits for ${missing.length} mapping${missing.length === 1 ? '' : 's'} that ${missing.length === 1 ? 'is' : 'are'} no longer in the table. The file changed since it was opened, for example by a refresh.`);
-			}
-			if (reloaded) this.emitReload(this.table);
+			notifyMissing(missing.length);
+			if (ids && this.pending.size) this.retargetPending(ids);
+			this.editBase = this.table;
+			// Let the view discard its saved edit overlay before rendering new ids.
 			this.emit('saved');
+			if (reloaded) this.emitReload(this.table);
 			return { outcome: 'saved', applied, dropped: missing, reloaded };
 		} catch (error) {
 			this.restore(edits);

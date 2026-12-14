@@ -72,6 +72,73 @@ describe('mergeReviewColumns', () => {
 		expect(ambiguous).toMatchObject({ carried: 0, dropped: 2, reviewsDropped: 2 });
 	});
 
+	it('matches normalized evidence before changed confidence or labels, ignoring a reused ordinal', () => {
+		const base = { ...rows()[0], mapping_justification: 'Manual', mapping_provider: 'Team A' };
+		const old = assignMappingRowIds([
+			{ ...base, confidence: '0.90', review_status: 'approved', extra: { owner: 'local' } },
+			{ ...base, confidence: '0.5', review_status: 'deprecated' },
+			{ ...base, mapping_provider: 'Team B', confidence: '0.5', review_status: 'in_review' },
+		]);
+		const next = assignMappingRowIds([
+			{ ...base, confidence: '0.8' },
+			{ ...base, confidence: '0.9', subject_label: 'Renamed' },
+			{ ...base, mapping_provider: 'Team B', confidence: '0.8' },
+			{ ...base, mapping_justification: 'Automatic', confidence: '0.5' },
+		]);
+		const result = mergeReviewColumns(next, old, runStartedAt);
+		expect(result.rows.map(row => row.review_status)).toEqual(['deprecated', 'approved', 'in_review', undefined]);
+		expect(result.rows[1].extra).toEqual({ owner: 'local' });
+		expect(result.rows.map(row => row.row_id)).toEqual(next.map(row => row.row_id));
+		expect(result).toMatchObject({ carried: 3, dropped: 0, reviewsDropped: 0 });
+	});
+
+	it('keeps a unique relationship when its justification changes alongside another relationship', () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([
+			{ ...base, mapping_justification: 'Manual', review_status: 'approved' },
+			{ ...base, predicate_id: 'intersects_with', review_status: 'deprecated' },
+		]);
+		const next = assignMappingRowIds([
+			{ ...base, mapping_justification: 'Updated' },
+			{ ...base, predicate_id: 'is_broader_than' },
+		]);
+		const result = mergeReviewColumns(next, old, runStartedAt);
+		expect(result.rows.map(row => row.review_status)).toEqual(['approved', 'proposed']);
+		expect(result).toMatchObject({ carried: 1, dropped: 0, resets: { count: 1 } });
+	});
+
+	it('does not infer a match from reused ids when all justifications change', () => {
+		const [base] = rows();
+		const old = assignMappingRowIds(['a', 'b'].map(mapping_justification => ({ ...base, mapping_justification, review_status: 'approved' })));
+		const next = assignMappingRowIds(['c', 'd'].map(mapping_justification => ({ ...base, mapping_justification })));
+		expect(mergeReviewColumns(next, old, runStartedAt)).toMatchObject({ rows: next, carried: 0, dropped: 2, reviewsDropped: 2 });
+	});
+
+	it('pairs equal populations of identical claims in id order only; a changed multiplicity is ambiguous', () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([{ ...base, review_status: 'approved' }, { ...base, review_status: 'deprecated' }]);
+		const same = assignMappingRowIds([base, base]);
+		expect(mergeReviewColumns(same, [...old].reverse(), runStartedAt).rows).toEqual(old);
+		const more = assignMappingRowIds([base, base, base]);
+		const result = mergeReviewColumns(more, old, runStartedAt);
+		expect(result).toMatchObject({ carried: 0, dropped: 2, reviewsDropped: 2 });
+		expect(result.rows).toEqual(more);
+	});
+
+	it('keeps the direction, release and negation distinct when a sibling disappears', () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([
+			{ ...base, mapping_set_id: undefined, review_status: 'approved' },
+			{ ...base, mapping_justification: 'Other' },
+			{ ...base, predicate_modifier: 'NOT', review_status: 'deprecated' },
+		], 'demo-map');
+		const next = assignMappingRowIds([base, { ...base, mapping_set_id: 'other' },
+			{ ...base, subject_id: base.object_id, object_id: base.subject_id }, { ...base, predicate_modifier: 'NOT' }]);
+		const merged = mergeReviewColumns(next, old, runStartedAt, 'demo-map');
+		expect(merged.rows.map(row => row.review_status)).toEqual(['approved', undefined, undefined, 'deprecated']);
+		expect(merged).toMatchObject({ carried: 2, dropped: 1, reviewsDropped: 0 });
+	});
+
 	it('merges extras by key without overwriting local values', () => {
 		const [row] = rows();
 		const previous = { ...row, extra: { local: ['a'], priority: 0, flag: false } };

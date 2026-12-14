@@ -81,6 +81,94 @@ function makeVault(): { app: App; written: Map<string, string>; folders: Set<str
 	return { app, written, folders };
 }
 
+describe('review follows the claim, not its occurrence number', () => {
+	const a = ROW_1;
+	const b = a.replace('ManualMappingCuration', 'LexicalMatching');
+	const c = a.replace('ManualMappingCuration', 'SemanticSimilarityMatching');
+	const changed = b.replace('exactMatch', 'relatedMatch');
+	const why = (line: string) => line.split('\t')[5];
+	const status = (line: string) => line === a ? 'approved' : 'deprecated';
+	const options = { runTier2Projection: false, importSet: 'new-set-qualified' as const };
+	beforeEach(() => { jest.useFakeTimers({ now: new Date(2026, 10, 2, 12) }); });
+	afterEach(() => { jest.useRealTimers(); });
+
+	it.each([
+		{ scenario: 'second row added', before: [a], after: [a, b], reviewed: [a], expected: ['approved', undefined] },
+		{ scenario: 'second row removed', before: [a, b], after: [a], reviewed: [a], expected: ['approved'] },
+		{ scenario: 'reviewed row removed', before: [a, b], after: [b], reviewed: [a], expected: [undefined] },
+		{ scenario: 'one relationship changed', before: [a, b], after: [a, changed], reviewed: [a, b], expected: ['approved', 'proposed'] },
+		{ scenario: 'rows reordered', before: [a, b], after: [b, a], reviewed: [a, b], expected: ['deprecated', 'approved'] },
+		{ scenario: 'third row inserted', before: [a, b], after: [a, c, b], reviewed: [a, b], expected: ['approved', undefined, 'deprecated'] },
+	])('$scenario', async ({ before, after, reviewed, expected }) => {
+		// A notes set rejects the second occurrence. Exercise that boundary with
+		// the actual source, then run each claim in isolation for the comparison.
+		const repeated = after.length > 1 ? after : before;
+		const notes = makeVault();
+		const duplicate = await importSssom(notes.app, sssom(repeated), null, null, options);
+		expect(duplicate.generation?.errors).toHaveLength(repeated.length - 1);
+		expect(duplicate.generation?.errors[0].message).toContain('Duplicate identity');
+		const decisions = new Map<string, string | undefined>();
+		for (const key of new Set([...before, ...after].map(why))) {
+			const { app, written } = makeVault();
+			// A second, unrelated pair keeps a removal-only source nonempty.
+			const source = (lines: string[]) => sssom([ROW_2, ...lines.filter(line => why(line) === key)]);
+			const first = await importSssom(app, source(before), null, null, options);
+			expect(first.generation?.errors).toEqual([]);
+			const edge = () => app.vault.getMarkdownFiles().map(file => ({ file, fm: app.metadataCache.getFileCache(file)?.frontmatter }))
+				.find(({ fm }) => fm?.mapping_justification === key && fm.subject_id === 'demo-a:X-1');
+			const review = reviewed.find(line => why(line) === key);
+			if (review) {
+				const path = edge()!.file.path;
+				written.set(path, written.get(path)!.replace(/^---\n/, `---\nreview_status: ${status(review)}\n`));
+			}
+			const result = await importSssom(app, source(after), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
+			expect(result.generation?.errors).toEqual([]);
+			const note = edge()!.fm!;
+			if (after.some(line => why(line) === key)) decisions.set(key, note.review_status);
+			else if (review) expect(note.review_status).toBe(status(review)); // orphan, not active
+		}
+		expect(after.map(line => decisions.get(why(line)))).toEqual(expected);
+
+		const { app, written } = makeVault();
+		const first = await importSssom(app, sssom(before), null, null, { ...options, mappingForm: 'table' });
+		const { header, rows } = parseMappingTable(written.get(TABLE)!);
+		const original = serializeMappingTable(header, rows.map(row => {
+			const review = reviewed.find(line => why(line) === row.mapping_justification);
+			return review ? { ...row, review_status: status(review), reviewer: why(review) } : row;
+		}));
+		const refresh = (source: string[]) => importSssom(app, sssom(source), null, null, {
+			...options, mappingForm: 'table', importSet: { id: first.generation!.importSetId! },
+		});
+		const dropped = before.filter(line => !decisions.has(why(line)));
+		const lost = dropped.filter(line => reviewed.includes(line)).length;
+		let bytes: string | undefined;
+		for (const reverse of [false, true]) {
+			const lines = original.slice(0, -1).split('\n');
+			const body = lines.splice(-rows.length);
+			written.set(TABLE, reverse ? [...lines, ...body.reverse(), ''].join('\n') : original);
+			const result = await refresh(reverse ? [...after].reverse() : after);
+			expect(result.generation?.errors).toEqual([]);
+			expect(result).toMatchObject({ rowsDropped: dropped.length, reviewsDropped: lost, reviewCarried: reviewed.length - lost - Number(after.includes(changed)) });
+			if (lost) expect(result.summary[0]).toBe('Warning: The removed row had a review decision.');
+			if (after.includes(changed)) expect(result.summary[0]).toContain('Reset 1 review');
+			const saved = parseMappingTable(written.get(TABLE)!);
+			expect(saved.rows).toHaveLength(after.length);
+			for (const line of after) {
+				const row = saved.rows.find(r => r.mapping_justification === why(line))!;
+				expect(row.review_status).toBe(decisions.get(why(line)));
+				expect(row.reviewer).toBe(reviewed.includes(line) ? why(line) : undefined);
+				if (line === changed) expect(row.notes?.review_notes).toContain('Earlier decision: deprecated');
+			}
+			bytes ??= written.get(TABLE)!;
+			expect(written.get(TABLE)).toBe(bytes);
+			const again = await refresh(after);
+			expect(again).toMatchObject({ rowsDropped: 0, reviewsDropped: 0 });
+			expect(again.summary.join(' ')).not.toMatch(/reset/i);
+			expect(written.get(TABLE)).toBe(bytes);
+		}
+	});
+});
+
 describe('importSssom with mappingForm table', () => {
 	it.each([
 		['owner', 'Publisher'],

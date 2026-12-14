@@ -17,7 +17,8 @@ import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
 import { serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
 import { normalizeMappingSetId } from '../utils/mapping-provenance';
-import { hasMappingReview, recordReviewReset, resetReviewNotes, sameRelationship, type MappingReviewResets } from './mapping-review-refresh';
+import { hasMappingReview, recordReviewReset, resetReviewNotes, type MappingReviewResets } from './mapping-review-refresh';
+import { mappingEvidence } from './mapping-set';
 import { MAPPING_TABLE_SUFFIX } from './mapping-table-reader';
 
 export interface MappingTableWritePlan {
@@ -56,35 +57,54 @@ export function mappingTablePath(folder: string, sourceFramework?: string, targe
 	return base ? `${base}/${stem}${MAPPING_TABLE_SUFFIX}` : `${stem}${MAPPING_TABLE_SUFFIX}`;
 }
 
-/** A changed predicate or negation changes row_id. Reserve exact matches
- * first, then pair only a single unmatched old and new claim in the same
- * direction and release. Never assign a decision by input order. */
-function matchRefreshRows(next: MappingTableRow[], existing: MappingTableRow[], defaultSetId?: string) {
-	const pair = (row: MappingTableRow) => JSON.stringify([
-		normalizeMappingSetId(row.mapping_set_id) || normalizeMappingSetId(defaultSetId), row.subject_id, row.object_id,
-	]);
+/** A row id is an address in one snapshot, not proof of continuity. Reserve
+ * exact claims and evidence first, then relax confidence, provider and finally
+ * justification for unique matches. Last, a single old
+ * and new row for a directed pair can be compared for a relationship reset. */
+export function matchRefreshRows(next: MappingTableRow[], existing: MappingTableRow[], defaultSetId?: string) {
+	const fallback = normalizeMappingSetId(defaultSetId);
 	const remaining = new Map(existing.map(row => [row.row_id, row]));
 	const matches = new Map<string, MappingTableRow>();
-	const unmatched = new Map<string, MappingTableRow | null>();
-	for (const row of next) {
-		const exact = remaining.get(row.row_id);
-		const key = pair(row);
-		if (exact && pair(exact) === key) {
-			matches.set(row.row_id, exact);
-			remaining.delete(row.row_id);
-		} else unmatched.set(key, unmatched.has(key) ? null : row);
-	}
-	const old = new Map<string, MappingTableRow | null>();
-	for (const row of remaining.values()) {
-		const key = pair(row);
-		old.set(key, old.has(key) ? null : row);
-	}
-	for (const [key, row] of unmatched) {
-		const previous = old.get(key);
-		if (!row || !previous) continue;
-		if (sameRelationship(row, previous)) continue;
-		matches.set(row.row_id, previous);
-		remaining.delete(previous.row_id);
+	const unmatched = new Map(next.map(row => [row.row_id, row]));
+	const byId = (a: MappingTableRow, b: MappingTableRow) => a.row_id.localeCompare(b.row_id);
+
+	for (const level of ['content', 'provider', 'justification', 'relationship', 'pair'] as const) {
+		if (!unmatched.size || !remaining.size) break;
+		const groups = new Map<string, { old: MappingTableRow[]; incoming: MappingTableRow[] }>();
+		function group(row: MappingTableRow) {
+			const fields = [normalizeMappingSetId(row.mapping_set_id) || fallback, row.subject_id, row.object_id];
+			if (level !== 'pair') fields.push(row.predicate_id, row.predicate_modifier === 'NOT' ? 'NOT' : '');
+			if (level !== 'pair' && level !== 'relationship') {
+				const [why, confidence, provider] = mappingEvidence(row);
+				fields.push(why);
+				if (level !== 'justification') fields.push(provider);
+				if (level === 'content') fields.push(confidence);
+			}
+			const key = JSON.stringify(fields);
+			let bucket = groups.get(key);
+			if (!bucket) {
+				bucket = { old: [], incoming: [] };
+				groups.set(key, bucket);
+			}
+			return bucket;
+		}
+		for (const row of remaining.values()) group(row).old.push(row);
+		for (const row of unmatched.values()) group(row).incoming.push(row);
+		for (const { old, incoming } of groups.values()) {
+			if (old.length !== incoming.length) continue;
+			if (old.length > 1) {
+				// Indistinguishable copies: preserve their id order only at equal
+				// multiplicity. Never pick which copy survived a removal.
+				if (level !== 'content') continue;
+				old.sort(byId);
+				incoming.sort(byId);
+			}
+			incoming.forEach((row, i) => {
+				matches.set(row.row_id, old[i]);
+				remaining.delete(old[i].row_id);
+				unmatched.delete(row.row_id);
+			});
+		}
 	}
 	return { matches, remaining };
 }
