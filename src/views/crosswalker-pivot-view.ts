@@ -88,7 +88,9 @@ class CrosswalkerPivotView extends Component {
 	private renderDebounce: number | null = null;
 	/** Bases provides a per-view result on current hosts; older hosts expose only the controller. */
 	declare data?: BasesQueryResult;
+	// Bases may signal the first result before the component mounts.
 	private hasQueryData = false;
+	private cancelWait?: () => void;
 	private revision = 0;
 	private rendering = false;
 	/** Limits the entry-source diagnostic to the first few renders per instance. */
@@ -113,6 +115,7 @@ class CrosswalkerPivotView extends Component {
 	onload(): void {
 		this.containerEl.empty();
 		this.rootEl = this.containerEl.createDiv({ cls: 'crosswalker-pivot-grid' });
+		this.renderEmpty('Loading the matrix…');
 		// A table or conversion marker can change without any Bases note changing.
 		const relevant = (path: string) => path.endsWith(MAPPING_TABLE_SUFFIX) || path.endsWith(CONVERSION_MARKER_SUFFIX);
 		const changed = (file: TAbstractFile, oldPath?: string) => {
@@ -123,8 +126,20 @@ class CrosswalkerPivotView extends Component {
 		this.registerEvent(vault.on('modify', changed));
 		this.registerEvent(vault.on('delete', changed));
 		this.registerEvent(vault.on('rename', changed));
-		// The shared controller may still hold the previous query, even for the same set.
-		// Leave the grid empty until Bases calls onDataUpdated for this view.
+		if (this.hasQueryData) {
+			void this.render();
+			return;
+		}
+		// The shared controller may still hold the previous query. A timeout
+		// can explain the delay, but cannot make those results authoritative.
+		const win = this.containerEl.ownerDocument.defaultView ?? window;
+		const timer = win.setTimeout(() => {
+			if (!this.rootEl || this.hasQueryData) return;
+			this.rootEl.empty();
+			this.renderEmpty("Obsidian has not sent this query's results yet. Close and reopen the query.");
+		}, 5000);
+		this.cancelWait = () => win.clearTimeout(timer);
+		this.register(this.cancelWait);
 	}
 
 	/** No-op focus handler. Obsidian's workspace restore may call focus() on the
@@ -176,9 +191,10 @@ class CrosswalkerPivotView extends Component {
 	 * Render the first answer immediately; debounce subsequent edits.
 	 */
 	onDataUpdated(): void {
-		if (!this.rootEl) return;
 		if (!this.hasQueryData) {
 			this.hasQueryData = true;
+			if (!this.rootEl) return; // onload will render this first result.
+			this.cancelWait?.();
 			void this.render();
 			return;
 		}
@@ -200,7 +216,7 @@ class CrosswalkerPivotView extends Component {
 	/** Serialize cooperative table reads. A newer update supersedes a pending
 	 * read; never draw its stale answer or start a second large parse alongside it. */
 	private async render(): Promise<void> {
-		if (!this.rootEl || this.rendering) return;
+		if (!this.rootEl || !this.hasQueryData || this.rendering) return;
 		this.rendering = true;
 		const revision = this.revision;
 		const current = () => revision === this.revision;
@@ -561,9 +577,9 @@ class CrosswalkerPivotView extends Component {
 function normalizeBasesEntry(entry: MinimalBasesEntry): PivotEntry {
 	const e = entry as Record<string, unknown>;
 	const out: PivotEntry = {};
-	// Flatten the note's properties into a { key: scalar } bag. Bases versions differ:
-	// current builds expose `entry.frontmatter` (plain object), older ones
-	// `entry.properties` (object or Map). `implicit` holds computed/implicit props.
+	// Flatten the note's properties into a { key: scalar } bag.
+	// The matrix ownership check relies on the undocumented `entry.frontmatter` field in Obsidian 1.15.1.
+	// Older builds expose `entry.properties` (object or Map). `implicit` holds computed/implicit props.
 	// First non-undefined wins. Values are sometimes wrapped ({ value } / { data }).
 	for (const src of [e.frontmatter, e.properties, e.implicit]) {
 		const pairs: Array<[string, unknown]> =

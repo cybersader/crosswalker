@@ -1,5 +1,7 @@
 import { browser } from '@wdio/globals';
 
+export const matrixLoading = 'Loading the matrix…';
+
 interface PivotObservation {
 	observer: MutationObserver;
 	changes: { ms: number; text: string }[];

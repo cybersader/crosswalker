@@ -2,7 +2,7 @@ import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 import { importMappings, openVaultFile, readPivot, removeFixtures } from './helpers/acceptance-vault';
 import { captureThemes } from './helpers/capture-themes';
-import { observePivot, stopObservingPivot } from './helpers/pivot-observation';
+import { matrixLoading, observePivot, stopObservingPivot } from './helpers/pivot-observation';
 import { requireFrontmatterIndexed } from './helpers/vault-readiness';
 
 const root = 'TablePivot';
@@ -71,8 +71,9 @@ async function expectSwitch(filter: string, first: string) {
 	} finally {
 		const changes = await stopObservingPivot();
 		const settled = await browser.execute(selector => document.querySelector(selector)?.textContent?.trim(), grid);
-		// An empty grid while loading is fine. Every visible answer must be the final one.
-		expect(changes.map(c => c.text).filter(Boolean)).toEqual([settled]);
+		// An early Bases update can skip loading. No other message or partial grid may precede the answer.
+		const visible = changes.map(c => c.text).filter(Boolean);
+		expect([[settled], [matrixLoading, settled]]).toContainEqual(visible);
 	}
 }
 

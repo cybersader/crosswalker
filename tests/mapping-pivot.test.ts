@@ -9,7 +9,7 @@ import { MAPPING_TABLE_TRADE_OFF } from '../src/import/mapping-form-copy';
 import density from '../recipes/v0-1/crosswalk-density.json';
 
 jest.mock('obsidian', () => ({
-	...jest.requireActual('./__mocks__/obsidian'), Component: class { registerEvent() {} }, setIcon: jest.fn(),
+	...jest.requireActual('./__mocks__/obsidian'), Component: class { registerEvent() {} register() {} }, setIcon: jest.fn(),
 }));
 
 const id = 'iset-demo12';
@@ -63,7 +63,7 @@ function element(tag = 'div', options?: { cls?: string; text?: string }): HTMLEl
 	});
 }
 
-function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName', deferUpdate = false) {
+function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName', update: 'early' | 'deferred' | 'normal' = 'normal') {
 	const root = element();
 	const controller = {
 		query: { getSerializable: missing === 'getSerializable' ? undefined : () => config, views: config.views.map(v => ({ ...v, data: { config: v.config } })) },
@@ -71,8 +71,9 @@ function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missin
 	};
 	const warn = jest.fn();
 	const view = buildCrosswalkerPivotViewFactory({ app, debug: { warn } })(controller, root);
+	if (update === 'early') view.onDataUpdated();
 	view.onload();
-	if (!deferUpdate) view.onDataUpdated();
+	if (update === 'normal') view.onDataUpdated();
 	return { view, root, warn, controller, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
 }
 
@@ -81,13 +82,13 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('Saved mapping matrices in the existing Bases pivot', () => {
 	it('waits for the first Bases update even when a vault event arrives and the previous query used the same set', async () => {
 		const app = vault({}, edges);
-		const { view, root, grid, controller } = open(app, matrix(), [edges[0]], undefined, true);
+		const { view, root, grid, controller } = open(app, matrix(), [edges[0]], undefined, 'deferred');
 		document.body.appendChild(root);
 		try {
 			const modify = (app.vault.on as jest.Mock).mock.calls.find(([event]) => event === 'modify')![1];
 			modify(new TFile('other.mapping-table.tsv'));
 			await new Promise(resolve => setTimeout(resolve, 120));
-			expect(root.textContent).toBe('');
+			expect(root.textContent?.trim()).toBe('Loading the matrix…');
 			controller.results = [{ frontmatter: edges[1] }];
 			view.onDataUpdated();
 			await tick();
@@ -98,8 +99,43 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		}
 	});
 
+	it('honors a Bases update delivered before onload', async () => {
+		const result = open(vault({}, edges), matrix(), [edges[0]], undefined, 'early');
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+	});
+
+	it('waits for a new update when reloaded during an earlier render', async () => {
+		const { view, root, controller, grid } = open(vault({}, edges), matrix(), [edges[0]]);
+		view.onunload();
+		view.onload();
+		await tick();
+		expect(root.textContent?.trim()).toBe('Loading the matrix…');
+		controller.results = [{ frontmatter: edges[1] }];
+		view.onDataUpdated();
+		await tick();
+		expect(grid()).toEqual([['', 'Y'], ['B', '1']]);
+	});
+
+	it('explains a missing update after five seconds without drawing stale data and accepts a late update', async () => {
+		jest.useFakeTimers();
+		try {
+			const { view, root, controller, grid } = open(vault({}, edges), matrix(), [edges[0]], undefined, 'deferred');
+			await jest.advanceTimersByTimeAsync(4999);
+			expect(root.textContent?.trim()).toBe('Loading the matrix…');
+			await jest.advanceTimersByTimeAsync(1);
+			expect(root.textContent?.trim()).toBe("Obsidian has not sent this query's results yet. Close and reopen the query.");
+			expect(grid()).toEqual([]);
+			controller.results = [{ frontmatter: edges[1] }];
+			view.onDataUpdated();
+			await jest.advanceTimersByTimeAsync(0);
+			expect(grid()).toEqual([['', 'Y'], ['B', '1']]);
+			expect(root.textContent).not.toContain('reopen');
+		} finally { jest.useRealTimers(); }
+	});
+
 	it('respects an empty query result even when the controller still has earlier matches', async () => {
-		const { view, root, grid } = open(vault({}, edges), matrix(), [edges[0]], undefined, true);
+		const { view, root, grid } = open(vault({}, edges), matrix(), [edges[0]], undefined, 'deferred');
 		Object.assign(view, { data: { data: [] } });
 		view.onDataUpdated();
 		await tick();
@@ -126,6 +162,36 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		await tick();
 		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
 		expect(app.vault.read).toHaveBeenCalledWith(app.vault.getMarkdownFiles()[0]);
+	});
+
+	it('does not read any files while more than 200 notes await indexing', async () => {
+		const cold = Array.from({ length: 201 }, () => ({}));
+		const app = vault({ 'set.mapping-table.tsv': table() }, cold);
+		app.metadataCache.getFileCache = () => null;
+		const result = open(app, matrix(), cold);
+		await tick();
+		expect(result.root.textContent).toMatch(/still indexing notes/);
+		expect(app.vault.read).not.toHaveBeenCalled();
+	});
+
+	it('detects mixed storage when an uncached file is a mapping note in this set', async () => {
+		const note = `---\nkind: crosswalk-edge\n_crosswalker:\n  import_set:\n    id: ${id}\n---\n`;
+		const app = vault({ 'set.mapping-table.tsv': table(), '0.md': note }, [undefined]);
+		app.metadataCache.getFileCache = () => null;
+		const result = open(app, matrix(), [{}]);
+		await tick();
+		expect(result.root.textContent).toMatch(/recorded as both notes and a table/);
+		expect(result.grid()).toEqual([]);
+	});
+
+	it('reports indexing rather than absence or a conflict for an unreadable uncached file', async () => {
+		const app = vault({ 'set.mapping-table.tsv': table() }, [undefined]);
+		app.metadataCache.getFileCache = () => null;
+		(app.vault.read as jest.Mock).mockRejectedValueOnce(new Error('Unavailable'));
+		const result = open(app, matrix(), [{}]);
+		await tick();
+		expect(result.root.textContent).toMatch(/still indexing notes/);
+		expect(result.grid()).toEqual([]);
 	});
 
 	it('never draws unverified or unrelated entries alongside a mapping note', async () => {

@@ -65,6 +65,8 @@ Refreshing rebuilds view definitions. You do not need to recreate a query to see
 
 A reader with the same vault data and Bases enabled can use the standard tables and lists without Crosswalker. The [pivot view](/concepts/terminology/#crosswalker-pivot), including its heatmap shading, needs Crosswalker to draw the grid. Without it, the files remain but the pivot does not render.
 
+**Known limit:** The matrix relies on how Obsidian exposes a note's properties to custom Bases views, which is undocumented and was verified in Obsidian 1.15.1 (`src/views/crosswalker-pivot-view.ts`).
+
 If the pivot exceeds **250,000 cells** (distinct rows times distinct columns, including empty pairs), Crosswalker stops before displaying it. Try a smaller mapping set or a tighter filter (source: `src/views/crosswalker-pivot-view.ts`, `HARD_CELL_CEILING`).
 
 To record the settings, open the query's **`index.md`** in the editor, not the review note containing the embed. Run **Crosswalker: Explore data: save a snapshot of the current query**.

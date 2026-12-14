@@ -10,7 +10,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Fixed: switching mapping matrices and reading query explanations (2026-12-13)
 
-- Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not.
+- Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not. If Obsidian has not sent results after five seconds, the matrix suggests reopening the query.
 - In the query picker, expand **Recipes that cannot be applied** to see each file and its reason on a neutral background in either theme.
 
 ### Fixed: mapping matrices read sets stored as tables (2026-12-13)

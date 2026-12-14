@@ -1,4 +1,4 @@
-import type { App, BasesConfigFile, BasesConfigFileFilter } from 'obsidian';
+import type { App, BasesConfigFile, BasesConfigFileFilter, TFile } from 'obsidian';
 import { readNoteFrontmatterState } from '../export/note-frontmatter';
 import { IMPORT_SET_ID_PATTERN } from '../generation/import-set-block';
 import { conversionReadRule, importSetIdOf, readConversionReadState } from '../mappings/conversion-marker';
@@ -67,26 +67,35 @@ const empty = 'This mapping set is empty. Choose another set or import mappings 
 const unreadable = 'Crosswalker could not read this set. Check the mapping table and its header, then reopen the query.';
 const indexing = 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.';
 
+// Preflight before any fallback reads: opening a matrix during a vault-wide
+// reindex must not read and parse thousands of files on every refresh.
+const MAX_UNINDEXED_NOTES = 200;
+
 /** Check ownership before filtering. Even a low-confidence note conflicts with
  * a table when there is no conversion marker to choose the authoritative form. */
 async function noteState(app: App, set: string, current: () => boolean) {
 	let release = false;
-	let cold = false;
+	const cold: TFile[] = [];
+	function isEdge(fm?: Record<string, unknown>) {
+		if (!fm || importSetIdOf(fm._crosswalker) !== set) return false;
+		if (fm.kind === 'mapping-set') release = true;
+		return fm.kind === 'crosswalk-edge';
+	}
 	for (const file of app.vault.getMarkdownFiles()) {
 		const cache = app.metadataCache.getFileCache(file);
-		let fm: Record<string, unknown> | undefined = cache?.frontmatter;
 		if (!cache) {
-			if (!current()) return 'indexing';
-			const read = await readNoteFrontmatterState(app, file);
-			if (read.state === 'unreadable') { cold = true; continue; }
-			if (read.state === 'none') continue;
-			fm = read.frontmatter;
-		}
-		if (!fm || importSetIdOf(fm._crosswalker) !== set) continue;
-		if (fm.kind === 'crosswalk-edge') return 'edges';
-		if (fm.kind === 'mapping-set') release = true;
+			cold.push(file);
+			if (cold.length > MAX_UNINDEXED_NOTES) return 'indexing';
+		} else if (isEdge(cache.frontmatter)) return 'edges';
 	}
-	return cold ? 'indexing' : release ? 'release' : 'missing';
+	let unknown = false;
+	for (const file of cold) {
+		if (!current()) return 'indexing';
+		const read = await readNoteFrontmatterState(app, file);
+		if (read.state === 'unreadable') unknown = true;
+		if (read.state === 'ok' && isEdge(read.frontmatter)) return 'edges';
+	}
+	return unknown ? 'indexing' : release ? 'release' : 'missing';
 }
 
 /** Respect the same conversion boundary as projection and export. A notes
@@ -103,6 +112,7 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter, results
 	// result without indexed properties is not evidence for either form.
 	const notes = allowNotes ? results.filter(note => note.kind === 'crosswalk-edge' && importSetIdOf(note._crosswalker) === set) : [];
 	const state = !allowNotes ? 'missing' : notes.length ? 'edges' : await noteState(app, set, current);
+	if (state === 'indexing') return { entries: [], message: indexing };
 	let source: Awaited<ReturnType<typeof inspectMappingTable>>;
 	let unknownOwner = false;
 	if (allowTable) for (const file of files) {
@@ -116,7 +126,6 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter, results
 		if (source) return { entries: [], message: 'Several mapping tables claim this set. Keep one copy and reopen the query.' };
 		source = candidate;
 	}
-	if (state === 'indexing') return { entries: [], message: indexing };
 	const noMatch = 'tactic' in filter && filter.tactic
 		? 'No mappings match this query. Check the confidence threshold, tactic and negated mappings.'
 		: 'No mappings match this query. Check the confidence threshold and negated mappings.';

@@ -3,7 +3,7 @@
 import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 import { openVaultFile } from '../../tests/e2e/helpers/acceptance-vault';
-import { observePivot, stopObservingPivot } from '../../tests/e2e/helpers/pivot-observation';
+import { matrixLoading, observePivot, stopObservingPivot } from '../../tests/e2e/helpers/pivot-observation';
 
 const vault = '.workspace/scale-desktop/table-1/vault';
 const root = '_crosswalker/queries';
@@ -78,16 +78,19 @@ describe('10,000 mappings in a single table', function () {
 			await observePivot();
 			try {
 				await openVaultFile(`${root}/pivot/view.base`);
-				const outcome = await browser.waitUntil(() => browser.execute(() => {
+				const outcome = await browser.waitUntil(() => browser.execute(loading => {
 					const grid = document.querySelector('.workspace-leaf.mod-active .crosswalker-pivot-grid');
-					return grid?.querySelector('.crosswalker-pivot-cell') ? 'cells' : grid?.querySelector('.crosswalker-pivot-empty, .crosswalker-pivot-error')?.textContent;
-				}), wait);
+					if (grid?.querySelector('.crosswalker-pivot-cell')) return 'cells';
+					const text = grid?.querySelector('.crosswalker-pivot-empty, .crosswalker-pivot-error')?.textContent?.trim();
+					return text !== loading && text;
+				}, matrixLoading), wait);
 				console.log('[scale] pivot outcome:', outcome);
 				// Ignore locale-specific thousands separators, but never accept an empty pivot.
 				expect(String(outcome).replace(/(\d)[^\d](?=\d{3}\b)/g, '$1')).toMatch(/too large to render: 1000 rows × 1000 cols = 1000000 cells/);
 			} finally {
 				const changes = await stopObservingPivot();
 				const visible = changes.map(c => c.text).filter(Boolean);
+				if (visible[0] === matrixLoading) visible.shift();
 				expect(visible).toEqual([expect.stringContaining('too large to render:')]);
 			}
 		});
