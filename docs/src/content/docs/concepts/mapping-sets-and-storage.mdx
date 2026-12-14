@@ -61,16 +61,18 @@ The [release record](/agent-context/zz-log/2026-10-03-mapping-set-release-record
 
 **Review decisions.** In either form, changing the [relationship or its negation](/concepts/relationship-semantics/#read-a-mapping-from-its-subject) between the same endpoints resets a recorded decision to `proposed`. The review notes keep your text and add the previous decision, reviewer and review date when available, the old and new relationships and the reset date. The active reviewer and review date are cleared. The results count these resets and name examples. A confidence or label edit alone keeps the review.
 
-**Matching table rows.** Crosswalker matches `row_id` first. A changed relationship gets a new ID. Crosswalker pairs rows only when one unmatched old row and one unmatched new row remain for the same ordered endpoints in the same release and their relationships or negations differ. It treats ambiguous matches as removals and additions rather than guessing. Matched rows keep custom properties in `crosswalker_extra`. Source columns that are not part of the mapping format are not imported.
+**Matching table rows.** A review follows the claim, not its occurrence number. For example, adding a machine match beside a manually justified match leaves the approval on the manual match. A row takes its new `row_id` even if the old number now belongs to a different row. Matched rows also keep custom properties in `crosswalker_extra`. Source columns outside the mapping format are not imported.
 
-**Duplicate claims:** When the source adds or removes a second row for the same pair of controls and the same relationship, table rows are renumbered and a review can be dropped with a warning, while the notes form keeps it.
+Within the same release and directed pair, Crosswalker first matches the relationship, negation and all the evidence in `content_digest`. For rows still unmatched it looks for a unique match on each side, relaxing confidence first, then provider, then justification. If just one old and one new row remain for the pair, it compares their relationships for a reset. If the source removes a reviewed row and adds a different relationship for that pair, the replacement starts as `proposed` with a note about the earlier decision. Crosswalker treats other unmatched rows as removals and additions, never pairing by position. For example, if two rows share a justification and differ only in confidence, changing both scores to new values loses both reviews with a warning.
+
+**Identical claims and evidence.** If the number of copies stays the same, Crosswalker first pairs rows with identical source fields, including labels, then pairs the remaining copies in `row_id` order. If the number changes, Crosswalker cannot tell which copy was added or removed. It drops the old copies and warns about lost decisions. Notes allow only one claim per directed pair and report later occurrences as duplicate identities.
 
 | If the source drops the GV.OC-01 claim | What happens on refresh? |
 | --- | --- |
 | **Notes** | The missing note stays in the vault as an [orphan](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note) with its review, and the mapping import results do not list it. |
 | **Table** | The row and its review leave the file. The results show how many rows were removed and warn how many had a review decision. |
 
-Unreadable rows block table refresh and review saves. If a row disappears while you are reviewing, the editor reports dropped pending edits.
+Unreadable rows block table refresh and review saves. Pending edits follow a renumbered claim when you save. If the claim disappears, changes relationship or can no longer be matched unambiguously, the editor reports dropped edits.
 
 Sources: `src/generation/existing-note.ts`, `src/mappings/mapping-review-refresh.ts`, `src/mappings/mapping-table-writer.ts`, `src/mappings/table-review-store.ts`, `src/import/sssom-importer.ts`, `src/import/sssom-import-modal.ts`.
 

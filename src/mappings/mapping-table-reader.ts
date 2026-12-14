@@ -150,7 +150,7 @@ function checkedTable(path: string, parsed: ReturnType<typeof parseMappingTable>
 
 /**
  * Each row as the edge record a note would give a consumer: the address is
- * `<table path>#<row_id>` (stable while the file stays put, and never a real
+ * `<table path>#<row_id>` (a snapshot address, not a permanent claim id or a
  * note path) and the frontmatter carries the header's provenance block as its
  * `_crosswalker`.
  */
