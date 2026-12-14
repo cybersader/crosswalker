@@ -16,6 +16,7 @@ function run(scenario: string) {
 	try {
 		for (const name of files) writeFileSync(join(dir, name), name);
 		writeFileSync(join(dir, 'SHA256SUMS'), files.map(checksum).join(''));
+		if (scenario === 'extra') writeFileSync(join(dir, 'other.js'), 'extra');
 		if (scenario === 'changed') writeFileSync(join(dir, 'main.js'), 'different');
 		if (scenario === 'missing') unlinkSync(join(dir, 'styles.css'));
 		if (scenario === 'partial') writeFileSync(join(dir, 'SHA256SUMS'), files.slice(1).map(checksum).join(''));
@@ -26,7 +27,13 @@ function run(scenario: string) {
 			const [tag, commit, dir, scenario] = process.argv.slice(1);
 			function gh(args) {
 				if (args[0] === 'api' && args[1] === 'repos/cybersader/crosswalker/commits/refs/tags/' + tag) return scenario === 'wrong tag' ? 'b'.repeat(40) : commit;
-				if (scenario === 'download' && args[0] === 'release' && args[1] === 'download' && args[2] === tag) {
+				if (args[0] === 'release' && args[1] === 'view' && args[2] === tag && args[args.indexOf('--json') + 1] === 'assets') {
+					const names = ['SHA256SUMS', ...${JSON.stringify(files)}];
+					if (scenario === 'download extra') names.push('other.js');
+					if (scenario === 'download missing') names.splice(1, 1);
+					return JSON.stringify({ assets: names.reverse().map(name => ({name})) });
+				}
+				if (scenario.startsWith('download') && args[0] === 'release' && args[1] === 'download' && args[2] === tag) {
 					const target = args[args.indexOf('--dir') + 1];
 					for (const [i, arg] of args.entries()) if (arg === '--pattern') copyFileSync(join(dir, args[i + 1]), join(target, args[i + 1]));
 					return;
@@ -35,10 +42,11 @@ function run(scenario: string) {
 				if (args[0] !== 'attestation' || args[1] !== 'verify' || args[args.indexOf('--source-digest') + 1] !== commit ||
 					args[args.indexOf('--repo') + 1] !== 'cybersader/crosswalker' ||
 					args[args.indexOf('--signer-workflow') + 1] !== 'cybersader/crosswalker/.github/workflows/release.yml') throw new Error('wrong verification policy');
+				if (scenario === 'bad list signature' && basename(args[2]) === 'SHA256SUMS') throw new Error('rejected');
 				if (scenario === 'bad signature' && basename(args[2]) === 'LICENSE') throw new Error('rejected');
 				console.log('checked ' + basename(args[2]));
 			}
-			process.exitCode = verifyRelease(scenario === 'download' ? [tag, commit] : [tag, commit, dir], gh) ? 0 : 1;
+			process.exitCode = verifyRelease(scenario.startsWith('download') ? [tag, commit] : [tag, commit, dir], gh) ? 0 : 1;
 		`, tag, commit, dir, scenario], { encoding: 'utf8', timeout: 10000 });
 	} finally {
 		for (const name of readdirSync(dir)) unlinkSync(join(dir, name));
@@ -58,7 +66,8 @@ it.each(['match', 'download'])('verifies every digest and the list itself agains
 
 it.each([
 	['changed', 'FAIL main.js'], ['missing', 'FAIL styles.css'], ['partial', 'FAIL SHA256SUMS'],
-	['unavailable', 'could not verify'], ['bad signature', 'FAIL LICENSE'], ['wrong tag', 'reviewed commit'],
+	['extra', 'FAIL other.js'], ['download extra', 'FAIL other.js'], ['download missing', 'FAIL main.js'],
+	['bad list signature', 'FAIL SHA256SUMS'], ['unavailable', 'could not verify'], ['bad signature', 'FAIL LICENSE'], ['wrong tag', 'reviewed commit'],
 ])('does not accept %s', (scenario, message) => {
 	const result = run(scenario);
 	expect(result.status).toBe(1);

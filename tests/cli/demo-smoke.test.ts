@@ -48,7 +48,7 @@ describe('demo:build', () => {
 	it('has the frameworks, both link sets, evidence, queries and the start note', () => {
 		for (const folder of [
 			'Frameworks/NIST-CSF-2.0', 'Frameworks/NIST-SP-800-53-r5', 'Frameworks/MITRE-ATT&CK',
-			'_crosswalker/mappings/csf-to-800-53', '_crosswalker/mappings/csf-to-mitre',
+			'_crosswalker/mappings/csf-to-800-53', '_crosswalker/mappings/csf-to-mitre-illustrative',
 			'Frameworks/MITRE-D3FEND', 'Frameworks/MITRE-ATT&CK-Mitigations',
 			'_crosswalker/mappings/800-53-to-attack', '_crosswalker/mappings/800-53-to-d3fend',
 			'_crosswalker/mappings/attack-mitigations-to-d3fend',
@@ -122,7 +122,8 @@ describe('demo:build', () => {
 		const start = fs.readFileSync(path.join(out, 'Start here.md'), 'utf8');
 		expect(start.split('## Try this')[0]).toContain('Illustrative CSF to ATT&CK links');
 		expect(start).toContain('not published or endorsed by NIST or MITRE');
-		const dir = path.join(out, '_crosswalker/mappings/csf-to-mitre');
+		expect(start).toContain('(MITRE links here are illustrative)');
+		const dir = path.join(out, '_crosswalker/mappings/csf-to-mitre-illustrative');
 		const note = fs.readdirSync(dir).find(name => name.startsWith('Illustrative CSF to ATT&CK'));
 		expect(note).toContain('not authoritative');
 		const content = fs.readFileSync(path.join(dir, note!), 'utf8');
@@ -133,7 +134,18 @@ describe('demo:build', () => {
 		expect(record.mapping_set_description).toContain('© 2026 The MITRE Corporation.');
 		expect(record.mapping_set_description).toContain('https://attack.mitre.org/resources/legal-and-branding/terms-of-use/');
 		expect(record.mapping_provider).toBe('https://crosswalker.io/');
-		expect(fs.existsSync(path.join(out, 'Queries/Illustrative CSF to ATT&CK links, not authoritative.base'))).toBe(true);
+		const matrix = fs.readFileSync(path.join(out, 'Queries/Illustrative CSF to ATT&CK links, not authoritative.base'), 'utf8');
+		expect(matrix).toContain('Illustrative CSF to ATT&CK links (not coverage)');
+		const pairs = fs.readFileSync(path.join(out, 'Queries/Mappings by framework pair.base'), 'utf8');
+		expect(pairs).toContain('Illustrative CSF to ATT&CK links (not coverage)');
+		const edges = fs.readdirSync(dir).filter(name => name !== note && name.endsWith('.md'));
+		expect(edges).toHaveLength(4);
+		for (const file of edges) {
+			const link = fs.readFileSync(path.join(dir, file), 'utf8');
+			expect(link.split('---').slice(2).join('---')).toContain(record.mapping_set_title);
+			const edge = yaml.load(link.split('---')[1]) as { _crosswalker: { import_set: { id: string } } };
+			expect(pairs).toContain(`note._crosswalker.import_set.id == "${edge._crosswalker.import_set.id}"`);
+		}
 	});
 
 	it('targets the queries at the demo set ids', () => {
@@ -165,7 +177,7 @@ describe('demo:build', () => {
 		const nist = resolved('_crosswalker/mappings/csf-to-800-53');
 		expect(nist.total).toBeGreaterThan(700);
 		expect(nist.both / nist.total).toBeGreaterThan(0.98);
-		const mitre = resolved('_crosswalker/mappings/csf-to-mitre');
+		const mitre = resolved('_crosswalker/mappings/csf-to-mitre-illustrative');
 		expect(mitre).toEqual({ total: mitre.total, both: mitre.total });
 		expect(mitre.total).toBe(4);
 	});

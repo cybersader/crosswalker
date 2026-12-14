@@ -86,14 +86,28 @@ it('rejects a built script missing one credit even when the repository copy is c
 	expect(result.stderr).toContain('main.js is missing the complete licence footer');
 });
 
-it('requires a fresh review if SQLite changes its Emscripten SDK', () => {
+it.each(['** Emscripten SDK: 6.0.0', '', '** Emscripten SDK: 5.0.5\n** Emscripten SDK: 5.0.5'])(
+	'requires one reviewed Emscripten SDK line: %s', replacement => {
+		const result = synthetic(`
+			import { readFileSync } from 'node:fs';
+			generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'],
+				path => readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n').replace('** Emscripten SDK: 5.0.5', ${JSON.stringify(replacement)}));
+		`);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('Review the Emscripten SDK');
+	},
+);
+
+it('stops when the committed SDK licence is missing', () => {
 	const result = synthetic(`
 		import { readFileSync } from 'node:fs';
-		generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'],
-			path => readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n').replace('Emscripten SDK: 5.0.5', 'Emscripten SDK: 6.0.0'));
+		generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'], path => {
+			if (path.endsWith('emscripten-5.0.5-LICENSE.txt')) throw new Error('Missing SDK text');
+			return readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n');
+		});
 	`);
 	expect(result.status).toBe(1);
-	expect(result.stderr).toContain('Review the Emscripten SDK');
+	expect(result.stderr).toContain('Missing SDK text');
 });
 
 it.each(['NOTICE', 'notice.txt', 'NOTICE.md'])('requires review for an extra %s file', name => {
@@ -102,7 +116,7 @@ it.each(['NOTICE', 'notice.txt', 'NOTICE.md'])('requires review for an extra %s 
 	expect(result.stderr).toContain('Review the additional notice');
 });
 
-it.each(['../linked/index.js', 'vendor/code.js', 'src/../external/code.js', 'not_node_modules/example/index.js'])('rejects unexpected contributing input %s', path => {
+it.each(['tools/fixtures/realistic/unreviewed.tsv', 'recipes/import/crosswalks/new.tsv', '../linked/index.js', 'vendor/code.js', 'src/../external/code.js', 'not_node_modules/example/index.js'])('rejects unexpected contributing input %s', path => {
 	const result = synthetic(`meta.outputs['main.js'].inputs['${path}'] = { bytesInOutput: 1 }; bundledPackages(meta);`);
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain('Review the contributing input');

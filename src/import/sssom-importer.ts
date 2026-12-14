@@ -427,6 +427,9 @@ async function runImportSssom(
 	}
 
 	const { index: endpointIndex, unreadable } = await edgeEndpointIndex(app);
+	// Carry the public demo's set title into standalone notes, not every mapping between these frameworks.
+	const demoTitle = setMappingSetId === 'https://example.org/crosswalks/nist-csf-2-to-mitre-attack/demo'
+		? normalizeOptionalString(parsed.header.mapping_set_title) : '';
 	const rowsForRecipe = preparedRows.map((prepared) => {
 		const resolved = resolveEdgeEndpoints(endpointIndex, { ...prepared.record, predicate_id: prepared.strm });
 		result.unresolved.push(...resolved.unresolved);
@@ -448,7 +451,9 @@ async function runImportSssom(
 			mapping_justification: prepared.record.mapping_justification ?? '',
 			subject_note: resolved.subject_note,
 			object_note: resolved.object_note,
-			edge_body: resolved.edge_body,
+			edge_body: demoTitle && prepared.mappingSetId === setMappingSetId
+				? `\`${demoTitle.replace(/`/g, "'")}\`\n\n${resolved.edge_body}`
+				: resolved.edge_body,
 			sssom_predicate: prepared.sssomPred,
 			predicate_id: prepared.strm,
 			mapping_provider: normalizeOptionalString(prepared.record.mapping_provider)

@@ -10,8 +10,21 @@ const files = ['main.js', 'manifest.json', 'styles.css', 'LICENSE', 'THIRD-PARTY
 const assets = ['SHA256SUMS', ...files];
 const github = args => execFileSync('gh', args, { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'] });
 
+function exactInventory(names) {
+	const missing = new Set(assets);
+	let ok = true;
+	for (const name of names) {
+		if (missing.delete(name)) continue;
+		console.error(`FAIL ${name}: unexpected or duplicate file. Check the release and use a clean download directory.`);
+		ok = false;
+	}
+	for (const name of missing) console.error(`FAIL ${name}: missing file. Download the complete release again.`);
+	return ok && !missing.size;
+}
+
 // Read only the fixed asset names, never paths supplied by a checksum file.
 function verifyFiles(dir, commit, gh) {
+	if (!exactInventory(readdirSync(dir))) return false;
 	let hashes;
 	let ok = true;
 	for (const name of assets) {
@@ -57,6 +70,8 @@ export function verifyRelease(args, gh = github) {
 			throw new Error();
 		}
 		if (directory) return verifyFiles(resolve(directory), commit, gh);
+		const release = JSON.parse(gh(['release', 'view', tag, '--repo', repo, '--json', 'assets']));
+		if (!exactInventory(release.assets.map(asset => asset.name))) return false;
 		temporary = mkdtempSync(join(tmpdir(), 'crosswalker-release-'));
 		gh(['release', 'download', tag, '--repo', repo, '--dir', temporary, ...assets.flatMap(name => ['--pattern', name])]);
 		return verifyFiles(temporary, commit, gh);

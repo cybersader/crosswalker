@@ -203,6 +203,16 @@ describe('renderRecipeTemplate — set-targeted path', () => {
 		expect(out).not.toContain('file.inFolder');
 	});
 
+	it('marks only the demo matrix and the named example set in the pair listing', () => {
+		const params = { illustrative_set: 'iset-example', mapping_set: 'iset-example', confidence_threshold: 0.7 };
+		const matrix = renderRecipeTemplate('nist-csf-to-mitre-coverage', params);
+		expect(matrix).toContain('Illustrative CSF to ATT&CK links (not coverage)');
+		expect(matrix).not.toContain('Mapping coverage matrix by tactic');
+		const pairs = renderRecipeTemplate('crosswalk-density-by-framework', params);
+		expect(pairs).toContain('if(note._crosswalker.import_set.id == "iset-example", "Illustrative CSF to ATT&CK links (not coverage)"');
+		expect(renderRecipeTemplate('crosswalk-density-by-framework', {})).not.toContain('Illustrative');
+	});
+
 	it('filters framework templates on the chosen set id', () => {
 		for (const id of ['controls-by-family-list', 'skos-hierarchy-narrower']) {
 			const out = renderRecipeTemplate(id, { framework_set: 'iset-f' }) ?? '';

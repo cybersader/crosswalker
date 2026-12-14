@@ -10,11 +10,11 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Changed: the demo distinguishes examples from published mappings (2026-12-14)
 
-The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set and the saved query name. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
+The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set, link notes, folder, matrix and framework-pair listing. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
 
 ### Added: verify release downloads before installing (2026-12-14)
 
-New drafts include a signed build record for every download, including a SHA-256 checksum list. The release workflow downloads the draft files and checks them against the build commit. Maintainers and installers can repeat the check with `node scripts/verify-release.mjs TAG SHA` and optionally supply a download directory.
+New drafts include a signed build record for every download, including a SHA-256 checksum list. The release workflow downloads the draft files and checks them against the build commit. Maintainers and installers can repeat the check with `node scripts/verify-release.mjs TAG SHA` and optionally supply a download directory. Missing or unexpected files fail the check.
 
 ### Fixed: exported NIST mappings identify their source (2026-12-14)
 

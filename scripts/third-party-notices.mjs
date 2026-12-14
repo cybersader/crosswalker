@@ -6,6 +6,11 @@ const readFile = path => readFileSync(new URL(path, root), 'utf8').replace(/\r\n
 const listFiles = dir => readdirSync(new URL(dir, root));
 const projectRoot = fileURLToPath(root).replaceAll('\\', '/');
 const inventory = 'THIRD-PARTY-NOTICES.txt';
+const reviewedTables = new Set([
+	'recipes/import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv',
+	'tools/fixtures/realistic/moonwharf-to-glowbuoy.sssom.tsv',
+	'tools/fixtures/realistic/moonwharf-to-mothwake.sssom.tsv',
+]);
 export const metafilePath = 'node_modules/.cache/crosswalker/sqlite-build-metafile.json';
 
 // Use contributing inputs, not the top-level dependencies or even all parsed modules.
@@ -29,7 +34,8 @@ export function bundledPackages(meta) {
 			if (parts.length === 1) {
 				const worker = normalized.replace(/^crosswalker-tier2-worker-text:/, '');
 				const local = worker.startsWith(projectRoot) ? worker.slice(projectRoot.length) : worker;
-				if (!local.split('/').includes('..') && /^(?:src\/|spec\/|recipes\/|tools\/fixtures\/realistic\/|manifest\.json$)/.test(local)) continue;
+				if (reviewedTables.has(local)) continue;
+				if (!local.split('/').includes('..') && /^(?:src\/|(?:spec|recipes)\/.+\.json$|manifest\.json$)/.test(local)) continue;
 				throw new Error(`Review the contributing input ${path} and add its notice before building.`);
 			}
 			const leaf = parts.pop();

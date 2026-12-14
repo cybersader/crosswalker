@@ -28,7 +28,7 @@ Use Obsidian **1.10.0 or newer**. This is the minimum declared by the plugin, no
 
 ## Verify your download
 
-For releases with `SHA256SUMS`, check the files **before** copying them into your vault. The older `0.1.6` download predates this check. Install [Node.js](https://nodejs.org/) and the latest [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. From a trusted [source checkout](/development/setup/#clone-and-install) containing the verifier, run the following, replacing `TAG` with the release version and `SHA` with the full 40-character commit you expect from the reviewed source. Put **all six** release files (including `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`) in `downloads` first.
+For releases with `SHA256SUMS`, check the files **before** copying them into your vault. The older `0.1.6` download predates this check. Install [Node.js](https://nodejs.org/) and the latest [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. From a trusted [source checkout](/development/setup/#clone-and-install) containing the verifier, run the following, replacing `TAG` with the release version and `SHA` with the full 40-character commit you expect from the reviewed source. Use `git rev-parse TAG^{commit}` in your trusted checkout, or the commit linked from the release tag on GitHub. Copying the SHA from the release page itself proves less because it is not an independent check against the source you reviewed. Put **only the six** release files (including `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`) in `downloads` first.
 
 ```sh
 node scripts/verify-release.mjs TAG SHA downloads

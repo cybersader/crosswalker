@@ -69,7 +69,7 @@
       "id": "csfToAttack",
       "label": "Illustrative, not authoritative: CSF 2.0 to ATT&CK",
       "source": "tools/fixtures/demo/nist-csf-2-to-mitre-attack.sssom.tsv",
-      "destination": "_crosswalker/mappings/csf-to-mitre",
+      "destination": "_crosswalker/mappings/csf-to-mitre-illustrative",
       "role": "mapping"
     },
     {
@@ -308,6 +308,7 @@
       "template": "nist-csf-to-mitre-coverage",
       "params": {
         "mapping_set": "{set:csfToAttack}",
+        "illustrative_set": "{set:csfToAttack}",
         "confidence_threshold": 0.7,
         "tactic_filter": ""
       }
@@ -317,7 +318,9 @@
       "id": "mappingDensity",
       "path": "Queries/Mappings by framework pair.base",
       "template": "crosswalk-density-by-framework",
-      "params": {}
+      "params": {
+        "illustrative_set": "{set:csfToAttack}"
+      }
     },
     {
       "kind": "query",
@@ -366,7 +369,7 @@
         "## Try this",
         "",
         "1. Open the graph view. Each framework is a tree in its own color, and the link notes between them are the bridges. The colors are listed below.",
-        "2. Open `Frameworks/NIST-CSF-2.0/PR/PR.AA/PR.AA-01.md` and look at its backlinks. Each one is a link note to a SP 800-53 control or a MITRE technique, and both ends open a real note. Its `parent` property opens the PR.AA category.",
+        "2. Open `Frameworks/NIST-CSF-2.0/PR/PR.AA/PR.AA-01.md` and look at its backlinks. Each one is a link note to a SP 800-53 control or a MITRE technique (MITRE links here are illustrative), and both ends open a real note. Its `parent` property opens the PR.AA category.",
         "3. Open `Frameworks/NIST-SP-800-53-r5/AC/AC-2/AC-2.md`. Its properties come straight from the NIST catalog spreadsheet, and its enhancements sit next to it in the same folder.",
         "4. Open `Queries/Approved evidence by control.base`. Three evidence links are approved; two are still waiting for review.",
         "5. Open `Frameworks/MITRE-F3/F1002.001.md`. Its `parent` opens `F1002`. Open a tactic hub, such as `Positioning`, to see its techniques.",
