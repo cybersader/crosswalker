@@ -72,9 +72,9 @@ describe('What evidence covers AC-2?', () => {
 		const search = browser.$('.prompt input');
 		await search.waitForDisplayed();
 		await search.setValue('A.5.15');
-		await browser.waitUntil(async () => (await browser.$('.prompt').getText()).includes('iso-27001:A.5.15'));
+		await browser.waitUntil(async () => (await browser.$('.prompt').getText()).includes('A.5.15, Sample 15 (iso-27001)'));
 		await search.setValue('Green');
-		await browser.waitUntil(async () => (await browser.$('.prompt .suggestion-item').getText()).includes('nist-800-53:AC-2'));
+		await browser.waitUntil(async () => (await browser.$('.prompt .suggestion-item').getText()).includes('AC-2, Green (nist-800-53)'));
 		await browser.keys('Enter');
 		await apply.waitForEnabled();
 		await apply.click();
@@ -164,12 +164,12 @@ describe('What evidence covers AC-2?', () => {
 });
 
 async function checkView(withdrawn: boolean) {
-	const summary = withdrawn ? 'Partially covered: 1 of 5 links counts (0 full, 1 partial).' : 'Fully covered: 2 of 5 links count (1 full, 1 partial).';
+	const summary = withdrawn ? 'Partly covered: 1 of 5 links counts. Checked at ' : 'Fully covered: 2 of 5 links count. Checked at ';
+	const previous = await browser.execute(selector => document.querySelector(selector)?.textContent?.trim(), grid);
 	await observePivot(grid);
 	try {
 		if (withdrawn) {
 			await removeFixtures(`${root}/Register.md`);
-			await browser.executeObsidianCommand('crosswalker:refresh-query-views');
 		} else await openVaultFile(view);
 		await browser.waitUntil(() => browser.execute((selector, summary) => document.querySelector(selector)?.textContent?.includes(summary), grid, summary),
 			{ timeout: 20_000, timeoutMsg: `Expected ${summary}` });
@@ -177,17 +177,21 @@ async function checkView(withdrawn: boolean) {
 		const changes = await stopObservingPivot();
 		const settled = await browser.execute(selector => document.querySelector(selector)?.textContent?.trim(), grid);
 		expect(changes.length).toBeGreaterThan(0);
-		for (const { text } of changes) expect(['Checking evidence and indexing notes…', settled]).toContain(text);
+		expect(settled).toMatch(/Checked at \d\d:\d\d/);
+		expect(settled).toContain(withdrawn ? '1 counted link has no approval baseline' : '2 counted links have no approval baseline');
+		const allowed = withdrawn ? [previous, settled] : ['Checking evidence and indexing notes…', settled];
+		for (const { text } of changes) expect(allowed).toContain(text.replace(' Checking again…', ''));
 	}
 	const rows = await browser.execute(selector => Array.from(document.querySelectorAll(`${selector} tbody tr`), row =>
 		Array.from(row.querySelectorAll('td'), cell => cell.textContent)), grid);
-	const missing = 'No. The evidence document this link points at is not in the vault.';
-	const full = ['Register', withdrawn ? missing : 'Yes', 'Full', 'Approved'];
-	const partial = ['Sample', 'Yes', 'Partial', 'Approved'];
+	const missing = (name: string) => `No. The evidence document this link points at is not in the vault. Expected: ${root}/${name}.`;
+	const counted = 'Yes. No approval baseline recorded.';
+	const full = ['Register', withdrawn ? missing('Register') : counted, 'Full', 'approved'];
+	const partial = ['Sample', counted, 'Partial', 'approved'];
 	const excluded = [
-		['Draft', 'No. The status is not approved.', 'Full', 'Proposed'],
-		['Expired', 'No. The evidence is past its expiry date.', 'Full', 'Approved'],
-		['Missing', missing, 'Full', 'Approved'],
+		['Draft', 'No. The status is not approved.', 'Full', 'proposed'],
+		['Expired', 'No. The evidence is past its expiry date.', 'Full', 'approved'],
+		['Missing', missing('Missing'), 'Full', 'approved'],
 	];
 	expect(rows.map(cells => cells.slice(0, 4))).toEqual(withdrawn ? [partial, ...excluded, full] : [full, partial, ...excluded]);
 	expect(rows.find(row => row[0] === 'Expired')?.slice(4)).toEqual(['Review team', expect.stringMatching(/^\d{4}-\d{2}-\d{2}/), '2000-01-01']);

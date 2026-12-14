@@ -10,7 +10,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Added: see which evidence counts for one control (2026-12-14)
 
-Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.
+Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. It shows when it last checked, flags missing approval baselines and rechecks when a document disappears or a review expires. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.
 
 ### Changed: signing key settings explain when a key is used (2026-12-14)
 

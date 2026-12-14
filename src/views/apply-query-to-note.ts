@@ -242,7 +242,7 @@ export function buildIndexBody(frontmatter: CrosswalkerQueryFrontmatter, slug: s
 		'     Run "Crosswalker: Maintenance: refresh saved query views" to regenerate view.base. -->',
 		'',
 		...(frontmatter.recipe === 'evidence-for-control' ? [
-			'Without Crosswalker, switch from **Counts today** to **Recorded links** in the view menu. The table shows recorded approvals, not which links count.', '',
+			'Without Crosswalker, switch from **Counts today** to **Recorded links (no counts)** in the view menu. The table shows recorded approvals, not which links count.', '',
 		] : []),
 		`![[${slug}/view.base]]`,
 		'',

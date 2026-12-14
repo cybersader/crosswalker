@@ -47,11 +47,11 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 
 ## Check evidence for one control
 
-In a Markdown note, run **Crosswalker: Explore data: create a query in the current note**. Configure **Evidence for a control** and click **Choose control**. Search by identifier or title across imported frameworks, select a control and click **Apply**. The query saves the identifier, not the note path.
+In a Markdown note, run **Crosswalker: Explore data: create a query in the current note**. Configure **Evidence for a control** and click **Choose control**. Search by identifier or title, check the framework name beside the result and click **Apply** after selecting the control. The query saves the identifier, not the note path.
 
-**Counts today** shows full, partial or no valid coverage. Each row shows the document, whether the link counts, the coverage claimed, status, reviewer, review date and expiry. Counting links come first. Select a status to open its link note. A missing document opens the link note instead of creating an empty file.
+**Counts today** shows coverage, how many links count and when Crosswalker last checked. Each row shows the document, whether the link counts, the coverage claimed, status, reviewer, review date and expiry. Counting links come first. If a counted link has no approval baseline, Crosswalker cannot tell whether the control changed since approval. Re-approve the link after checking the current control. Select a status to open its link note. A missing document opens the link note instead of creating an empty file.
 
-The [coverage report's checks](/concepts/evidence-coverage-and-review/) apply. A vault file is checked for presence, not content. Web addresses show only the site name and can count without checking the page. Wait for indexing before relying on the result. To check again, reopen the query or run **Maintenance: refresh saved query views**. Use the native table for custom filters, not for coverage decisions.
+The [coverage report's checks](/concepts/evidence-coverage-and-review/) apply. A vault file is checked for presence, not content. Web addresses show only the site name and can count without checking the page. The open view checks again when the tab becomes active, a relevant note or document changes, or a link reaches its expiry or review deadline. **Checking again…** marks the previous result while the check runs. To check manually, run **Maintenance: refresh saved query views**. Use the native table for custom filters, not for coverage decisions.
 
 **Without Crosswalker**, Bases may show “Unknown view type: crosswalker-evidence”. Open the **Counts today** view menu and select **Recorded links (no counts)**. That table shows recorded properties only, so an expired link can still say approved (sources: `src/views/control-evidence-view.ts`, `src/views/evidence-report-command.ts`, `src/tier2/evidence-coverage.ts`).
 

@@ -110,7 +110,7 @@ function reasonHelp(item: ExcludedJunction): string {
  * REASON_HELP, and never as reassurance: none of these states says the control
  * is unchanged, only that nobody can check.
  */
-const BASELINE_HELP: Record<BaselineGap, string> = {
+export const BASELINE_HELP: Record<BaselineGap, string> = {
 	unrecorded:
 		'Re-approve this link to record the baseline. Links approved from now on record it automatically.',
 	'subject-absent':

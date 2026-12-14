@@ -191,20 +191,26 @@ async function withFreshCoverage<T>(deps: EvidenceViewDeps, read: (db: Tier2DbLi
 export function listEvidenceControls(deps: EvidenceViewDeps) {
 	return withFreshCoverage(deps, async db => {
 		const rows = await asTier2Db(db).exec({
-			sql: 'SELECT curie, title FROM concepts ORDER BY curie', rowMode: 'array', returnValue: 'resultRows',
+			sql: `SELECT c.curie, c.title, coalesce(nullif(o.name, ''), c.ontology_id)
+				FROM concepts c LEFT JOIN ontologies o ON o.id = c.ontology_id ORDER BY c.curie`, rowMode: 'array', returnValue: 'resultRows',
 		});
-		return { controls: rows.filter(row => isTier1Curie(row[0])).map(row => ({ id: String(row[0]), title: String(row[1]) })) };
+		return { controls: rows.filter(row => isTier1Curie(row[0])).map(row => ({ id: String(row[0]), title: String(row[1]), framework: String(row[2]) })) };
 	});
 }
 
 export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
 	return withFreshCoverage(deps, async (db, refresh) => {
-		const damaged = refresh?.unreadableLinks?.find(link => !link.subject_curie || link.subject_curie === control);
-		if (damaged) return { message: `Could not read the evidence link at ${damaged.vault_path}. Fix its properties and reopen the query.` };
 		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
-		if (!answer) return { message: `${control} is no longer in the vault. Choose another control or import the framework again.` };
-		if (answer.unconfirmed) return { message: 'Crosswalker could not confirm that any evidence document exists. Wait for the vault to finish loading, then reopen the query.' };
-		return answer;
+		if (!answer) {
+			const excluded = await diagnoseExcludedJunctions(db, undefined, control);
+			const [replacement] = await listSupersededSubjects(db, excluded);
+			const successors = replacement?.successors.map(item => item.curie).join(', ');
+			const action = successors ? `Choose a replacement: ${successors}.` : 'Choose another control or import the framework again.';
+			return { message: `${control} is no longer in the vault. ${action}` };
+		}
+		// Only the report checks the whole vault and can refuse a blanket lookup failure.
+		const damaged = (refresh?.unreadableLinks ?? []).filter(link => !link.subject_curie || link.subject_curie === control);
+		return { ...answer, damaged: damaged.map(link => link.vault_path) };
 	});
 }
 

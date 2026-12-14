@@ -106,6 +106,22 @@ describe('evidence coverage anti-join', () => {
 	});
 	afterEach(() => db.close());
 
+	it('schedules the next change at the first SQLite second past expiry or review age', async () => {
+		const id = `${ONTOLOGY}:AC-1`;
+		addConcept(db, id);
+		const future = Math.floor(Date.now() / 1000) * 1000 + 60_000;
+		const stamp = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
+		addJunction(db, 'earlier', { review_date: stamp(future - 180 * 86400000) });
+		addJunction(db, 'later', { expires_at: stamp(future + 60_000) });
+		addJunction(db, 'old', { expires_at: '2000-01-01T00:00:00Z' });
+		const read = () => evidenceForControl(db, id, () => 'present');
+		expect(await read()).toMatchObject({ nextCheck: future + 1000, unbaselined: 2 });
+		db.exec("DELETE FROM junction_notes WHERE vault_path = 'earlier'");
+		expect(await read()).toMatchObject({ nextCheck: future + 61_000, links: [
+			{ baseline: 'unrecorded', reason: null }, { reason: 'expired' },
+		] });
+	});
+
 	it('distinguishes a removed control, no links and web-only coverage', async () => {
 		const id = 'nist:AC-2';
 		const resolve = jest.fn(() => 'unknown' as const);

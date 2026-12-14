@@ -122,7 +122,7 @@ describe('applyQueryToNote — CREATE flow (Layout B+)', () => {
 			recipeId: 'evidence-for-control', shape: 'table', params: { control: 'nist:AC-2' } });
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		expect(app.vault.__written.get(result.indexFile)).toMatch(/Without Crosswalker.*Recorded links.*\n\n!\[\[/);
+		expect(app.vault.__written.get(result.indexFile)).toMatch(/Without Crosswalker.*Recorded links \(no counts\).*\n\n!\[\[/);
 	});
 
 	it('fails gracefully when recipe has no template', async () => {

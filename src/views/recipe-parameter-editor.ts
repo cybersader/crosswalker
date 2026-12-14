@@ -214,7 +214,12 @@ function renderImportSetRow(
 	});
 }
 
-interface ControlChoice { id: string; title: string }
+interface ControlChoice { id: string; title: string; framework: string }
+
+export function controlLabel(choice: ControlChoice): string {
+	const short = choice.id.slice(choice.id.indexOf(':') + 1);
+	return `${short}${choice.title ? `, ${choice.title}` : ''} (${choice.framework})`;
+}
 
 function renderControlRow(
 	container: HTMLElement, param: RecipeParam, values: Record<string, unknown>, ctx: ImportSetContext, options: ParameterEditorOptions,
@@ -231,16 +236,15 @@ function renderControlRow(
 		if (!controls.length) { setting.setDesc('No imported controls found. Import a framework first.'); return; }
 		const initial = controls.find(c => c.id === wanted);
 		if (initial) values[param.name] = initial.id;
-		const label = (c: ControlChoice) => c.title ? `${c.id}: ${c.title}` : c.id;
-		setting.setDesc(initial ? label(initial) : param.description);
+		setting.setDesc(initial ? controlLabel(initial) : param.description);
 		setting.addButton(button => {
 			button.setButtonText(initial ? 'Change control' : 'Choose control').onClick(() => {
 				class ControlPicker extends FuzzySuggestModal<ControlChoice> {
 					getItems() { return controls; }
-					getItemText(item: ControlChoice) { return label(item); }
+					getItemText(item: ControlChoice) { return controlLabel(item); }
 					onChooseItem(item: ControlChoice) {
 						values[param.name] = item.id;
-						setting.setDesc(label(item));
+						setting.setDesc(controlLabel(item));
 						button.setButtonText('Change control');
 						ctx.notify();
 					}

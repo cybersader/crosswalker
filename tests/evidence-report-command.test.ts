@@ -81,7 +81,7 @@ function mockApp() {
 				if (folders.has(path)) return { path };
 				// TFile detection in the code under test uses instanceof TFile,
 				// which the obsidian mock maps onto this shape.
-				return files.has(path) ? Object.assign(Object.create(TFileProto), { path }) : null;
+				return files.has(path) ? Object.assign(Object.create(TFileProto), { path, extension: 'md' }) : null;
 			},
 			createFolder: async (path: string) => { folders.add(path); },
 			create: async (path: string, data: string) => { files.set(path, data); },
@@ -167,19 +167,46 @@ describe('writing the report', () => {
 		}
 	});
 
-	it('lists all frameworks and refuses to invent a gap for a removed control or unreadable link', async () => {
+	it('distinguishes frameworks and warns about damaged notes without hiding the answer', async () => {
 		seedOntology(db, 'nist-800-53', ['nist:AC-1']);
-		seedOntology(db, 'other', ['other:1']);
+		seedOntology(db, 'other', ['other:AC-1']);
+		db.exec("UPDATE ontologies SET name = 'Example framework' WHERE id = 'other'");
 		const host = { ...deps(mockApp()), refreshForReport: async () => ({ success: true }) };
-		expect(await listEvidenceControls(host)).toMatchObject({ controls: [{ id: 'nist:AC-1' }, { id: 'other:1' }] });
+		expect(await listEvidenceControls(host)).toMatchObject({ controls: [{ id: 'nist:AC-1', framework: 'nist-800-53' }, { id: 'other:AC-1', framework: 'Example framework' }] });
 		expect(await readControlEvidence(host, 'nist:AC-2')).toEqual({ message: expect.stringContaining('no longer in the vault') });
 		expect(await readControlEvidence(host, 'nist:AC-1')).toMatchObject({ links: [] });
 		const damaged = { vault_path: 'broken.md', subject_curie: null, fields: [] };
 		expect(await readControlEvidence({ ...host, refreshForReport: async () => ({ success: true, unreadableLinks: [damaged] }) }, 'nist:AC-1'))
-			.toEqual({ message: expect.stringContaining('broken.md') });
+			.toMatchObject({ links: [], damaged: ['broken.md'] });
+	});
+
+	it('agrees with the report when the only vault lookup for this control is inconclusive', async () => {
+		seedOntology(db, 'nist', ['nist:AC-1', 'nist:AC-2']);
+		const app = mockApp();
+		const host = { ...deps(app), refreshForReport: async () => ({ success: true }) };
+		app.files.set('Known.md', 'present');
 		db.exec(`INSERT INTO junction_notes (vault_path, curie, subject, subject_curie, predicate, object, coverage, status, source_hash, modified_at)
 			VALUES ('link.md', 'cwk:1', 'AC-1', 'nist:AC-1', 'has_evidence', '[[Policy]]', 'full', 'approved', 'h', '2026-12-14')`);
-		expect(await readControlEvidence(host, 'nist:AC-1')).toEqual({ message: expect.stringContaining('could not confirm') });
+		db.exec(`INSERT INTO junction_notes (vault_path, curie, subject, subject_curie, predicate, object, coverage, status, source_hash, modified_at)
+			VALUES ('web.md', 'cwk:2', 'AC-1', 'nist:AC-1', 'has_evidence', 'https://example.org', 'partial', 'approved', 'h', '2026-12-14'),
+			('other.md', 'cwk:3', 'AC-2', 'nist:AC-2', 'has_evidence', '[[Known]]', 'full', 'approved', 'h', '2026-12-14')`);
+		const report = app.files.get(await writeEvidenceReport(host, 'nist'))!;
+		expect(report).toMatch(/nist:AC-1.*\| 1 \|/);
+		expect(report).toContain('evidence-unchecked');
+		expect(report.split('## Links with no review baseline')[1].split('\n## ')[0].match(/nist:AC-1/g)).toHaveLength(1);
+		expect(await readControlEvidence(host, 'nist:AC-1')).toMatchObject({
+			summary: { coverage_state: 'partial', valid_count: 1 }, unbaselined: 1,
+			links: [{ path: 'web.md', reason: null, baseline: 'unrecorded' }, { path: 'link.md', reason: 'evidence-unchecked' }],
+		});
+	});
+
+	it('names the successor of a replaced control from the report lineage', async () => {
+		db.exec(`INSERT INTO junction_notes (vault_path, curie, subject, subject_curie, predicate, object, source_hash, modified_at)
+			VALUES ('old.md', 'cwk:old', 'old', 'old:id', 'has_evidence', '[[Policy]]', 'h', '2026-12-14');
+			INSERT INTO mappings (subject_id, predicate_id, object_id, source_path, source_hash)
+			VALUES ('old:id', 'superseded_by', 'new:id', 'lineage.md', 'h')`);
+		const host = { ...deps(mockApp()), refreshForReport: async () => ({ success: true }) };
+		expect(await readControlEvidence(host, 'old:id')).toEqual({ message: expect.stringMatching(/no longer in the vault.*new:id/) });
 	});
 
 	it('creates the report folder when it does not exist yet', async () => {

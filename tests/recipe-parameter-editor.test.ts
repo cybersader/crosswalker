@@ -10,7 +10,7 @@
 
 import {
 	renderParameterEditor,
-	humanLabel,
+	humanLabel, controlLabel,
 } from '../src/views/recipe-parameter-editor';
 import { buildLoadedRecipe } from '../src/views/recipe-loader';
 import type { LoadedRecipe } from '../src/views/recipe-loader';
@@ -41,6 +41,12 @@ function makeContainer(): HTMLElement {
 // ---------------------------------------------------------------------------
 // humanLabel — pure helper
 // ---------------------------------------------------------------------------
+
+it('shows the short control identifier, title and framework without changing its saved identity', () => {
+	const choice = { id: 'nist:AC-2', title: 'Green', framework: 'NIST' };
+	expect(controlLabel(choice)).toBe('AC-2, Green (NIST)');
+	expect(controlLabel({ ...choice, id: 'other:AC-2', framework: 'Other' })).toBe('AC-2, Green (Other)');
+});
 
 describe('humanLabel', () => {
 	it('converts snake_case to Title Case', () => {

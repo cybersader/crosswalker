@@ -87,6 +87,7 @@
  * evidence document that matches no concept.
  */
 
+import { EVIDENCE_REVIEW_DAYS } from './migrations';
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
 import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
@@ -302,6 +303,8 @@ const VALID_JUNCTION_CONDITIONS = `
  */
 export const SUCCESSOR_WALK_MAX_DEPTH = 5;
 
+const BASELINE_GAP = `j.subject_baseline IN ('unrecorded', 'subject-absent', 'subject-unhashed')`;
+
 /**
  * Does the subject of this junction have an outbound successor edge? Written as
  * a correlated EXISTS over the aliased row `j`.
@@ -471,7 +474,7 @@ export async function listUnbaselinedValidJunctions(
 				AND j.subject_curie IS NOT NULL
 				AND j.subject_curie <> ''
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
-				AND j.subject_baseline IN ('unrecorded', 'subject-absent', 'subject-unhashed')
+				AND ${BASELINE_GAP}
 			ORDER BY j.vault_path
 		`,
 		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
@@ -678,6 +681,16 @@ export function allDocumentChecksFailed(documents: EvidenceDocumentCheck): boole
 	return documents.lookedUp > 0 && unconfirmed >= documents.lookedUp;
 }
 
+/** The freshness view compares stored text strictly against whole UTC seconds.
+ * A literal Z matches that second; a fractional suffix sorts before Z. Only
+ * schedule a wake-up here. SQLite still decides the verdict on every read. */
+function nextBoundary(timestamp: string, days: number, now: number): number | null {
+	if (!timestamp) return null;
+	const second = `${timestamp.slice(0, 19)}Z`;
+	const change = Date.parse(second) + days * 86_400_000 + (timestamp < second ? 0 : 1000);
+	return change > now ? change : null;
+}
+
 /** Link details for one control. The report owns eligibility and exclusion
  * priority; the detail query only adds the fields recorded on each link. */
 export async function evidenceForControl(
@@ -691,22 +704,31 @@ export async function evidenceForControl(
 	if (!concepts.length) return null;
 	const ontology = String(concepts[0][0]);
 	const documents = await checkEvidenceDocuments(db, resolve, readObject, ontology, control);
+	const now = Date.now();
 	const [summary] = await evidenceCoverageByConcept(db, ontology, documents, control);
 	const excluded = await diagnoseExcludedJunctions(db, documents, control);
-	const reasons = new Map(excluded.map(link => [link.vault_path, link.reason]));
+	const reasons = new Map(excluded.map(link => [link.vault_path, link]));
 	const rows = await db.exec({
-		sql: `SELECT vault_path, object, coverage, status, reviewer, review_date, expires_at
-			FROM junction_notes WHERE subject_curie = $control ORDER BY vault_path`,
+		sql: `SELECT vault_path, object, coverage, status, reviewer, review_date, expires_at,
+			CASE WHEN ${BASELINE_GAP} THEN j.subject_baseline END
+			FROM junction_notes_with_freshness j WHERE subject_curie = $control ORDER BY vault_path`,
 		bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows',
 	});
+	let nextCheck = Infinity;
 	const links = rows.map(row => {
 		const [path, object, coverage, status, reviewer, reviewDate, expiry] = row.map(value => typeof value === 'string' ? value : '');
+		for (const boundary of [nextBoundary(expiry, 0, now), nextBoundary(reviewDate, EVIDENCE_REVIEW_DAYS, now)]) {
+			if (boundary !== null) nextCheck = Math.min(nextCheck, boundary);
+		}
+		const exclusion = reasons.get(path);
 		return { path, object: documents.correctedObjects?.get(path) ?? object, coverage, status, reviewer, reviewDate, expiry,
-			reason: reasons.get(path) ?? null };
+			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target,
+			baseline: row[7] as BaselineGap | null };
 	}).sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
 	// A projection or clock boundary between reads must not produce a contradictory answer.
 	if (!summary || links.length !== summary.valid_count + excluded.length) throw new Error('Coverage changed during refresh');
-	return { summary, links, unconfirmed: allDocumentChecksFailed(documents) };
+	const unbaselined = links.filter(link => !link.reason && link.baseline).length;
+	return { summary, links, unbaselined, nextCheck: Number.isFinite(nextCheck) ? nextCheck : null };
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */
