@@ -1,34 +1,11 @@
 import { browser } from '@wdio/globals';
 import { expect } from 'expect';
-import { importMappings, openVaultFile, readPivot, removeFixtures } from './helpers/acceptance-vault';
+import { createQuery, importMappings, readPivot, removeFixtures } from './helpers/acceptance-vault';
 import { requireFrontmatterIndexed } from './helpers/vault-readiness';
 
 const root = 'QueryTest';
 const host = `${root}/Review.md`;
 const queries = '_crosswalker/queries';
-
-async function createQuery(title: string, slug: string, family?: string) {
-	const view = `${queries}/${slug}/view.base`;
-	expect(await browser.executeObsidian(({ app }, path) => app.vault.adapter.exists(path), view)).toBe(false);
-	await openVaultFile(host);
-	await browser.executeObsidianCommand('crosswalker:insert-query-into-note');
-	await browser.waitUntil(() => browser.execute((title) => {
-		const card = Array.from(document.querySelectorAll('.crosswalker-recipe-card'))
-			.find(el => el.querySelector('.crosswalker-card-title')?.textContent === title);
-		const configure = card?.querySelector<HTMLButtonElement>('.crosswalker-card-header button');
-		configure?.click();
-		return Boolean(configure);
-	}, title), { timeout: 10_000, timeoutMsg: `Missing query template: ${title}` });
-	const apply = browser.$('.crosswalker-recipe-card .crosswalker-insert-row button');
-	await apply.waitForEnabled({ timeout: 10_000 });
-	if (family) await browser.$('.crosswalker-param-editor input[type="text"]').setValue(family);
-	await apply.click();
-	await browser.waitUntil(() => browser.executeObsidian(({ app, obsidian }, slug) =>
-		app.workspace.getActiveViewOfType(obsidian.MarkdownView)?.editor.getValue().includes(`![[${slug}/view.base]]`), slug),
-	{ timeout: 10_000, timeoutMsg: `The command did not embed ${slug} in the host note` });
-	await requireFrontmatterIndexed({ pathPrefixes: `${queries}/${slug}/index.md`, requireKeys: ['crosswalker_query'] });
-	await openVaultFile(view);
-}
 
 describe('Saved queries in native Bases with only Crosswalker enabled', () => {
 	before(async () => {
@@ -71,7 +48,7 @@ describe('Saved queries in native Bases with only Crosswalker enabled', () => {
 	after(async () => removeFixtures(root, `${queries}/controls-by-family`, `${queries}/mapping-coverage-matrix`));
 
 	it('lists only the two controls in the selected family', async () => {
-		await createQuery('Controls by family', 'controls-by-family', 'AC');
+		await createQuery(host, 'Controls by family', 'controls-by-family', 'AC');
 		const selector = '.workspace-leaf.mod-active .bases-view[data-view-type="list"] .bases-list-item';
 		await browser.$(selector).waitForDisplayed({ timeout: 10_000 });
 		const rows = await browser.execute(selector => Array.from(document.querySelectorAll(selector), row =>
@@ -82,7 +59,7 @@ describe('Saved queries in native Bases with only Crosswalker enabled', () => {
 	});
 
 	it('shows only qualifying control pairs in the mapping coverage matrix', async () => {
-		await createQuery('Mapping coverage matrix', 'mapping-coverage-matrix');
+		await createQuery(host, 'Mapping coverage matrix', 'mapping-coverage-matrix');
 		const grid = await readPivot();
 		// AU-1 to Z is below the shipped 0.7 threshold: neither axis may include it.
 		expect(grid.columns).toEqual(['demo-b:X', 'demo-b:Y']);

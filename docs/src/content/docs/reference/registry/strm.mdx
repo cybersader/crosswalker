@@ -41,6 +41,8 @@ The table has seven columns (source: `STRM_COLUMNS` in `src/export/strm-tsv-expo
 
 When the exported set has a [release record](/concepts/terminology/#release-record), it travels alongside the table as `<same-stem>.mapping-set.json`. Import reads declared identity and version from that companion and recomputes digests over the rows actually read, warning if they differ. Without a companion, a new set gets a minted release identity; a chosen refresh keeps its pinned identity (source: `src/import/strm-importer.ts`). Keep both files together when transferring a release.
 
+Use the plugin to import the typed table. `cw import` does not read its companion or recognize it as a typed mapping release. Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) first: if the rows mix prefixes, a mapping can come back with different endpoints.
+
 ## What does not round-trip
 
 - **Approximate match:** `is_approximate_to` exports as `intersects with` and imports as `intersects_with`.

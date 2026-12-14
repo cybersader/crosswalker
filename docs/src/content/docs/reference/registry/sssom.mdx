@@ -50,6 +50,8 @@ bun run cw -- export --vault <vault> --folder <mapping-folder> --format sssom --
 
 The exporter writes the supported SSSOM 1.0 columns and standard release-header keys, emits `Not` for stored negation, and reports conformance warnings for missing or invalid required metadata instead of fabricating a licence, URI expansion or justification. It prefers the preserved `sssom_predicate`; otherwise it reverse-maps the stored predicate. The fallback for `no_relationship` is `skos:relatedMatch`, which loses the explicit no-relationship assertion. Release-lineage predicates are skipped, not relabelled as semantic matches. A folder containing coexisting releases cannot be collapsed into one SSSOM release export (source: `src/export/sssom-exporter.ts`). Check skipped rows and warnings before sharing the file.
 
+Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) before sending a release. A recorded release can still lose per-row attribution or turn “not related” into overlap without an export warning.
+
 ## Evidence links are a separate shipped model
 
 SSSOM exchanges concept-to-concept mappings, not claims that a document implements a control. Crosswalker stores those as `kind: junction-note`: the control is the subject, the evidence document is the object, and review status belongs to that evidence link (source: `spec/tier1.schema.json`, `junction_note_frontmatter`). The evidence model is not undecided, and importing a crosswalk does not automatically approve evidence for the mapped control.

@@ -47,7 +47,7 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 
 - [x] 2026-10-03: Identify a [mapping set](/concepts/terminology/) independently of its path. Check membership and content digests, and carry version, participants, attribution and license **when supplied**. Inspect and export the release (`tests/e2e/mapping-set-envelope.spec.ts`). [Release record decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/).
 - [x] 2026-10-03: Verify SSSOM and typed-table round trips **separately** for supported values, including the companion release file for typed tables. Assert stable table bytes and order-independent membership (`tests/mapping-set-roundtrip.test.ts`, `tests/strm-import-roundtrip.test.ts`). [Release records and recipe crosswalks](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#added-release-records-for-typed-mapping-tables-and-recipe-crosswalks-2026-10-03).
-- [ ] Close the broader cross-format claim only for a defined common subset. Include negative cases for negation, lineage, approximate matches, confidence rounding, labels, per-row providers and review columns. A release file cannot restore omitted assertions.
+- [ ] 2026-12-13: Both directions preserve the [defined common subset](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) in notes and tables (`tests/export/mapping-exchange.test.ts`). Negative cases cover negation, lineage, approximate matches, confidence rounding, labels, per-row providers, reviews, extras and predicate spelling. Still open: explain each loss and prevent silent changes to endpoints and non-overlap claims. A release file cannot restore omitted assertions.
 
 ## Large vault measurements
 

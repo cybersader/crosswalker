@@ -1,0 +1,5 @@
+Focal Document	Focal Document Element	Reference Document	Reference Document Element	Relationship	Strength of Relationship (Optional)	Rationale
+demo-a	X1	demo-b	Y1	equal	0	semapv:ManualMappingCuration
+demo-a	X2	demo-b	Y2	subset of	7	semapv:ManualMappingCuration
+demo-a	X3	demo-b	Y3	superset of	10	semapv:ManualMappingCuration
+demo-a	X4	demo-b	Y4	intersects with		semapv:ManualMappingCuration

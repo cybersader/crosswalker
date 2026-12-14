@@ -3,10 +3,10 @@ import { expect } from 'expect';
 import { requireFrontmatterIndexed } from './vault-readiness';
 
 /** Use the plugin's importer so provenance, release membership and set ids are real. */
-export async function importMappings(folder: string, rows: string[], form: 'notes' | 'table' = 'notes', release = 'urn:example:synthetic') {
+export async function importMappings(folder: string, rows: string[], form: 'notes' | 'table' = 'notes', release = 'urn:example:synthetic', extraColumns: string[] = []) {
 	const tsv = [
 		`# mapping_set_id: "${release}"`,
-		'subject_id\tpredicate_id\tobject_id\tconfidence',
+		['subject_id', 'predicate_id', 'object_id', 'confidence', ...extraColumns].join('\t'),
 		...rows,
 	].join('\n');
 	const result = await browser.executeObsidian(async ({ app }, args) => {
@@ -54,4 +54,28 @@ export async function readPivot() {
 			]),
 		};
 	}, selector);
+}
+
+export async function createQuery(host: string, title: string, slug: string, family?: string) {
+	const queries = '_crosswalker/queries';
+	const view = `${queries}/${slug}/view.base`;
+	expect(await browser.executeObsidian(({ app }, path) => app.vault.adapter.exists(path), view)).toBe(false);
+	await openVaultFile(host);
+	await browser.executeObsidianCommand('crosswalker:insert-query-into-note');
+	await browser.waitUntil(() => browser.execute((title) => {
+		const card = Array.from(document.querySelectorAll('.crosswalker-recipe-card'))
+			.find(el => el.querySelector('.crosswalker-card-title')?.textContent === title);
+		const configure = card?.querySelector<HTMLButtonElement>('.crosswalker-card-header button');
+		configure?.click();
+		return Boolean(configure);
+	}, title), { timeout: 10_000, timeoutMsg: `Missing query template: ${title}` });
+	const apply = browser.$('.crosswalker-recipe-card .crosswalker-insert-row button');
+	await apply.waitForEnabled({ timeout: 10_000 });
+	if (family) await browser.$('.crosswalker-param-editor input[type="text"]').setValue(family);
+	await apply.click();
+	await browser.waitUntil(() => browser.executeObsidian(({ app, obsidian }, slug) =>
+		app.workspace.getActiveViewOfType(obsidian.MarkdownView)?.editor.getValue().includes(`![[${slug}/view.base]]`), slug),
+	{ timeout: 10_000, timeoutMsg: `The command did not embed ${slug} in the host note` });
+	await requireFrontmatterIndexed({ pathPrefixes: `${queries}/${slug}/index.md`, requireKeys: ['crosswalker_query'] });
+	await openVaultFile(view);
 }
