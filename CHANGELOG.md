@@ -11,6 +11,26 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Added: see which evidence counts for one control (2026-12-14)
 
 Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. It shows when it last checked, flags missing approval baselines and rechecks when a document disappears or a review expires. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.
+### Changed: the demo distinguishes examples from published mappings (2026-12-14)
+
+The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set, the folder that holds its link notes, matrix and framework-pair listing. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
+
+### Added: verify release downloads before installing (2026-12-14)
+
+New drafts include a signed build record for every download, including a SHA-256 checksum list. The release workflow downloads the draft files and checks them against the build commit. Maintainers and installers can repeat the check with `node scripts/verify-release.mjs TAG SHA` and optionally supply a download directory. Missing or unexpected files fail the check.
+
+### Fixed: exported NIST mappings identify their source (2026-12-14)
+
+The bundled CSF 2.0 to SP 800-53 crosswalk now credits NIST, names the archived reference and version, links its terms and records the conversion. The same details travel with mapping set exports. The 740 pairs are unchanged. If an earlier import has an unversioned release record, import the versioned copy as a new set.
+
+### Changed: the build checks for additional credit files (2026-12-14)
+
+A package with a separate notice file or an input outside the expected project and dependency folders now stops the build for review. Changes to the generator and its notice files also trigger the plugin test workflow.
+
+### Fixed: the database glue code carries its licence text (2026-12-14)
+
+The installed plugin now includes the Emscripten copyright notices and licence text, not just a link. The build stops for review if the database package names a different SDK version.
+
 ### Added: find mappings to a family in notes or tables (2026-12-14)
 
 Choose **Mappings to a family** in the saved query picker, select a mapping set and pick a source or target family. The view lists each relationship from source to target, links to the controls, shows confidence and review status, and keeps negated mappings separate from the totals. No filter expression is needed.
@@ -1723,8 +1743,6 @@ Closes the [Ch 29 8-primitive set](https://cybersader.github.io/crosswalker/agen
 - Wiring set-op and diff into the recipe runtime (Phase 5's join-primitives integrated into the pivot view; Phase 6's three primitives are available as the substrate but not yet referenced by any shipped recipe)
 - Tier 2 SQL implementations of set-op and diff (today they run in-memory over row-sets; for ontology-scale snapshots v0.1.7+ may move them to sidecar queries)
 
-
-
 ### v0.1.6 Phase 5 — Join primitive substrate + materialization + sparse-pivot HARD guard (2026-05-18, ✅ Done)
 
 Reframed per [Phase 5 scope log](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-18-phase-5-scope-join-primitive-substrate/) from "outer-join pivot retrofit" to "Layer A join primitive substrate that powers all view shapes." Pivot is one consumer; table / list / hierarchy / timeline shapes (v0.1.7+) compose against the same primitives.
@@ -1760,8 +1778,6 @@ Reframed per [Phase 5 scope log](https://cybersader.github.io/crosswalker/agent-
 - Pivot view actually RENDERING outer-join axes from source ontology concepts (needs recipe-level `axis_sources` config — adds complexity to filter resolution; Phase 5.5 or v0.1.7)
 - `bind` / `set-op` / `diff` Layer A primitives from Ch 29 revision
 - Full SPARQL property-path traversal in Tier 2 sidecar
-
-
 
 ### v0.1.6 Phase 4.7 — 3-command UX split: Embed existing + Browse queries (2026-05-18, ✅ Done)
 
@@ -2111,8 +2127,6 @@ After shipping Phases 2 + 3, backfilled real WebdriverIO + wdio-obsidian-service
 
 `bun run e2e` confirms **17/17 spec files pass** in 18:04 (full sequential run; `maxInstances: 1`).
 
-
-
 ### v0.1.6 Phase 2 — SSSOM TSV import + materialized closure (2026-05-10, ✅ Done)
 
 Per [Ch 35 (graph→tabular bridging)](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-35-graph-to-tabular-bridging-rerun/) + the locked D1 "Ch 35 nuance" scope expansion. SSSOM (Simple Standard for Sharing Ontological Mappings) is the canonical TSV interchange format used by BioPortal, OxO, OBO Foundry, and Biomappings. Phase 2 gives Crosswalker first-class on-ramp to that ecosystem.
@@ -2161,8 +2175,6 @@ Foundation pass before Phase 2. Three changes:
 - **Fixture-drift CI gate**: new `bun run check:fixtures-drift` script. Stashes existing fixtures, regenerates from canonical source, diffs against committed HEAD, fails if drift detected. Catches schema/recipe/source-CSV changes that silently invalidate test data.
 - **Phase 2-5 E2E test scaffolds**: `tests/e2e/{sssom-import,crosswalker-pivot-view,recipe-picker-flow,materialize-command}.spec.ts` with Mocha pending-test patterns. Makes test-infra expectations visible to the implementation phases.
 
-
-
 ### v0.1.6 Phase 1 — recipe `query:` block schema (2026-05-09, ✅ Done)
 
 Foundation phase of the v0.1.6 milestone: adds an optional `query:` block to `spec/recipe.schema.json` so recipes can declare what to query (axes, edges, aggregation) using the 8-verb Layer A vocabulary. Per [Ch 29 (8-primitive validation)](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/) + [Ch 30 (5 v0.1 view shapes)](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-30-view-shape-taxonomy/) + [Ch 31 (schema design)](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-08-challenge-31-deliverable-a-shape-dispatched-data-only/) + [Ch 36 (compositional language stack)](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/).
@@ -2201,7 +2213,6 @@ Foundation phase of the v0.1.6 milestone: adds an optional `query:` block to `sp
 - Phase 5: Opt-in materialization command + `_crosswalker/` folder convention finalization
 
 See `TEST_PHASE1_QUERY_SCHEMA.md` for manual test scenarios. See [v0.1.6 milestone](https://cybersader.github.io/crosswalker/reference/roadmap/milestones/v0-1-6-bases-query-layer/) for the full milestone scope and Phases 2-5 plan.
-
 
 ### v0.1.5 — Tier 2 sqlite-wasm sidecar projector (2026-05-06, ✅ Done — all 6 phases)
 

@@ -67,9 +67,9 @@
     {
       "kind": "import",
       "id": "csfToAttack",
-      "label": "NIST CSF 2.0 to MITRE ATT&CK",
+      "label": "Illustrative, not authoritative: CSF 2.0 to ATT&CK",
       "source": "tools/fixtures/demo/nist-csf-2-to-mitre-attack.sssom.tsv",
-      "destination": "_crosswalker/mappings/csf-to-mitre",
+      "destination": "_crosswalker/mappings/csf-to-mitre-illustrative",
       "role": "mapping"
     },
     {
@@ -286,7 +286,7 @@
       "id": "ctidLicense",
       "folder": "_crosswalker/mappings/800-53-to-attack",
       "publisher": "MITRE Center for Threat-Informed Defense",
-      "url": "https://github.com/center-for-threat-informed-defense/mappings-explorer/blob/main/LICENSE",
+      "url": "https://github.com/center-for-threat-informed-defense/mappings-explorer/blob/main/LICENSE.txt",
       "file": "Frameworks/LICENSES/ctid-mappings-LICENSE.txt",
       "style": "terms",
       "when": "set:sp80053ToAttack"
@@ -304,10 +304,11 @@
     {
       "kind": "query",
       "id": "csfAttackCoverage",
-      "path": "Queries/CSF to ATT&CK coverage.base",
+      "path": "Queries/Illustrative CSF to ATT&CK links, not authoritative.base",
       "template": "nist-csf-to-mitre-coverage",
       "params": {
         "mapping_set": "{set:csfToAttack}",
+        "illustrative_set": "{set:csfToAttack}",
         "confidence_threshold": 0.7,
         "tactic_filter": ""
       }
@@ -317,7 +318,9 @@
       "id": "mappingDensity",
       "path": "Queries/Mappings by framework pair.base",
       "template": "crosswalk-density-by-framework",
-      "params": {}
+      "params": {
+        "illustrative_set": "{set:csfToAttack}"
+      }
     },
     {
       "kind": "query",
@@ -354,6 +357,8 @@
         "",
         "This vault was built by Crosswalker from public data. It holds the full NIST CSF 2.0 and NIST SP 800-53 Rev. 5 catalogs, the full MITRE Fight Fraud Framework (F3), MITRE ATT&CK Enterprise v16.1 techniques and mitigations, MITRE D3FEND, the links between them, and evidence attached to controls.",
         "",
+        "**Illustrative CSF to ATT&CK links, not authoritative.** The identifiers are real. The pairings and scores were written for this demo, not published or endorsed by NIST or MITRE. They do not establish coverage. The SP 800-53 to ATT&CK set is separate and comes from the Center for Threat-Informed Defense.",
+        "",
         "## What is in it",
         "",
         "{{frameworks}}",
@@ -364,7 +369,7 @@
         "## Try this",
         "",
         "1. Open the graph view. Each framework is a tree in its own color, and the link notes between them are the bridges. The colors are listed below.",
-        "2. Open `Frameworks/NIST-CSF-2.0/PR/PR.AA/PR.AA-01.md` and look at its backlinks. Each one is a link note to a SP 800-53 control or a MITRE technique, and both ends open a real note. Its `parent` property opens the PR.AA category.",
+        "2. Open `Frameworks/NIST-CSF-2.0/PR/PR.AA/PR.AA-01.md` and look at its backlinks. Each one is a link note to a SP 800-53 control or a MITRE technique (MITRE links here are illustrative), and both ends open a real note. Its `parent` property opens the PR.AA category.",
         "3. Open `Frameworks/NIST-SP-800-53-r5/AC/AC-2/AC-2.md`. Its properties come straight from the NIST catalog spreadsheet, and its enhancements sit next to it in the same folder.",
         "4. Open `Queries/Approved evidence by control.base`. Three evidence links are approved; two are still waiting for review.",
         "5. Open `Frameworks/MITRE-F3/F1002.001.md`. Its `parent` opens `F1002`. Open a tactic hub, such as `Positioning`, to see its techniques.",
@@ -378,7 +383,7 @@
         "",
         "## What is only partly here",
         "",
-        "Only the CSF to ATT&CK links and evidence are synthetic examples, not coverage claims. ATT&CK is the full Enterprise v16.1 technique catalog; the CTID mappings target that release. The separate technique and mitigation sets share the publisher namespace without overlapping identifiers, so all mitigation links resolve. The D3FEND mitigation table retains exact M ids, never substitutes technique ids, and blank source cells assert no mapping. D3FEND semantic-table relation direction is unverified, so those links use an unspecified related mapping. Raw publisher relation words are passed to import as comments but are not yet projected into link notes. The wide d3fend-full-mappings.csv is not imported and awaits a reshaping decision. The held SP 800-53 catalog lacks IA-13, a control added in release 5.1.1, so 17 CTID subject links and two CSF object links stay unresolved. One CTID object is T1521.003, a Mobile ATT&CK identifier absent from this Enterprise catalog. These mapping rows are kept without inventing missing concepts.",
+        "The evidence is also illustrative, not a coverage claim. ATT&CK is the full Enterprise v16.1 technique catalog; the CTID mappings target that release. The separate technique and mitigation sets share the publisher namespace without overlapping identifiers, so all mitigation links resolve. The D3FEND mitigation table retains exact M ids, never substitutes technique ids, and blank source cells assert no mapping. D3FEND semantic-table relation direction is unverified, so those links use an unspecified related mapping. Raw publisher relation words are passed to import as comments but are not yet projected into link notes. The wide d3fend-full-mappings.csv is not imported and awaits a reshaping decision. The held SP 800-53 catalog lacks IA-13, a control added in release 5.1.1, so 17 CTID subject links and two CSF object links stay unresolved. One CTID object is T1521.003, a Mobile ATT&CK identifier absent from this Enterprise catalog. These mapping rows are kept without inventing missing concepts.",
         "",
         "## How it was built",
         "",
