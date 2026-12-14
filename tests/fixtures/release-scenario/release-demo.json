@@ -1,0 +1,49 @@
+{
+  "recipe": "release-demo",
+  "source": {
+    "levels": [
+      "level-1",
+      "leaf"
+    ],
+    "ontology": "demo-a"
+  },
+  "spec_version": "https://crosswalker.dev/spec/recipe.schema.json",
+  "target": {
+    "also_emit": {
+      "body": [
+        {
+          "format": "text",
+          "omit_if_empty": true,
+          "position": "append",
+          "template": "{description}"
+        }
+      ],
+      "frontmatter": {
+        "managed": {
+          "family": "{family}",
+          "title": "{title}"
+        },
+        "user_preserve": [
+          "review_status",
+          "reviewer"
+        ]
+      }
+    },
+    "layout": [
+      {
+        "level": "level-1",
+        "mechanism": "folder",
+        "template": "{family}"
+      },
+      {
+        "level": "leaf",
+        "mechanism": "file",
+        "template": "{id}.md"
+      }
+    ],
+    "linkStyle": "absolute"
+  },
+  "metadata": {
+    "title": "Release demo"
+  }
+}
