@@ -444,16 +444,42 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		const file = { ...T, tsv: T.tsv.replace('demo-a\tX1\tdemo-b\tY1', 'another\tX1\tthird\tY1') };
 		let observed: Observation;
 		beforeAll(async () => { observed = await observeImport(file, form); });
-		it('uses the release pair even when the table names different documents', async () => {
-			const state = await receive(file, form);
-			expect(state.rows[0]).toMatchObject({ subject_id: 'demo-a:X1', object_id: 'demo-b:Y1' });
-			expect(state.result.summary).not.toContain(changed);
-			expect(state.release).toEqual(expected);
+		it('refuses conflicting documents before writing a new set or refreshing an existing one', async () => {
+			const target = vault();
+			const message = 'The table and release file disagree. Focal document in row 1: “another” instead of “demo-a”. Reference document in row 1: “third” instead of “demo-b”. Correct the table or the release file, then import again.';
+			expect(strmToSssomDocument(file.tsv, { name: 'release file', text: T.release })).toEqual({ ok: false, release_file: 'read', message });
+			const refused = await importFile(file, form, target);
+			expect(refused.generation).toMatchObject({ success: false, created: [], updated: [], errors: [{ message }] });
+			expect(fs.readdirSync(target.dir)).toEqual([]);
+			const state = await receive(T, form, target);
+			const refresh = await importFile(file, form, state, state.importSetId);
+			expect(refresh.generation).toMatchObject({ success: false, created: [], updated: [], errors: [{ message }] });
+			expect((await snapshot(state)).release).toEqual(expected);
 			expect((await typed(state)).tsv).toBe(T.tsv);
 			expect((await typed(await receive(await sssom(state), form))).tsv).toBe(T.tsv);
 		});
-		knownLoss('preserves or names the conflicting documents', () => preservedOrNamed(observed,
+		it('preserves or names the conflicting documents', () => preservedOrNamed(observed,
 			{ subject_id: 'another:X1', object_id: 'third:Y1' }, /another|third|prefix|conflicting documents|document columns/i));
+		it('names every conflicting side, even for an invalid document or a prefix in the release prefix map', () => {
+			const tsv = T.tsv.replace('demo-a\tX2', 'demo-b\tX2').replace('demo-b\tY3', 'Bad name\tY3').replace('demo-a\tX4', 'demo-b\tX4');
+			const conversion = strmToSssomDocument(tsv, { name: 'release file', text: T.release });
+			expect(conversion).toMatchObject({ ok: false, message: expect.stringContaining('Focal document in rows 2, 4: “demo-b” instead of “demo-a”.') });
+			expect(conversion).toMatchObject({ message: expect.stringContaining('Reference document in row 3: “Bad name” instead of “demo-b”.') });
+		});
+		it('fills only blank documents and leaves undeclared sides free to mix prefixes', async () => {
+			const blanks = T.tsv.replace('demo-a\tX1\tdemo-b\tY1', '\tX1\t\tY1');
+			expect((await receive({ ...T, tsv: blanks }, form)).release).toEqual(expected);
+			const release = JSON.stringify({ ...JSON.parse(T.release), object_source: undefined, object_source_version: undefined });
+			const tsv = T.tsv.replace('demo-b\tY2', 'third\tY2');
+			const state = await receive({ tsv, release }, form);
+			expect(state.rows[1].object_id).toBe('third:Y2');
+			expect(state.result.summary).toContain(changed);
+			const out = await typed(state);
+			expect(out.tsv).toBe(tsv);
+			expect((await receive(out, form)).release).toEqual(state.release);
+			const clash = strmToSssomDocument(tsv.replace('demo-a\tX3', 'other\tX3'), { name: 'release file', text: release });
+			expect(clash).toMatchObject({ ok: false, message: expect.stringContaining('Focal document in row 3: “other” instead of “demo-a”.') });
+		});
 	});
 
 	describe('typed prefixes without declarations', () => {

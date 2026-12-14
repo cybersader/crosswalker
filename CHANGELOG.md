@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: typed table imports reject conflicting sources (2026-12-14)
+
+A release file can fill in a missing document, but no longer replaces one named in a row. Import and refresh stop before writing mappings and show which rows and sources disagree. If you imported a conflicting pair of files before, check the original table, correct the conflict and import again before sharing a new export.
+
 ### Fixed: typed mapping exports keep each row’s sources (2026-12-14)
 
 Earlier typed mapping tables with mixed sources may have moved mappings to different controls. Re-export from the original vault. Each row now keeps its own document identifiers. If those identifiers conflict with a declared source, export names the conflict and asks you to split the set instead of writing misleading files.

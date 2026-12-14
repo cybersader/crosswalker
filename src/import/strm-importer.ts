@@ -10,9 +10,9 @@
  * Inverse of the exporter, column by column:
  *
  *   Focal Document Element      local part of `subject_id`; the prefix comes
- *                               from the release file's declared
- *                               `subject_source`, else the row's Focal
- *                               Document, whichever forms a valid curie
+ *                               from the row's Focal Document. A declared
+ *                               subject_source may fill a blank, never replace
+ *                               a conflicting document
  *   Reference Document Element  the same for `object_id`
  *   Relationship                the OLIR label, inverted through the
  *                               exporter's STRM_TO_OLIR table to the STRM
@@ -198,6 +198,18 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 		return refuse(`This typed mapping table has no ${missing.join(', ')} column. Its first row must name the columns ${STRM_COLUMNS.join(', ')}. Export the table again, or fix its first row, then import again.`);
 	}
 
+	// Group the same mismatch across rows so long tables stay readable. A
+	// prefix map describes expansions, not additional declared participants.
+	const conflicts = new Map<string, { column: string; actual: string; declared: string; rows: number[] }>();
+	function checkDocument(column: string, actual: string, declared: string | undefined, row: number): boolean {
+		if (!actual || !declared || actual === declared) return true;
+		const key = `${column}:${actual}`;
+		const conflict = conflicts.get(key) ?? { column, actual, declared, rows: [] };
+		conflict.rows.push(row);
+		conflicts.set(key, conflict);
+		return false;
+	}
+
 	const unknownRelationship: number[] = [];
 	const badStrength: number[] = [];
 	const missingElement: number[] = [];
@@ -224,10 +236,15 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 			else confidence = strength / 10;
 		}
 
-		const subject = curieOf(record?.subject_source, focalElement) ?? curieOf(cell(raw, FOCAL_DOCUMENT), focalElement);
-		const object = curieOf(record?.object_source, referenceElement) ?? curieOf(cell(raw, REFERENCE_DOCUMENT), referenceElement);
-		if (!subject) noPrefix.push({ row: rowNumber, document: cell(raw, FOCAL_DOCUMENT), element: focalElement });
-		if (!object) noPrefix.push({ row: rowNumber, document: cell(raw, REFERENCE_DOCUMENT), element: referenceElement });
+		const focal = cell(raw, FOCAL_DOCUMENT);
+		const reference = cell(raw, REFERENCE_DOCUMENT);
+		const focalOk = checkDocument('Focal document', focal, record?.subject_source, rowNumber);
+		const referenceOk = checkDocument('Reference document', reference, record?.object_source, rowNumber);
+		if (!focalOk || !referenceOk) return;
+		const subject = curieOf(focal || record?.subject_source, focalElement);
+		const object = curieOf(reference || record?.object_source, referenceElement);
+		if (!subject) noPrefix.push({ row: rowNumber, document: focal, element: focalElement });
+		if (!object) noPrefix.push({ row: rowNumber, document: reference, element: referenceElement });
 		if (!predicate || !subject || !object || badStrength.includes(rowNumber)) return;
 
 		const rationale = cell(raw, RATIONALE);
@@ -248,6 +265,12 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 			mapping_provider: record?.mapping_provider,
 		});
 	});
+
+	if (conflicts.size) {
+		const details = [...conflicts.values()].map(({ column, actual, declared, rows }) =>
+			`${column} in ${rowList(rows)}: “${actual}” instead of “${declared}”.`);
+		return refuse(`The table and release file disagree. ${details.join(' ')} Correct the table or the release file, then import again.`);
+	}
 
 	const problems: string[] = [];
 	if (missingElement.length) {

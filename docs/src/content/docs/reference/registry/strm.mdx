@@ -43,6 +43,8 @@ When the exported set has a [release record](/concepts/terminology/#release-reco
 
 Use the plugin to import the typed table. `cw import` does not read its companion or recognize it as a typed mapping release. The [typed export](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) writes each row's own identifier [prefixes](/concepts/terminology/#curie) in the document columns. Mixed prefixes can travel on a side without a declared source. The release record can declare only one source per side (`subject_source` and `object_source` in `spec/tier1.schema.json`); a prefix map is not a list of participants. If a row disagrees with a declaration, export names the conflicting sources and stops before writing either file. Split the set by source pair and export each separately.
 
+On import, a declaration can fill a blank document, never replace a named one. A mismatch stops the whole import or refresh before writing mappings. The preview names the conflicting documents and mapping rows (the first data row is row 1). Correct the table or the release file, then import again.
+
 ## What does not round-trip
 
 - **Approximate match:** `is_approximate_to` exports as `intersects with` and imports as `intersects_with`.

@@ -94,7 +94,7 @@ For a single recorded set, both exporters compare the membership of the **select
 
 ## What survives a round trip
 
-**Use a typed mapping table for “not related”.** [SSSOM export](/reference/registry/sssom/#export-a-mapping-folder) skips it with an explanation. Earlier files may say overlap instead. Re-export from the original vault. The [typed export](/reference/registry/strm/) uses each row’s own [prefixes](/concepts/terminology/#curie), so `another:X1` stays `another:X1`. It refuses a release that declares `demo-a` for that side. On import, a conflicting release file still overrides the row.
+**Use a typed mapping table for “not related”.** [SSSOM export](/reference/registry/sssom/#export-a-mapping-folder) skips it with an explanation. Earlier files may say overlap instead. Re-export from the original vault. The [typed export](/reference/registry/strm/) uses each row’s own [prefixes](/concepts/terminology/#curie), so `another:X1` stays `another:X1`. It refuses a release that declares `demo-a` for that side. Import also stops if a release file conflicts with the row. Correct the table or the release file before importing again.
 
 **Common subset.** Send one whole declared release with its typed-table companion, match each row’s document columns to its identifier prefixes and any declared sources (prefixes may vary on an undeclared side), and keep only positive exact, broader, narrower or overlapping matches, justification, blank or whole-tenth confidence from 0 to 1, and the release fields below. Row providers and set IDs must agree with the release; labels must be absent or equal to the IDs. Use one claim per directed pair if any step uses notes. Repeated pairs can travel if every step uses vault tables. This rule compares values after trimming and numeric parsing, not spacing, row order or local vault properties. For the original predicate spelling too, use the [standard SKOS names](/concepts/relationship-semantics/#skos-names-the-objects-role) and use lowercase relationship names in typed tables.
 
@@ -105,7 +105,7 @@ For a single recorded set, both exporters compare the membership of the **select
 | Declared release ID, version, title, description, licence, provider, mapping date, creators, prefix map, subject and object sources and versions (`common`) | Same | Same | Same | Same |
 | Subject, object and direction, with consistent prefixes (`common`) | Same | Same | Same | Same |
 | Mixed prefixes on undeclared sides (`typed prefixes without declarations`, `claim invariant`) | Same | Same | Same | Same |
-| Prefix conflicts with a declared source (`mixed prefixes`, `typed prefixes`) | Same | Typed export refused before writing | Release file overrides row on import | Same override |
+| Prefix conflicts with a declared source (`mixed prefixes`, `typed prefixes`) | Same | Typed export refused before writing | Typed import refused before writing | Typed import refused before writing |
 | Equal, subset, superset, intersection; justification as `Rationale` (`common`) | Same | Same | Same | Same |
 | `no_relationship` or `not related` (`not related`, `reason: non-overlap`) | Claim omitted with reason, including the double negative | Omitted on final S export; double negative omitted on T export, both with reasons | Same | Omitted on S export with reason |
 | Negation (`omission: Not`) | `NOT` becomes `Not` for supported matches | Claim omitted, count and reason | — | — |
