@@ -42,6 +42,18 @@ function section(markdown: string, heading: string) {
 	return markdown.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0].trim();
 }
 
+function expectCoverage(text: string) {
+	const summary = section(text, 'Summary');
+	expect(summary).toContain('| Fully covered | 2 | 50% |');
+	expect(summary).toContain('| Partially covered | 0 | 0% |');
+	expect(summary).toContain('| No valid evidence | 2 | 50% |');
+	const gaps = section(text, 'Controls with no valid evidence');
+	expect(gaps?.split('\n').slice(2).sort()).toEqual([
+		`| [[${root}/Damaged.md\\|alpha:AC-3]] | 0 |`,
+		`| [[${root}/Pending.md\\|alpha:AC-2]] | 0 |`,
+	]);
+}
+
 describe('Evidence coverage in a two-framework vault', () => {
 	before(async () => {
 		await browser.executeObsidian(async ({ app }, root) => {
@@ -69,7 +81,7 @@ describe('Evidence coverage in a two-framework vault', () => {
 		expect(warning).toContain('[!warning] Incomplete coverage report');
 		expect(warning.match(/^> Coverage may be understated for: .*$/gm)).toEqual(['> Coverage may be understated for: alpha:AC-3.']);
 		expect(warning).not.toContain('beta:');
-		expect(section(text, 'Summary')).toContain('| Fully covered | 2 | 50% |');
+		expectCoverage(text);
 		expect(section(text, 'Links with no review baseline')).toContain(`[[${root}/Local link.md]] | alpha:AC-1`);
 		expect(section(text, 'Links that did not count')).toContain(`[[${root}/Pending link.md]] | \`no-review-decision\` | No review decision`);
 		expect(section(text, 'Links that could not be read')).toContain(`[[${root}/Damaged link.md]] | alpha:AC-3`);
@@ -89,7 +101,7 @@ describe('Evidence coverage in a two-framework vault', () => {
 		await removeFixtures(report, `${root}/Damaged link.md`);
 		const text = await chooseFramework(true);
 		expect(text).not.toContain('Incomplete coverage report');
-		expect(section(text, 'Summary')).toContain('| Fully covered | 2 | 50% |');
+		expectCoverage(text);
 		expect(section(text, 'Outside this framework')).toBe('- 1 link counts toward beta.');
 	});
 });

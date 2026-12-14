@@ -48,8 +48,12 @@ async function expectCells(first: string) {
 
 async function expectMessage(text: string) {
 	await browser.waitUntil(() => browser.execute((selector, text) =>
-		document.querySelector(`${selector} .crosswalker-pivot-empty`)?.textContent?.includes(text), grid, text),
+		document.querySelector(`${selector} .crosswalker-pivot-empty`)?.textContent?.trim() === text, grid, text),
 	{ timeout: 10_000, timeoutMsg: `Expected matrix message: ${text}` });
+	const message = await browser.$(grid).getText();
+	expect(message).toBe(text);
+	expect(message).not.toContain('No data for this pivot');
+	if (!text.startsWith('No mappings match')) expect(message).not.toContain('No mappings match this query');
 	expect(await browser.$(`${grid} .crosswalker-pivot-cell`).isExisting()).toBe(false);
 }
 
@@ -109,9 +113,9 @@ describe('Mapping coverage matrix for a table', () => {
 			await overwrite(path, reduced + extra + '\n');
 			await expectCells('2');
 			await overwrite(path, header.join('\n') + '\n');
-			await expectMessage('This mapping set is empty.');
+			await expectMessage('This mapping set is empty. Choose another set or import mappings first.');
 			await overwrite(path, [...header, low].join('\n') + '\n');
-			await expectMessage('No mappings match this query. Check the confidence threshold');
+			await expectMessage('No mappings match this query. Check the confidence threshold and negated mappings.');
 		} finally {
 			await overwrite(path, original);
 		}
@@ -127,7 +131,7 @@ describe('Mapping coverage matrix for a table', () => {
 			await app.vault.create(`${root}/Custom.base`, obsidian.stringifyYaml(base));
 		}, { root, view });
 		await openVaultFile(`${root}/Custom.base`);
-		await expectMessage('custom filter that Crosswalker cannot apply to a mapping table');
+		await expectMessage('This query has a custom filter that Crosswalker cannot apply to a mapping table. Run “Crosswalker: Explore data: create a query in the current note” to recreate the matrix, or convert the set to notes.');
 		await captureThemes('matrix-custom-filter');
 		await openVaultFile(`${root}/Reordered.base`);
 		await expectCells('2');
@@ -189,7 +193,7 @@ describe('A saved mapping matrix across conversion', () => {
 			await app.vault.create(f.note, f.text);
 		}, fixture);
 		await requireFrontmatterIndexed({ pathPrefixes: fixture.note, requireKeys: ['_crosswalker'] });
-		await expectMessage('Cannot verify the mapping conversion');
+		await expectMessage('Cannot verify the mapping conversion. Finish interrupted mapping conversions, then reopen the query.');
 		await overwrite(fixture.marker, JSON.stringify({ ...fixture.job, phase: 'retiring' }));
 		await expectCells('1');
 	});
