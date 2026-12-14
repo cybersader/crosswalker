@@ -11,6 +11,12 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Added: see which evidence counts for one control (2026-12-14)
 
 Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. It shows when it last checked, flags missing approval baselines and rechecks when a document disappears or a review expires. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.
+### Added: find mappings to a family in notes or tables (2026-12-14)
+
+Choose **Mappings to a family** in the saved query picker, select a mapping set and pick a source or target family. The view lists each relationship from source to target, links to the controls, shows confidence and review status, and keeps negated mappings separate from the totals. No filter expression is needed.
+
+The picker includes standalone techniques in hierarchical frameworks, explains duplicate identifiers and retries when indexing finishes. The view keeps your page and choice of included or negated mappings when data changes, and tells you if a saved family disappears.
+
 
 ### Changed: signing key settings explain when a key is used (2026-12-14)
 

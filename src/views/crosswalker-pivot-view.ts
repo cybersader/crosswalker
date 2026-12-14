@@ -1,7 +1,7 @@
 /**
  * crosswalker-pivot-view.ts — Phase 3 v0.1.6 (per Settled #2 + Ch 30)
  *
- * The single custom Bases view registered in v0.1.6: `crosswalkerPivot`.
+ * Shared Bases lifecycle for the pivot and the family mapping table.
  * Renders a pivot grid from Bases entries or the selected mapping table.
  *
  * Lifecycle (Component):
@@ -21,9 +21,11 @@
  * lives in pivot-grid.ts (pure function); this file is the DOM renderer.
  */
 
-import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type TAbstractFile } from 'obsidian';
-import { CONVERSION_MARKER_SUFFIX } from '../mappings/conversion-marker';
-import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
+import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type CachedMetadata, type TAbstractFile } from 'obsidian';
+import { CONVERSION_MARKER_SUFFIX, importSetIdOf } from '../mappings/conversion-marker';
+import { inspectMappingTable, MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
+import { familyFilter, familyQuery, type FamilyFilter } from './mapping-families';
+import { renderFamilyMappings } from './mapping-family-table';
 import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
 import {
 	computePivotGrid,
@@ -70,9 +72,9 @@ export type PivotPluginRef = {
 	debug?: Partial<Record<'info' | 'warn', (category: string, op: string, msg: string, data?: Record<string, unknown>) => void>>;
 };
 
-export function buildCrosswalkerPivotViewFactory(plugin: PivotPluginRef) {
+export function buildCrosswalkerPivotViewFactory(plugin: PivotPluginRef, mode: 'pivot' | 'families' = 'pivot') {
 	return (controller: unknown, containerEl: HTMLElement) => {
-		const view = new CrosswalkerPivotView(controller as MinimalBasesController, containerEl, plugin);
+		const view = new CrosswalkerPivotView(controller as MinimalBasesController, containerEl, plugin, mode);
 		// Bases calls onload() on the returned object (it's a Component).
 		// Our load() is a no-op until Bases sets app/config/data on us.
 		return view;
@@ -92,6 +94,9 @@ class CrosswalkerPivotView extends Component {
 	private hasQueryData = false;
 	private cancelWait?: () => void;
 	private revision = 0;
+	private family?: FamilyFilter;
+	private familyTable?: string;
+	private familyPage = { offset: 0, denied: false };
 	private rendering = false;
 	/** Limits the entry-source diagnostic to the first few renders per instance. */
 	private diagCount = 0;
@@ -104,6 +109,7 @@ class CrosswalkerPivotView extends Component {
 		controller: MinimalBasesController,
 		containerEl: HTMLElement,
 		plugin: PivotPluginRef,
+		private mode: 'pivot' | 'families',
 	) {
 		super();
 		this.controller = controller;
@@ -114,18 +120,45 @@ class CrosswalkerPivotView extends Component {
 	/** Component lifecycle: called when Bases instantiates the view. */
 	onload(): void {
 		this.containerEl.empty();
-		this.rootEl = this.containerEl.createDiv({ cls: 'crosswalker-pivot-grid' });
-		this.renderEmpty('Loading the matrix…');
+		this.rootEl = this.containerEl.createDiv({ cls: this.mode === 'families' ? 'crosswalker-family-view' : 'crosswalker-pivot-grid' });
+		this.renderEmpty(this.mode === 'families' ? 'Loading mappings…' : 'Loading the matrix…');
 		// A table or conversion marker can change without any Bases note changing.
 		const relevant = (path: string) => path.endsWith(MAPPING_TABLE_SUFFIX) || path.endsWith(CONVERSION_MARKER_SUFFIX);
 		const changed = (file: TAbstractFile, oldPath?: string) => {
-			if (this.hasQueryData && (relevant(file.path) || (oldPath && relevant(oldPath)))) this.scheduleRender();
+			if (!this.hasQueryData || (!relevant(file.path) && !(oldPath && relevant(oldPath)))) return;
+			if (this.mode === 'families' && this.family) {
+				const set = this.family.set;
+				const matches = (path: string) => path === this.familyTable || path.endsWith(`${set}${CONVERSION_MARKER_SUFFIX}`);
+				if (!matches(file.path) && !(oldPath && matches(oldPath))) {
+					// A new or moved table may claim the set. Inspect only its header;
+					// never reparse the selected table for an edit to an unrelated file.
+					const table = file.path.endsWith(MAPPING_TABLE_SUFFIX) && vault.getFileByPath(file.path);
+					if (table) void inspectMappingTable(this.plugin.app, table).then(candidate => {
+						if (this.family?.set === set && importSetIdOf(candidate?.header.crosswalker_provenance) === set) this.scheduleRender();
+					});
+					return;
+				}
+			}
+			this.scheduleRender();
 		};
 		const vault = this.plugin.app.vault;
 		this.registerEvent(vault.on('create', changed));
 		this.registerEvent(vault.on('modify', changed));
 		this.registerEvent(vault.on('delete', changed));
 		this.registerEvent(vault.on('rename', changed));
+		if (this.mode === 'families') {
+			// A renamed endpoint or a changed parent is not a mapping note, so
+			// Bases may have no new matching row to send us.
+			const metadata = this.plugin.app.metadataCache;
+			const noteChanged = (cache: CachedMetadata | null) => {
+				const fm = cache?.frontmatter;
+				if (!fm || !this.hasQueryData) return;
+				const mapping = fm.kind === 'crosswalk-edge' || fm.kind === 'mapping-set';
+				if (mapping ? importSetIdOf(fm._crosswalker) === this.family?.set : fm.curie || fm.parent_curie) this.scheduleRender();
+			};
+			this.registerEvent(metadata.on('changed', (_file, _data, cache) => noteChanged(cache)));
+			this.registerEvent(metadata.on('deleted', (_file, cache) => noteChanged(cache)));
+		}
 		if (this.hasQueryData) {
 			void this.render();
 			return;
@@ -198,7 +231,17 @@ class CrosswalkerPivotView extends Component {
 			void this.render();
 			return;
 		}
+		// Bases can repeat an empty result after unrelated edits. For tables the
+		// events above, not that unchanged empty note list, tell us what changed.
+		if (this.familyTable && !this.resolveRawEntries().length) {
+			const base = this.controller.query?.getSerializable?.();
+			if (base && this.sameFamily(familyFilter(base, this.controller.viewName))) return;
+		}
 		this.scheduleRender();
+	}
+
+	private sameFamily(next?: FamilyFilter): boolean {
+		return !!next && next.set === this.family?.set && next.side === this.family.side && next.family === this.family.family;
 	}
 
 	private scheduleRender(): void {
@@ -222,10 +265,24 @@ class CrosswalkerPivotView extends Component {
 		const current = () => revision === this.revision;
 		try {
 			this.rootEl.empty();
-			const config = this.collectConfig();
 			const entries = this.collectEntries();
 			const { query, viewName } = this.controller;
 			const base = typeof query?.getSerializable === 'function' ? query.getSerializable() : undefined;
+			if (this.mode === 'families') {
+				const filter = base && familyFilter(base, viewName);
+				this.familyTable = undefined;
+				if (!filter) {
+					this.renderEmpty('Cannot verify this family query. Recreate it with the query picker instead of adding a custom filter.');
+					return;
+				}
+				if (!this.sameFamily(filter)) this.familyPage = { offset: 0, denied: false };
+				this.family = filter;
+				this.renderEmpty('Loading mappings…');
+				const result = await familyQuery(this.plugin.app, filter, entries, current, path => { this.familyTable = path; });
+				if (current()) renderFamilyMappings(this.plugin.app, this.rootEl, filter, result, this.familyPage);
+				return;
+			}
+			const config = this.collectConfig();
 			const matrix = config.rowsBy === 'subject_id' && config.colsBy === 'object_id' && config.cellOp === 'count';
 			const ambiguous = !viewName && (base?.views?.length ?? 0) > 1;
 			if (ambiguous || (matrix && (!base || !viewName))) {
@@ -248,7 +305,7 @@ class CrosswalkerPivotView extends Component {
 			if (source.message) this.renderEmpty(source.message);
 			if (source.entries.length) this.draw(source.entries, config);
 		} catch {
-			if (current()) this.renderError('Could not read the pivot data. Check the mapping files and query settings, then reopen the view.');
+			if (current()) this.renderError(this.mode === 'families' ? 'Could not load the mappings. Check the mapping files and reopen the query.' : 'Could not read the pivot data. Check the mapping files and query settings, then reopen the view.');
 		} finally {
 			this.rendering = false;
 			if (!current() && this.renderDebounce === null && this.rootEl) void this.render();

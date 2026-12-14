@@ -14,7 +14,7 @@ import { listEvidenceControls } from './evidence-report-command';
 import { isMobile } from './mobile-detection';
 import type { CrosswalkerQueryFrontmatter } from './query-frontmatter-schema';
 
-export const QUERY_EDIT_TIP = 'Tip: edit params in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.';
+export const QUERY_EDIT_TIP = 'Tip: edit options in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.';
 
 export type PickerAction =
 	| { action: 'insert'; source: LoadedRecipe['source']; recipeId: string; recipeName: string; shape: string; params: Record<string, unknown> }
@@ -66,6 +66,7 @@ export class RecipePickerModal extends Modal {
 	}
 
 	onClose(): void {
+		this.currentEditor?.dispose?.();
 		if (!this.resolved) {
 			this.resolved = true;
 			this.onResolve({ action: 'cancel' });
@@ -179,6 +180,7 @@ export class RecipePickerModal extends Modal {
 			.setButtonText(expanded ? 'Collapse' : 'Configure')
 			.onClick(() => {
 				this.expandedRecipeId = expanded ? null : recipe.id;
+				this.currentEditor?.dispose?.();
 				this.currentEditor = null;
 				this.render();
 			});

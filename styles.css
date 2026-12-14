@@ -976,6 +976,56 @@
 	text-underline-offset: 0.15em;
 }
 
+.crosswalker-recipe-picker-modal:has(.crosswalker-family-parameters),
+.crosswalker-recipe-picker-modal:has(.crosswalker-family-parameters) .crosswalker-config-card,
+.crosswalker-family-view {
+	background: var(--background-secondary);
+}
+
+.crosswalker-family-parameters .setting-item-description { color: var(--text-normal); }
+.crosswalker-family-parameters + .crosswalker-insert-row button.mod-cta {
+	background: var(--text-normal);
+	color: var(--background-secondary);
+}
+
+.crosswalker-family-view {
+	padding: var(--size-4-4);
+	overflow: auto;
+	color: var(--text-normal);
+	font-size: var(--font-ui-medium);
+}
+
+.crosswalker-family-view p { margin: var(--size-4-2) 0; }
+.crosswalker-family-controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+	margin: var(--size-4-3) 0;
+}
+
+.crosswalker-family-view table {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--background-primary-alt);
+}
+
+.crosswalker-family-view th,
+.crosswalker-family-view td {
+	padding: var(--size-4-3);
+	border-bottom: 1px solid var(--background-modifier-border);
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.crosswalker-family-view a {
+	color: var(--text-normal);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.crosswalker-family-view a:focus-visible { outline: 2px solid var(--text-normal); }
+
 .crosswalker-pivot-grid {
 	padding: 8px 12px;
 	overflow-x: auto;

@@ -1534,6 +1534,10 @@ export default class CrosswalkerPlugin extends Plugin {
 			name: 'Evidence for a control', icon: 'list-checks',
 			factory: buildEvidenceViewFactory(this.evidenceViewDeps, this.evidenceRefresh),
 		});
+		const familyView = registerCrosswalkerBasesView(this, 'crosswalker-mappings', {
+			name: 'Mappings to a family', icon: 'list-tree', factory: buildCrosswalkerPivotViewFactory(this, 'families'),
+		});
+		if (!familyView.success) this.debug?.warn('view', 'register-family-view', 'Could not register the family mapping table.', { reason: familyView.reason });
 
 		// v0.1.5 Phase 4: auto-trigger Tier 2 projection on vault load.
 		// `onLayoutReady` means the workspace is initialized, not that every

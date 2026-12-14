@@ -84,7 +84,7 @@ Sources: `src/generation/existing-note.ts`, `src/mappings/mapping-review-refresh
 
 ## Query or export the set
 
-The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) count mappings in either form. The custom pivot reads table rows by import set ID. Native Bases views, including **Crosswalk density by framework pair**, still need individual notes (source: `src/views/mapping-pivot.ts`, `src/views/recipe-templates.ts`).
+The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) count mappings in either form. [Mappings to a family](/features/saved-queries/#find-mappings-to-a-family) lists the individual claims in either form, including direction, confidence and any review status. Both custom views read table rows by import set ID. Native Bases views, including **Crosswalk density by framework pair**, still need individual notes (source: `src/views/mapping-pivot.ts`, `src/views/recipe-templates.ts`).
 
 [Projection](/concepts/terminology/#projection), the step that builds Crosswalker's query index, reads mapping notes or table rows addressed as `path#row_id`. The release record is not another mapping. The separate [write-time ownership check](/concepts/import-ownership-and-refresh/#known-limits) scans Markdown only, so avoid concurrent imports (source: `src/tier2/projector.ts`, `src/mappings/mapping-table-reader.ts`, `src/generation/identity-index.ts`).
 
