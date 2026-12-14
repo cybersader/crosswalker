@@ -10,7 +10,7 @@ tags: [release, licensing, development]
 
 ## Open decisions and risks
 
-1. **Review additional runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved. The [database runtime](#inlined-database-and-worker) and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
+1. **Review additional runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved for each package's own licence file. The [database runtime](#inlined-database-and-worker) and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
 2. **Replace unverified sample labels with invented data, or establish permission.** Even the developer command ships real-looking identifiers and labels. A synthetic mapping is not evidence that the labels on either end can be redistributed under the same terms. Check the attribution for the NIST conversion and the examples in recipe comments too.
 3. **Check the actual draft.** Review the host-specific wording noted below, repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Decide whether to provide separate checksums and link verification instructions from the installation guide.
 
@@ -36,7 +36,7 @@ The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLit
 | Package | Version | Licence | Installed source | Notice required | Shipped |
 | --- | --- | --- | --- | --- | --- |
 | [@noble/ed25519](https://github.com/paulmillr/noble-ed25519) | 2.3.0 | MIT | `@noble/ed25519/LICENSE` | Yes | Yes |
-| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Yes |
+| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Yes (binding header only; the Emscripten notice it links to is not included) |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | Yes |
 | [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | Yes |
 | [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Yes |
