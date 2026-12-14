@@ -294,7 +294,7 @@ export interface PackageManifest {
 }
 
 export type InventoryStatus = 'intact' | 'corrupted';
-export type SignatureStatus = 'valid' | 'invalid' | 'unsigned' | 'unsupported';
+export type SignatureStatus = 'valid' | 'invalid' | 'unsigned' | 'unsupported' | 'not_applicable';
 export type SignerTrustStatus = 'trusted' | 'untrusted' | 'unknown' | 'not_applicable';
 
 /**
@@ -309,6 +309,8 @@ export interface PackageTrustVerdicts {
 }
 
 export interface PackageVerificationReport extends PackageTrustVerdicts {
+	/** Distinct carrier paths that failed inventory checks, not parsed from error text. */
+	affected_files?: string[];
 	inventory_status: InventoryStatus;
 	signature_status: SignatureStatus;
 	signer_trust_status: SignerTrustStatus;

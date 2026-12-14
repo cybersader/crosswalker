@@ -8,3 +8,4 @@
 export * from './inventory';
 export * from './verifier';
 export * from './archive';
+export * from './classify-artifact';

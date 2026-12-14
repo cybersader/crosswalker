@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeImportWizard, requireImportWizard } from './helpers/wizard-modal';
 import { waitForVaultIndexed } from './helpers/vault-readiness';
+import { classificationCases } from '../package-classification';
 import { runCliScenario } from '../cli/release-driver';
 import {
 	Scenario, destination, mappings, reviewed, inputs, original, changed, annotate, hash,
@@ -145,14 +146,14 @@ async function history(run: Scenario) {
 	await closeAudit();
 }
 
-async function createPackage(run: Scenario) {
+async function createPackage(run: Scenario, fixtures = false) {
 	await command('create-package-snapshot');
-	for (const folder of [destination, mappings]) {
+	for (const folder of fixtures ? ['_crosswalker', 'Cases'] : [destination, mappings]) {
 		await click(`${audit} button`, 'Add folder');
 		await choose(folder);
 	}
 	// Capture the real download at the browser boundary, before URL revocation.
-	const ids = run.ids.slice(0, 4);
+	const ids = fixtures ? [] : run.ids.slice(0, 4);
 	const zip = await browser.executeAsync((ids, done) => {
 		const rows = Array.from(document.querySelectorAll('.crosswalker-audit-checkbox-row'));
 		for (const id of ids) rows.find(row => row.textContent?.includes(id))!.querySelector('input')!.click();
@@ -165,6 +166,10 @@ async function createPackage(run: Scenario) {
 		document.addEventListener('click', capture, true);
 		Array.from(document.querySelectorAll('.crosswalker-audit-modal button')).find(el => el.textContent === 'Create and download zip')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 	}, ids);
+	if (fixtures) {
+		await until('Invalid receipt warning', () => browser.execute(() =>
+			document.querySelector('.crosswalker-audit-warnings')?.textContent?.includes('exec-bad-record.json is not a valid run record') ?? false));
+	}
 	await closeAudit();
 	return Uint8Array.from(zip as number[]);
 }
@@ -193,9 +198,6 @@ async function inspect(run: Scenario, zip: Uint8Array) {
 	}
 	return inspections;
 }
-
-// Failing release claims, not passing coverage. See QUARANTINE.md.
-const strict = process.env.CW_RELEASE_STRICT === '1' ? it : it.skip;
 
 describe('Desktop release scenario', function () {
 	this.timeout(180_000);
@@ -235,22 +237,20 @@ describe('Desktop release scenario', function () {
 		}
 		expect(auditEvents(run).map(e => e.event)).toContain('manifest_published');
 	});
-	strict('records a new matching package verdict for each intact, changed and missing payload inspection', () => {
+	it('records a new matching package verdict for each intact, changed and missing payload inspection', () => {
 		const manifest = packageManifest(unzipSync(zip));
-		// audit-events.ts requires an execution_id, but does not select one for
-		// verification. Use the publisher's primary execution convention until
-		// the contract specifies one (package-inspector-modal.ts, QUARANTINE.md).
 		const expected = [true, false, false].map(inventory_intact => [expect.objectContaining({
 			execution_id: manifest.executions[0],
 			details: expect.objectContaining({
 				package_id: manifest.package_id, package_version: manifest.package_version,
 				inventory_intact, signature_valid: false, signer_trusted: false,
+				affected_files: inventory_intact ? [] : [reviewed],
 			}),
 		})]);
 		expect(inspections.map(({ events }) => events.filter(e => e.event === 'package_verified'))).toEqual(expected);
 	});
-	strict('records creation of a new mapping release', () => checkNewRecord(run.receipts[3]));
-	strict('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(run.stages[3], inventory(run, zip)));
+	it('records creation of a new mapping release', () => checkNewRecord(run.receipts[3]));
+	it('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(run.stages[3], inventory(run, zip)));
 	describe('against a fresh command-line run', () => {
 		let cli: ReturnType<typeof runCliScenario>;
 		before(() => { cli = runCliScenario(); });
@@ -258,5 +258,25 @@ describe('Desktop release scenario', function () {
 		it('matches both exports byte for byte', () => expect(exported).toEqual(cli.exported));
 		it('matches common receipt facts', () => expect(comparableReceipts(run.receipts)).toEqual(comparableReceipts(cli.receipts)));
 		it('matches inventory and execution links', () => expect(comparableInventory(inventory(run, zip), run.receipts)).toEqual(comparableInventory(cli.artifacts, cli.receipts)));
+	});
+	it('classifies the CLI fixtures with the desktop parser and warns about an invalid receipt', async () => {
+		const parsed = await browser.executeObsidian(async ({ app, obsidian }, fixtures) => {
+			for (const { path, text } of fixtures) {
+				const folder = path.slice(0, path.lastIndexOf('/'));
+				if (!app.vault.getAbstractFileByPath(folder)) await app.vault.createFolder(folder);
+				await app.vault.create(path, text);
+			}
+			await app.vault.create('_crosswalker/executions/exec-bad-record.json', '{broken');
+			return typeof obsidian.parseYaml('mapping_set_id: 2026-12-14').mapping_set_id;
+		}, classificationCases);
+		console.log(`Desktop date-like mapping identity parsed as ${parsed}`);
+		const manifest = packageManifest(unzipSync(await createPackage(run, true)));
+		for (const { path, role, identity } of classificationCases) {
+			const item = manifest.artifacts.find(a => a.path === path)!;
+			expect(item.role).toBe(role);
+			expect(item.identity).toBe(identity);
+			if (!path.endsWith('.md')) expect(item.media_type).not.toBe('text/markdown');
+		}
+		expect(manifest.executions).not.toContain('exec-bad-record');
 	});
 });

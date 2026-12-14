@@ -159,6 +159,7 @@ export interface SssomConformanceWarning {
 }
 
 export interface SssomExportResult {
+	record?: MappingSetRecord;
 	tsv: string;
 	rowCount: number;
 	skipped: SkippedNote[];
@@ -555,6 +556,7 @@ export async function exportFolderAsSssomTsv(
 	const tree = await readVaultTree(app, rootPath, { snapshot });
 	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges, snapshot);
 	const result = await finishCooperatively(serialize(tree.crosswalkEdges, record ? { ...options, record } : options));
+	if (record) result.record = record;
 	result.skipped.push(...tree.skipped);
 	return result;
 }

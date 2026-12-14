@@ -17,6 +17,8 @@
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 
 import {
+	DEFAULT_EXECUTIONS_DIR,
+	parseExecutionRecord,
 	PACKAGE_MANIFEST_FILENAME,
 	canonicalJsonBytes,
 	isReservedManifestPath,
@@ -96,6 +98,15 @@ export function utf8DecodeBytes(bytes: Uint8Array): string {
 		}
 	}
 	return result;
+}
+
+/** Derived from the carrier, not a new manifest field. Invalid files stay in the inventory. */
+export function runRecordWarning(path: string, bytes: Uint8Array): string | undefined {
+	if (!path.startsWith(`${DEFAULT_EXECUTIONS_DIR}/`) || !path.toLowerCase().endsWith('.json')) return;
+	try {
+		if (parseExecutionRecord(utf8DecodeBytes(bytes)).ok) return;
+	} catch { /* Non-UTF-8 data is not a receipt either. */ }
+	return `${path} is not a valid run record. Check the original file before relying on this package.`;
 }
 
 export interface CreatePackageZipOptions {
@@ -405,7 +416,7 @@ export async function verifyPackageZip(
 				signature_valid: false,
 				signer_trusted: false,
 				inventory_status: 'corrupted',
-				signature_status: 'invalid',
+				signature_status: 'not_applicable',
 				signer_trust_status: 'not_applicable',
 				errors: [err instanceof Error ? err.message : String(err)],
 				warnings: [],
@@ -423,8 +434,9 @@ export async function verifyPackageZip(
 				signature_valid: false,
 				signer_trusted: false,
 				inventory_status: 'corrupted',
-				signature_status: 'invalid',
+				signature_status: 'not_applicable',
 				signer_trust_status: 'not_applicable',
+				affected_files: [manifestPath],
 				errors: manifestResult.errors,
 				warnings: [],
 			},
@@ -445,6 +457,13 @@ export async function verifyPackageZip(
 		trustAnchor: options.trustAnchor,
 		manifestPath,
 	});
+
+	for (const { path } of manifest.artifacts) {
+		if (!path.startsWith(`${DEFAULT_EXECUTIONS_DIR}/`)) continue;
+		const bytes = await reader.readBytes(path);
+		const warning = bytes && runRecordWarning(path, bytes);
+		if (warning) report.warnings.push(warning);
+	}
 
 	return {
 		manifest,

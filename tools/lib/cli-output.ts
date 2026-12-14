@@ -9,7 +9,7 @@ export function verifyCliOutput(path: string, content: string | Uint8Array, stat
 	}
 }
 
-export function writeCliOutput(path: string, content: string | Uint8Array): void {
+export function writeCliOutput(path: string, content: string | Uint8Array, observe?: (bytes: Uint8Array) => void): void {
 	fs.mkdirSync(dirname(path), { recursive: true });
 	// Preserve an existing output symlink rather than replacing the link itself.
 	const target = fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() ? fs.realpathSync(path) : path;
@@ -31,6 +31,8 @@ export function writeCliOutput(path: string, content: string | Uint8Array): void
 		}
 		fs.renameSync(temporary, target);
 		staged = false;
+		// A short write is still a retained output. Observe it before the size check.
+		observe?.(fs.readFileSync(target));
 		verifyCliOutput(path, content);
 	} catch (error) {
 		const cause = error instanceof Error ? error.message : String(error);

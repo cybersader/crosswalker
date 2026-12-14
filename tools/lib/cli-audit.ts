@@ -29,7 +29,6 @@ import {
 	type ExecutionListFilter,
 	type ExecutionOperation,
 	type ExecutionStatus,
-	type PackageArtifactRole,
 	type PackageKind,
 	type PackageManifest,
 	type PublicKeyDescriptor,
@@ -49,6 +48,8 @@ import {
 } from '../../src/audit/attestation';
 import {
 	buildPackageManifest,
+	classifyArtifact,
+	runRecordWarning,
 	createMemoryByteReader,
 	createPackageZip,
 	openPackageZip,
@@ -57,7 +58,8 @@ import {
 	type PackageArtifactInput,
 } from '../../src/audit/package';
 import { writeCliOutput } from './cli-output';
-import { FsExecutionStore } from './audit-execution-store';
+import { FsAuditEventSink, FsExecutionStore } from './audit-execution-store';
+import { AuditEventEmitter, DEFAULT_AUDIT_EVENTS_PATH, packageVerificationEvent } from '../../src/audit/execution';
 
 export interface CliAuditIo {
 	out: (line: string) => void;
@@ -272,75 +274,6 @@ export async function runCliRunsCommitMessage(
 // cw package
 // ---------------------------------------------------------------------------
 
-function inferArtifactMetadata(
-	relPath: string,
-	bytes: Uint8Array,
-): { role: PackageArtifactRole; media_type?: string; curie?: string; identity?: string; execution_id?: ExecutionId } {
-	const lower = relPath.toLowerCase();
-	const execMatch = /(?:^|\/)(exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122})\.json$/.exec(relPath);
-	if (execMatch && isValidExecutionId(execMatch[1])) {
-		return {
-			role: 'execution-record',
-			media_type: 'application/json',
-			identity: execMatch[1],
-		};
-	}
-	if (lower.endsWith('.stack.json')) {
-		return { role: 'stack', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.mapping-set.json')) {
-		return { role: 'mapping-set', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.sssom.tsv') || lower.endsWith('.typed-mappings.tsv')) {
-		return { role: 'mapping-table', media_type: 'text/tab-separated-values' };
-	}
-	if (lower.startsWith('_crosswalker/import-recipes/') || /(?:^|\/)recipe-.*\.json$/i.test(relPath)) {
-		return { role: 'recipe', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.base') || lower.startsWith('_crosswalker/queries/')) {
-		return { role: 'query', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/yaml' };
-	}
-	if (/(?:^|\/)license(?:\.[^/]*)?$/i.test(relPath)) {
-		return { role: 'license', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/plain' };
-	}
-	if (lower.endsWith('.md')) {
-		const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8');
-		const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-		if (fmMatch) {
-			try {
-				const fm = yaml.load(fmMatch[1]) as Record<string, unknown> | undefined;
-				if (fm && typeof fm === 'object') {
-					const kind = typeof fm.kind === 'string' ? fm.kind : '';
-					const curie = typeof fm.curie === 'string' && fm.curie.trim().length > 0 ? fm.curie : undefined;
-					const cw = fm._crosswalker && typeof fm._crosswalker === 'object'
-						? (fm._crosswalker as Record<string, unknown>)
-						: undefined;
-					const execId = typeof cw?.execution_id === 'string' && isValidExecutionId(cw.execution_id)
-						? cw.execution_id
-						: undefined;
-					let role: PackageArtifactRole = 'documentation';
-					if (kind === 'crosswalk-edge') role = 'crosswalk-edge';
-					else if (kind === 'junction-note') role = 'junction-note';
-					else if (kind === 'concept' || curie) role = 'concept-note';
-					return {
-						role,
-						media_type: 'text/markdown',
-						...(curie ? { curie } : {}),
-						...(execId ? { execution_id: execId } : {}),
-					};
-				}
-			} catch {
-				// Treat unreadable frontmatter as generic documentation.
-			}
-		}
-		return { role: 'documentation', media_type: 'text/markdown' };
-	}
-	if (lower.endsWith('.json')) {
-		return { role: 'asset', media_type: 'application/json' };
-	}
-	return { role: 'asset' };
-}
-
 function isPathInsideDir(candidateReal: string, dirReal: string): boolean {
 	if (candidateReal === dirReal) return true;
 	const prefix = dirReal.endsWith(nodePath.sep) ? dirReal : `${dirReal}${nodePath.sep}`;
@@ -517,7 +450,6 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 				`Referenced execution record "${rawId}" was not found under ${DEFAULT_EXECUTIONS_DIR}.`,
 			);
 		}
-		executionIds.push(rawId);
 		const receiptRelPath = `${DEFAULT_EXECUTIONS_DIR}/${rawId}.json`;
 		if (!stagedFiles.has(receiptRelPath)) {
 			const absPath = store.absolutePathFor(rawId);
@@ -532,15 +464,11 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 
 	const artifactInputs: PackageArtifactInput[] = [];
 	for (const [relPath, bytes] of stagedFiles.entries()) {
-		const meta = inferArtifactMetadata(relPath, bytes);
-		artifactInputs.push({
-			path: relPath,
-			role: meta.role,
-			...(meta.media_type ? { media_type: meta.media_type } : {}),
-			...(meta.curie ? { curie: meta.curie } : {}),
-			...(meta.identity ? { identity: meta.identity } : {}),
-			...(meta.execution_id ? { execution_id: meta.execution_id } : {}),
-		});
+		const warning = runRecordWarning(relPath, bytes);
+		if (warning) io.err(`warning: ${warning}`);
+		// Obsidian keeps date-like identifiers as text. Do not resolve timestamps here.
+		const meta = classifyArtifact(relPath, bytes, text => yaml.load(text, { schema: yaml.JSON_SCHEMA }));
+		artifactInputs.push(meta);
 		if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
 			executionIds.push(meta.identity);
 		}
@@ -653,6 +581,7 @@ function buildTrustAnchor(fingerprints: readonly string[]): PinnedKeyTrustAnchor
 }
 
 export interface PackageVerifyOptions {
+	vaultDir?: string;
 	zipPath: string;
 	publicKeyFile?: string;
 	trustFingerprints: readonly string[];
@@ -669,15 +598,37 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 		trustAnchor,
 	});
 
-	const { report, manifest } = result;
+	const { report } = result;
+	const event = packageVerificationEvent(result, zipBytes);
+	let recorded = false;
+	let message = 'No vault was supplied. Nothing was recorded. Pass --vault <dir> to log this check.';
+	let invalidVault = false;
+	if (options.vaultDir) {
+		try {
+			// Unlike import, verification may not initialize a new vault.
+			const root = options.vaultDir;
+			const hasDirectory = (name: string) => fs.statSync(nodePath.join(root, name), { throwIfNoEntry: false })?.isDirectory();
+			if (!hasDirectory('_crosswalker') && !hasDirectory('.obsidian/plugins/crosswalker')) {
+				invalidVault = true;
+				message = 'Verification could not be recorded: this is not a Crosswalker vault. Pass the vault root with --vault or omit it to check without logging.';
+			} else {
+				const sink = new FsAuditEventSink(nodePath.join(root, DEFAULT_AUDIT_EVENTS_PATH));
+				await new AuditEventEmitter({ sink }).emitPackageVerified(event);
+				recorded = true;
+				message = 'Verification recorded in the vault audit log.';
+			}
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			const reason = code === 'EISDIR' ? 'the log path is a directory' : `the audit log is not writable${code ? ` (${code})` : ''}`;
+			message = `Verification could not be recorded: ${reason}. Check the log path and permissions, then verify again.`;
+		}
+	}
 	if (options.json) {
-		io.out(JSON.stringify({
-			package_id: manifest?.package_id ?? null,
-			package_version: manifest?.package_version ?? null,
-			package_kind: manifest?.package_kind ?? null,
-			...report,
-		}, null, 2));
+		io.out(JSON.stringify({ ...report, ...event.details, recorded, recording_message: message }, null, 2));
 	} else {
+		const facts = event.details;
+		io.out(`Package: ${facts.package_id ? `${facts.package_id}@${facts.package_version}` : 'unidentified'} (${'manifest_digest' in facts ? facts.manifest_digest : facts.zip_digest})`);
+		io.out(message);
 		io.out(`Inventory intact: ${String(report.inventory_intact)} (${report.inventory_status})`);
 		io.out(`Signature valid: ${String(report.signature_valid)} (${report.signature_status})`);
 		io.out(`Signer trusted: ${String(report.signer_trusted)} (${report.signer_trust_status})`);
@@ -689,7 +640,8 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 	}
 
 	const invalidSignature = report.signature_status === 'invalid' || report.signature_status === 'unsupported';
-	return !report.inventory_intact || invalidSignature ? 1 : 0;
+	if (!report.inventory_intact || invalidSignature) return 1;
+	return invalidVault ? 2 : 0;
 }
 
 export async function runCliPackageExportManifest(

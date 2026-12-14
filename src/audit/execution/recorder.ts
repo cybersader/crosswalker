@@ -438,7 +438,8 @@ export class ExecutionRecorder {
 
 		const action: ExecutionOutputWrittenItem['action'] =
 			existing.action === 'created' ? 'created' : item.action;
-		const previousSha = existing.previous_sha256 ?? item.previous_sha256;
+		// An enrichment pass can update a file created earlier in this run.
+		const previousSha = action === 'created' ? undefined : existing.previous_sha256 ?? item.previous_sha256;
 		const merged: ExecutionOutputWrittenItem = {
 			path: item.path,
 			action,
@@ -450,6 +451,15 @@ export class ExecutionRecorder {
 		};
 		this.outputItemsByPath.set(item.path, merged);
 		return this;
+	}
+
+	/** Retain the observed output even when a concurrent edit makes the write fail. */
+	recordObservedOutput(params: RecordWrittenOutputParams & { bytes: Uint8Array }, intended: string): void {
+		this.recordWrittenOutput(params);
+		const expected = utf8EncodeBytes(intended);
+		if (params.bytes.length !== expected.length || params.bytes.some((byte, i) => byte !== expected[i])) {
+			throw new Error(`Could not verify ${params.path}: the file changed while writing. Check for other writers and try again.`);
+		}
 	}
 
 	recordWrittenOutput(params: RecordWrittenOutputParams): ExecutionOutputWrittenItem {

@@ -9,6 +9,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Papa from 'papaparse';
+import { parseExecutionRecord, sha256DigestBytes } from '../../src/audit/contracts';
+
 import { runCli } from '../../cli/crosswalker';
 import { createFsApp } from '../../cli/fs-app';
 import { exportFolderAsCsv } from '../../src/export/csv-exporter';
@@ -22,6 +24,17 @@ import { saveToLibrary } from '../../src/import/recipe-library';
 import { buildNoteContent } from '../../src/generation/generation-engine';
 import type { CrosswalkerImportRecipe } from '../../src/types/generated/recipe';
 import { captureIo, installByteFile, tempDir } from './helpers';
+
+function exportsIn(vault: string) {
+	const dir = path.join(vault, '_crosswalker/executions');
+	return fs.readdirSync(dir).filter(name => name.endsWith('.json'))
+		.map(name => {
+			const parsed = parseExecutionRecord(fs.readFileSync(path.join(dir, name), 'utf8'));
+			if (!parsed.ok) throw Error(parsed.errors.join('; '));
+			return parsed.value;
+		})
+		.filter(record => record.operation === 'export');
+}
 
 installByteFile();
 
@@ -74,6 +87,7 @@ describe('cw export — zero-row handling across all formats', () => {
 			expect(res.err.join('\n')).toContain(`Nothing to export from Empty as ${format}`);
 			expect(fs.existsSync(out)).toBe(false);
 			expect(fs.existsSync(outDir)).toBe(false);
+			expect(exportsIn(vault)).toMatchObject([{ status: 'failed', outputs: { state: 'not_reached' }, errors: [{ code: `export.${format}.failed` }] }]);
 			if (format === 'strm') {
 				expect(fs.existsSync(releaseFilePathFor(out))).toBe(false);
 			}
@@ -114,11 +128,76 @@ describe('cw export — zero-row handling across all formats', () => {
 
 		expect(code).toBe(1);
 		expect(res.err.join('\n')).toContain('holds 3 mappings and no concepts');
+		expect(exportsIn(vault)[0].errors[0].message).toContain('holds 3 mappings and no concepts');
 		expect(fs.existsSync(out)).toBe(false);
 	});
 });
 
 describe('cw export — release record status and stale companion cleanup', () => {
+	it('observes command-line output after rename and omits host paths from failure causes', async () => {
+		const vault = tempDir('observed-exports');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps'], captureIo().io)).toBe(0);
+		const dir = tempDir('output with spaces');
+		const out = path.join(dir, 'output.tsv');
+		const run = (file: string) => runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'sssom', '--out', file], captureIo().io);
+		const rename = fs.renameSync;
+		const spy = jest.spyOn(jest.requireActual<typeof fs>('node:fs'), 'renameSync').mockImplementation((from, to) => {
+			rename(from, to);
+			if (to === out) fs.appendFileSync(out, '!');
+		});
+		try { expect(await run(out)).toBe(1); } finally { spy.mockRestore(); }
+		const actual = fs.readFileSync(out);
+		expect(exportsIn(vault)[0]).toMatchObject({ status: 'partial', outputs: { items: [
+			{ sha256: sha256DigestBytes(actual), byte_length: actual.length },
+		] } });
+		const folder = path.join(dir, 'folder.tsv');
+		fs.mkdirSync(folder);
+		expect(await run(folder)).toBe(1);
+		const failed = exportsIn(vault).find(r => r.status === 'failed')!;
+		expect(failed.errors[0].message).toContain('folder.tsv is not a file');
+		expect(JSON.stringify(failed)).not.toContain(dir);
+	});
+
+	it('keeps a companion write refusal without leaking the destination directory', async () => {
+		const vault = tempDir('companion-cause');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps'], captureIo().io)).toBe(0);
+		const out = path.join(tempDir('private output'), 'draft files', 'review.tsv');
+		fs.mkdirSync(releaseFilePathFor(out), { recursive: true });
+		expect(await runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'strm', '--out', out], captureIo().io)).toBe(1);
+		const message = exportsIn(vault)[0].errors[0].message;
+		expect(message).toContain('review.mapping-set.json because that path is not a file');
+		expect(message).not.toContain('draft files');
+		expect(message).not.toContain('files/');
+	});
+
+	it('records duplicate release deletion on a filesystem refresh but not on the next refresh', async () => {
+		const vault = tempDir('duplicate-release');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		const run = async (set?: string) => {
+			const dir = path.join(vault, '_crosswalker/executions');
+			const before = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+			expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps', ...(set ? ['--set', set] : [])], captureIo().io)).toBe(0);
+			const name = fs.readdirSync(dir).find(n => n.endsWith('.json') && !before.includes(n))!;
+			const parsed = parseExecutionRecord(fs.readFileSync(path.join(dir, name), 'utf8'));
+			if (!parsed.ok) throw Error(parsed.errors.join('; '));
+			return parsed.value;
+		};
+		const first = await run();
+		if (first.outputs.state !== 'recorded') throw Error('No release');
+		const kept = first.outputs.items.find(i => i.kind === 'mapping-set')!.path;
+		const duplicate = kept + '.copy.md';
+		const bytes = fs.readFileSync(path.join(vault, kept));
+		fs.writeFileSync(path.join(vault, duplicate), bytes);
+		expect((await run(first.import_set_id)).outputs).toMatchObject({ items: [
+			{ path: kept, kind: 'mapping-set', action: 'updated' },
+			{ path: duplicate, kind: 'mapping-set', action: 'deleted', previous_sha256: sha256DigestBytes(bytes) },
+		] });
+		expect(fs.existsSync(path.join(vault, duplicate))).toBe(false);
+		expect((await run(first.import_set_id)).outputs).toMatchObject({ items: [] });
+	});
+
 	it('reports recorded, recorded-partial, and derived status for sssom and strm, and removes stale strm companion files', async () => {
 		const vault = tempDir('release-status');
 		const src = writeTempFile(tempDir('src-full'), 'demo.sssom.tsv', FULL_SSSOM);
@@ -142,6 +221,10 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(fs.existsSync(strmCompanion)).toBe(true);
 		expect(JSON.parse(fs.readFileSync(strmCompanion, 'utf8')).mapping_set_id).toBe(SET_ID);
 
+		const receipt = exportsIn(vault).find(r => r.outputs.state === 'recorded' && r.outputs.items[0].kind === 'sssom-tsv');
+		expect(receipt?.mapping_set).toMatchObject({ mapping_set_id: SET_ID, mapping_set_version: '2026.1', membership_digest: expect.any(String), content_digest: expect.any(String) });
+		const previous = sha256DigestBytes(fs.readFileSync(sssomOut));
+
 		// 2. Recorded-partial export: move one mapping note into a subfolder and export only that subfolder
 		const recordedDir = path.join(vault, 'Recorded');
 		const edgeFiles = fs.readdirSync(recordedDir)
@@ -159,6 +242,10 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(await runCli(['export', '--vault', vault, '--folder', 'Recorded/Sub', '--format', 'strm', '--out', strmOut], strmPartial.io)).toBe(0);
 		expect(strmPartial.out.join('\n')).toContain(partialExportLine(1, 3));
 		expect(fs.existsSync(strmCompanion)).toBe(true);
+
+		expect(exportsIn(vault)).toContainEqual(expect.objectContaining({ outputs: { state: 'recorded', items: [expect.objectContaining({
+			kind: 'sssom-tsv', action: 'updated', previous_sha256: previous,
+		})] } }));
 
 		// 3. Derived export (no release record): remove the mapping-set note, then re-export to the SAME strmOut path.
 		// The stale `.mapping-set.json` companion written above must be deleted.
@@ -192,6 +279,14 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(await runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'strm', '--out', out], res.io)).toBe(0);
 		expect(res.out.join('\n')).toContain('1 note skipped');
 		expect(res.out.join('\n')).toContain(partialExportLine(1, 2));
+		const [receipt] = exportsIn(vault);
+		expect(receipt.mapping_set).toMatchObject({ mapping_set_id: SET_ID, assertion_count: 2 });
+		expect(receipt.warnings).toContainEqual(expect.objectContaining({ code: 'export.note_skipped', path: expect.any(String), message: expect.stringMatching(/negation/i) }));
+		expect(receipt.outputs).toMatchObject({ state: 'recorded', items: [
+			{ path: 'typed.tsv', kind: 'strm-tsv', action: 'created', sha256: sha256DigestBytes(fs.readFileSync(out)), byte_length: fs.statSync(out).size },
+			{ path: path.basename(releaseFilePathFor(out)), kind: 'mapping-set', action: 'created' },
+		] });
+		expect(JSON.stringify(receipt)).not.toContain(path.dirname(out));
 		expect(fs.existsSync(releaseFilePathFor(out))).toBe(true);
 	});
 });

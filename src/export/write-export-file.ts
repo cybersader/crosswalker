@@ -11,6 +11,7 @@
  * command never picks up its own previous output as new source rows.
  */
 
+import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { App, TFolder } from 'obsidian';
 import { TFile, normalizePath } from 'obsidian';
 import type { ExecutionRecorder } from '../audit/execution';
@@ -48,22 +49,14 @@ export async function writeExportFile(
 		if (options.overwriteExisting === false) {
 			throw new Error(`Export destination already exists: ${normalized}`);
 		}
-		let previousContent: string | undefined;
-		if (options.executionRecorder) {
-			try {
-				previousContent = await app.vault.read(existing);
-			} catch {
-				previousContent = undefined;
-			}
-		}
+		const previousContent = options.executionRecorder && new Uint8Array(await app.vault.readBinary(existing));
 		await app.vault.modify(existing, content);
-		options.executionRecorder?.recordWrittenOutput({
+		await recordVaultOutput(app, options.executionRecorder, {
 			path: normalized,
 			action: 'updated',
-			bytes: content,
 			...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
 			...(options.outputKind ? { kind: options.outputKind } : {}),
-		});
+		}, content);
 		return;
 	}
 	if (existing) {
@@ -77,10 +70,9 @@ export async function writeExportFile(
 	// actor creates the destination after our check, Obsidian rejects this call;
 	// we never fall through to modify without a fresh, explicit confirmation.
 	await app.vault.create(normalized, content);
-	options.executionRecorder?.recordWrittenOutput({
+	await recordVaultOutput(app, options.executionRecorder, {
 		path: normalized,
 		action: 'created',
-		bytes: content,
 		...(options.outputKind ? { kind: options.outputKind } : {}),
-	});
+	}, content);
 }

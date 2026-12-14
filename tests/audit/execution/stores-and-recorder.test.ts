@@ -195,13 +195,14 @@ describe('ExecutionRecorder', () => {
 		});
 
 		recorder.recordWrittenOutput({ path: 'Frameworks/A.md', action: 'created', bytes: 'v1' });
-		recorder.recordWrittenOutput({ path: 'Frameworks/A.md', action: 'updated', bytes: 'v2-enriched' });
+		recorder.recordWrittenOutput({ path: 'Frameworks/A.md', action: 'updated', previousBytes: 'v1', bytes: 'v2-enriched' });
 
 		const { record } = await recorder.finalize('succeeded');
 		expect(record.outputs.state).toBe('recorded');
 		if (record.outputs.state === 'recorded') {
 			expect(record.outputs.items).toHaveLength(1);
 			expect(record.outputs.items[0].action).toBe('created');
+			expect(record.outputs.items[0]).not.toHaveProperty('previous_sha256');
 			expect(record.outputs.items[0].sha256).toBe(sha256DigestBytes(utf8EncodeBytes('v2-enriched')));
 		}
 

@@ -21,6 +21,8 @@
  */
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
+import { validateSafeRelativePath } from '../src/audit/contracts';
+import { createExportRecorder, recordExportSource } from '../src/export/execution-recording';
 import { writeCliOutput } from '../tools/lib/cli-output';
 import { createHash } from 'node:crypto';
 import * as yaml from 'js-yaml';
@@ -126,7 +128,7 @@ const USAGE = [
 	'            [--kind release|audit-snapshot] [--include <path>...] [--execution <id>...]',
 	'            [--sign-key <key-file>] [--key-id <id>]',
 	'  package inspect <zip> [--json]',
-	'  package verify <zip> [--public-key <file>] [--trust-fingerprint <sha256-...>...] [--json]',
+	'  package verify <zip> [--vault <dir>] [--public-key <file>] [--trust-fingerprint <sha256-...>...] [--json]',
 	'  package export-manifest <zip> --out <file>',
 	'  package sign <zip> --out <signed-zip> --sign-key <key-file> [--key-id <id>]',
 	'  package fre-902-13 <zip> --out <file> [--format md|txt|json] [--public-key <file>]',
@@ -723,6 +725,17 @@ function mappingExportRefused(error: unknown): never {
 	throw new CliError(`${cause} ${NO_MAPPING_FILES_WRITTEN}`);
 }
 
+/** Strip known destinations (including spaces) and quoted filesystem paths before persisting a cause. */
+function exportFailureCause(error: unknown, output: string): string {
+	const message = error instanceof Error ? error.message : String(error);
+	const companion = releaseFilePathFor(output);
+	return message.split(companion).join(nodePath.basename(companion))
+		.split(output).join(nodePath.basename(output))
+		.replace(/(['"])(?:[A-Za-z]:)?[\\/]([^'"\r\n]+?)\1/g, (_, quote: string, path: string) => `${quote}${nodePath.win32.basename(path)}${quote}`)
+		.replace(/(^|\s)(?:[A-Za-z]:)?[\\/][^\s]+/g, match => match.replace(/.*[\\/]/, ' '))
+		.replace(/\s+/g, ' ').trim().slice(0, 320);
+}
+
 async function commandExport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'folder', 'format', 'out', 'bindings'], 'export');
 	const app = openVault(flags);
@@ -732,86 +745,122 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 	if (format !== 'csv' && format !== 'sssom' && format !== 'strm' && format !== 'oscal') {
 		throw new CliError(`Unknown export format "${format}". Choose --format csv, sssom, strm or oscal.`);
 	}
-	if (!app.vault.getFolderByPath(folder)) {
-		throw new CliError(`Folder not found in the vault: ${folder}. Check the spelling, then run the export again.`);
-	}
 	const outAbs = nodePath.resolve(out);
-
-	if (format === 'oscal') {
-		const bindings = stringFlag(flags, 'bindings', true, 'Pass --bindings with the vault-relative JSON file for this release.');
-		const result = await exportFolderAsOscal(app as never, folder, bindings);
-		writeCliOutput(outAbs, result.json);
-		io.out(`Exported ${plural(result.rowCount, 'control mapping')} from ${folder} to ${out}.`);
-		return 0;
-	}
-	if (flags.bindings !== undefined) throw new CliError('--bindings is only used with --format oscal. Remove it or choose oscal.');
-
-	if (format === 'csv') {
-		const result = await exportFolderAsCsv(app as never, folder, {
-			library: obsidianRecipeLibraryFiles(app as never),
-		});
-		if (result.rowCount === 0 && (result.mappingCount ?? 0) > 0) {
-			throw new CliError(`${folder} holds ${result.mappingCount} mappings and no concepts. Export it with --format sssom or --format strm instead.`);
-		}
-		if (result.rowCount === 0) {
-			io.err(`Nothing to export from ${folder} as csv${skippedNotesSuffix(result.skipped.length)}. Check the folder holds imported concepts.`);
-			return 1;
-		}
-		writeCliOutput(outAbs, result.csv);
-		io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length }, out));
-		return 0;
+	const relative = nodePath.relative(app.root, outAbs);
+	const external = relative === '..' || relative.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relative);
+	// Outside the vault the carrier is the selected directory. Never persist a host path.
+	const receiptPath = (file: string) => external ? nodePath.basename(file) : nodePath.relative(app.root, file).split(nodePath.sep).join('/');
+	const recorder = createExportRecorder(cliVaultRecording(app.root), receiptPath(outAbs), external ? 'external-directory' : 'active-vault');
+	function write(file: string, content: string, kind: string): void {
+		const path = receiptPath(file);
+		if (!validateSafeRelativePath(path).valid) throw new CliError('Choose a portable export file name without reserved characters or trailing dots or spaces.');
+		const previousBytes = fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(file) : undefined;
+		writeCliOutput(file, content, bytes => recorder.recordObservedOutput({
+			path, bytes, kind, action: previousBytes ? 'updated' : 'created', previousBytes,
+		}, content));
 	}
 
-	if (format === 'sssom') {
-		const result = await exportFolderAsSssomTsv(app as never, folder).catch(mappingExportRefused);
+	async function perform(): Promise<number> {
+		if (!app.vault.getFolderByPath(folder)) {
+			throw new CliError(`Folder not found in the vault: ${folder}. Check the spelling, then run the export again.`);
+		}
+
+		if (format === 'oscal') {
+			const bindings = stringFlag(flags, 'bindings', true, 'Pass --bindings with the vault-relative JSON file for this release.');
+			const result = await exportFolderAsOscal(app as never, folder, bindings);
+			recordExportSource(recorder, result);
+			write(outAbs, result.json, 'oscal-json');
+			io.out(`Exported ${plural(result.rowCount, 'control mapping')} from ${folder} to ${out}.`);
+			return 0;
+		}
+		if (flags.bindings !== undefined) throw new CliError('--bindings is only used with --format oscal. Remove it or choose oscal.');
+
+		if (format === 'csv') {
+			const result = await exportFolderAsCsv(app as never, folder, {
+				library: obsidianRecipeLibraryFiles(app as never),
+			});
+			recordExportSource(recorder, result);
+			if (result.rowCount === 0 && (result.mappingCount ?? 0) > 0) {
+				throw new CliError(`${folder} holds ${result.mappingCount} mappings and no concepts. Export it with --format sssom or --format strm instead.`);
+			}
+			if (result.rowCount === 0) {
+				io.err(`Nothing to export from ${folder} as csv${skippedNotesSuffix(result.skipped.length)}. Check the folder holds imported concepts.`);
+				return 1;
+			}
+			write(outAbs, result.csv, 'csv');
+			io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length }, out));
+			return 0;
+		}
+
+		if (format === 'sssom') {
+			const result = await exportFolderAsSssomTsv(app as never, folder).catch(mappingExportRefused);
+			recordExportSource(recorder, result);
+			const reasons = result.skipReasons ?? [];
+			for (const reason of reasons) io.err(`warning: ${reason}`);
+			if (result.rowCount === 0) {
+				io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
+				return 1;
+			}
+			write(outAbs, result.tsv, 'sssom-tsv');
+			for (const warning of result.warnings) io.err(`warning: ${warning}`);
+			io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
+			io.out(releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }));
+			return 0;
+		}
+
+		const result = await exportFolderAsStrmTsv(app as never, folder).catch(mappingExportRefused);
+		recordExportSource(recorder, result);
 		const reasons = result.skipReasons ?? [];
 		for (const reason of reasons) io.err(`warning: ${reason}`);
 		if (result.rowCount === 0) {
-			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
+			io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
 			return 1;
 		}
-		writeCliOutput(outAbs, result.tsv);
-		for (const warning of result.warnings) io.err(`warning: ${warning}`);
+		const releaseAbs = releaseFilePathFor(outAbs);
+		const releaseOut = releaseFilePathFor(out);
+		if (result.record && fs.existsSync(releaseAbs) && !fs.statSync(releaseAbs).isFile()) {
+			throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again. ${NO_MAPPING_FILES_WRITTEN}`);
+		}
+		write(outAbs, result.tsv, 'strm-tsv');
+		const releaseState: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
+		if (result.record) write(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)), 'mapping-set');
 		io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
-		io.out(releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }));
+		if (result.record) {
+			if (releaseState === 'recorded-partial') {
+				io.out(`${partialExportLine(result.rowCount, result.record.assertion_count)} Release file: ${releaseOut}.`);
+			} else {
+				io.out(`Release record: recorded. Release file written to ${releaseOut}.`);
+			}
+		} else {
+			let releaseLine = 'Release record: derived from rows (no release record). No release file was written.';
+			if (fs.existsSync(releaseAbs) && fs.statSync(releaseAbs).isFile()) {
+				try {
+					const previousBytes = fs.readFileSync(releaseAbs);
+					fs.unlinkSync(releaseAbs);
+					recorder.recordDeletedOutput({ path: receiptPath(releaseAbs), previousBytes, kind: 'mapping-set' });
+					releaseLine += ` Removed stale release file ${releaseOut} because it no longer matches this table.`;
+				} catch {
+					recorder.addWarning({ code: 'export.stale_release_not_removed', message: 'The previous release file could not be removed.', stage: 'cleanup' });
+					releaseLine += ` The old release file ${releaseOut} no longer matches this table. Delete it before importing the table.`;
+				}
+			}
+			io.out(releaseLine);
+		}
 		return 0;
 	}
 
-	const result = await exportFolderAsStrmTsv(app as never, folder).catch(mappingExportRefused);
-	const reasons = result.skipReasons ?? [];
-	for (const reason of reasons) io.err(`warning: ${reason}`);
-	if (result.rowCount === 0) {
-		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
-		return 1;
+	let code: number;
+	try {
+		code = await perform();
+	} catch (error) {
+		// Filesystem errors may contain absolute host paths. Keep them out of the receipt.
+		recorder.addError({ code: `export.${format}.failed`, message: `Could not export ${folder} as ${format}. ${exportFailureCause(error, outAbs)}`, stage: 'export' });
+		await recorder.finalize(recorder.hasRetainedWrites ? 'partial' : 'failed');
+		throw error;
 	}
-	const releaseAbs = releaseFilePathFor(outAbs);
-	const releaseOut = releaseFilePathFor(out);
-	if (result.record && fs.existsSync(releaseAbs) && !fs.statSync(releaseAbs).isFile()) {
-		throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again. ${NO_MAPPING_FILES_WRITTEN}`);
-	}
-	writeCliOutput(outAbs, result.tsv);
-	const releaseState: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
-	if (result.record) writeCliOutput(releaseAbs, strmReleaseFileContent(result.record, nodePath.basename(outAbs)));
-	io.out(`Exported ${result.rowCount} rows from ${folder} to ${out}${skippedNotesSuffix(result.skipped.length)}.`);
-	if (result.record) {
-		if (releaseState === 'recorded-partial') {
-			io.out(`${partialExportLine(result.rowCount, result.record.assertion_count)} Release file: ${releaseOut}.`);
-		} else {
-			io.out(`Release record: recorded. Release file written to ${releaseOut}.`);
-		}
-	} else {
-		let releaseLine = 'Release record: derived from rows (no release record). No release file was written.';
-		if (fs.existsSync(releaseAbs) && fs.statSync(releaseAbs).isFile()) {
-			try {
-				fs.unlinkSync(releaseAbs);
-				releaseLine += ` Removed stale release file ${releaseOut} because it no longer matches this table.`;
-			} catch {
-				releaseLine += ` The old release file ${releaseOut} no longer matches this table. Delete it before importing the table.`;
-			}
-		}
-		io.out(releaseLine);
-	}
-	return 0;
+	if (code) recorder.addError({ code: `export.${format}.failed`, message: `No rows could be exported as ${format}.`, stage: 'export' });
+	await recorder.finalize(code ? 'failed' : 'succeeded');
+	return code;
 }
 
 // --------------------------------------------------------------------- replay
@@ -1095,8 +1144,9 @@ async function commandPackage(
 		return runCliPackageInspect({ zipPath, json: booleanFlag(flags, 'json') }, io);
 	}
 	if (action === 'verify') {
-		allowOnly(flags, ['public-key', 'trust-fingerprint', 'json'], 'package verify');
+		allowOnly(flags, ['vault', 'public-key', 'trust-fingerprint', 'json'], 'package verify');
 		return runCliPackageVerify({
+			vaultDir: stringFlag(flags, 'vault'),
 			zipPath,
 			publicKeyFile: stringFlag(flags, 'public-key'),
 			trustFingerprints: repeatedStringFlag(flags, multiFlags, 'trust-fingerprint'),

@@ -130,7 +130,7 @@ export function auditEvents(run: Scenario) {
 
 export function checkReceipts(run: Scenario, surface: 'ui' | 'cli') {
 	const ui = surface === 'ui';
-	expect(run.receipts.length).toBeGreaterThanOrEqual(ui ? 6 : 4);
+	expect(run.receipts).toHaveLength(6);
 	expect(run.set).not.toBe(run.receipts[3].import_set_id);
 	const events = auditEvents(run);
 	const sources = [original, original, changed, inputs[bridge]];
@@ -153,15 +153,23 @@ export function checkReceipts(run: Scenario, surface: 'ui' | 'cli') {
 				expect(item.action).toBe('updated');
 				expect(item.previous_sha256).toBe(hash(run.beforeRefresh[item.path]));
 			} else {
-				// All non-refresh destinations were absent, including the new
-				// mapping record currently mislabelled as updated.
+				expect(item.action).toBe('created');
 				expect(item).not.toHaveProperty('previous_sha256');
 			}
 		}
-		if (i >= 4) continue; // Export input and validation coverage is observed, not required.
 		expect(r.producer).toEqual(ui
 			? { kind: 'plugin-engine', name: 'crosswalker-plugin', version: pluginVersion }
 			: { kind: 'cli', name: 'crosswalker-cli' });
+		if (i >= 4) {
+			expect(r.mapping_set).toEqual({ ...release, import_set_id: run.receipts[3].import_set_id });
+			expect(r.import_set_id).toBe(run.receipts[3].import_set_id);
+			expect(r.recipe).toBeUndefined();
+			expect(r.inputs).toEqual([]);
+			expect(r.outputs.items[0].kind).toBe(i === 4 ? 'sssom-tsv' : 'oscal-json');
+			expect(r.write_policy.overwrite_mode).toBe(ui && i === 5 ? 'error' : 'replace');
+			expect(r.validation).toEqual({ status: 'skipped', checked_count: 0, passed_count: 0, failed_count: 0 });
+			continue;
+		}
 		const mapping = i === 3;
 		if (mapping || ui) expect(r.trace_id).toBeTruthy();
 		else expect(r.trace_id).toBeUndefined();
@@ -292,7 +300,7 @@ export function comparableInventory(items: PackageArtifact[], receipts: Executio
 // Paths and selectors on source inputs and trace IDs are optional in the
 // execution-record schema. Check their actual presence per surface separately.
 export function comparableReceipts(receipts: ExecutionRecord[]) {
-	return receipts.slice(0, 4).map(({ execution_id, started_at, finished_at, trace_id, import_set_id, producer,
+	return receipts.map(({ execution_id, started_at, finished_at, trace_id, import_set_id, producer,
 		inputs, recipe, mapping_set, outputs, write_policy, ...common }, stage) => ({
 		...common,
 		// checkReceipts checks these three fields exactly against each surface.

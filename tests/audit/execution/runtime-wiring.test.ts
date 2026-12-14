@@ -8,6 +8,7 @@
  * - stack-build (isolated browser ZIP + CLI external directory, zero active-vault writes on success/failure/cancel)
  */
 
+import * as existingNote from '../../../src/generation/existing-note';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -166,6 +167,7 @@ function createMemoryVaultApp(initialSources: Record<string, string> = {}) {
 				...[...markdownFiles.keys()].map((p) => new TFile(p)),
 				...[...adapterFiles.keys()].map((p) => new TFile(p)),
 			],
+			getFileByPath: (p: string) => markdownFiles.has(p) || adapterFiles.has(p) ? new TFile(p) : null,
 			getAbstractFileByPath: (p: string) => {
 				if (binarySources.has(p)) return makeSourceTFile(p);
 				if (markdownFiles.has(p) || adapterFiles.has(p)) return new TFile(p);
@@ -190,7 +192,8 @@ function createMemoryVaultApp(initialSources: Record<string, string> = {}) {
 				return content;
 			}),
 			readBinary: jest.fn(async (file: TFile) => {
-				const bytes = binarySources.get(file.path);
+				const text = markdownFiles.get(file.path) ?? adapterFiles.get(file.path);
+				const bytes = text === undefined ? binarySources.get(file.path) : utf8EncodeBytes(text);
 				if (!bytes) throw new Error(`ENOENT binary: ${file.path}`);
 				return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 			}),
@@ -282,7 +285,7 @@ describe('Import & Replay execution recording + selective _crosswalker.execution
 		expect(run1.executionRecord!.outputs.state).toBe('recorded');
 		if (run1.executionRecord!.outputs.state === 'recorded') {
 			expect(run1.executionRecord!.outputs.items).toHaveLength(3);
-			expect(run1.executionRecord!.outputs.items.every((i) => i.action === 'created')).toBe(true);
+			expect(run1.executionRecord!.outputs.items.every((i) => i.action === 'created' && !('previous_sha256' in i))).toBe(true);
 		}
 		expect(env.adapterFiles.has(executionReceiptRelativePath(exec1))).toBe(true);
 
@@ -503,6 +506,117 @@ describe('Import & Replay execution recording + selective _crosswalker.execution
 });
 
 describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
+	it.each(['table', 'notes'] as const)('fingerprints changed %s bytes read back from storage', async mappingForm => {
+		const env = createMemoryVaultApp();
+		const create = env.create.getMockImplementation()!;
+		env.create.mockImplementation((path, text) => create(path,
+			mappingForm === 'table' || parseFrontmatter(text).kind === 'mapping-set' ? text + '!' : text));
+		const result = await importSssom(env.app as never, SSSOM_SAMPLE, null, null, {
+			mappingForm, runTier2Projection: false,
+			executionRecording: { store: new InMemoryExecutionStore(), sourceLabel: 'example.sssom.tsv' },
+		}, quietDebug);
+		const outputs = result.executionRecord!.outputs;
+		if (outputs.state !== 'recorded') throw Error('Missing retained write');
+		const item = outputs.items.find(i => i.kind === (mappingForm === 'table' ? 'mapping-table' : 'mapping-set'))!;
+		const actual = utf8EncodeBytes((env.adapterFiles.get(item.path) ?? env.markdownFiles.get(item.path))!);
+		expect(item).toMatchObject({ sha256: sha256DigestBytes(actual), byte_length: actual.length });
+		expect(result.executionRecord!.status).toBe('partial');
+	});
+
+	it('records the retained and trashed releases once during duplicate cleanup', async () => {
+		const env = createMemoryVaultApp();
+		const run = (id?: string) => importSssom(env.app as never, SSSOM_SAMPLE, null, null, {
+			...(id ? { importSet: { id } } : {}), runTier2Projection: false,
+			executionRecording: { store: new InMemoryExecutionStore(), sourceLabel: 'demo.sssom.tsv' },
+		}, quietDebug);
+		const set = (await run()).generation!.importSetId!;
+		const [path, body] = [...env.markdownFiles].find(([, text]) => parseFrontmatter(text).kind === 'mapping-set')!;
+		const duplicate = path + '.copy.md';
+		env.markdownFiles.set(duplicate, body + 'copy');
+		const outputs = (await run(set)).executionRecord!.outputs;
+		expect(env.markdownFiles.has(duplicate)).toBe(false);
+		expect(outputs).toMatchObject({ items: [
+			{ action: 'updated', path, kind: 'mapping-set' },
+			{ action: 'deleted', path: duplicate, kind: 'mapping-set', previous_sha256: sha256DigestBytes(utf8EncodeBytes(body + 'copy')) },
+		] });
+		expect((await run(set)).executionRecord!.outputs).toMatchObject({ items: [] });
+	});
+
+	it('observes changed generated notes before reporting a partial import', async () => {
+		const env = createMemoryVaultApp({ 'Sources/csf.csv': CSF_CSV_V1 });
+		const create = env.create.getMockImplementation()!;
+		env.create.mockImplementation((path, text) => create(path, text + '!'));
+		const result = await runRecognizedImport(env.app as never, env.plugin as never, {
+			file: makeSourceTFile('Sources/csf.csv'), entry: CSF_ENTRY, table: '', headerRow: 0,
+			destination: 'Frameworks/CSF-Mini', executionRecording: { store: new InMemoryExecutionStore() },
+		});
+		const outputs = result.executionRecord!.outputs;
+		if (outputs.state !== 'recorded') throw Error('Missing retained writes');
+		expect(outputs.items).toHaveLength(3);
+		for (const item of outputs.items) expect(item.sha256).toBe(sha256DigestBytes(utf8EncodeBytes(env.markdownFiles.get(item.path)!)));
+		expect(result.executionRecord!.status).toBe('partial');
+	});
+
+	it('reports unreadable existing notes without overwriting them during a recorded refresh', async () => {
+		const env = createMemoryVaultApp({ 'Sources/csf.csv': CSF_CSV_V1 });
+		const run = (refreshSetId?: string) => runRecognizedImport(env.app as never, env.plugin as never, {
+			file: makeSourceTFile('Sources/csf.csv'), entry: CSF_ENTRY, table: '', headerRow: 0,
+			destination: 'Frameworks/CSF-Mini', overwriteMode: 'replace', refreshSetId,
+			executionRecording: { store: new InMemoryExecutionStore() },
+		});
+		const first = await run();
+		const snapshot = new Map(env.markdownFiles);
+		env.binarySources.set('Sources/csf.csv', utf8EncodeBytes(CSF_CSV_V2));
+		// Let the merge finish; lose access just before the pre-write snapshot.
+		const merge = existingNote.mergeExistingNote;
+		const spy = jest.spyOn(existingNote, 'mergeExistingNote').mockImplementation(async args => {
+			const result = await merge(args);
+			env.app.vault.read.mockRejectedValue(new Error('Unreadable note'));
+			return result;
+		});
+		try {
+			const refresh = await run(first.importSetId!);
+			expect(refresh.errors.join(' ')).toMatch(/Unreadable note/);
+		} finally { spy.mockRestore(); }
+		expect(env.markdownFiles).toEqual(snapshot);
+		expect(env.modify).not.toHaveBeenCalled();
+	});
+
+	it('records the changed companion bytes in a partial typed export', async () => {
+		const env = createMemoryVaultApp();
+		const folder = Object.assign(new TFolder('Maps'), { isRoot: () => false, name: 'Maps' });
+		const result = await runFolderTypedTableExport({
+			app: env.app as never, folder,
+			writeFile: async (_app, path, text) => { env.adapterFiles.set(path, path.endsWith('.json') ? text + '!' : text); },
+			exportFolder: async () => ({
+				tsv: 'demo', rowCount: 1, skipped: [], release_record: 'recorded',
+				record: { mapping_set_id: 'demo', id_origin: 'declared', importSetId: 'iset-a1b2c3', assertion_count: 1,
+					membership_digest: `sha256-${'a'.repeat(64)}`, content_digest: `sha256-${'b'.repeat(64)}` },
+			}),
+			executionRecording: { store: new InMemoryExecutionStore() },
+		});
+		const outputs = result.executionRecord!.outputs;
+		if (outputs.state !== 'recorded') throw Error('Missing outputs');
+		const companion = outputs.items.find(i => i.kind === 'mapping-set')!;
+		expect(companion.sha256).toBe(sha256DigestBytes(utf8EncodeBytes(env.adapterFiles.get(companion.path)!)));
+		expect(result.executionRecord!.status).toBe('partial');
+	});
+
+	it('records observed bytes, not intended bytes, on a changed vault export', async () => {
+		const env = createMemoryVaultApp();
+		const create = env.create.getMockImplementation()!;
+		env.create.mockImplementation((path, text) => create(path, text + '!'));
+		const store = new InMemoryExecutionStore();
+		const executionId = 'exec-readback-0001';
+		await expect(writeExportFileWithExecutionRecord({
+			app: env.app as never, destinationPath: 'example.csv', content: 'abc',
+			sourceFolder: 'Example', recording: { store, executionId },
+		})).rejects.toThrow(/verify/i);
+		expect(await store.get(executionId)).toMatchObject({ status: 'partial', outputs: { items: [
+			{ sha256: sha256DigestBytes(utf8EncodeBytes('abc!')), byte_length: 4 },
+		] } });
+	});
+
 	it('records SSSOM notes-form import, stamps _crosswalker.execution_id, and writes zero edge notes on unchanged refresh', async () => {
 		const env = createMemoryVaultApp();
 		const store = new InMemoryExecutionStore();
@@ -537,6 +651,14 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 		// The mapping-set release note written during the audited run must also carry _crosswalker.execution_id.
 		const releaseNotesAfterFirst = [...env.markdownFiles.entries()].filter(([, text]) => parseFrontmatter(text).kind === 'mapping-set');
 		expect(releaseNotesAfterFirst).toHaveLength(1);
+		const before = new Map(env.markdownFiles);
+		const created = first.executionRecord!.outputs;
+		if (created.state !== 'recorded') throw Error('Missing notes');
+		expect(created.items).toHaveLength(3);
+		for (const item of created.items) {
+			expect(item.action).toBe('created');
+			expect(item).not.toHaveProperty('previous_sha256');
+		}
 		const [releaseNotePath, releaseNoteAfterFirst] = releaseNotesAfterFirst[0];
 		expect((parseFrontmatter(releaseNoteAfterFirst)._crosswalker as Record<string, unknown>).execution_id).toBe(exec1);
 
@@ -578,6 +700,19 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 			},
 		}, quietDebug);
 		expect(third.generation?.success).toBe(true);
+		const updated = third.executionRecord!.outputs;
+		if (updated.state !== 'recorded') throw Error('Missing refresh');
+		expect(updated.items.map(item => item.path)).toContain(releaseNotePath);
+		expect(updated.items.length).toBeGreaterThan(1);
+		for (const item of updated.items) {
+			if (before.has(item.path)) {
+				expect(item.action).toBe('updated');
+				expect(item.previous_sha256).toBe(sha256DigestBytes(utf8EncodeBytes(before.get(item.path)!)));
+			} else {
+				expect(item.action).toBe('created');
+				expect(item).not.toHaveProperty('previous_sha256');
+			}
+		}
 		expect((parseFrontmatter(env.markdownFiles.get(releaseNotePath)!)._crosswalker as Record<string, unknown>).execution_id).toBe(exec3);
 	});
 
@@ -605,7 +740,17 @@ describe('Crosswalk-import execution recording (SSSOM + STRM)', () => {
 			expect(res.executionRecord!.outputs.items).toHaveLength(1);
 			expect(res.executionRecord!.outputs.items[0].path).toBe(res.tablePath);
 			expect(res.executionRecord!.outputs.items[0].kind).toBe('mapping-table');
+			expect(res.executionRecord!.outputs.items[0].action).toBe('created');
+			expect(res.executionRecord!.outputs.items[0]).not.toHaveProperty('previous_sha256');
 		}
+		const before = env.adapterFiles.get(res.tablePath!)!;
+		const refresh = await importSssom(env.app as never, SSSOM_SAMPLE.replace('skos:broadMatch', 'skos:narrowMatch'), null, null, {
+			mappingForm: 'table', importSet: { id: res.generation!.importSetId! }, runTier2Projection: false,
+			executionRecording: { store, executionId: 'exec-xwalk-table-002' },
+		}, quietDebug);
+		expect(refresh.executionRecord!.outputs).toMatchObject({ state: 'recorded', items: [{
+			path: res.tablePath, action: 'updated', previous_sha256: sha256DigestBytes(utf8EncodeBytes(before)),
+		}] });
 	});
 
 	it('records failed not_reached receipt when STRM input is refused before writes', async () => {
@@ -675,6 +820,9 @@ describe('Export execution recording', () => {
 		expect(ok.executionRecord!.outputs.state).toBe('recorded');
 		if (ok.executionRecord!.outputs.state === 'recorded') {
 			expect(ok.executionRecord!.outputs.items).toHaveLength(2);
+			expect(ok.executionRecord!.outputs.items[0].kind).toBe('strm-tsv');
+			expect(ok.executionRecord!.mapping_set?.membership_digest).toBe(sampleRecord.membership_digest);
+			expect(ok.executionRecord!.validation.status).toBe('skipped');
 		}
 
 		// 2. Cancelled when user declines replace confirmation

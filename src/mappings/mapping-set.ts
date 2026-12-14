@@ -17,6 +17,8 @@
  * Contract: spec/tier1.schema.json `$defs.mapping_set_frontmatter`.
  */
 
+import { recordVaultOutput } from '../audit/execution/vault-output';
+import type { ExecutionRecorder } from '../audit/execution';
 import type { App, TFile } from 'obsidian';
 import { sha256Hex } from '../generation/hash';
 import { buildNoteContent, sanitizeFileName } from '../generation/generation-engine';
@@ -631,15 +633,22 @@ function bodyOf(content: string): string {
  */
 export async function writeMappingSetNote(
 	app: App,
-	input: { folder: string; record: MappingSetRecord; provenance: Record<string, unknown> },
+	input: { folder: string; record: MappingSetRecord; provenance: Record<string, unknown>; recorder?: ExecutionRecorder },
 ): Promise<string> {
 	const frontmatter = { ...storedMappingSet(input.record), _crosswalker: input.provenance };
 	const existing = await findMappingSetNotes(app, input.record.importSetId, { folder: input.folder });
 	if (existing.length > 0) {
 		const [note, ...extra] = existing;
 		const current = await app.vault.read(note.file);
-		await app.vault.modify(note.file, buildNoteContent(frontmatter, bodyOf(current)));
-		for (const duplicate of extra) await app.vault.trash(duplicate.file, false);
+		const bytes = buildNoteContent(frontmatter, bodyOf(current));
+		await app.vault.modify(note.file, bytes);
+		await recordVaultOutput(app, input.recorder, { path: note.file.path, action: 'updated', kind: 'mapping-set', previousBytes: current }, bytes);
+		for (const duplicate of extra) {
+			const path = duplicate.file.path;
+			const previousBytes = input.recorder && new Uint8Array(await app.vault.readBinary(duplicate.file));
+			await app.vault.trash(duplicate.file, false);
+			input.recorder?.recordDeletedOutput({ path, previousBytes, kind: 'mapping-set' });
+		}
 		return note.file.path;
 	}
 	const folder = normalizeFolderSetting(input.folder);
@@ -647,7 +656,9 @@ export async function writeMappingSetNote(
 		try { await app.vault.createFolder(folder); } catch { /* already present on disk */ }
 	}
 	const path = mappingSetNoteDestination(folder, input.record, path => !!app.vault.getAbstractFileByPath(path));
-	await app.vault.create(path, buildNoteContent(frontmatter, ''));
+	const bytes = buildNoteContent(frontmatter, '');
+	await app.vault.create(path, bytes);
+	await recordVaultOutput(app, input.recorder, { path, action: 'created', kind: 'mapping-set' }, bytes);
 	return path;
 }
 
@@ -708,7 +719,7 @@ export async function writeReleaseRecordForNoteSet(
 	app: App,
 	folder: string,
 	record: MappingSetRecord,
-	options?: { executionId?: string },
+	options?: { executionId?: string; recorder?: ExecutionRecorder },
 ): Promise<ReleaseRecordNoteOutcome> {
 	const edgeProvenance = await mappingNoteProvenance(app, record.importSetId, folder);
 	if (!edgeProvenance) return { state: 'no-mapping-note' };
@@ -727,7 +738,7 @@ export async function writeReleaseRecordForNoteSet(
 			return { state: 'unchanged', path: existing[0].file.path };
 		}
 	}
-	const path = await writeMappingSetNote(app, { folder, record, provenance });
+	const path = await writeMappingSetNote(app, { folder, record, provenance, recorder: options?.recorder });
 	return { state: 'written', path };
 }
 

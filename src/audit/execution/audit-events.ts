@@ -12,6 +12,10 @@ import {
 	canonicalJsonString,
 	DEFAULT_EXECUTIONS_DIR,
 	isValidExecutionId,
+	sha256CanonicalJson,
+	sha256DigestBytes,
+	type PackageManifest,
+	type PackageVerificationReport,
 	validateSafeRelativePath,
 	type ClockPort,
 	type ExecutionId,
@@ -56,6 +60,35 @@ export interface AuditEventInput {
 	path?: string;
 	details?: Record<string, unknown>;
 	ts?: string;
+}
+
+/** Package verification follows the execution-keyed event contract: use the
+ * first execution in manifest order, as for publication. A package need not
+ * reference a run. In that case encode its canonical manifest digest in the
+ * event key, or the ZIP digest if no valid manifest exists. These correlation
+ * keys are not receipts. No verification creates or updates an execution. */
+export function packageVerificationEvent(
+	{ manifest, report }: { manifest: PackageManifest | null; report: PackageVerificationReport },
+	zipBytes: Uint8Array,
+) {
+	const digest = manifest ? sha256CanonicalJson(manifest) : sha256DigestBytes(zipBytes);
+	const execution_id: ExecutionId = manifest?.executions[0] ?? `exec-${manifest ? 'manifest' : 'zip'}-${digest}`;
+	return {
+		execution_id,
+		details: {
+			package_id: manifest?.package_id ?? null,
+			package_version: manifest?.package_version ?? null,
+			package_kind: manifest?.package_kind ?? null,
+			...(manifest ? { manifest_digest: digest } : { zip_digest: digest }),
+			inventory_intact: report.inventory_intact,
+			inventory_status: report.inventory_status,
+			signature_valid: report.signature_valid,
+			signature_status: report.signature_status,
+			signer_trusted: report.signer_trusted,
+			signer_trust_status: report.signer_trust_status,
+			affected_files: report.affected_files ?? [],
+		},
+	};
 }
 
 export function isValidAuditEventType(value: unknown): value is AuditEventType {

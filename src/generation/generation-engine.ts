@@ -12,6 +12,7 @@ import { recipeHashForRun } from './recipe-run-hash';
  * - Store `frameworkId` for future cross-framework features
  */
 
+import { recordVaultOutput } from '../audit/execution/vault-output';
 import { App, TFile, TFolder, normalizePath, Notice } from 'obsidian';
 import {
 	ParsedData,
@@ -496,14 +497,15 @@ function normalizeBasePath(basePath: string): string {
  */
 const TIER1_SCHEMA_ID = 'https://crosswalker.dev/spec/tier1.schema.json';
 
-function recordNoteWrite(
+async function recordNoteWrite(
+	app: App,
 	recorder: ExecutionRecorder | undefined,
 	path: string,
 	action: 'created' | 'updated',
 	content: string,
 	frontmatter: Record<string, unknown>,
 	previousContent?: string,
-): void {
+): Promise<void> {
 	if (!recorder) return;
 	const curie = typeof frontmatter.curie === 'string' && frontmatter.curie.length > 0
 		? frontmatter.curie
@@ -511,14 +513,13 @@ function recordNoteWrite(
 	const kind = typeof frontmatter.kind === 'string' && frontmatter.kind.length > 0
 		? frontmatter.kind
 		: 'concept-note';
-	recorder.recordWrittenOutput({
+	await recordVaultOutput(app, recorder, {
 		path,
 		action,
-		bytes: content,
 		...(previousContent !== undefined ? { previousBytes: previousContent } : {}),
 		...(curie ? { curie } : {}),
 		kind,
-	});
+	}, content);
 }
 
 function syncGenerationToRecorder(
@@ -1217,7 +1218,7 @@ export async function generateNotes(
 						);
 					} else {
 						await app.vault.create(writePath, content);
-						recordNoteWrite(options.executionRecorder, writePath, 'created', content, noteData.frontmatter);
+						await recordNoteWrite(app, options.executionRecorder, writePath, 'created', content, noteData.frontmatter);
 						debug?.info('generation', 'file-created', `Created new file ${writePath}`, { path: writePath });
 						result.created.push(writePath);
 					}
@@ -4134,7 +4135,7 @@ export async function generateFromRecipe(
 				(changed ? result.updated : result.upToDate).push(writePath);
 			} else {
 				await app.vault.create(writePath, content);
-				recordNoteWrite(options.executionRecorder, writePath, 'created', content, frontmatter);
+				await recordNoteWrite(app, options.executionRecorder, writePath, 'created', content, frontmatter);
 				result.created.push(writePath);
 			}
 			if (takingOverImplied) rowTakenOverImplied.set(curie, writePath);
@@ -4880,10 +4881,10 @@ async function writeMergedNote(
 		const existing = await readExistingNote(app, file);
 		existingFrontmatter = existing.frontmatter;
 		onDisk = await app.vault.read(file);
-	} catch {
+	} catch (error) {
+		if (executionRecorder) throw error; // Never replace without the pre-write bytes.
 		const content = buildNoteContent(frontmatter, body);
 		await app.vault.modify(file, content);
-		recordNoteWrite(executionRecorder, file.path, 'updated', content, frontmatter);
 		return true;
 	}
 
@@ -4913,7 +4914,7 @@ async function writeMergedNote(
 	frontmatter._crosswalker = fresh;
 	const finalContent = buildNoteContent(frontmatter, body);
 	await app.vault.modify(file, finalContent);
-	recordNoteWrite(executionRecorder, file.path, 'updated', finalContent, frontmatter, onDisk);
+	await recordNoteWrite(app, executionRecorder, file.path, 'updated', finalContent, frontmatter, onDisk);
 	return true;
 }
 
@@ -5265,7 +5266,7 @@ async function maintainHeldHostRegions(
 		return;
 	}
 	await app.vault.modify(file, candidate);
-	recordNoteWrite(executionRecorder, file.path, 'updated', candidate, existingNote.frontmatter, onDisk);
+	await recordNoteWrite(app, executionRecorder, file.path, 'updated', candidate, existingNote.frontmatter, onDisk);
 	debug?.info('generation', 'held-host-regions-rebuilt', `Kept host ${path}: managed regions rebuilt`, {
 		path,
 		children: patch.hubChildren.length,
@@ -5963,7 +5964,8 @@ async function applyEnrichment(
 				let facetOnDisk: string | null = null;
 				try {
 					facetOnDisk = await app.vault.read(existing);
-				} catch {
+				} catch (error) {
+					if (options.executionRecorder) throw error;
 					facetOnDisk = null;
 				}
 				if (facetOnDisk !== null && facetOnDisk === facetCandidate) {
@@ -5975,7 +5977,7 @@ async function applyEnrichment(
 				frontmatter._crosswalker = facetProvenance.stamped;
 				const facetContent = buildNoteContent(frontmatter, body);
 				await app.vault.modify(existing, facetContent);
-				recordNoteWrite(options.executionRecorder, existing.path, 'updated', facetContent, frontmatter, facetOnDisk ?? undefined);
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', facetContent, frontmatter, facetOnDisk ?? undefined);
 			} else {
 				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
@@ -5999,7 +6001,7 @@ async function applyEnrichment(
 			if (parentPath) await ensureFolderExists(app, parentPath).catch(() => {});
 			const facetContent = buildNoteContent(frontmatter, body);
 			await app.vault.create(writePath, facetContent);
-			recordNoteWrite(options.executionRecorder, writePath, 'created', facetContent, frontmatter);
+			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', facetContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
 		}
@@ -6097,12 +6099,12 @@ async function applyEnrichment(
 				frontmatter._crosswalker = held.preserved;
 				const candidate = buildNoteContent(frontmatter, body);
 				let onDisk: string | null = null;
-				try { onDisk = await app.vault.read(existing); } catch { /* Fail closed on unreadable comparison. */ }
+				try { onDisk = await app.vault.read(existing); } catch (error) { if (options.executionRecorder) throw error; }
 				if (onDisk === candidate) continue;
 				frontmatter._crosswalker = held.stamped;
 				const impliedContent = buildNoteContent(frontmatter, body);
 				await app.vault.modify(existing, impliedContent);
-				recordNoteWrite(options.executionRecorder, existing.path, 'updated', impliedContent, frontmatter, onDisk ?? undefined);
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', impliedContent, frontmatter, onDisk ?? undefined);
 			} else {
 				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
@@ -6112,7 +6114,7 @@ async function applyEnrichment(
 			if (parent) await ensureFolderExists(app, parent);
 			const impliedContent = buildNoteContent(frontmatter, body);
 			await app.vault.create(writePath, impliedContent);
-			recordNoteWrite(options.executionRecorder, writePath, 'created', impliedContent, frontmatter);
+			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', impliedContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(writePath);
 		}
@@ -6482,7 +6484,8 @@ async function applyEnrichment(
 				let onDisk: string | null = null;
 				try {
 					onDisk = await app.vault.read(existing);
-				} catch {
+				} catch (error) {
+					if (options.executionRecorder) throw error;
 					// Unreadable here is not evidence of "unchanged": fall through to the
 					// write, which is exactly what this pass did before AM-62.
 					onDisk = null;
@@ -6498,7 +6501,7 @@ async function applyEnrichment(
 				frontmatter._crosswalker = held.stamped;
 				const hubContent = buildNoteContent(frontmatter, body);
 				await app.vault.modify(existing, hubContent);
-				recordNoteWrite(options.executionRecorder, existing.path, 'updated', hubContent, frontmatter, onDisk ?? undefined);
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', hubContent, frontmatter, onDisk ?? undefined);
 			} else {
 				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
 			}
@@ -6508,7 +6511,7 @@ async function applyEnrichment(
 			if (parentPath) await ensureFolderExists(app, parentPath).catch(() => {});
 			const hubContent = buildNoteContent(frontmatter, body);
 			await app.vault.create(writePath, hubContent);
-			recordNoteWrite(options.executionRecorder, writePath, 'created', hubContent, frontmatter);
+			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', hubContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
 		}

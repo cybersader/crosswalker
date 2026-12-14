@@ -28,12 +28,11 @@ import {
 	exportSiblingPath,
 	runFolderTypedTableExport,
 } from './export';
-import { writeExportFileWithExecutionRecord } from './export/execution-recording';
+import { createExportRecorder, recordExportSource, writeExportFileWithExecutionRecord, type ExportSource } from './export/execution-recording';
 import { utf8EncodeBytes } from './audit/contracts';
 import {
 	AuditEventEmitter,
 	createObsidianVaultExecutionAdapter,
-	ExecutionRecorder,
 	VaultAuditEventSink,
 	VaultExecutionStore,
 	type ExecutionRecordingOptions,
@@ -253,28 +252,16 @@ export default class CrosswalkerPlugin extends Plugin {
 	 * when an export command rejects or throws before writing an output file.
 	 */
 	async recordFailedVaultExport(
-		sourceFolder: string,
 		destinationPath: string,
 		code: string,
 		error: unknown,
+		source?: ExportSource,
 	): Promise<void> {
 		const message = error instanceof Error ? error.message : String(error);
 		try {
 			const recording = this.createVaultExecutionRecording(this.debug.currentTraceId());
-			const recorder = new ExecutionRecorder({
-				operation: 'export',
-				store: recording.store,
-				auditEvents: recording.auditEvents,
-				producer: recording.producer,
-				traceId: recording.traceId,
-				destination: destinationPath || sourceFolder || undefined,
-				writePolicy: {
-					overwrite_mode: 'replace',
-					target_kind: 'active-vault',
-					receipt_destination: 'vault-executions',
-					source_copy: 'none',
-				},
-			});
+			const recorder = createExportRecorder(recording, destinationPath, 'active-vault', code !== 'export.oscal.failed');
+			if (source) recordExportSource(recorder, source);
 			recorder.addError({ code, message, stage: 'export' });
 			recorder.markOutputsNotReached(message);
 			await recorder.finalize('failed');
@@ -1293,7 +1280,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						try {
 							result = await exportFolderAsSssomTsv(this.app, folder.path);
 						} catch (error) {
-							await this.recordFailedVaultExport(folder.path, destPath, 'export.sssom.failed', error);
+							await this.recordFailedVaultExport(destPath, 'export.sssom.failed', error);
 							// The exporter's refusals (coexisting releases, an unreadable
 							// release record) already name the cause and the action.
 							const message = error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`;
@@ -1303,6 +1290,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						const reasons = result.skipReasons;
 						if (result.rowCount === 0) {
 							const details = reasons.length ? reasons : [`No crosswalk mappings found under "${folder.path}".`];
+							await this.recordFailedVaultExport(destPath, 'export.sssom.failed', details.join('\n'), result);
 							new Notice([...details, NO_MAPPING_FILES_WRITTEN].join('\n'), 10000);
 							return;
 						}
@@ -1310,10 +1298,9 @@ export default class CrosswalkerPlugin extends Plugin {
 							app: this.app,
 							destinationPath: destPath,
 							content: result.tsv,
-							sourceFolder: folder.path,
-							outputKind: 'mapping-table',
+							source: result,
+							outputKind: 'sssom-tsv',
 							recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
-							warnings: result.warnings.map((message) => ({ code: 'export.sssom.warning', message })),
 						});
 						const noticeLines = [
 							`Exported ${result.rowCount} mapping${result.rowCount === 1 ? '' : 's'} to ${destPath}` +
@@ -1340,20 +1327,21 @@ export default class CrosswalkerPlugin extends Plugin {
 					new VaultImportFilePicker(this.app, file => {
 						const destination = exportSiblingPath(folder, 'oscal.json');
 						void (async () => {
+							let result: Awaited<ReturnType<typeof exportFolderAsOscal>> | undefined;
 							try {
-								const result = await exportFolderAsOscal(this.app, folder.path, file.path);
+								result = await exportFolderAsOscal(this.app, folder.path, file.path);
 								await writeExportFileWithExecutionRecord({
 									app: this.app,
 									destinationPath: destination,
 									content: result.json,
-									sourceFolder: folder.path,
+									source: result,
 									overwriteExisting: false,
-									outputKind: 'mapping-set',
+									outputKind: 'oscal-json',
 									recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
 								});
 								new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
 							} catch (error: unknown) {
-								await this.recordFailedVaultExport(folder.path, destination, 'export.oscal.failed', error);
+								if (!result) await this.recordFailedVaultExport(destination, 'export.oscal.failed', error);
 								new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
 							}
 						})();
@@ -1398,10 +1386,11 @@ export default class CrosswalkerPlugin extends Plugin {
 								library: obsidianRecipeLibraryFiles(this.app),
 							});
 						} catch (error) {
-							await this.recordFailedVaultExport(folder.path, destPath, 'export.csv.failed', error);
+							await this.recordFailedVaultExport(destPath, 'export.csv.failed', error);
 							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}" as CSV.`, 10000);
 							return;
 						}
+						if (!result.rowCount) await this.recordFailedVaultExport(destPath, 'export.csv.failed', 'No concepts could be exported.', result);
 						if (result.rowCount === 0 && result.mappingCount) {
 							new Notice(`"${folder.path}" holds ${result.mappingCount} mapping${result.mappingCount === 1 ? '' : 's'} and no framework notes, so there is nothing to export as CSV. To export mappings, run Export folder as a crosswalk mapping file.`, 10000);
 							return;
@@ -1414,8 +1403,8 @@ export default class CrosswalkerPlugin extends Plugin {
 							app: this.app,
 							destinationPath: destPath,
 							content: result.csv,
-							sourceFolder: folder.path,
-							outputKind: 'asset',
+							source: result,
+							outputKind: 'csv',
 							recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
 						});
 						const notice = csvExportNotice({ ...result, skippedCount: result.skipped.length }, destPath);
