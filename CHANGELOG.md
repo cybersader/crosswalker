@@ -10,7 +10,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Changed: the demo distinguishes examples from published mappings (2026-12-14)
 
-The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set, link notes, folder, matrix and framework-pair listing. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
+The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set, the folder that holds its link notes, matrix and framework-pair listing. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
 
 ### Added: verify release downloads before installing (2026-12-14)
 

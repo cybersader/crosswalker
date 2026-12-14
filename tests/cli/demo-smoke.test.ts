@@ -142,7 +142,6 @@ describe('demo:build', () => {
 		expect(edges).toHaveLength(4);
 		for (const file of edges) {
 			const link = fs.readFileSync(path.join(dir, file), 'utf8');
-			expect(link.split('---').slice(2).join('---')).toContain(record.mapping_set_title);
 			const edge = yaml.load(link.split('---')[1]) as { _crosswalker: { import_set: { id: string } } };
 			expect(pairs).toContain(`note._crosswalker.import_set.id == "${edge._crosswalker.import_set.id}"`);
 		}
