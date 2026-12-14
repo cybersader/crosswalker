@@ -10,6 +10,8 @@ it('keeps the committed third-party notices in sync with the locked, installed p
 	});
 	expect(generated).toContain('© Copyright IBM Corp.');
 	expect(generated).toContain('LICENSE for the sqlite3 WebAssembly/JavaScript APIs');
+	expect(generated).toContain('Copyright (c) 2010-2014 Emscripten authors, see AUTHORS file.');
+	expect(generated).toContain(readFileSync(join(root, 'scripts/emscripten-5.0.5-LICENSE.txt'), 'utf8').replace(/\r\n/g, '\n').trimEnd());
 	expect(generated).toBe(readFileSync(join(root, 'THIRD-PARTY-NOTICES.txt'), 'utf8').replace(/\r\n/g, '\n'));
 });
 
@@ -78,4 +80,14 @@ it('rejects a built script missing one credit even when the repository copy is c
 	`);
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain('main.js is missing the complete licence footer');
+});
+
+it('requires a fresh review if SQLite changes its Emscripten SDK', () => {
+	const result = synthetic(`
+		import { readFileSync } from 'node:fs';
+		generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'],
+			path => readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n').replace('Emscripten SDK: 5.0.5', 'Emscripten SDK: 6.0.0'));
+	`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('Review the Emscripten SDK');
 });

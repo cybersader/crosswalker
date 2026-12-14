@@ -49,12 +49,21 @@ function section(dir, lock, dirs, read) {
 			|| JSON.parse(read('node_modules/xlsx/package.json')).license !== pkg.license) {
 			throw new Error(`Review the shared Apache-2.0 licence text for ${id} before building.`);
 		}
-		const header = read(`${dir}/dist/index.mjs`).match(/\/\* @preserve\n\*\*\n(\*\* LICENSE for the sqlite3[\s\S]*?)\n\*\//);
+		const binding = read(`${dir}/dist/index.mjs`);
+		const sdk = '5.0.5';
+		const versions = binding.match(/^\*\* Emscripten SDK: .*$/gm);
+		if (versions?.length !== 1 || versions[0] !== `** Emscripten SDK: ${sdk}`) {
+			throw new Error(`Review the Emscripten SDK version and refresh its licence text for ${id} before building.`);
+		}
+		const runtime = read(`scripts/emscripten-${sdk}-LICENSE.txt`).trimEnd();
+		if (!runtime) throw new Error('Restore the reviewed Emscripten licence before building.');
+		const header = binding.match(/\/\* @preserve\n\*\*\n(\*\* LICENSE for the sqlite3[\s\S]*?)\n\*\//);
 		if (!header) throw new Error('Review the new SQLite binding licence header.');
 		return [heading, `Sources: ${dir}/package.json, README.md and dist/index.mjs`,
 			'Wrapper: https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md',
 			'Apache License 2.0 terms are reproduced in the xlsx section below.',
-			'Check additional runtime notices against the release inventory.', '', header[1]].join('\n');
+			'', header[1], '', `Emscripten SDK ${sdk}: https://github.com/emscripten-core/emscripten/blob/${sdk}/LICENSE`,
+			'', runtime].join('\n');
 	}
 	const lines = [heading, `Source: ${dir}/LICENSE`];
 	// Keep the credits, not the source comment delimiters, inside the footer.

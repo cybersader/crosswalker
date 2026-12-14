@@ -10,7 +10,7 @@ tags: [release, licensing, development]
 
 ## Open decisions and risks
 
-1. **Review additional runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved for each package's own licence file. The [database runtime](#inlined-database-and-worker) and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
+1. **Review other runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved for each package's own licence file. The [database glue notice](#inlined-database-and-worker) is included. Other compiled libraries and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
 2. **Resolved on 2026-12-14: samples replaced with invented frameworks.** The [developer command](/reference/commands/#developer-tools-and-troubleshooting) stays available in production like its peers. Check attribution for the separate NIST conversion and examples in recipe comments independently.
 3. **Check the actual draft.** Repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Decide whether to provide separate checksums and link verification instructions from the installation guide.
 
@@ -20,10 +20,10 @@ tags: [release, licensing, development]
 
 | File | Bytes | Gzip bytes | Source |
 | --- | ---: | ---: | --- |
-| `main.js` | 3,038,487 | 1,154,716 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/main/esbuild.config.mjs), including the assets below |
+| `main.js` | 3,042,837 | 1,154,999 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/main/esbuild.config.mjs), including the assets below |
 | `manifest.json` | 364 | 262 | Tracked metadata, also imported into the script |
 | `styles.css` | 138,013 | 22,414 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
-| **Total** | **3,176,864** | **1,177,392** | **22,608 gzip bytes below the 1,200,000-byte check** |
+| **Total** | **3,181,214** | **1,177,675** | **22,325 gzip bytes below the 1,200,000-byte check** |
 
 The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
@@ -36,7 +36,7 @@ The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLit
 | Package | Version | Licence | Installed source | Notice required | Shipped |
 | --- | --- | --- | --- | --- | --- |
 | [@noble/ed25519](https://github.com/paulmillr/noble-ed25519) | 2.3.0 | MIT | `@noble/ed25519/LICENSE` | Yes | Yes |
-| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Yes (binding header only; the Emscripten notice it links to is not included) |
+| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Yes (binding header and Emscripten 5.0.5 licence text) |
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | Yes |
 | [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | Yes |
 | [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Yes |
@@ -65,7 +65,7 @@ The [inliner and verifier](https://github.com/cybersader/crosswalker/blob/main/s
 
 The lock records the package's SHA-512 integrity value. The build compares decoded WASM with the installed binary and JavaScript with a fresh minification of the installed module, checks the input map and rejects external SQLite assets. It checks the worker's shape, protocol marker and absence of an Obsidian import, not against a separately trusted worker digest. No other comparable encoded binary was found. These checks are not independent upstream signatures.
 
-The installed package lacks a standalone licence file. [Upstream distinguishes](https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md) its Apache wrapper from the [public-domain SQLite core](https://sqlite.org/copyright.html). The preserved module header identifies **Emscripten SDK 5.0.5** glue and links [MIT and Illinois/NCSA terms](https://emscripten.org/docs/introducing_emscripten/emscripten_license.html), not their full notices. Check the [exact SDK licence and runtime credits](https://github.com/emscripten-core/emscripten/blob/5.0.5/LICENSE), including any linked libraries, before treating the generated file as complete. The prebuilt binary alone does not identify every library compiled into it.
+The installed package lacks a standalone licence file. [Upstream distinguishes](https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md) its Apache wrapper from the [public-domain SQLite core](https://sqlite.org/copyright.html). The preserved module header identifies **Emscripten SDK 5.0.5** glue and links [MIT and Illinois/NCSA terms](https://emscripten.org/docs/introducing_emscripten/emscripten_license.html), not their full notices. The generator adds the [tagged SDK licence file](https://github.com/emscripten-core/emscripten/blob/5.0.5/LICENSE), including both copyright lines and the Node.js credit, from `scripts/emscripten-5.0.5-LICENSE.txt` (trailing whitespace normalized). A missing or different SDK version stops the build for review. Recheck other linked libraries separately. The prebuilt binary alone does not identify every library compiled into it.
 
 ## Embedded data and publisher terms
 
@@ -117,7 +117,7 @@ This is unrelated to [signing a user's audit package](/reference/roadmap/milesto
 
 Use a clean checkout, the pinned toolchain and the [production build](/development/setup/#build-commands-raw). Compare the output input map, including virtual SQLite and worker inputs, with `package.json`, `bun.lock` and installed licence files. Decode string literals without running the plugin; count non-comment table rows after each header. Check inline TypeScript data as well as JSON and TSV imports. Run `bun run check:notices` and the notices test. Recheck any changed input, source credit or publisher term.
 
-The 2026-12-14 local script's SHA-256 was `a639b59bfc4f5b76e2122f9bc1885da299d9c9d5702e803c3b82d15a127fd5cf`. The 2026-12-13 searches found no source map, local checkout path, personal email or `debugger` statement. Home-directory strings belong to the database runtime's virtual filesystem; public author metadata and old documentation URLs remain. Production disables `__DEBUG__`, but library diagnostics, the plugin logger, the synthetic [benchmark code](https://github.com/cybersader/crosswalker/blob/2be48342/src/views/benchmark-primitives.ts) and test-data command still ship. The [signing key setting](/reference/settings/) no longer names a host in source as of 2026-12-14. Confirm this in the next release build.
+The 2026-12-14 local script's SHA-256 was `b89d0cabb783e211d03f6853955880dc2541c437ce4b5611ef17672d9448d34c`. The 2026-12-13 searches found no source map, local checkout path, personal email or `debugger` statement. Home-directory strings belong to the database runtime's virtual filesystem; public author metadata and old documentation URLs remain. Production disables `__DEBUG__`, but library diagnostics, the plugin logger, the synthetic [benchmark code](https://github.com/cybersader/crosswalker/blob/2be48342/src/views/benchmark-primitives.ts) and test-data command still ship. The [signing key setting](/reference/settings/) no longer names a host in source as of 2026-12-14. Confirm this in the next release build.
 
 ## Related
 
