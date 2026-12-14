@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: exported NIST mappings identify their source (2026-12-14)
+
+The bundled CSF 2.0 to SP 800-53 crosswalk now credits NIST, names the archived reference and version, links its terms and records the conversion. The same details travel with mapping set exports. The 740 pairs are unchanged. If an earlier import has an unversioned release record, import the versioned copy as a new set.
+
 ### Changed: the build checks for additional credit files (2026-12-14)
 
 A package with a separate notice file or an input outside the expected project and dependency folders now stops the build for review. Changes to the generator and its notice files also trigger the plugin test workflow.

@@ -53,7 +53,7 @@ Choose **Top framework levels as notes** to omit NIST enhancements and CRI diagn
 
 | Connection | Acquire and recognize | Locality and release |
 |---|---|---|
-| NIST CSF 2.0 to NIST 800-53 | Public-domain NIST OLIR-derived SSSOM mapping included with the plugin; a publisher OLIR workbook with `Focal Document Element` / `Reference Document Element` headers can be selected as a replacement. | Bundled copy has mapping date 2026-05-04. Compare a newer [NIST crosswalk release](https://csrc.nist.gov/Projects/Cybersecurity-Framework/Filters) before refreshing it. |
+| NIST CSF 2.0 to NIST 800-53 | [NIST OLIR 131](https://csrc.nist.gov/projects/olir/informative-reference-catalog/details?referenceId=131) version 1.0.0, converted to SSSOM and included with the plugin; a publisher OLIR workbook with `Focal Document Element` / `Reference Document Element` headers can be selected as a replacement. | The [bundled conversion](/development/release-inventory/#mapping-provenance-and-limits) uses SP 800-53 release 5.1.1. Import as a new set if the previous record had no version. [OLIR 186](https://csrc.nist.gov/projects/olir/informative-reference-catalog/details?referenceId=186) targets 5.2.0, a different release. |
 | NIST 800-53 to MITRE ATT&CK | Download the `*_json.json` CTID Mappings Explorer bundle from the [publisher](https://center-for-threat-informed-defense.github.io/mappings-explorer/). Its `mapping_objects` entries have `capability_id`, `attack_object_id`, and `mapping_type`; do not use a Navigator layer or STIX bundle in this slot. | Local only. Current stack expects ATT&CK 16.1, shown in the checklist; check the JSON metadata's `attack_version` before using another release. |
 | CRI Profile to NIST 800-53 | Optional. The CRI to 800-53 OLIR workbook, with `Focal Document Element` / `Reference Document Element` headers. Every sheet whose headers appear in its first 50 rows is read; other sheets are listed as skipped. The CRI Profile Mappings Catalog is a different table and is not accepted here. | Local only; check CRI licence terms for the exact use. |
 | CRI Profile to MITRE ATT&CK | Optional. The CTID Mappings Explorer JSON for the CRI Profile, from the [publisher](https://center-for-threat-informed-defense.github.io/mappings-explorer/); same `mapping_objects` shape as the 800-53 bundle. | Local only. Exact duplicate rows are skipped and counted. |
@@ -335,7 +335,7 @@ ID.RM-03: [Withdrawn: Moved into GV.RM-02]
 | Disposition verbs | `Incorporated into` (61), `Moved to` (17), `Moved into` (1) |
 | Successors that are categories, not subcategories | `GV.PO`, `GV.RR`, `ID.IM`, `DE.AE` |
 
-Source: `Frameworks/csf2.xlsx`, sheet `CSF 2.0`, counted 2026-08-28.
+Source: `Frameworks/csf2.xlsx`, sheet `CSF 2.0`, counted 2026-08-28. See the [workbook edition and change notice](/development/release-inventory/#mapping-provenance-and-limits).
 
 **Import it as crosswalk edges, not as a field on the concept.** A split is the reason. `ID.AM-06` was replaced by two subcategories, so one flat `previous_ids` property would have to hold a list and could never say anything per replacement. As [crosswalk edges](/concepts/terminology/#crosswalk) it is two ordinary assertions, `superseded_by`, sharing a subject; a merge is N edges sharing an object; and the successor walk that answers "what replaced this control" is the same closure query every other predicate uses.
 

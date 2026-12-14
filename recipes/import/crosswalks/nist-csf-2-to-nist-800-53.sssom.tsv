@@ -6,8 +6,14 @@
 # mapping_set_id: "https://crosswalker.dev/crosswalks/nist-csf-2-to-nist-800-53"
 # subject_source: "nist-csf-2"
 # object_source: "nist-800-53"
-# mapping_provider: "NIST OLIR"
-# mapping_date: "2026-05-04"
+# subject_source_version: "2.0"
+# object_source_version: "5.1.1"
+# mapping_set_title: "NIST SP-800-53-Rev-5-to-Cybersecurity-Framework-v2.0 (Crosswalker conversion)"
+# mapping_set_version: "1.0.0"
+# mapping_provider: "https://www.nist.gov/"
+# license: "https://www.nist.gov/open/license"
+# mapping_date: "2026-06-03"
+# mapping_set_description: "Source: National Institute of Standards and Technology (NIST), OLIR 131, https://csrc.nist.gov/projects/olir/informative-reference-catalog/details?referenceId=131 (archived record posted 2025-12-12; original publication and retrieval dates not established). Workbook: https://csrc.nist.gov/csrc/media/Projects/olir/documents/submissions/Cybersecurity_Framework_v2-0_Concept_Crosswalk_800-53_final.xlsx (in repository by 2025-04-21). Crosswalker changes: 2026-06-03 converted Relationships to SSSOM TSV, kept distinct pairs with CSF as subject, added nist-csf-2: and nist-800-53: prefixes, assigned skos:relatedMatch and semapv:ManualMappingCuration (not NIST relationship ratings); 2026-07-05 removed control number zero padding; 2026-12-14 updated attribution and replaced the deterministic date placeholder with the first conversion commit date."
 subject_id	predicate_id	object_id	mapping_justification	confidence
 nist-csf-2:GV.OC-01	skos:relatedMatch	nist-800-53:PM-11	semapv:ManualMappingCuration	
 nist-csf-2:GV.OC-02	skos:relatedMatch	nist-800-53:PM-9	semapv:ManualMappingCuration	
