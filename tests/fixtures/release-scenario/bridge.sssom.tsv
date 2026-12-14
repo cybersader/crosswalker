@@ -1,0 +1,10 @@
+# mapping_set_id: "urn:example:synthetic"
+# mapping_set_version: "1"
+# mapping_set_title: "Synthetic mapping release"
+# subject_source: "demo-a"
+# object_source: "demo-b"
+# mapping_provider: "https://example.org/provider"
+# mapping_date: "2026-12-10"
+# license: "https://creativecommons.org/publicdomain/zero/1.0/"
+subject_id	predicate_id	object_id	mapping_justification	confidence
+demo-a:s	skos:exactMatch	demo-b:t	semapv:ManualMappingCuration	1

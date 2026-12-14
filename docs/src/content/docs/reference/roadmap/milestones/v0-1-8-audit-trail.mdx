@@ -34,7 +34,7 @@ tags: [milestone, v0-1, execution-record, audit, package-manifest, git, ed25519,
 
 ### Broader acceptance claims still to verify
 
-- [ ] Prove terminal coverage on every promised entry point. Direct callers may omit recording, `cw export` does not use the vault recorder and isolated CLI builds require `--receipt-out`. Do not infer universal receipt coverage from the desktop import test.
+- [ ] Prove terminal coverage on every promised entry point. 2026-12-13: `tests/cli/release-scenario.test.ts` found four receipts for import, unchanged replay, refresh and mapping import, but none for either successful `cw export` (SSSOM and OSCAL). Direct callers may omit recording and isolated CLI builds require `--receipt-out`.
 - [ ] Check live source drift in run history itself, not just [Run again](/reference/roadmap/milestones/v0-1-7-exporters/). The history view displays recorded inputs.
 - [ ] Verify production event emission for package checks and define who could report an actual Git commit. Event helper definitions are not evidence that those operations emit events.
 - [ ] At [release acceptance](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/), check the intended distribution against the inventory and review dependencies, licenses and attribution. Integrity of selected bytes does not establish permission to distribute them. Installation is a later community workflow.

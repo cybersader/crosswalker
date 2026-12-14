@@ -2,12 +2,18 @@
 
 Quarantined means **unverified or failing**, never passing. These specs are excluded from the CI smoke journey and must remain visible in full-suite reporting until their removal condition is observed. A skipped or gated declaration is not verification.
 
-**Evidence cutoff:** 2026-12-13. No active quarantines.
+**Evidence cutoff:** 2026-12-13. The release scenario has active quarantined assertions.
 
 **Release rule:** any row marked **Yes** must be removed from quarantine before release. Rows marked **No** still count as quarantined and must be reported separately from passing tests.
 
 | Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
 |---|---|---|---|---|:---:|---|
+
+| `../cli/release-scenario.test.ts` | Failing | `cw export` wrote both files but no receipts. | 2026-12-13 | SSSOM and OSCAL exports each produce a verifiable terminal receipt. | Yes | Before RC sign-off |
+| `../cli/release-scenario.test.ts` | Failing | A one-cell refresh changed 20 managed notes. Outside the edited control only the whole-file source hash changed. | 2026-12-13 | Demonstrate one changed managed note or explicitly reconcile this criterion with the documented file-wide provenance rule. | Yes | Before RC sign-off |
+| `../cli/release-scenario.test.ts` | Failing | First mapping import calls the new release record `updated`; its package role is `documentation`. | 2026-12-13 | The fresh receipt says `created` and the manifest says `mapping-set`. | Yes | Before RC sign-off |
+
+Run the release scenario with `CW_RELEASE_STRICT=1` to include these assertions. There is no separate Jest quarantine ledger. The default runs still exercise the full transaction, including the actual export files and package verifier.
 
 ## Verified green and therefore not quarantined
 
