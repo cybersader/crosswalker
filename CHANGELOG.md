@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: switching mapping matrices and reading query explanations (2026-12-13)
+
+- Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not. If Obsidian has not sent results after five seconds, the matrix suggests reopening the query.
+- In the query picker, expand **Recipes that cannot be applied** to see each file and its reason on a neutral background in either theme.
+
 ### Fixed: mapping matrices read sets stored as tables (2026-12-13)
 
 - Choose a table or notes in either [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix). A saved matrix keeps counting the same set after conversion, including unscored mappings and excluding negated ones. An empty set and a filter that excludes every mapping now give different messages. **Crosswalk density by framework pair** still lists notes only.

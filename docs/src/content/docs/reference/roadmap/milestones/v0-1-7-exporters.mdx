@@ -14,13 +14,14 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 ## Remaining before closure
 
 - [ ] Open a typed mapping table (STRM TSV) in desktop Microsoft Excel. Confirm the OLIR column order and that tabs, quotes and multiline cells survive. `tests/export/strm-tsv-exporter.test.ts` checks the bytes, not Excel.
-- [ ] Decide whether [large vault responsiveness](#large-vault-measurements) is acceptable. The pivot now reads table rows ([issue 230](https://github.com/cybersader/crosswalker/issues/230)). Recheck it in Obsidian with 10,000 mappings. The fixture spans 1,000 sources by 1,000 targets, so expect the [cell limit](/features/saved-queries/#share-a-view-or-save-a-snapshot) warning, not an empty result (source: `tools/scale/run.mjs`, `tools/scale/desktop.spec.ts`). The command-line OSCAL export that returned success without a file was fixed and confirmed at this size on 2026-12-13.
+- [ ] Decide whether [large vault responsiveness](#large-vault-measurements) is acceptable. The command-line OSCAL export that returned success without a file was fixed and confirmed at this size on 2026-12-13.
 - [ ] Resolve the [destination question](#open-questions). Keep the [release-wide replay and interchange checks](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) separate.
 
 ## Success criteria
 
 ### Exporters
 
+- [x] 2026-12-13: Verify the table [mapping matrix](/features/saved-queries/) in Obsidian ([issue 230](https://github.com/cybersader/crosswalker/issues/230)). Switching views no longer flashes a false conversion warning or cells from the previous query. The small matrix counts repeated pairs, updates on file edits and survives conversion (`tests/e2e/table-pivot.spec.ts`). At 10,000 mappings the only message is the [cell limit](/features/saved-queries/#share-a-view-or-save-a-snapshot) warning, not an empty matrix (`tools/scale/desktop.spec.ts`, [measurements below](#large-vault-measurements)).
 - [x] 2026-12-13: [Time a live 10,000-mapping vault in Obsidian](#large-vault-measurements), including renderer timer gaps. This measures the desktop host, unlike `tests/export/large-mapping-export.test.ts`.
 - [x] 2026-07-12: Read [Tier 1](/concepts/terminology/) (the vault files) without requiring a working query index. [Initial exports](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#vault-wide-connection-defaults--export-lands-2026-07-12).
 - [x] 2026-12-10: Cover CSV, typed mapping tables, SSSOM and OSCAL in Obsidian and `cw export`. Command-line OSCAL above 128 mappings returned success without writing a file until [pull request 232](https://github.com/cybersader/crosswalker/pull/232); `tests/cli/process.test.ts` now launches the real command. Gate only the SSSOM palette command behind an opt-in setting (`tools/parity/capabilities.ts`, `tests/sssom-export-setting-gating.test.ts`).
@@ -64,6 +65,8 @@ One run in Obsidian 1.15.1 under Xvfb, not a median. Interaction times include a
 | Saved framework hierarchy | 151 ms | 82 ms | A control appeared in the [Bases](/features/saved-queries/) table |
 | Mapping coverage pivot | 72 ms | 66 ms | **Before the fix:** empty result. The pivot used only the mapping notes returned by Bases. This timing does not measure reading the table |
 | OSCAL command through both pickers to success notice | 1,706 ms | 75 ms | Parsed the sibling JSON separately and confirmed 10,000 maps |
+
+**Table pivot recheck, 2026-12-13:** In `5e96336e`, switching from the hierarchy briefly claimed the set existed as both notes and a table. After the fix, `tools/scale/desktop.spec.ts` recorded a blank grid at 13 ms, then only the correct warning at 713 ms: 1,000 rows by 1,000 columns exceeds the 250,000-cell limit. The whole interaction took 728 ms and the longest timer gap was 61 ms.
 
 ### Filesystem and Node
 

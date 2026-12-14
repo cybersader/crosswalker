@@ -2,16 +2,16 @@
 
 Quarantined means **unverified or failing**, never passing. These specs are excluded from the CI smoke journey and must remain visible in full-suite reporting until their removal condition is observed. A skipped or gated declaration is not verification.
 
-**Evidence cutoff:** 2026-12-10. Active quarantine is empty (0 specs). All previously quarantined specs have moved to "Verified green" below.
+**Evidence cutoff:** 2026-12-13. No active quarantines.
 
 **Release rule:** any row marked **Yes** must be removed from quarantine before release. Rows marked **No** still count as quarantined and must be reported separately from passing tests.
 
 | Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
 |---|---|---|---|---|:---:|---|
-| *(none)* | — | Zero active quarantined specs as of 2026-12-10. | — | — | — | — |
 
 ## Verified green and therefore not quarantined
 
+- `table-pivot.spec.ts` (default suite) and `tools/scale/desktop.spec.ts` (opt-in) passed in Obsidian 1.15.1 on 2026-12-13. The observer recorded no false conversion warning when switching from a populated Base to a table matrix, including at 10,000 mappings. The notes check also rejects stale cells from a different query on the same set.
 - The CI journey itself: `smoke-ci.spec.ts`, 4/4 on 2026-08-27.
 - Source contracts observed individually green before consolidation: `smoke.spec.ts`, `import-flow.spec.ts`, `full-import-flow.spec.ts`, `sidecar-phase-1-smoke.spec.ts`, `sidecar-phase-2-projection.spec.ts`, and `sidecar-phase-3-queries.spec.ts` on 2026-08-27.
 - Seed-vault dependency chain: `crosswalks.spec.ts`, `streaming.spec.ts`, `sssom-import.spec.ts`, and `realistic-frameworks.spec.ts` ([2026-08-26 validation](../../.workspace/2026-08-24-e2e-validation-run.md#per-spec-results)); the Phase 3 residual was repaired and independently passed on 2026-08-27.
