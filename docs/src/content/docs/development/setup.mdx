@@ -117,6 +117,7 @@ This is the complete root script inventory (source: `package.json`), followed by
 | `bun run check` | The quality gate: lint, unit tests, version consistency and the production build. CI runs this same command on every pull request and every push to `main` (source: `.github/workflows/quality-gate.yml`) |
 | `bun run typecheck` | Strict TypeScript check of the plugin and the command-line tool, no output files |
 | `bun run build` | Plugin production build (type-checks the plugin and the command-line tool, then bundles) to the repo root, also copied into `test-vault/.obsidian/plugins/crosswalker/` |
+| `bun run notices:write` | After a fresh production build, compare bundled packages with the [release inventory](/development/release-inventory/) and regenerate `THIRD-PARTY-NOTICES.txt` from the locked installation. Does not attach notices to the release. |
 | `bun run test` | Jest unit, integration and CLI tests (source: `jest.config.js` `testMatch`) |
 | `bun run test:watch` | The same Jest tests in watch mode |
 | `bun run test:golden` | Focused consumer-contract, golden-invariant and golden-drift Jest checks |

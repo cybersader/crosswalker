@@ -12,6 +12,10 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - [What survives a round trip](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) shows which claims and release details return unchanged. It flags silent losses, including “not related” coming back as overlap through SSSOM. This documents existing behavior; it does not change the exporters.
 
+### Added: release inventory and third-party notices (2026-12-13)
+
+- The [release inventory](https://crosswalker.io/development/release-inventory/) records bundled code, framework examples and outstanding attribution checks. `bun run notices:write` generates repository notices after a production build. The plugin download is unchanged.
+
 ### Fixed: switching mapping matrices and reading query explanations (2026-12-13)
 
 - Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not. If Obsidian has not sent results after five seconds, the matrix suggests reopening the query.

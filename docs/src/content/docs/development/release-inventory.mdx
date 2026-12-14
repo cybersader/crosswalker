@@ -1,0 +1,126 @@
+---
+title: Plugin release inventory and licences
+description: What the production plugin contains, which notices reach recipients, and how to verify each download before publication.
+tags: [release, licensing, development]
+---
+
+**Keep the release check open.** The download lacks complete licence notices. It also contains labelled framework examples, not just instructions for reading a user's files. Build provenance can identify who built the bytes, but cannot settle redistribution rights.
+
+**Status last verified:** 2026-12-13 — verified against [source revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff), its frozen `bun.lock` installation, one production build, the emitted esbuild input map, all three local release files and [release.yml](https://github.com/cybersader/crosswalker/blob/2be48342/.github/workflows/release.yml). This is a local snapshot, **not** verification of a published tag, the source archives or a user's exported package. These are findings for review, not legal advice.
+
+## Open decisions and risks
+
+1. **Deliver the notices with the code.** Prefer including reviewed terms in `main.js` so installers that fetch only plugin files get them. Include Crosswalker's own MIT text. Resolve the runtime and schema notices below first. The generated repository file does not change the download.
+2. **Replace unverified sample labels with invented data, or establish permission.** Even the developer command ships real-looking identifiers and labels. A synthetic mapping is not evidence that the labels on either end can be redistributed under the same terms. Check the attribution for the NIST conversion and the examples in recipe comments too.
+3. **Check the actual draft.** Review the host-specific wording noted below, repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Decide whether to provide separate checksums and link verification instructions from the installation guide.
+
+## What an installer gets
+
+[Release workflow](https://github.com/cybersader/crosswalker/blob/2be48342/.github/workflows/release.yml#L150-L216) upload list compared with actual file lengths and `gzip -9c` per named file, as in `scripts/check-bundle-size.mjs`:
+
+| File | Bytes | Gzip bytes | Source |
+| --- | ---: | ---: | --- |
+| `main.js` | 3,008,770 | 1,146,363 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/2be48342/esbuild.config.mjs), including the assets below |
+| `manifest.json` | 364 | 262 | Tracked metadata, also imported into the script |
+| `styles.css` | 138,013 | 22,414 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
+| **Total** | **3,147,147** | **1,169,039** | **30,961 gzip bytes below the 1,200,000-byte check** |
+
+The workflow installs with `bun install --frozen-lockfile` (Bun 1.3.14 from `.bun-version`), runs `bun run build` (plugin and CLI type checks, then production bundling), rechecks the SQLite assets and requires exactly those upload names. No CLI, source maps, standalone database files, `versions.json`, `LICENSE` or notices attachment. GitHub's automatic source archives are separate and include repository data not in the installer.
+
+`package.json` and `manifest.json` both say `0.1.6`; `versions.json` maps that version to the manifest minimum, Obsidian `1.10.0`. As the [install guide](/getting-started/installation/) explains, that same version label also identifies an older download. Use the commit and digests, not the displayed version, for this check.
+
+## Third-party code
+
+Source: nonzero `bytesInOutput` in `outputs["main.js"].inputs` of `node_modules/.cache/crosswalker/sqlite-build-metafile.json`, checked against the installed packages, `bun.lock`, embedded strings and the minified file's licence footer. Each linked package points to upstream. Paths in the source column are **relative to `node_modules/`**. “Partial” means some credit survived, not that the full required text arrived.
+
+| Package | Version | Licence | Installed source | Notice required | Shipped |
+| --- | --- | --- | --- | --- | --- |
+| [@noble/ed25519](https://github.com/paulmillr/noble-ed25519) | 2.3.0 | MIT | `@noble/ed25519/LICENSE` | Yes | Partial: author and licence name |
+| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Partial: binding header |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | No |
+| [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | No |
+| [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Partial: version, link and licence name |
+| [xlsx](https://github.com/SheetJS/sheetjs) | 0.18.5 | Apache-2.0 | `xlsx/LICENSE`, `xlsx/xlsx.mjs` | Yes | Partial: SheetJS credits |
+| [ajv](https://github.com/ajv-validator/ajv) | 8.20.0 | MIT | `ajv/LICENSE` | Yes | No |
+| [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | MIT | `ajv-formats/LICENSE` | Yes | No |
+| [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal) | 3.1.3 | MIT | `fast-deep-equal/LICENSE` | Yes | No |
+| [fast-uri](https://github.com/fastify/fast-uri) | 3.1.3 | BSD-3-Clause | `fast-uri/LICENSE` | Yes | No |
+| [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse) | 1.0.0 | MIT | `json-schema-traverse/LICENSE` | Yes | No |
+
+All six `dependencies` contribute. The next two, `ajv` and `ajv-formats`, are **devDependencies that ship**. The last three are Ajv transitives, not direct declarations. No other installed package path contributed bytes. Obsidian is the only recorded external import. Do not count all lockfile entries: for example `require-from-string` and the separate SheetJS helper packages have no inputs here. `xlsx.mjs` itself includes SheetJS code such as SSF, CFB (internal version 1.2.1), CRC32 (1.2.0) and js-harb credits; those are not the versions of separately installed dependencies.
+
+- [MIT](https://opensource.org/license/mit) calls for copyright and permission notices in copies or substantial portions. [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) calls for copyright, conditions and disclaimer, including accompanying materials for binaries, and limits endorsement. None of those complete texts was found. [Apache-2.0 section 4](https://www.apache.org/licenses/LICENSE-2.0#redistribution) calls for a licence copy, marking modified files, retaining relevant source notices and passing on applicable NOTICE credits if supplied. No full Apache text or separate package NOTICE was found in the download. Check modification credits for the minified code. No copyleft or source-available declaration appeared in the package list.
+- **Project code:** [LICENSE](https://github.com/cybersader/crosswalker/blob/2be48342/LICENSE), `package.json` and README agree on MIT. The manifest has no licence field. Scanning the 214 contributing `src/` modules from the input map and the stylesheet found no conflicting project licence headers. Individual files do not each declare MIT. The generated banner points to source but does not include the MIT notice. The repository's existing `Frameworks/LICENSES/mitre-f3-LICENSE.txt` concerns F3, not a plugin-wide notices file.
+- **Repository remedy:** after a fresh production build, `bun run notices:write` checks the package list against the metafile and generates [THIRD-PARTY-NOTICES.txt](https://github.com/cybersader/crosswalker/blob/main/THIRD-PARTY-NOTICES.txt) from the installed files. `tests/third-party-notices.test.ts` checks locked versions and generated text without building. This checks the reviewed list, not future imports before a fresh build. It does not clear downstream rights or supply missing upstream texts. Measured separately: 24,621 raw bytes, 6,460 gzip bytes. Appending it as line comments **in memory** added 26,074 bytes, 6,271 gzip bytes (GNU `gzip -9c` on stdin before and after). That estimate excludes additional notices still to review. An attachment instead would need changes to upload, attestation and exact-name checks, and installers may skip it.
+
+### Inlined database and worker
+
+The [inliner and verifier](https://github.com/cybersader/crosswalker/blob/2be48342/scripts/sqlite-inline-build.mjs) read the installed package, not a separate network download. Measurements below are the build verifier's decoded lengths and SHA-256 digests.
+
+| Source | Embedded form | SHA-256 of decoded data |
+| --- | --- | --- |
+| `@sqlite.org/sqlite-wasm/dist/sqlite3.wasm` | SQLite 3.53.0, 864,752 bytes, compressed to 400,297 before base64 | `02d7e48164395fa68f81c6ec33e9da5461be397dc57602ac0cd89b4bbba1d312` |
+| `@sqlite.org/sqlite-wasm/dist/index.mjs` | Minified JavaScript, 219,317 bytes | `9581cf8bc2af31410b9ca848e5800335a82a7f17f55cb1915e80537789ceae52` |
+| `src/tier2/worker-source.ts` | Separate browser worker bundle, 4,173 bytes, local `db.ts` import | `bba27348d43b0b6a7f93df39f0f9fa98d7c54985404f5cdc19ae24d730fda9ac` |
+
+The lock records the package's SHA-512 integrity value. The build compares decoded WASM with the installed binary and JavaScript with a fresh minification of the installed module, checks the input map and rejects external SQLite assets. It checks the worker's shape, protocol marker and absence of an Obsidian import, not against a separately trusted worker digest. No other comparable encoded binary was found. These checks are not independent upstream signatures.
+
+The installed package lacks a standalone licence file. [Upstream distinguishes](https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md) its Apache wrapper from the [public-domain SQLite core](https://sqlite.org/copyright.html). The preserved module header identifies **Emscripten SDK 5.0.5** glue and links [MIT and Illinois/NCSA terms](https://emscripten.org/docs/introducing_emscripten/emscripten_license.html), not their full notices. Check the [exact SDK licence and runtime credits](https://github.com/emscripten-core/emscripten/blob/5.0.5/LICENSE), including any linked libraries, before treating the generated file as complete. The prebuilt binary alone does not identify every library compiled into it.
+
+## Embedded data and publisher terms
+
+Paths below are relative to [recipes](https://github.com/cybersader/crosswalker/tree/2be48342/recipes) unless prefixed with `src/`, `spec/` or `node_modules/`. Counts come from the files named in each row, checked against the production input map and decoded string literals. **No** means instructions, field names, formats or routing, not that the publisher's source is free to redistribute. **Example** identifies individual IDs, names or excerpts rather than a catalogue. Recipe `$comment` strings survive minification.
+
+| File or inline source | Kind | Publisher content and terms |
+| --- | --- | --- |
+| `import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv` | Embedded [mapping table](/reference/registry/sssom/), exact 63,600-byte match | **Yes.** 740 distinct pairs, 108 subject IDs and 211 object IDs; one predicate and justification value, no labels, descriptions or confidence values. [NIST](https://www.nist.gov/open/license) |
+| `src/views/bundled-fixtures.ts:21` | Inline ISO 27001 to SOC 2 sample | **Yes, origin unverified.** 10 mapping rows, 10 distinct subject and 7 distinct object ID/label pairs. [ISO](https://www.iso.org/copyright.html), [AICPA](https://www.aicpa-cima.com/help/terms-and-conditions) |
+| `src/views/bundled-fixtures.ts:54` | Inline CSF to ATT&CK sample | **Yes.** 13 mapping rows, 13 distinct subject and 12 distinct object ID/label pairs. [NIST](https://www.nist.gov/open/license), [MITRE](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/) |
+| `import/nist-csf-2.json`, `import/nist-csf-2-withdrawal-lineage.json` | Workbook and succession instructions | **Examples.** Both quote a withdrawal with two successor IDs. The first also shows one subcategory and one [CSA CCM](https://cloudsecurityalliance.org/ccm-intellectual-property-rights-agreement) ID; the second lists four example category targets. [NIST](https://www.nist.gov/open/license) |
+| `import/nist-csf-2-cprt-hierarchical.json` | Nested JSON instructions | **Examples.** One [NIST](https://www.nist.gov/open/license) path from function through implementation example |
+| `import/nist-csf-2-linked.json`, `import/nist-csf-2-cprt.json`, `import/nist-csf-2-cprt-linked.json`, `import/nist-800-53-flat.json`, `import/nist-800-53-nested.json`, `import/nist-800-53-linked.json` | CSF and control catalogue layouts | No catalogue rows. [NIST](https://www.nist.gov/open/license) |
+| `import/mitre-attack-technique.json`, `import/mitre-attack-technique-linked.json` | Technique instructions with notice templates | **Examples.** First has one technique and one mitigation ID; both include [ATT&CK](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/) credit and licence language |
+| `import/mitre-f3-technique.json`, `import/mitre-f3-technique-linked.json` | Fraud framework instructions with credits | **Examples.** First shows three tactic IDs with names and two technique IDs. Both link the [F3 Apache licence](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/blob/main/LICENSE) or its terms |
+| `import/mitre-d3fend.json`, `import/mitre-d3fend-linked.json` | Defensive technique instructions | No rows. [MITRE D3FEND terms](https://d3fend.mitre.org/tou/) |
+| `import/cis-controls-v8-controls.json`, `import/cis-controls-v8.json` | Control and safeguard selectors | No control text. **Example:** second contrasts two numeric ID spellings. [CIS non-member terms](https://www.cisecurity.org/terms-of-use-for-non-member-cis-products) |
+| `import/cri-profile-v2-2.json`, `import/cri-profile-v2-2-nested.json`, `import/scf-2026-flat.json` | Workbook bindings | No statements or mappings. [CRI](https://cyberriskinstitute.org/the-profile/profile-faq/), [SCF](https://securecontrolsframework.com/terms-and-conditions) |
+| `import/crosswalk-edge.json`, `starter/evidence-junction-notes.json` | Generic mapping and evidence layouts | No |
+| `v0-1/coverage-matrix.json`, `v0-1/crosswalk-density.json`, `v0-1/hierarchy-view.json`, `v0-1/list-view.json`, `v0-1/mitre-coverage.json` | [Saved queries](/features/saved-queries/) | No rows, only filters, fields and defaults |
+| `src/views/recipe-templates.ts`, `src/views/reference-base-files.ts`, `src/views/query-frontmatter-schema.ts`, `src/import/mapping/presets.ts` | Six inline query templates, reference Base and authoring guide, query schemas and layout presets | No datasets. Guide includes one [NIST](https://www.nist.gov/open/license) ID example |
+| `spec/tier1.schema.json`, `spec/recipe.schema.json` | Validation, three examples each | **Examples.** One [NIST](https://www.nist.gov/open/license) title, one illustrative NIST to [ISO](https://www.iso.org/copyright.html) mapping and isolated IDs, including [ATT&CK](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/) and [SCF](https://securecontrolsframework.com/terms-and-conditions) |
+| `spec/execution-record.schema.json`, `spec/package-manifest.schema.json`, `spec/stack.schema.json`, `manifest.json` | Validation and plugin metadata | **Examples.** One run and two packages reuse a [NIST](https://www.nist.gov/open/license) ID. No publisher rows in the stack schema or manifest |
+| `src/settings/setting-previews.ts`, `src/config/config-manager.ts`, `src/import/recipe-registry.ts`, `src/import/mapping/view-model.ts`, `src/generation/curie.ts`, `src/tier2/predicate-characteristics.ts` | Settings, detection and relationship examples | **Examples.** One sample title and individual [NIST](https://www.nist.gov/open/license) IDs, not a control catalogue |
+| `node_modules/ajv/dist/refs/` | `data.json`, `json-schema-draft-07.json`, `json-schema-2020-12/schema.json` and its `meta/` files: `applicator.json`, `content.json`, `core.json`, `format-annotation.json`, `meta-data.json`, `unevaluated.json`, `validation.json` | No framework rows. Check [Draft 7](https://json-schema.org/draft-07) and [2020-12](https://json-schema.org/draft/2020-12/) meta-schema origins: the [specification repository](https://github.com/json-schema-org/json-schema-spec#license) offers [BSD-3-Clause or AFL-3.0](https://github.com/json-schema-org/json-schema-spec/blob/main/LICENSE); confirm applicable revision and credits rather than assuming Ajv's MIT notice covers them |
+
+### Mapping provenance and limits
+
+- **NIST:** [original conversion](https://github.com/cybersader/crosswalker/commit/47467da5), `tools/crosswalk-from-olir.ts`, mapping header dated 2026-05-04. Independently compared the `Relationships` sheet of `Frameworks/Cybersecurity_Framework_v2-0_Concept_Crosswalk_800-53_final.xlsx` with the TSV: after removing namespaces, whitespace and numeric zero padding, all 740 endpoint pairs matched both ways. The header credits NIST OLIR but has no licence field. The [data guide](/reference/framework-data-sources/) records the derivation. [NIST research product terms](https://www.nist.gov/open/license) allow broad reuse of NIST-authored data other than Standard Reference Data, with source credit and change notices for modifications. Confirm the exact release, citation, changes and dates, and check for [third-party exceptions](https://www.nist.gov/oism/copyrights). [Catalogue listing alone is not authorship](https://www.nist.gov/cyberframework/informative-references).
+- **Lineage is not a second bundled table.** `tools/lineage-from-csf-workbook.ts` derives `import/crosswalks/nist-csf-2-withdrawal-lineage.csv` from `Frameworks/csf2.xlsx`. The CSV contains subcategory text, 127 successor rows and 152 pass-through rows, as [documented](/reference/framework-data-sources/#withdrawal-lineage). The recipe mentions the path but the CSV is absent from the plugin. Review the source archive separately under the same NIST terms.
+- **Test data is real release content.** `src/main.ts:774` loads 5,855 bytes of fixture code in production. Both headers describe synthetic mappings and point to CC0. Against `Frameworks/enterprise-attack-v16.1.xlsx`, 10 of 13 rows have exact ATT&CK ID/name matches (9 distinct). Eleven CSF labels occur verbatim within `Frameworks/csf2.xlsx` cells. That does not authenticate the mappings. The [fixture readme](https://github.com/cybersader/crosswalker/blob/2be48342/tools/fixtures/realistic/README.md) and data guide identify synthetic data, not rights to each label. The separate CSF-to-ATT&CK TSV in that folder has 12 rows, not the embedded 13. Check the inline copy directly.
+- **Rights still to resolve:** MITRE calls for its copyright designation and licence in copies; a notice in an import template does not travel with a separately exported sample. ISO's copyright and licence pages could not be retrieved during this check (HTTP 403). Review [ISO's copyright page](https://www.iso.org/copyright.html) directly before publishing any ISO identifiers or labels. [AICPA's website terms](https://www.aicpa-cima.com/help/terms-and-conditions) restrict reproduction and redistribution of website content without written consent; they do not address Trust Services Criteria identifiers or labels specifically. Neither establishes the source of, or permission for, these labels. The [corpus](/reference/framework-corpus/#licensing--copyright--what-crosswalker-can-share) flags ISO and SOC 2 as restricted. The [licence guide](/reference/framework-data-sources/#licence-posture) covers NIST, ATT&CK, F3, CIS and CRI (both CC BY-NC-ND), and SCF (BY-ND plus separate terms), not a clearance of this build. CSA restricts redistribution of CCM material. No restricted source workbook was found in the plugin.
+
+**Other repository-only files:** `import/cis-controls-v8-1-safeguards.json`, `import/mitre-attack-mitigation.json`, `starter/nist-csf-to-800-53-crosswalk.json` and `starter/iso27001-to-800-53-crosswalk.json` are instructions, not mapping tables (the ISO starter has example IDs). `v0-1/orphan-controls.json` is a query reference. `stacks/public-grc-demo.stack.json` has bindings and sample identifiers, not the workbooks. Neither it, `spec/preset.schema.json` nor `spec/conformance/source-expressions.json` contributes bytes.
+
+## Verify a download
+
+[Setup](/development/setup/#releasing) describes draft creation. The README and install guide do not give a per-file attestation check. The [attest action](https://github.com/actions/attest) signs **build provenance** (the build identity, source and artifact digests) using a short-lived Sigstore identity and records it with GitHub. The non-tag path then creates a lightweight tag at that commit. The workflow checks draft names and prerelease status, not downloaded bytes. It does not separately sign the tag or files, upload a checksum list or produce a software bill of materials.
+
+With a recent [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), get the expected full commit from the reviewed release tag. Set `SHA` to that commit and run this in the download directory. Require success for **every** file and check the reported workflow and source. A missing attestation is not a pass. Older releases may predate this workflow.
+
+```sh
+(for f in main.js manifest.json styles.css; do gh attestation verify "$f" --repo cybersader/crosswalker --signer-workflow cybersader/crosswalker/.github/workflows/release.yml --source-digest "${SHA:?set the reviewed commit}" || exit 1; done)
+```
+
+This is unrelated to [signing a user's audit package](/reference/roadmap/milestones/v0-1-8-audit-trail/). `cw package verify` does not verify a plugin download.
+
+## Repeat the inventory
+
+Use a clean checkout, the pinned toolchain and the [production build](/development/setup/#build-commands-raw). Compare the output input map, including virtual SQLite and worker inputs, with `package.json`, `bun.lock` and installed licence files. Decode string literals without running the plugin; count non-comment table rows after each header. Check inline TypeScript data as well as JSON and TSV imports. Run `bun run notices:write` and the notices test. Recheck any changed input, source credit or publisher term.
+
+In this build, the script's SHA-256 was `460c11d6e1fdfdde8a5c7f685bd25e764cde1cb7ff996b79515da26bf5d14d87`. Searches found no source map, local checkout path, personal email or `debugger` statement. Home-directory strings belong to the database runtime's virtual filesystem; public author metadata and old documentation URLs remain. Production disables `__DEBUG__`, but library diagnostics, the plugin logger, the synthetic [benchmark code](https://github.com/cybersader/crosswalker/blob/2be48342/src/views/benchmark-primitives.ts) and test-data command still ship. Review the unnecessary host reference in `src/settings/settings-tab.ts:1175` before distributing.
+
+## Related
+
+- [Release acceptance criteria](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/)
+- [Framework data sources](/reference/framework-data-sources/) and [publisher registry](/reference/registry/)
+- [Installation](/getting-started/installation/) and [development setup](/development/setup/)
