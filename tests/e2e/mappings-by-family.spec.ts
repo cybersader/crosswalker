@@ -31,7 +31,7 @@ describe('Pick a family without editing an expression', () => {
 		await browser.$(`${selector} tbody tr`).waitForDisplayed({ timeout: 10_000 });
 		const text = await browser.$(selector).getText();
 		expect(text).toContain('3 mappings, 3 source controls, 3 target controls');
-		expect(text).toContain('no unique note');
+		expect(text).toContain('no note found, or more than one');
 		expect(text).toContain('No parent groups or family values');
 	});
 
@@ -52,7 +52,7 @@ describe('Pick a family without editing an expression', () => {
 				await browser.$('select[aria-label="Family"] option[value="iso-27001:A.5"]').waitForExist();
 				await side.selectByVisibleText('Target families');
 				await browser.$('select[aria-label="Family"] option[value="nist-800-53:AC"]').waitForExist();
-				await family.selectByVisibleText('nist-800-53:AC');
+				await family.selectByVisibleText('AC (nist-800-53)');
 				if (form === 'notes') {
 					await browser.execute(() => document.querySelector('.crosswalker-family-parameters')!
 						.closest('.crosswalker-recipe-card')!.scrollIntoView({ block: 'start' }));
@@ -63,6 +63,7 @@ describe('Pick a family without editing an expression', () => {
 			const text = await browser.$(selector).getText();
 			expect(text).toContain('2 mappings, 2 source controls, 2 target controls');
 			expect(text).toContain('1 negated mapping excluded');
+			expect(text).toContain('A set stored as a table shows 0 there.');
 			const data = await browser.execute(selector => {
 				const root = document.querySelector(selector)!;
 				return { rows: Array.from(root.querySelectorAll<HTMLTableRowElement>('tbody tr'), row => Array.from(row.cells, cell => cell.textContent)),

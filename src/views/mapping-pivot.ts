@@ -100,7 +100,7 @@ async function noteState(app: App, set: string, current: () => boolean) {
 
 /** Respect the same conversion boundary as projection and export. A notes
  * set needs only a header conflict check, never a table body parse. */
-export async function mappingPivotSource(app: App, filter: MatrixFilter | { set: string; details: true; expectedNotes: number }, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
+export async function mappingPivotSource(app: App, filter: MatrixFilter | { set: string; details: true; expectedNotes: number; onTable?: (path: string) => void }, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
 	const files = app.vault.getFiles();
 	const { markers, unusable } = await readConversionReadState(app, undefined, files);
 	const reads = conversionReadRule(markers, unusable);
@@ -128,6 +128,7 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter | { set:
 		if (!candidate || owner !== set) continue;
 		if (state === 'edges' || state === 'release') return { entries: [], message: 'This mapping set is recorded as both notes and a table. Finish or roll back its conversion before refreshing.' };
 		if (source) return { entries: [], message: 'Several mapping tables claim this set. Keep one copy and reopen the query.' };
+		if ('details' in filter && current()) filter.onTable?.(file.path);
 		source = candidate;
 	}
 	const noMatch = 'tactic' in filter && filter.tactic

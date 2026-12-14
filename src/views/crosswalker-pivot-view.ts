@@ -21,10 +21,10 @@
  * lives in pivot-grid.ts (pure function); this file is the DOM renderer.
  */
 
-import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type TAbstractFile } from 'obsidian';
-import { CONVERSION_MARKER_SUFFIX } from '../mappings/conversion-marker';
-import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
-import { familyFilter, familyQuery } from './mapping-families';
+import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type CachedMetadata, type TAbstractFile } from 'obsidian';
+import { CONVERSION_MARKER_SUFFIX, importSetIdOf } from '../mappings/conversion-marker';
+import { inspectMappingTable, MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
+import { familyFilter, familyQuery, type FamilyFilter } from './mapping-families';
 import { renderFamilyMappings } from './mapping-family-table';
 import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
 import {
@@ -94,6 +94,9 @@ class CrosswalkerPivotView extends Component {
 	private hasQueryData = false;
 	private cancelWait?: () => void;
 	private revision = 0;
+	private family?: FamilyFilter;
+	private familyTable?: string;
+	private familyPage = { offset: 0, denied: false };
 	private rendering = false;
 	/** Limits the entry-source diagnostic to the first few renders per instance. */
 	private diagCount = 0;
@@ -122,7 +125,21 @@ class CrosswalkerPivotView extends Component {
 		// A table or conversion marker can change without any Bases note changing.
 		const relevant = (path: string) => path.endsWith(MAPPING_TABLE_SUFFIX) || path.endsWith(CONVERSION_MARKER_SUFFIX);
 		const changed = (file: TAbstractFile, oldPath?: string) => {
-			if (this.hasQueryData && (relevant(file.path) || (oldPath && relevant(oldPath)))) this.scheduleRender();
+			if (!this.hasQueryData || (!relevant(file.path) && !(oldPath && relevant(oldPath)))) return;
+			if (this.mode === 'families' && this.family) {
+				const set = this.family.set;
+				const matches = (path: string) => path === this.familyTable || path.endsWith(`${set}${CONVERSION_MARKER_SUFFIX}`);
+				if (!matches(file.path) && !(oldPath && matches(oldPath))) {
+					// A new or moved table may claim the set. Inspect only its header;
+					// never reparse the selected table for an edit to an unrelated file.
+					const table = file.path.endsWith(MAPPING_TABLE_SUFFIX) && vault.getFileByPath(file.path);
+					if (table) void inspectMappingTable(this.plugin.app, table).then(candidate => {
+						if (this.family?.set === set && importSetIdOf(candidate?.header.crosswalker_provenance) === set) this.scheduleRender();
+					});
+					return;
+				}
+			}
+			this.scheduleRender();
 		};
 		const vault = this.plugin.app.vault;
 		this.registerEvent(vault.on('create', changed));
@@ -133,8 +150,14 @@ class CrosswalkerPivotView extends Component {
 			// A renamed endpoint or a changed parent is not a mapping note, so
 			// Bases may have no new matching row to send us.
 			const metadata = this.plugin.app.metadataCache;
-			this.registerEvent(metadata.on('changed', () => { if (this.hasQueryData) this.scheduleRender(); }));
-			this.registerEvent(metadata.on('deleted', () => { if (this.hasQueryData) this.scheduleRender(); }));
+			const noteChanged = (cache: CachedMetadata | null) => {
+				const fm = cache?.frontmatter;
+				if (!fm || !this.hasQueryData) return;
+				const mapping = fm.kind === 'crosswalk-edge' || fm.kind === 'mapping-set';
+				if (mapping ? importSetIdOf(fm._crosswalker) === this.family?.set : fm.curie || fm.parent_curie) this.scheduleRender();
+			};
+			this.registerEvent(metadata.on('changed', (_file, _data, cache) => noteChanged(cache)));
+			this.registerEvent(metadata.on('deleted', (_file, cache) => noteChanged(cache)));
 		}
 		if (this.hasQueryData) {
 			void this.render();
@@ -208,7 +231,17 @@ class CrosswalkerPivotView extends Component {
 			void this.render();
 			return;
 		}
+		// Bases can repeat an empty result after unrelated edits. For tables the
+		// events above, not that unchanged empty note list, tell us what changed.
+		if (this.familyTable && !this.resolveRawEntries().length) {
+			const base = this.controller.query?.getSerializable?.();
+			if (base && this.sameFamily(familyFilter(base, this.controller.viewName))) return;
+		}
 		this.scheduleRender();
+	}
+
+	private sameFamily(next?: FamilyFilter): boolean {
+		return !!next && next.set === this.family?.set && next.side === this.family.side && next.family === this.family.family;
 	}
 
 	private scheduleRender(): void {
@@ -237,13 +270,16 @@ class CrosswalkerPivotView extends Component {
 			const base = typeof query?.getSerializable === 'function' ? query.getSerializable() : undefined;
 			if (this.mode === 'families') {
 				const filter = base && familyFilter(base, viewName);
+				this.familyTable = undefined;
 				if (!filter) {
 					this.renderEmpty('Cannot verify this family query. Recreate it with the query picker instead of adding a custom filter.');
 					return;
 				}
+				if (!this.sameFamily(filter)) this.familyPage = { offset: 0, denied: false };
+				this.family = filter;
 				this.renderEmpty('Loading mappings…');
-				const result = await familyQuery(this.plugin.app, filter, entries, current);
-				if (current()) renderFamilyMappings(this.plugin.app, this.rootEl, filter, result);
+				const result = await familyQuery(this.plugin.app, filter, entries, current, path => { this.familyTable = path; });
+				if (current()) renderFamilyMappings(this.plugin.app, this.rootEl, filter, result, this.familyPage);
 				return;
 			}
 			const config = this.collectConfig();

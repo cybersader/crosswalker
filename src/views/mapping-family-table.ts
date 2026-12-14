@@ -1,14 +1,17 @@
 import type { App } from 'obsidian';
 import { plural } from '../utils/plural';
-import { FAMILY_HELP, NO_FAMILIES, type FamilyFilter, type FamilyResult } from './mapping-families';
+import { familyHelp, type FamilyFilter, type FamilyResult } from './mapping-families';
 
 const PAGE_SIZE = 100;
 
-export function renderFamilyMappings(app: App, root: HTMLElement, filter: FamilyFilter, result: FamilyResult): void {
+export function renderFamilyMappings(app: App, root: HTMLElement, filter: FamilyFilter, result: FamilyResult, state = { offset: 0, denied: false }): void {
 	root.empty();
 	if (result.message) root.createEl('p', { text: result.message, attr: { role: 'status' } });
 	const { rows, negated, groups } = result;
-	if (!rows.length && !negated.length && !groups.length) return;
+	if (!rows.length && !negated.length && !groups.length) {
+		if (result.duplicates) root.createEl('p', { text: familyHelp(result) });
+		return;
+	}
 	const family = groups.find(g => g.id === filter.family)?.label ?? (filter.family || 'All families');
 	root.createEl('strong', { text: `${filter.side === 'source' ? 'Source' : 'Target'}: ${family}` });
 	const sources = new Set(rows.map(row => row.source.id)).size;
@@ -16,14 +19,16 @@ export function renderFamilyMappings(app: App, root: HTMLElement, filter: Family
 	root.createEl('p', { text: `${plural(rows.length, 'mapping')}, ${plural(sources, 'source control')}, ${plural(targets, 'target control')}` });
 	const controls = root.createDiv({ cls: 'crosswalker-family-controls' });
 	controls.createSpan({ text: `${plural(negated.length, 'negated mapping')} excluded from totals.` });
-	const toggle = negated.length ? controls.createEl('button', { text: 'Show negated mappings' }) : undefined;
+	const toggleLabel = () => state.denied ? 'Back to included mappings' : 'Show negated mappings';
+	const toggle = negated.length || state.denied ? controls.createEl('button', { text: toggleLabel() }) : undefined;
 	const page = root.createDiv();
-	root.createEl('p', { text: groups.length ? FAMILY_HELP : NO_FAMILIES });
-	root.createEl('p', { text: 'The toolbar counts mapping notes before family filtering, not these rows. A mapping table has no notes.' });
-	let denied = false;
+	root.createEl('p', { text: familyHelp(result) });
+	root.createEl('p', { text: 'The count in the Bases toolbar is the number of mapping notes in the whole set, not the rows below. A set stored as a table shows 0 there.' });
 	function draw(offset: number) {
 		page.empty();
+		const { denied } = state;
 		const list = denied ? negated : rows;
+		state.offset = offset = Math.min(offset, Math.max(0, Math.ceil(list.length / PAGE_SIZE) - 1) * PAGE_SIZE);
 		if (!list.length) return;
 		if (denied) page.createEl('p', { text: 'Negated mappings only. Each row denies the relationship shown.' });
 		if (list.length > PAGE_SIZE) {
@@ -49,7 +54,7 @@ export function renderFamilyMappings(app: App, root: HTMLElement, filter: Family
 				const cell = tr.createEl('td');
 				const text = title && title !== id ? `${id} ${title}` : id;
 				if (!path) {
-					cell.setText(`${text} (no unique note)`);
+					cell.setText(`${text} (no note found, or more than one)`);
 					return;
 				}
 				const link = cell.createEl('a', { text, attr: { href: path } });
@@ -66,9 +71,9 @@ export function renderFamilyMappings(app: App, root: HTMLElement, filter: Family
 		}
 	}
 	if (toggle) toggle.onclick = () => {
-		denied = !denied;
-		toggle.setText(denied ? 'Back to included mappings' : 'Show negated mappings');
+		state.denied = !state.denied;
+		toggle.setText(toggleLabel());
 		draw(0);
 	};
-	draw(0);
+	draw(state.offset);
 }

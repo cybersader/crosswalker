@@ -6,8 +6,8 @@ import { mappingPivotSource, setClause } from './mapping-pivot';
 import type { PivotEntry } from './pivot-grid';
 import { RELATIONSHIP_NOTE_KINDS } from './workspace-view-helpers';
 
-export const FAMILY_HELP = 'Each control belongs to its top-level parent by identifier, or to its recorded family if it has no parent.';
-export const NO_FAMILIES = 'No parent groups or family values were found for this side. Choose all families or import a framework with a hierarchy.';
+const FAMILY_HELP = 'Controls use their top-level parent or recorded family. In a grouped framework, other controls form their own families. For ATT&CK, a family is a technique and its sub-techniques.';
+const NO_FAMILIES = 'No parent groups or family values were found for this side. Choose all families or import a framework with a hierarchy.';
 export interface FamilyFilter { set: string; side: 'source' | 'target'; family: string }
 interface Endpoint { id: string; title: string; path?: string }
 interface Concept extends Endpoint { parent: string; family: string }
@@ -17,6 +17,13 @@ export interface FamilyResult {
 	rows: MappingRow[];
 	negated: MappingRow[];
 	message?: string;
+	duplicates?: number;
+	indexing?: boolean;
+}
+
+export function familyHelp(result: FamilyResult): string {
+	if (result.duplicates) return `${plural(result.duplicates, 'identifier')} skipped. These controls exist in more than one imported copy of the framework, so they cannot be grouped.`;
+	return result.groups.length ? FAMILY_HELP : NO_FAMILIES;
 }
 
 /** Never apply an unrecognized filter to notes and silently ignore it on tables. */
@@ -37,18 +44,19 @@ function text(value: unknown): string {
 
 /** Resolve exact identities only. A duplicate CURIE cannot tell us which release
  * owns the endpoint. Memoize complete paths, including broken or cyclic ones. */
-export function familyIndex(notes: { path: string; fm: PivotEntry }[]): Map<string, Concept> {
+export function familyIndex(notes: { path: string; fm: PivotEntry }[], duplicates = new Set<string>()): Map<string, Concept> {
 	const concepts = new Map<string, Concept>();
-	const duplicates = new Set<string>();
+	const grouped = new Set<string>();
 	const parents = new Set<string>();
 	for (const { path, fm } of notes) {
 		const id = text(fm.curie);
-		if (!id || RELATIONSHIP_NOTE_KINDS.has(text(fm.kind))) continue;
+		if (!id || fm.kind === 'hub' || fm.kind === 'facet' || RELATIONSHIP_NOTE_KINDS.has(text(fm.kind))) continue;
 		if (concepts.has(id)) duplicates.add(id);
 		const parent = text(fm.parent_curie);
 		if (parent) parents.add(parent);
 		const family = text(fm.family);
 		const prefix = curiePrefix(id);
+		if (prefix && (parent || family || (Array.isArray(fm.children) && fm.children.length))) grouped.add(prefix);
 		concepts.set(id, { id, path, title: text(fm.title), parent, family: family && prefix ? `${prefix}:${family}` : '' });
 	}
 	for (const id of duplicates) concepts.delete(id);
@@ -62,7 +70,8 @@ export function familyIndex(notes: { path: string; fm: PivotEntry }[]): Map<stri
 		}
 		let family = '';
 		if (current && !chain.has(current)) {
-			family = !current.parent && parents.has(current.id) ? current.id : current.family;
+			family = current.family;
+			if (!current.parent && (parents.has(current.id) || (!family && grouped.has(curiePrefix(current.id) ?? '')))) family = current.id;
 		}
 		for (const child of chain) {
 			child.family = family;
@@ -87,22 +96,23 @@ function compare(a: MappingRow, b: MappingRow): number {
 /** In the picker there is no Bases query yet: offer cached note candidates to
  * the same ownership and conversion checks. The live view uses only its own
  * Bases results, never these candidates as a substitute for missing results. */
-export async function familyQuery(app: App, filter: FamilyFilter, results: PivotEntry[] | undefined, current: () => boolean): Promise<FamilyResult> {
+export async function familyQuery(app: App, filter: FamilyFilter, results: PivotEntry[] | undefined, current: () => boolean, onTable?: (path: string) => void): Promise<FamilyResult> {
 	const answer: FamilyResult = { groups: [], rows: [], negated: [] };
 	const notes: { path: string; fm: PivotEntry }[] = [];
 	const edges: PivotEntry[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
 		const cache = app.metadataCache.getFileCache(file);
-		if (!cache) return { ...answer, message: 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.' };
+		if (!cache) return { ...answer, indexing: true, message: 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.' };
 		const fm = cache.frontmatter;
 		if (!fm) continue;
 		if (fm.kind === 'crosswalk-edge' && importSetIdOf(fm._crosswalker) === filter.set) edges.push(fm);
 		else if (fm.curie) notes.push({ path: file.path, fm });
 	}
-	const source = await mappingPivotSource(app, { set: filter.set, details: true, expectedNotes: edges.length }, results ?? edges, current);
+	const source = await mappingPivotSource(app, { set: filter.set, details: true, expectedNotes: edges.length, onTable }, results ?? edges, current);
 	answer.message = source.message;
 	if (!current() || !source.entries.length) return answer;
-	const concepts = familyIndex(notes);
+	const duplicates = new Set<string>();
+	const concepts = familyIndex(notes, duplicates);
 	const prefixes = new Set<string>();
 	function endpoint(id: string, label: unknown): Endpoint {
 		const concept = concepts.get(id);
@@ -115,7 +125,7 @@ export async function familyQuery(app: App, filter: FamilyFilter, results: Pivot
 		const prefix = curiePrefix(id);
 		if (prefix) prefixes.add(prefix);
 		const family = concepts.get(id)?.family;
-		if (!family) ungrouped++;
+		if (!family && edge.predicate_modifier !== 'NOT') ungrouped++;
 		if (filter.family && family !== filter.family) continue;
 		const predicate = text(edge.predicate_id);
 		const confidence = edge.match_confidence ?? edge.sssom_confidence;
@@ -124,18 +134,22 @@ export async function familyQuery(app: App, filter: FamilyFilter, results: Pivot
 			relationship: Object.prototype.hasOwnProperty.call(relationships, predicate) ? relationships[predicate] : predicate || 'Unknown relationship',
 			confidence: typeof confidence === 'number' ? String(confidence) : text(confidence), review: text(edge.review_status) });
 	}
+	answer.duplicates = [...duplicates].filter(id => prefixes.has(curiePrefix(id) ?? '')).length;
 	const groups = new Map<string, string>();
 	for (const concept of concepts.values()) {
 		const id = concept.family;
 		if (!id || !prefixes.has(curiePrefix(concept.id) ?? '')) continue;
 		const title = concepts.get(id)?.title;
-		groups.set(id, title ? `${title} (${id})` : id);
+		const prefix = curiePrefix(id);
+		const label = !concepts.has(id) && prefix ? `${id.slice(prefix.length + 1)} (${prefix})` : id;
+		groups.set(id, title ? `${title} (${id})` : label);
 	}
 	answer.groups = [...groups].map(([id, label]) => ({ id, label })).sort((a, b) => collator.compare(a.label, b.label));
 	answer.rows.sort(compare);
 	answer.negated.sort(compare);
 	const messages = [source.message];
-	if (!answer.rows.length && !answer.negated.length) messages.push('No mappings in this family. Choose another family or all families.');
+	if (filter.family && !groups.has(filter.family)) messages.push('This family is no longer in the vault. Reopen the query picker to choose another.');
+	else if (!answer.rows.length && !answer.negated.length) messages.push('No mappings in this family. Choose another family or all families.');
 	if (filter.family && ungrouped) messages.push(`All families includes ${plural(ungrouped, 'mapping')} without a known ${filter.side} family.`);
 	answer.message = messages.filter(Boolean).join(' ') || undefined;
 	return answer;

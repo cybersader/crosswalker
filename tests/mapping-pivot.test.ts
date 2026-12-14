@@ -1,3 +1,5 @@
+import { renderParameterEditor } from '../src/views/recipe-parameter-editor';
+import { buildLoadedRecipe } from '../src/views/recipe-loader';
 import { renderFamilyMappings } from '../src/views/mapping-family-table';
 import { familyQuery, familyFilter } from '../src/views/mapping-families';
 import { SHIPPED_RECIPES } from '../src/views/recipe-templates';
@@ -12,7 +14,9 @@ import { MAPPING_TABLE_TRADE_OFF } from '../src/import/mapping-form-copy';
 import density from '../recipes/v0-1/crosswalk-density.json';
 
 jest.mock('obsidian', () => ({
-	...jest.requireActual('./__mocks__/obsidian'), Component: class { registerEvent() {} register() {} }, setIcon: jest.fn(),
+	...jest.requireActual('./__mocks__/obsidian'),
+	Setting: class extends jest.requireActual('./__mocks__/obsidian').Setting { controlEl = { empty: jest.fn() }; },
+	Component: class { registerEvent() {} register() {} }, setIcon: jest.fn(),
 }));
 
 const id = 'iset-demo12';
@@ -439,7 +443,7 @@ describe('Mappings to a family', () => {
 		const notes = await query(vault({}, [...concepts, ...claims]), claims);
 		const rows = await query(vault({ [path]: table(claims) }, concepts), []);
 		expect(rows).toEqual(notes);
-		expect(rows.groups).toEqual([{ id: 'b:AC', label: 'Access (b:AC)' }, { id: 'b:AU', label: 'b:AU' }]);
+		expect(rows.groups).toEqual([{ id: 'b:AC', label: 'Access (b:AC)' }, { id: 'b:AU', label: 'AU (b)' }]);
 		expect(rows.rows).toMatchObject([
 			{ source: { id: 'a:1', path: '0.md' }, relationship: 'is equivalent to', target: { id: 'b:1', title: 'Blue' }, confidence: '0.7', review: 'proposed' },
 			{ source: { id: 'a:missing' }, relationship: 'is narrower than', target: { id: 'b:2' }, review: 'approved' },
@@ -454,7 +458,81 @@ describe('Mappings to a family', () => {
 		expect(result.rows.map(row => row.target.id)).toEqual(['b:1']);
 		const flat = await query(vault({}, [{ curie: 'b:1', title: 'AC family' }, ...claims]));
 		expect(flat.groups).toEqual([]);
-		expect(flat.message).toMatch(/no mappings.*family/i);
+		expect(flat.message).toContain('This family is no longer in the vault. Reopen the query picker to choose another.');
+	});
+	it('keeps the negated page across relevant changes without reading the table on unrelated edits', async () => {
+		const denied = Array.from({ length: 101 }, (_, i) => ({ ...claims[2], subject_id: `a:${i}` }));
+		const app = vault({ [path]: table([claims[1], ...denied]) }, concepts);
+		const on = jest.fn();
+		app.metadataCache.on = on;
+		const config = load(renderRecipeTemplate('mappings-by-family', { mapping_set: id, group_side: 'target', family: 'b:AC' })!) as { views: { name: string; family: string }[] };
+		const root = element();
+		document.body.appendChild(root);
+		const view = buildCrosswalkerPivotViewFactory({ app }, 'families')({
+			query: { getSerializable: () => config }, viewName: config.views[0].name, entries: [],
+		}, root);
+		jest.useFakeTimers();
+		try {
+			view.onload();
+			view.onDataUpdated();
+			await jest.advanceTimersByTimeAsync(200);
+			root.querySelector('button')!.click();
+			root.querySelectorAll('button')[2].click();
+			expect(root.textContent).toContain('Rows 101 to 101');
+			const changed = on.mock.calls.find(([event]) => event === 'changed')![1];
+			changed(new TFile('other.md'), '', { frontmatter: { title: 'Other' } });
+			on.mock.calls.find(([event]) => event === 'deleted')![1](new TFile('other.md'), {});
+			view.onDataUpdated(); // Bases can notify again with the same empty note result.
+			await jest.advanceTimersByTimeAsync(200);
+			expect(app.vault.read).toHaveBeenCalledTimes(1);
+			expect(root.textContent).toContain('Rows 101 to 101');
+			changed(new TFile('2.md'), '', { frontmatter: concepts[2] });
+			await jest.advanceTimersByTimeAsync(200);
+			expect(app.vault.read).toHaveBeenCalledTimes(2);
+			expect(root.textContent).toContain('Negated mappings only');
+			expect(root.textContent).toContain('Rows 101 to 101');
+			config.views[0].family = '';
+			view.onDataUpdated();
+			await jest.advanceTimersByTimeAsync(200);
+			expect(root.textContent).toContain('Show negated mappings');
+			expect(root.textContent).not.toContain('Rows 101');
+		} finally { view.onunload(); root.remove(); jest.useRealTimers(); }
+	});
+	it('retries the selected family automatically once indexing resolves', async () => {
+		const app = vault({}, [...concepts, ...claims]);
+		const cached = app.metadataCache.getFileCache;
+		const on = jest.fn().mockReturnValue({});
+		Object.assign(app.metadataCache, { getFileCache: () => null, on, offref: jest.fn() });
+		const recipe = buildLoadedRecipe(SHIPPED_RECIPES.find(r => r.recipe === 'mappings-by-family')!, 'shipped', 'shipped:mappings-by-family');
+		const editor = renderParameterEditor(element(), recipe, { family: 'b:AC' }, { app,
+			loadChoices: async () => ({ state: 'ready', options: [{ id, label: 'Mappings' }], preselect: id }) });
+		await tick();
+		expect(editor.isComplete()).toBe(false);
+		expect(on).toHaveBeenCalledWith('resolved', expect.any(Function));
+		app.metadataCache.getFileCache = cached;
+		on.mock.calls[0][1]();
+		await tick();
+		expect(editor.isComplete()).toBe(true);
+		expect(editor.getValues()).toMatchObject({ mapping_set: id, family: 'b:AC' });
+		expect(app.metadataCache.offref).toHaveBeenCalledTimes(1);
+	});
+	it('explains duplicate framework copies rather than suggesting another import', async () => {
+		const app = vault({}, [...concepts, ...concepts, ...claims]);
+		const result = await familyQuery(app, { ...filter, family: '' }, undefined, () => true);
+		const root = element();
+		renderFamilyMappings(app, root, { ...filter, family: '' }, result);
+		expect(root.textContent).toContain('These controls exist in more than one imported copy of the framework, so they cannot be grouped.');
+		expect(root.textContent).not.toContain('import a framework with a hierarchy');
+		expect(result.duplicates).toBe(4); // target framework only
+	});
+	it('offers standalone techniques alongside parent techniques and counts only positive ungrouped mappings', async () => {
+		const notes = [{ curie: 'attack:T1190' }, { curie: 'attack:T1059' }, { curie: 'attack:T1059.001', parent_curie: 'attack:T1059' },
+			{ curie: 'attack:hub/_root', kind: 'hub' }, { curie: 'attack:facet/X', kind: 'facet' }, { curie: 'flat:1' }];
+		const edges = ['attack:T1190', 'attack:T1059.001', 'attack:missing', 'flat:1'].map((object_id, i) => ({ ...claims[i], object_id }));
+		const result = await familyQuery(vault({}, [...notes, ...edges]), { ...filter, family: 'attack:T1190' }, edges, () => true);
+		expect(result.groups.map(g => g.id)).toEqual(['attack:T1059', 'attack:T1190']);
+		expect(result.rows).toHaveLength(1);
+		expect(result.message).toContain('1 mapping without a known target family');
 	});
 	it('distinguishes lag, missing sets, empty sets, conflicting forms, conversions and partial tables', async () => {
 		const lag = vault({}, claims);

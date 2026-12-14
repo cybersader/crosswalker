@@ -20,9 +20,9 @@
  */
 
 import { Setting } from 'obsidian';
-import type { App } from 'obsidian';
+import type { App, EventRef } from 'obsidian';
 import type { LoadedRecipe, RecipeParam, RecipeParamType } from './recipe-loader';
-import { familyQuery, FAMILY_HELP, NO_FAMILIES } from './mapping-families';
+import { familyQuery, familyHelp } from './mapping-families';
 import { getRecipeParams } from './recipe-loader';
 import {
 	importSetParamLabel,
@@ -36,6 +36,7 @@ export interface ParameterEditorHandle {
 	getValues(): Record<string, unknown>;
 	hasAnyParams(): boolean;
 	reset(): void;
+	dispose?(): void;
 	/**
 	 * False while a set choice is still loading, or while any `import-set`
 	 * parameter has no chosen set. The picker keeps Apply disabled until true.
@@ -107,6 +108,7 @@ export function renderParameterEditor(
 
 	const setParams = params.filter((p) => p.type === 'import-set');
 	let familyReady = true;
+	let dispose: (() => void) | undefined;
 	const isComplete = (): boolean =>
 		familyReady && ctx.pending === 0 &&
 		setParams.every((p) => typeof values[p.name] === 'string' && (values[p.name] as string).length > 0);
@@ -125,10 +127,12 @@ export function renderParameterEditor(
 			if (p.name === 'family' && app) {
 				familyReady = false;
 				const notify = ctx.notify;
-				ctx.notify = familyParameters(app, section, values, ready => {
+				const families = familyParameters(app, section, values, ready => {
 					familyReady = ready;
 					notify();
 				});
+				ctx.notify = families.refresh;
+				dispose = families.dispose;
 			}
 		} else {
 			renderParamRow(section, p, values);
@@ -136,6 +140,7 @@ export function renderParameterEditor(
 	}
 
 	return {
+		dispose,
 		getValues: () => ({ ...values }),
 		hasAnyParams: () => params.length > 0,
 		reset: () => {
@@ -159,10 +164,16 @@ export function renderParameterEditor(
 function familyParameters(app: App, section: HTMLElement, values: Record<string, unknown>, ready: (ok: boolean) => void) {
 	section.addClass('crosswalker-family-parameters');
 	let revision = 0;
+	let retry: EventRef | undefined;
+	const cancelRetry = () => {
+		if (retry) app.metadataCache.offref(retry);
+		retry = undefined;
+	};
 	let initial = typeof values.family === 'string' ? values.family : '';
 	const sideSetting = new Setting(section).setName('Group by').setDesc('Relationships always read from source to target.');
 	const group = new Setting(section).setName('Family').setDesc('Choose a mapping set first.');
 	const refresh = () => {
+		cancelRetry();
 		const generation = ++revision;
 		const current = () => generation === revision;
 		const set = values.mapping_set;
@@ -179,13 +190,22 @@ function familyParameters(app: App, section: HTMLElement, values: Record<string,
 		initial = '';
 		void familyQuery(app, { set, side, family: '' }, undefined, current).then(result => {
 			if (!current()) return;
+			if (result.indexing) {
+				group.setDesc('Obsidian is still indexing notes. Families will appear when indexing finishes.');
+				retry = app.metadataCache.on('resolved', () => {
+					if (!current()) return;
+					initial = wanted;
+					refresh();
+				});
+				return;
+			}
 			if (result.message && !result.rows.length && !result.negated.length) {
 				group.setDesc(result.message);
 				return;
 			}
 			const missing = wanted && !result.groups.some(g => g.id === wanted);
-			group.setDesc(missing ? 'The saved family is unavailable. Choose a family to continue.'
-				: result.message ?? (result.groups.length ? FAMILY_HELP : NO_FAMILIES));
+			const prompt = missing ? 'The saved family is unavailable. Choose a family to continue.' : result.message;
+			group.setDesc([prompt, familyHelp(result)].filter(Boolean).join(' '));
 			group.addDropdown(d => {
 				d.selectEl.setAttribute('aria-label', 'Family');
 				if (missing) d.addOption('?', 'Choose a family');
@@ -206,7 +226,7 @@ function familyParameters(app: App, section: HTMLElement, values: Record<string,
 		d.setValue(values.group_side === 'source' ? 'source' : 'target');
 		d.onChange(value => { values.group_side = value; refresh(); });
 	});
-	return refresh;
+	return { refresh, dispose: () => { revision++; cancelRetry(); } };
 }
 
 /** No app to read the vault with: nothing can be offered, so nothing is complete. */

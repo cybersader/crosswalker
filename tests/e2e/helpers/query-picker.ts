@@ -19,7 +19,7 @@ export async function openPicker() {
 	expect(offered.every(card => card.configure === 'Configure')).toBe(true);
 	expect(await browser.$(picker).getText()).not.toContain('Orphan controls');
 	expect(await browser.$(`${picker} .crosswalker-browser-footer span`).getText()).toBe(
-		'Tip: edit params in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.');
+		'Tip: edit options in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.');
 	return offered.map(card => card.title);
 }
 
