@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: mapping file round-trip guide (2026-12-13)
+
+- [What survives a round trip](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) shows which claims and release details return unchanged. It flags silent losses, including “not related” coming back as overlap through SSSOM. This documents existing behavior; it does not change the exporters.
+
 ### Fixed: switching mapping matrices and reading query explanations (2026-12-13)
 
 - Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not. If Obsidian has not sent results after five seconds, the matrix suggests reopening the query.

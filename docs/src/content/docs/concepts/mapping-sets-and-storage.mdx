@@ -90,7 +90,40 @@ The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) c
 
 For the example, [export the mapping folder](/reference/commands/#export-data), not the vault table itself (enable **Crosswalk mapping file export** in Advanced settings first for the crosswalk mapping file format). [SSSOM](/reference/registry/sssom/#export-a-mapping-folder) carries standard release metadata in its header, not fingerprints. [STRM](/reference/registry/strm/#what-does-not-round-trip) puts a recorded release beside the export in `<same-stem>.mapping-set.json`. Import recomputes fingerprints from the rows and warns if the companion disagrees. Without the companion, a new typed-table import gets a new ID. Neither export carries review status, reviewer or review notes, so re-importing as a new set starts unreviewed. To keep reviews, refresh the original set instead.
 
-If the exported rows belong to a single recorded set but their membership differs, both exporters report `recorded-partial`. The release record still describes the whole set. Do not present the subset as the complete release (source: `src/export/exported-set-record.ts`, `src/export/sssom-exporter.ts`, `src/export/strm-tsv-exporter.ts`, `src/import/strm-importer.ts`).
+For a single recorded set, both exporters compare the membership of the **selected claims before translation** with the release record. Omitted claims can give `recorded-partial`, but `recorded` does not mean the translation preserved their meaning (source: `src/export/exported-set-record.ts`, `src/export/sssom-exporter.ts`, `src/export/strm-tsv-exporter.ts`).
+
+## What survives a round trip
+
+**Do not send “not related” through [SSSOM](/reference/registry/sssom/).** It comes back as overlap, without a warning. And check the [prefixes](/concepts/terminology/#curie) before sending a [typed table](/reference/registry/strm/): a claim about `another:X1` can come back about `demo-a:X1` if the release names `demo-a` as its source.
+
+**Common subset.** Send one whole declared release with its typed-table companion, use one consistent prefix per side matching the document columns and any declared sources, and keep only positive exact, broader, narrower or overlapping matches, justification, blank or whole-tenth confidence from 0 to 1, and the release fields below. Row providers and set IDs must agree with the release; labels must be absent or equal to the IDs. Use one claim per directed pair if any step uses notes. Repeated pairs can travel if every step uses vault tables. This rule compares values after trimming and numeric parsing, not spacing, row order or local vault properties. For the original predicate spelling too, use the [standard SKOS names](/concepts/relationship-semantics/#skos-names-the-objects-role).
+
+**S** means SSSOM; **T** means the typed STRM table **plus** its `.mapping-set.json` release file. Every arrow imports into a vault and exports again. “Silent” means no field-specific warning. “Count” and “mismatch” refer to the messages below. A dash means the starting format has no such field, not that the value can be recovered.
+
+| Value and test name | S → S | S → T → S | T → T | T → S → T |
+| --- | --- | --- | --- | --- |
+| Declared release ID, version, title, description, licence, provider, mapping date, creators, prefix map, subject and object sources and versions (`common`) | Same | Same | Same | Same |
+| Subject, object and direction, with consistent prefixes (`common`) | Same | Same | Same | Same |
+| Conflicting endpoint prefixes (`loss: mixed prefixes`, `typed prefixes`) | Same | Replaced by release pair, mismatch | Valid release sources override document columns silently | Same override |
+| Equal, subset, superset, intersection; justification as `Rationale` (`common`) | Same | Same | Same | Same |
+| `no_relationship` or `not related` (`not related`, `reason: non-overlap`) | Overlap, silent | Overlap on final S export, silent | Same | Becomes `intersects with`, silent |
+| Negation (`omission: Not`) | `NOT` becomes `Not` | Claim omitted, count | — | — |
+| [Lineage](/concepts/terminology/#release-lineage), `supersedes` or `superseded_by` (`omission`) | Claim omitted, count | Claim omitted, count | — | — |
+| Approximate match (`loss: approximate`) | Same | `intersects with` then `skos:relatedMatch`, mismatch | — | — |
+| Confidence (`common`, `loss: rounding`) | Same number | Nearest tenth, e.g. 0.85 becomes 0.9, mismatch | Same integer strength | Same integer strength |
+| Original predicate spelling (`normalization`, `loss: original spelling`) | Original SKOS or unknown term; stored verbs become SKOS when available | Standard SKOS regenerated, other spelling lost silently | Standard table wording | Standard wording except `not related` |
+| Subject and object labels (`loss: labels`, `normalization`) | Same, blanks become IDs | Replaced by IDs, silent | — | — |
+| Row provider or release ID overrides (`loss: row provider`, `loss: row set id`) | Replaced by header values, silent | Header values; provider mismatch only | — | — |
+| Row creator, date, match type, comment, review status, reviewer, review date and notes, custom fields (`local fields`, `typed input`) | Lost silently | Lost silently | Extra columns lost silently | Extra columns lost silently |
+| Local import ID, assertion address and run provenance (`common`, `identity`) | Regenerated | Regenerated | Regenerated | Regenerated |
+
+**What the messages tell you.** For the synthetic release, both export commands and `cw` report “1 note skipped” and “Exported 3 of 4 recorded mappings. The release record describes the whole set.” They do not name negation or lineage in that message. The typed-table import summary says “The file holds 3 mappings; its release file says 4. The record now matches the file.” If the count is unchanged but a fingerprint differs, it says “The file's 4 mappings differ from what its release file describes. The record now matches the file.” It does not say which fields changed. An unknown SSSOM predicate becomes overlap; the importer's internal warning is not in the `cw` summary (`source warnings`). Optional source columns can disappear on import, before any export. Even when present in the vault, reviews and custom properties do not travel.
+
+**What the [fingerprints](#what-survives-a-refresh) tell you.** Both come back equal for the common subset. Omitted or changed claims change both. Rounding and changed row providers change only content. Labels, original spelling, row set IDs, reviews and extras can disappear without changing either. An SSSOM header carries neither digest. The companion carries both originals, but import recalculates them. A new import gets new local ownership; a minted release ID returns as declared. Without the companion a new typed-table import mints an ID instead. An explicit refresh accepts changed content with the same declared ID and version; a different declaration stops it with “Import it as a new set.” Refresh is not a check for loss.
+
+**Which tool to use.** The plugin imports and exports both formats; enable [SSSOM export](/reference/registry/sssom/#export-a-mapping-folder) first. `cw` imports `.sssom.tsv` as notes and exports either format from notes or a vault table. It [does not import typed tables as mappings](/reference/ui-cli-parity/): the sample fails with “must have required property 'subject_id'”. Use the plugin for that step. [OSCAL Mapping Collections](/reference/registry/oscal/) are export only on both surfaces.
+
+**Status last verified:** 2026-12-13 for this section only. [Exchange tests](https://github.com/cybersader/crosswalker/blob/main/tests/export/mapping-exchange.test.ts) run the named cases in both storage forms; `common SS`, `common STS`, `common TT` and `common TST` check the return files and releases. [CLI tests](https://github.com/cybersader/crosswalker/blob/main/tests/cli/mapping-exchange.test.ts) launch the real command. `it.failing` marks missing explanations and the unsupported CLI step, not successful checks. Sources: `src/import/sssom-importer.ts`, `src/import/strm-importer.ts`, `src/export/`, `src/mappings/mapping-set.ts`, `cli/crosswalker.ts` and `tools/parity/capabilities.ts`.
 
 ## Related
 

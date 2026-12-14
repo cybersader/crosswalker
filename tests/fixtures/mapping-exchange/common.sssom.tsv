@@ -1,0 +1,24 @@
+# curie_map:
+#   demo-a: "https://example.test/a/"
+#   demo-b: "https://example.test/b/"
+#   semapv: "https://w3id.org/semapv/vocab/"
+#   skos: "http://www.w3.org/2004/02/skos/core#"
+# mapping_set_id: "urn:example:exchange"
+# mapping_set_version: "2026.1"
+# mapping_set_title: "A to B"
+# mapping_set_description: "Synthetic comparisons"
+# license: "https://creativecommons.org/publicdomain/zero/1.0/"
+# mapping_provider: "https://example.test/team"
+# mapping_date: "2026-12-13"
+# creator_id:
+#   - "demo-a:team"
+#   - "demo-b:team"
+# subject_source: "demo-a"
+# subject_source_version: "1.0"
+# object_source: "demo-b"
+# object_source_version: "2.0"
+subject_id	predicate_id	object_id	predicate_modifier	mapping_justification	confidence	subject_label	object_label
+demo-a:X1	skos:exactMatch	demo-b:Y1		semapv:ManualMappingCuration	0	demo-a:X1	demo-b:Y1
+demo-a:X2	skos:broadMatch	demo-b:Y2		semapv:ManualMappingCuration	0.7	demo-a:X2	demo-b:Y2
+demo-a:X3	skos:narrowMatch	demo-b:Y3		semapv:ManualMappingCuration	1	demo-a:X3	demo-b:Y3
+demo-a:X4	skos:relatedMatch	demo-b:Y4		semapv:ManualMappingCuration		demo-a:X4	demo-b:Y4

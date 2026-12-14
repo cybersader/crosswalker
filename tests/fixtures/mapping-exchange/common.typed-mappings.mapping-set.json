@@ -1,0 +1,30 @@
+{
+	"format": "crosswalker-mapping-set-v1",
+	"typed_table": "common.typed-mappings.tsv",
+	"kind": "mapping-set",
+	"id_origin": "declared",
+	"curie_map": {
+		"demo-a": "https://example.test/a/",
+		"demo-b": "https://example.test/b/",
+		"semapv": "https://w3id.org/semapv/vocab/",
+		"skos": "http://www.w3.org/2004/02/skos/core#"
+	},
+	"mapping_set_id": "urn:example:exchange",
+	"mapping_set_version": "2026.1",
+	"mapping_set_title": "A to B",
+	"mapping_set_description": "Synthetic comparisons",
+	"license": "https://creativecommons.org/publicdomain/zero/1.0/",
+	"mapping_provider": "https://example.test/team",
+	"mapping_date": "2026-12-13",
+	"creator_id": [
+		"demo-a:team",
+		"demo-b:team"
+	],
+	"subject_source": "demo-a",
+	"subject_source_version": "1.0",
+	"object_source": "demo-b",
+	"object_source_version": "2.0",
+	"assertion_count": 4,
+	"membership_digest": "sha256-0686429fa8a30492e90ad8f0c5e5c6fe32fd57cc11d4d1098a171fff48e08426",
+	"content_digest": "sha256-1489f91d85972c04f132287bad6dda6a0489fc773b031218db83f78ca82f8fd9"
+}
