@@ -1172,7 +1172,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(details)
 			.setName('Signing key source')
-			.setDesc('Private keys are strictly per-operation in Obsidian and OpenClast and are never saved in vault files, plugin settings, browser storage, or logs.')
+			.setDesc('Private keys are entered for one operation at a time and are never saved in vault files, plugin settings, browser storage or logs.')
 			.addDropdown((dropdown) => dropdown
 				.addOption('disabled', 'Disabled (unsigned run history only)')
 				.addOption('per-operation', 'Per-operation key input (never saved)')
