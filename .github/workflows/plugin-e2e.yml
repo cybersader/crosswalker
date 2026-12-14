@@ -54,7 +54,7 @@ jobs:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: >-
           bash .github/scripts/changed-paths.sh
-          '^(src/|tests/e2e/|recipes/|spec/|manifest\.json$|esbuild\.config\.mjs$|scripts/sqlite-inline-build\.mjs$|scripts/verify-inline-sqlite-assets\.mjs$|wdio(\.first-run)?\.conf\.mts$|package\.json$|bun\.lock$|\.github/workflows/plugin-e2e\.yml$|\.github/scripts/changed-paths\.sh$)'
+          '^(src/|tests/e2e/|recipes/|spec/|manifest\.json$|esbuild\.config\.mjs$|scripts/third-party-notices\.mjs$|scripts/emscripten-.*-LICENSE\.txt$|THIRD-PARTY-NOTICES\.txt$|LICENSE$|scripts/sqlite-inline-build\.mjs$|scripts/verify-inline-sqlite-assets\.mjs$|wdio(\.first-run)?\.conf\.mts$|package\.json$|bun\.lock$|\.github/workflows/plugin-e2e\.yml$|\.github/scripts/changed-paths\.sh$)'
 
   smoke:
     needs: changes

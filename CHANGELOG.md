@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: the build checks for additional credit files (2026-12-14)
+
+A package with a separate notice file or an input outside the expected project and dependency folders now stops the build for review. Changes to the generator and its notice files also trigger the plugin test workflow.
+
 ### Fixed: the database glue code carries its licence text (2026-12-14)
 
 The installed plugin now includes the Emscripten copyright notices and licence text, not just a link. The build stops for review if the database package names a different SDK version.
