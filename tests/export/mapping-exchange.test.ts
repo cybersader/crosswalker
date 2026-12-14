@@ -3,18 +3,49 @@
 // and an independently pinned pair of files, not one exporter as the other's oracle.
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import type { App } from 'obsidian';
+import { Notice, type App, type Command, type TFolder } from 'obsidian';
+import CrosswalkerPlugin from '../../src/main';
+import manifest from '../../manifest.json';
+import { InMemoryExecutionStore } from '../../src/audit/execution';
+import { exportFolderAsStrmTsv, releaseFilePathFor } from '../../src/export/strm-tsv-exporter';
 import { createFsApp } from '../../cli/fs-app';
 import { runCli } from '../../cli/crosswalker';
 import { captureIo, REPO, tempDir } from '../cli/helpers';
 import { discoverImportSets } from '../../src/generation/import-set';
 import { importSssom } from '../../src/import/sssom-importer';
-import { runImportStrm } from '../../src/import/strm-importer';
+import { parseSssomTsv } from '../../src/import/sssom-parser';
+import { runImportStrm, strmToSssomDocument } from '../../src/import/strm-importer';
 import { observedParticipants, readMappingSet, type MappingSetRecord } from '../../src/mappings/mapping-set';
 import { parseMappingTable, serializeMappingTable } from '../../src/mappings/mapping-table';
 import { exportFolderAsSssomTsv } from '../../src/export/sssom-exporter';
 import { runFolderTypedTableExport } from '../../src/export/run-folder-typed-table-export';
 import { readVaultTree } from '../../src/export/vault-reader';
+
+// Drive the registered export commands, not a reconstruction of their notices.
+// Only the host UI and receipt destination are fake; each command writes its own file.
+jest.mock('obsidian', () => ({
+	...jest.requireActual('obsidian'), Notice: jest.fn(), requireApiVersion: () => true, AbstractInputSuggest: class {}, ItemView: class {}, Component: class {},
+}));
+jest.mock('../../src/export/folder-picker-modal', () => ({
+	ExportFolderPickerModal: class {
+		constructor(private app: App, private choose: (folder: TFolder) => void) {}
+		open() { this.choose(this.app.vault.getFolderByPath('Maps')!); }
+	},
+}));
+const plugin = new CrosswalkerPlugin({} as App, manifest);
+const commands = new Map<string, Command>();
+beforeAll(async () => {
+	Object.assign(plugin, {
+		app: { vault: { on: jest.fn() }, metadataCache: { on: jest.fn() }, workspace: { on: jest.fn(), onLayoutReady: jest.fn() } },
+		manifest,
+		loadData: async () => ({ enableSssomExport: true, lastSeenVersion: manifest.version }),
+		registerExtensions: jest.fn(), registerBasesView: () => true,
+		addCommand: (command: Command) => commands.set(command.id, command),
+		addStatusBarItem: () => ({ addClass: jest.fn(), setAttr: jest.fn(), setText: jest.fn(), addEventListener: jest.fn() }),
+		createVaultExecutionRecording: () => ({ store: new InMemoryExecutionStore() }),
+	});
+	await plugin.onload();
+});
 
 const root = tempDir('release-proof');
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -47,11 +78,15 @@ async function snapshot({ app }: Vault) {
 	return { release, importSetId, rows };
 }
 
-async function receive(file: File, mappingForm: Form, target = vault(), id?: string) {
+async function importFile(file: File, mappingForm: Form, target: Vault, id?: string) {
 	const options = { outputFolder: 'Maps', mappingForm, importSet: id ? { id } : 'new-set-qualified' as const, runTier2Projection: false };
-	const result = 'release' in file
+	return 'release' in file
 		? await runImportStrm(target.app, file.tsv, file.release, null, null, options)
 		: await importSssom(target.app, file.tsv, null, null, options);
+}
+
+async function receive(file: File, mappingForm: Form, target = vault(), id?: string) {
+	const result = await importFile(file, mappingForm, target, id);
 	expect(result.parse.errors).toEqual([]);
 	expect(result.generation?.errors).toEqual([]);
 	expect(result.generation?.success).toBe(true);
@@ -60,8 +95,11 @@ async function receive(file: File, mappingForm: Form, target = vault(), id?: str
 	return { ...target, ...state, result };
 }
 
-async function typed({ app, dir }: Vault) {
-	const notice = await runFolderTypedTableExport({ app, folder: app.vault.getFolderByPath('Maps')!, confirmReplace: async () => true });
+async function typed({ app, dir }: Vault, record = false) {
+	const notice = await runFolderTypedTableExport({
+		app, folder: app.vault.getFolderByPath('Maps')!, confirmReplace: async () => true,
+		executionRecording: record ? { store: new InMemoryExecutionStore() } : undefined,
+	});
 	expect(notice.status).toBe('written');
 	return { tsv: read(join(dir, notice.destinationPath)), release: read(join(dir, notice.release_file!)), notice };
 }
@@ -87,17 +125,69 @@ function compare(from: Omit<MappingSetRecord, 'importSetId'>, to: typeof from, d
 		content_digest: delta !== 'neither' ? expect.not.stringMatching(content_digest) : content_digest });
 }
 
-async function cliReport({ dir }: Vault, format: 'sssom' | 'strm') {
-	const log = captureIo();
-	const out = join(dir, 'output.tsv');
-	expect(await runCli(['export', '--vault', dir, '--folder', 'Maps', '--format', format, '--out', out], log.io)).toBe(0);
-	return [...log.out, ...log.err].join('\n').split(dir).join('<vault>');
+type Format = 'sssom' | 'strm';
+type Observation = { report: string; rows: Awaited<ReturnType<typeof snapshot>>['rows'] };
+
+// A named refusal is a valid outcome too. Keep the success assertions in the
+// ordinary characterization tests, not in setup for the desired behavior.
+async function observeImport(file: File, form: Form): Promise<Observation> {
+	const target = vault();
+	const { parse, generation, summary } = await importFile(file, form, target);
+	// As in the modal, preview warnings come from the parser, not the internal
+	// warnings appended later by importSssom while it normalizes predicates.
+	const conversion = 'release' in file ? strmToSssomDocument(file.tsv,
+		file.release === undefined ? undefined : { name: 'release file', text: file.release }) : undefined;
+	const preview = conversion && !conversion.ok ? [conversion.message]
+		: parseSssomTsv(conversion?.sssomTsv ?? file.tsv).warnings.slice(0, 10);
+	const report = [...preview, ...parse.errors, ...summary, ...(generation?.errors ?? []).map(e => e.message)].join('\n');
+	return { report, rows: generation?.success ? (await snapshot(target)).rows : [] };
 }
 
-// Known gaps (see “What survives a round trip”): only the missing notice
-// is expected to fail. Setup, writes and checks of the actual values stay live.
-// Remove .failing as each warning lands, not the underlying assertion.
-const missingNotice = it.failing;
+async function cliExport({ dir }: Vault, format: Format) {
+	const log = captureIo();
+	const path = join(dir, `output-${format}.tsv`);
+	const status = await runCli(['export', '--vault', dir, '--folder', 'Maps', '--format', format, '--out', path], log.io);
+	return { status, path, report: [...log.out, ...log.err].join('\n').split(dir).join('<vault>') };
+}
+
+async function cliReport(source: Vault, format: Format) {
+	const result = await cliExport(source, format);
+	expect(result.status).toBe(0);
+	return result.report;
+}
+
+async function pluginExport({ app, dir }: Vault, format: Format) {
+	plugin.app = app;
+	const typed = format === 'strm';
+	const command = commands.get(typed ? 'export-folder-as-typed-mapping-table' : 'export-folder-as-crosswalk-mapping-file')!;
+	const notice = new Promise<string>(resolve => jest.mocked(Notice).mockImplementationOnce(message => {
+		resolve(String(message));
+		return {} as Notice;
+	}));
+	if (typed) command.callback!();
+	else expect(command.checkCallback!(false)).toBe(true);
+	return { path: join(dir, typed ? 'Maps.export.typed-mappings.tsv' : 'Maps.export.tsv'), report: await notice };
+}
+
+// Inspect each surface's own bytes. Do not credit an exporter with a warning
+// from a later import or with skip reasons only available in an audit record.
+async function observeExport(source: Vault, form: Form, format: Format, cli: boolean, companion = true): Promise<Observation> {
+	const { path, report } = await (cli ? cliExport : pluginExport)(source, format);
+	if (!fs.existsSync(path)) return { report, rows: [] };
+	const release = releaseFilePathFor(path);
+	const file = format === 'strm' ? { tsv: read(path), release: companion && fs.existsSync(release) ? read(release) : undefined } : { tsv: read(path) };
+	return { report, rows: (await observeImport(file, form)).rows };
+}
+
+// Only the final preservation-or-explanation check is inverted. A successful
+// fix (including a specific refusal) makes Jest demand removal of .failing.
+const knownLoss = it.failing;
+function preservedOrNamed({ rows, report }: Observation, facts: Record<string, unknown>, notice: RegExp) {
+	const preserved = rows.some(row => Object.entries(facts).every(([key, value]) =>
+		(key === 'predicate_modifier' ? row.predicate_modifier : row.frontmatter[key]) === value));
+	if (!preserved) expect(report).toMatch(notice);
+}
+
 const local = {
 	match_type: 'exact', creator_id: 'demo-a:author', mapping_date: '2026-12-12T00:00:00Z',
 	comment: 'Source comment', custom_rating: 'gold', review_date: '2026-12-12',
@@ -121,13 +211,46 @@ function annotate(first: Awaited<ReturnType<typeof receive>>) {
 	}
 }
 
+// A source is imported once per check, independently of the tests that pin
+// today's successful (but lossy) writes and refresh the original vault.
+function checkExports(file: File, form: Form, formats: readonly Format[], checks: [Record<string, unknown>, RegExp][],
+	options: { annotate?: boolean; companion?: boolean } = {}) {
+	const reports = new Map<string, Observation>();
+	beforeAll(async () => {
+		const first = await receive(file, form);
+		if (options.annotate) annotate(first);
+		for (const target of formats) {
+			for (const cli of [false, true]) {
+				const surface = `${cli ? 'cw' : 'plugin'} ${target}`;
+				reports.set(surface, await observeExport(first, form, target, cli, options.companion));
+			}
+		}
+	});
+	for (const target of formats) {
+		for (const surface of [`plugin ${target}`, `cw ${target}`]) {
+			for (const [facts, pattern] of checks) {
+				knownLoss(`${surface} preserves or explains ${pattern}`, () => preservedOrNamed(reports.get(surface)!, facts, pattern));
+			}
+		}
+	}
+	// Keep failed writes and broken setup visible outside the inverted assertions.
+	return () => {
+		expect(reports.size).toBe(2 * formats.length);
+		for (const { report, rows } of reports.values()) {
+			expect(report).toContain('Exported');
+			expect(rows.length).toBeGreaterThan(0);
+		}
+		return reports.values();
+	};
+}
+
 const losses: Array<{
 	name: string; patch: Record<string, string>; direct?: File; viaTyped: File;
-	delta: 'both' | 'content' | 'neither'; notice: RegExp;
+	delta: 'both' | 'content' | 'neither'; notice: RegExp; stored?: Record<string, unknown>;
 }> = [
-	{ name: 'approximate', patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
+	{ name: 'approximate', stored: { predicate_id: 'is_approximate_to' }, patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'both', notice: /approximate|close match|closeMatch/i },
-	{ name: 'rounding', patch: { confidence: '0.85' }, viaTyped: changeFirst({ confidence: '0.9' }),
+	{ name: 'rounding', stored: { match_confidence: 0.85 }, patch: { confidence: '0.85' }, viaTyped: changeFirst({ confidence: '0.9' }),
 		delta: 'content', notice: /round|precision|tenths/i },
 	{ name: 'labels', patch: { subject_label: 'Source', object_label: 'Target' }, viaTyped: S,
 		delta: 'neither', notice: /labels?/i },
@@ -135,29 +258,32 @@ const losses: Array<{
 		delta: 'content', notice: /provider/i },
 	{ name: 'row set id', patch: { mapping_set_id: 'urn:example:other' }, direct: S, viaTyped: S,
 		delta: 'neither', notice: /mapping_set_id|row.*(set|release) id/i },
-	{ name: 'original spelling', patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
+	{ name: 'original spelling', stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'neither', notice: /predicate|original relationship|demo-a:touches/i },
 	{ name: 'mixed prefixes', patch: { subject_id: 'another:X1', object_id: 'third:Y1' }, viaTyped: S,
-		delta: 'both', notice: /prefix|endpoint|identifier/i },
+		delta: 'both', notice: /prefix|endpoint|identifier|document (column|pair)|another|third/i },
 ];
 
 describe('source warnings', () => {
-	const log = captureIo();
-	let report: string;
+	let observed: Observation, status: number;
 	beforeAll(async () => {
 		const path = join(root, 'unrecognized.sssom.tsv');
-		const file = changeFirst({ predicate_id: 'demo-a:touches', ...local, ...review });
-		fs.writeFileSync(path, file.tsv);
-		const target = vault();
-		expect(await runCli(['import', '--source', path, '--vault', target.dir, '--destination', 'Maps'], log.io)).toBe(0);
+		fs.writeFileSync(path, changeFirst({ predicate_id: 'demo-a:touches', ...local, ...review }).tsv);
+		const { dir } = vault();
+		const log = captureIo();
+		status = await runCli(['import', '--source', path, '--vault', dir, '--destination', 'Maps'], log.io);
 		// The CLI wrote through a separate filesystem index. Reopen for discovery.
-		const first = await snapshot({ dir: target.dir, app: createFsApp(target.dir) as unknown as App });
-		expect(first.rows[0].predicate_id).toBe('intersects_with');
-		expect(first.rows[0].frontmatter).not.toHaveProperty('custom_rating');
-		report = [...log.out, ...log.err].join('\n');
+		const rows = status === 0 ? (await snapshot({ dir, app: createFsApp(dir) as unknown as App })).rows : [];
+		observed = { rows, report: [...log.out, ...log.err].join('\n') };
 	});
-	missingNotice('cw identifies the fallback predicate', () => expect(report).toContain('Unknown SSSOM predicate "demo-a:touches"'));
-	missingNotice('cw names ignored columns', () => expect(report).toContain('custom_rating'));
+	it('cw stores overlap without the custom column', () => {
+		expect(status).toBe(0);
+		expect(observed.rows[0].predicate_id).toBe('intersects_with');
+		expect(observed.rows[0].frontmatter).not.toHaveProperty('custom_rating');
+	});
+	knownLoss('cw preserves or identifies the fallback predicate', () =>
+		preservedOrNamed(observed, { predicate_id: 'demo-a:touches' }, /demo-a:touches|unknown (SSSOM )?predicate/i));
+	knownLoss('cw preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 });
 
 describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
@@ -243,9 +369,18 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		const omitted = S.tsv.replace(/^demo-a:X1\t.*\n/m, '');
 		expect(direct.tsv).toBe(negated ? changeFirst({ predicate_modifier: 'Not' }).tsv : omitted);
 		expect(direct.release_record).toBe(negated ? 'recorded' : 'recorded-partial');
-		if (!negated) expect(await cliReport(first, 'sssom')).toContain(partial);
+		const reason = negated ? /negation/i : /lineage/i;
+		if (!negated) {
+			expect(direct.skipped).toEqual([expect.objectContaining({ reason: expect.stringMatching(reason) })]);
+			expect(await cliReport(first, 'sssom')).toContain(partial);
+		}
 		compare(first.release, (await receive(direct, form)).release, negated ? 'neither' : 'both', !negated);
-		const out = await typed(first);
+		const raw = await exportFolderAsStrmTsv(first.app, 'Maps');
+		expect(raw.skipped).toEqual([expect.objectContaining({ reason: expect.stringMatching(reason) })]);
+		const out = await typed(first, true);
+		expect(out.notice.executionRecord?.warnings).toContainEqual(expect.objectContaining({
+			code: 'export.note_skipped', message: raw.skipped[0].reason,
+		}));
 		expect(out.notice.message).toContain('(1 note skipped)');
 		expect(out.notice.releaseMessage).toContain(partial);
 		expect(await cliReport(first, 'strm')).toContain(partial);
@@ -256,22 +391,16 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		compare(first.release, back.release, 'both', true);
 	});
 
-	describe.each(losses)('loss: $name', ({ patch, name, direct, viaTyped, delta, notice }) => {
-		let typedReport: string, typedCli: string, sssomReport: string, sssomCli: string;
-		let first: Awaited<ReturnType<typeof receive>>, out: Awaited<ReturnType<typeof typed>>;
-		let original: Awaited<ReturnType<typeof sssom>>;
-		beforeAll(async () => {
-			first = await receive(changeFirst(patch), form);
-			original = await sssom(first);
-			out = await typed(first);
-			typedReport = `${out.notice.message}\n${out.notice.releaseMessage}`;
-			sssomReport = original.warnings.join('\n');
-			typedCli = await cliReport(first, 'strm');
-			sssomCli = await cliReport(first, 'sssom');
-		});
-
+	describe.each(losses)('loss: $name', ({ patch, name, direct, viaTyped, delta, notice, stored }) => {
+		const file = changeFirst(patch);
+		const facts = { subject_id: 'demo-a:X1', object_id: 'demo-b:Y1', ...(stored ?? patch) };
+		const written = checkExports(file, form, direct ? ['strm', 'sssom'] : ['strm'], [[facts, notice]], { companion: name !== 'mixed prefixes' });
 		it('checks both return files, the actual summary, both digests and same-release refresh', async () => {
-			if (direct) expect(first.rows[0].frontmatter).toMatchObject(patch);
+			const first = await receive(file, form);
+			written();
+			const original = await sssom(first);
+			const out = await typed(first);
+			expect(first.rows[0].frontmatter).toMatchObject(facts);
 			if (name === 'original spelling') {
 				expect(first.rows[0].frontmatter).toMatchObject({ predicate_id: 'intersects_with', sssom_predicate: 'demo-a:touches' });
 				expect(first.result.parse.warnings).toContain('Unknown SSSOM predicate "demo-a:touches"; normalized to STRM "intersects_with". Add a SKOS→STRM mapping if this is wrong.');
@@ -294,59 +423,81 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			const refresh = await receive(final, form, first, first.importSetId);
 			expect(refresh.release).toEqual(back.release);
 		});
-
-		missingNotice('typed export tells the sender what changes', () => expect(typedReport).toMatch(notice));
-		missingNotice('cw typed export tells the sender what changes', () => expect(typedCli).toMatch(notice));
-		if (direct) {
-			missingNotice('SSSOM export names the lost override', () => expect(sssomReport).toMatch(notice));
-			missingNotice('cw SSSOM export names the lost override', () => expect(sssomCli).toMatch(notice));
-		}
 	});
 
 	describe('typed prefixes', () => {
-		let state: Awaited<ReturnType<typeof receive>>;
-		beforeAll(async () => {
-			const tsv = T.tsv.replace('demo-a\tX1\tdemo-b\tY1', 'another\tX1\tthird\tY1');
-			state = await receive({ ...T, tsv }, form);
-		});
+		const file = { ...T, tsv: T.tsv.replace('demo-a\tX1\tdemo-b\tY1', 'another\tX1\tthird\tY1') };
+		let observed: Observation;
+		beforeAll(async () => { observed = await observeImport(file, form); });
 		it('uses the release pair even when the table names different documents', async () => {
+			const state = await receive(file, form);
 			expect(state.rows[0]).toMatchObject({ subject_id: 'demo-a:X1', object_id: 'demo-b:Y1' });
 			expect(state.result.summary).not.toContain(changed);
 			expect(state.release).toEqual(expected);
 			expect((await typed(state)).tsv).toBe(T.tsv);
 			expect((await typed(await receive(await sssom(state), form))).tsv).toBe(T.tsv);
 		});
-		missingNotice('names the conflicting documents', () => expect(state.result.summary.join('\n')).toMatch(/another|third/));
+		knownLoss('preserves or names the conflicting documents', () => preservedOrNamed(observed,
+			{ subject_id: 'another:X1', object_id: 'third:Y1' }, /another|third|prefix|conflicting documents|document columns/i));
+	});
+
+	describe('typed prefixes without declarations', () => {
+		const file = { tsv: 'subject_id\tpredicate_id\tobject_id\n' +
+			'demo-a:X1\tskos:exactMatch\tdemo-b:Y1\nother:X2\tskos:broadMatch\tthird:Y2\n' };
+		const pair = { subject_id: 'other:X2', object_id: 'third:Y2' };
+		const warning = /prefix|rewrit|replac|document columns|wrong (subject|object)|other:X2|third:Y2/i;
+		const written = checkExports(file, form, ['strm'], [[pair, /prefix|endpoint|identifier|document (column|pair)|other:X2|third:Y2/i]], { companion: false });
+		it('uses the first pair even without declared sources or a release file on return', async () => {
+			const first = await receive(file, form);
+			expect(first.release.subject_source).toBeUndefined();
+			expect(first.release.object_source).toBeUndefined();
+			expect(first.rows).toMatchObject([{ subject_id: 'demo-a:X1', object_id: 'demo-b:Y1' }, pair]);
+			const out = await typed(first);
+			expect(out.tsv).toContain('\ndemo-a\tX2\tdemo-b\tY2\tsubset of\t');
+			const back = await receive({ tsv: out.tsv, release: undefined }, form);
+			expect(back.rows[1]).toMatchObject({ subject_id: 'demo-a:X2', object_id: 'demo-b:Y2' });
+			for (const state of [first, back]) {
+				expect(state.result.parse.warnings).toEqual([]);
+				expect(state.result.summary.join('\n')).not.toMatch(warning);
+			}
+			expect(back.result.summary.join('\n')).not.toMatch(/differ from|release file says/i);
+			for (const { report, rows } of written()) {
+				expect(rows).toMatchObject([{}, { subject_id: 'demo-a:X2', object_id: 'demo-b:Y2' }]);
+				expect(report).not.toMatch(warning);
+			}
+		});
 	});
 
 	describe('typed input', () => {
-		let state: Awaited<ReturnType<typeof receive>>;
-		beforeAll(async () => {
-			const tsv = T.tsv.trimEnd().split('\n').map((line, i) => `${line}\t${i ? 'gold' : 'custom_rating'}`).join('\n');
-			state = await receive({ ...T, tsv }, form);
-		});
+		const tsv = T.tsv.trimEnd().split('\n').map((line, i) => `${line}\t${i ? 'gold' : 'custom_rating'}`).join('\n');
+		let observed: Observation;
+		beforeAll(async () => { observed = await observeImport({ ...T, tsv }, form); });
 		it('ignores columns outside the typed template even with a companion', async () => {
+			const state = await receive({ ...T, tsv }, form);
 			expect(state.rows[0].frontmatter).not.toHaveProperty('custom_rating');
 			expect(state.release).toEqual(expected);
 			expect((await typed(state)).tsv).toBe(T.tsv);
 			expect((await sssom(state)).tsv).toBe(S.tsv);
 		});
-		missingNotice('names ignored columns', () => expect([...state.result.parse.warnings, ...state.result.summary].join('\n')).toContain('custom_rating'));
+		knownLoss('preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 	});
 
 	describe('local fields', () => {
-		let first: Awaited<ReturnType<typeof receive>>, direct: Awaited<ReturnType<typeof sssom>>, out: Awaited<ReturnType<typeof typed>>;
-		let importReport: string, typedCli: string, sssomCli: string;
-		beforeAll(async () => {
-			first = await receive(changeFirst({ ...local, ...review }), form);
-			importReport = [...first.result.parse.warnings, ...first.result.summary].join('\n');
-			annotate(first);
-			direct = await sssom(first);
-			out = await typed(first);
-			typedCli = await cliReport(first, 'strm');
-			sssomCli = await cliReport(first, 'sssom');
-		});
+		const file = changeFirst({ ...local, ...review });
+		let observed: Observation;
+		beforeAll(async () => { observed = await observeImport(file, form); });
+		knownLoss('import preserves or names ignored source columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
+		const { custom_rating, review_date, ...sourceFields } = local;
+		const written = checkExports(S, form, ['strm', 'sssom'], [
+			[{ ...review, review_date }, /review/i], [{ custom_rating }, /custom|extra|custom_rating/i],
+			[sourceFields, /creator|match.type|comment|mapping.date/i],
+		], { annotate: true });
 		it('drops optional source columns on import and stored reviews and extras on both exports', async () => {
+			const first = await receive(file, form);
+			written();
+			annotate(first);
+			const direct = await sssom(first);
+			const out = await typed(first);
 			expect(first.result.parse.rows[0]).toMatchObject({ ...local, ...review });
 			expect((await snapshot(first)).rows[0].frontmatter).toMatchObject({ ...local, ...review });
 			expect(direct.tsv).toBe(S.tsv);
@@ -357,31 +508,75 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 				for (const key of Object.keys({ ...local, ...review })) expect(state.rows[0].frontmatter).not.toHaveProperty(key);
 			}
 		});
-		missingNotice('import names the ignored source columns', () => expect(importReport).toContain('custom_rating'));
-		for (const term of [/review/i, /custom|extra|custom_rating/i, /creator|match.type|comment|mapping.date/i]) {
-			missingNotice(`SSSOM export warns about ${term}`, () => expect(direct.warnings.join('\n')).toMatch(term));
-			missingNotice(`typed export warns about ${term}`, () => expect(`${out.notice.message}\n${out.notice.releaseMessage}`).toMatch(term));
-			missingNotice(`cw SSSOM export warns about ${term}`, () => expect(sssomCli).toMatch(term));
-			missingNotice(`cw typed export warns about ${term}`, () => expect(typedCli).toMatch(term));
-		}
 	});
 
-	describe.each([
-		{ name: 'negation', patch: { predicate_modifier: 'Not' }, warning: /negat|denied/i, formats: ['strm'] as const },
-		{ name: 'lineage', patch: { predicate_id: 'superseded_by' }, warning: /lineage|supersed|replacement/i, formats: ['strm', 'sssom'] as const },
-		{ name: 'non-overlap', patch: { predicate_id: 'no_relationship' }, warning: /no.relationship|not related|non.overlap/i, formats: ['sssom'] as const },
-	])('reason: $name', ({ patch, warning, formats }) => {
-		const messages = new Map<string, string>();
-		beforeAll(async () => {
-			const first = await receive(changeFirst(patch as Record<string, string>), form);
-			const out = await typed(first);
-			messages.set('strm', `${out.notice.message}\n${out.notice.releaseMessage}`);
-			messages.set('sssom', (await sssom(first)).warnings.join('\n'));
-			for (const target of formats) messages.set(`cw ${target}`, await cliReport(first, target));
+	describe('reason: negation', () => {
+		const written = checkExports(changeFirst({ predicate_modifier: 'Not' }), form, ['strm'], [[
+			{ subject_id: 'demo-a:X1', predicate_id: 'is_equivalent_to', object_id: 'demo-b:Y1', predicate_modifier: 'NOT' }, /negat|denied/i,
+		]]);
+		it('shows only the skipped count and partial release for negation', () => {
+			for (const { report } of written()) {
+				expect(report).toContain('1 note skipped');
+				expect(report).toContain(partial);
+				expect(report).not.toMatch(/negat|denied/i);
+			}
 		});
-		for (const target of formats) {
-			missingNotice(`${target} explains the change`, () => expect(messages.get(target)).toMatch(warning));
-			missingNotice(`cw ${target} explains the change`, () => expect(messages.get(`cw ${target}`)).toMatch(warning));
+	});
+	describe('reason: lineage', () => {
+		const written = checkExports(changeFirst({ predicate_id: 'superseded_by' }), form, ['strm', 'sssom'], [[
+			{ subject_id: 'demo-a:X1', predicate_id: 'superseded_by', object_id: 'demo-b:Y1' }, /lineage|supersed|replacement/i,
+		]]);
+		it('shows only the skipped count and partial release, not the recorded reason', () => {
+			for (const { report } of written()) {
+				expect(report).toContain('1 note skipped');
+				expect(report).toContain(partial);
+				expect(report).not.toMatch(/lineage|supersed|replacement/i);
+			}
+		});
+	});
+
+	describe.each(['', 'Not'])('reason: non-overlap from SSSOM, modifier "%s"', modifier => {
+		const file = changeFirst({ predicate_id: 'no_relationship', predicate_modifier: modifier });
+		const warning = /no.relationship|not related|non.overlap|double negative/i;
+		const facts = { subject_id: 'demo-a:X1', predicate_id: 'no_relationship', object_id: 'demo-b:Y1',
+			predicate_modifier: modifier ? 'NOT' : undefined };
+		const written = checkExports(file, form, ['sssom'], [[facts, warning]]);
+		it('writes overlap, keeping any negation on the wrong predicate', async () => {
+			const first = await receive(file, form);
+			expect(first.rows[0]).toMatchObject(facts);
+			expect(first.rows[0].frontmatter.sssom_predicate).toBeFalsy();
+			const out = await sssom(first);
+			expect(out).toMatchObject({ release_record: 'recorded', skipped: [], warnings: [],
+				tsv: changeFirst({ predicate_id: 'skos:relatedMatch', predicate_modifier: modifier }).tsv });
+			const back = await receive(out, form);
+			expect(back.rows[0]).toMatchObject({ ...facts, predicate_id: 'intersects_with' });
+			compare(first.release, back.release, 'both');
+			for (const { report, rows } of written()) {
+				expect(report).not.toMatch(warning);
+				expect(rows[0]).toMatchObject({ ...facts, predicate_id: 'intersects_with' });
+			}
+			if (!modifier) {
+				const table = await typed(first);
+				expect(table.tsv).toBe(T.tsv.replace('\tequal\t', '\tnot related\t'));
+				const viaTable = await receive(table, form);
+				expect(viaTable.release).toEqual(first.release);
+				expect((await sssom(viaTable)).tsv).toBe(out.tsv);
+			}
+		});
+	});
+
+	it('normalization: Equal silently becomes equal both directly and through SSSOM', async () => {
+		const first = await receive({ ...T, tsv: T.tsv.replace('\tequal\t', '\tEqual\t') }, form);
+		expect(first.release).toEqual(expected);
+		expect([...first.result.parse.warnings, ...first.result.summary].join('\n')).not.toMatch(/case|capitaliz|normaliz|spelling/i);
+		const direct = await sssom(first);
+		expect(direct.tsv).toBe(S.tsv);
+		expect(direct.warnings).toEqual([]);
+		for (const state of [first, await receive(direct, form)]) {
+			const out = await typed(state);
+			expect(out.tsv).toBe(T.tsv);
+			expect(JSON.parse(out.release)).toMatchObject(expected);
+			expect(`${out.notice.message}\n${out.notice.releaseMessage}`).not.toMatch(/case|capitaliz|normaliz|spelling/i);
 		}
 	});
 
@@ -394,15 +589,20 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 
 	it('not related: STRM preserves non-overlap but SSSOM silently reverses its meaning', async () => {
 		const tsv = T.tsv.replace('\tequal\t', '\tnot related\t');
-		const first = await receive({ tsv, release: undefined }, form);
+		const bare = await receive({ tsv, release: undefined }, form);
+		expect(bare.rows[0].predicate_id).toBe('no_relationship');
+		const table = await typed(bare);
+		expect(table.tsv).toBe(tsv);
+		const first = await receive(table, form);
+		expect(first.result.summary).not.toContain(changed);
 		expect(first.rows[0].predicate_id).toBe('no_relationship');
 		expect((await typed(first)).tsv).toBe(tsv);
 		const out = await sssom(first);
-		expect(out.release_record).toBe('recorded');
+		expect(out).toMatchObject({ release_record: 'recorded', warnings: expect.not.arrayContaining([expect.stringMatching(/no.relationship|not related|non.overlap/i)]) });
 		expect(out.tsv).toContain('demo-a:X1\tskos:relatedMatch\tdemo-b:Y1');
 		const back = await receive(out, form);
 		expect(back.rows[0].predicate_id).toBe('intersects_with');
 		expect((await typed(back)).tsv).toBe(tsv.replace('not related', 'intersects with'));
-		compare({ ...first.release, id_origin: 'declared' }, back.release, 'both');
+		compare(first.release, back.release, 'both');
 	});
 });
