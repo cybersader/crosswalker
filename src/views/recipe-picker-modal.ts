@@ -114,7 +114,7 @@ export class RecipePickerModal extends Modal {
 			});
 		} else {
 			header.createEl('p', {
-				text: 'Pick a query template; adjust params; click Apply. The plugin writes frontmatter + generates a .base file + inserts a ![[...]] embed at your cursor.',
+				text: 'Once you choose a query and set its options, Crosswalker saves it and adds it to your note.',
 				cls: 'setting-item-description',
 			});
 		}
@@ -127,11 +127,12 @@ export class RecipePickerModal extends Modal {
 		const listContainer = contentEl.createEl('div', { cls: 'crosswalker-config-list crosswalker-recipe-list' });
 		if (this.errors.length > 0) {
 			const group = listContainer.createEl('details', { cls: 'crosswalker-recipe-load-errors' });
-			group.open = this.errors.length <= 5;
 			group.createEl('summary', { text: `Recipes that cannot be applied (${this.errors.length})` });
 			const list = group.createEl('ul');
 			for (const e of this.errors) {
-				list.createEl('li', { text: `${e.originPath}: ${e.error}`, cls: 'setting-item-description' });
+				const item = list.createEl('li');
+				item.createEl('strong', { text: e.originPath });
+				item.appendText(`: ${e.error}`);
 			}
 		}
 

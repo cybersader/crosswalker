@@ -15,7 +15,7 @@ export async function observePivot() {
 		const observer = new MutationObserver(() => {
 			const grid = document.querySelector('.workspace-leaf.mod-active .crosswalker-pivot-grid');
 			const text = grid?.textContent?.trim() ?? '';
-			if (text !== (changes.at(-1)?.text ?? '')) changes.push({ ms: Math.round(performance.now() - start), text });
+			if (grid && text !== changes.at(-1)?.text) changes.push({ ms: Math.round(performance.now() - start), text });
 		});
 		observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 		(window as ObservedWindow).pivotObservation = { observer, changes };

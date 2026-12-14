@@ -6,7 +6,7 @@
  *
  * Lifecycle (Component):
  *   - constructor: Bases injects controller + containerEl + plugin ref
- *   - onload: setup container + initial render
+ *   - onload: setup container; wait for this query’s first results
  *   - onDataUpdated: Bases calls when filters/entries change → re-render
  *   - onunload: clean up DOM
  *
@@ -21,7 +21,7 @@
  * lives in pivot-grid.ts (pure function); this file is the DOM renderer.
  */
 
-import { Component, setIcon, type App, type BasesConfigFile, type TAbstractFile } from 'obsidian';
+import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type TAbstractFile } from 'obsidian';
 import { CONVERSION_MARKER_SUFFIX } from '../mappings/conversion-marker';
 import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
 import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
@@ -86,6 +86,9 @@ class CrosswalkerPivotView extends Component {
 	private rootEl: HTMLElement | null = null;
 	/** Debounce re-renders during rapid Bases data updates. */
 	private renderDebounce: number | null = null;
+	/** Bases provides a per-view result on current hosts; older hosts expose only the controller. */
+	declare data?: BasesQueryResult;
+	private hasQueryData = false;
 	private revision = 0;
 	private rendering = false;
 	/** Limits the entry-source diagnostic to the first few renders per instance. */
@@ -113,14 +116,15 @@ class CrosswalkerPivotView extends Component {
 		// A table or conversion marker can change without any Bases note changing.
 		const relevant = (path: string) => path.endsWith(MAPPING_TABLE_SUFFIX) || path.endsWith(CONVERSION_MARKER_SUFFIX);
 		const changed = (file: TAbstractFile, oldPath?: string) => {
-			if (relevant(file.path) || (oldPath && relevant(oldPath))) this.onDataUpdated();
+			if (this.hasQueryData && (relevant(file.path) || (oldPath && relevant(oldPath)))) this.scheduleRender();
 		};
 		const vault = this.plugin.app.vault;
 		this.registerEvent(vault.on('create', changed));
 		this.registerEvent(vault.on('modify', changed));
 		this.registerEvent(vault.on('delete', changed));
 		this.registerEvent(vault.on('rename', changed));
-		void this.render();
+		// The shared controller may still hold the previous query, even for the same set.
+		// Leave the grid empty until Bases calls onDataUpdated for this view.
 	}
 
 	/** No-op focus handler. Obsidian's workspace restore may call focus() on the
@@ -156,6 +160,7 @@ class CrosswalkerPivotView extends Component {
 
 	/** Component lifecycle: clean up on unmount. */
 	onunload(): void {
+		this.hasQueryData = false;
 		this.revision++;
 		this.plugin.debug?.info?.('view', 'pivot-lifecycle', 'onunload (teardown)');
 		if (this.renderDebounce !== null) {
@@ -168,9 +173,19 @@ class CrosswalkerPivotView extends Component {
 
 	/**
 	 * BasesView lifecycle: called by Bases whenever filters change or entries update.
-	 * Debounced 100ms to avoid thrashing during rapid filter typing.
+	 * Render the first answer immediately; debounce subsequent edits.
 	 */
 	onDataUpdated(): void {
+		if (!this.rootEl) return;
+		if (!this.hasQueryData) {
+			this.hasQueryData = true;
+			void this.render();
+			return;
+		}
+		this.scheduleRender();
+	}
+
+	private scheduleRender(): void {
 		if (!this.rootEl?.isConnected) return;
 		this.revision++;
 
@@ -335,11 +350,11 @@ class CrosswalkerPivotView extends Component {
 		// Footer: totals + range info.
 		const footer = this.rootEl.createDiv({ cls: 'crosswalker-pivot-footer' });
 		footer.createSpan({
-			text: `${result.rowKeys.length} rows × ${result.colKeys.length} cols · ${result.totalEntries.toLocaleString()} entries`,
+			text: `${result.rowKeys.length} rows × ${result.colKeys.length} cols, ${result.totalEntries.toLocaleString()} entries`,
 		});
 		if (result.range) {
 			footer.createSpan({
-				text: ` · range ${formatCellValue(result.range.min)}–${formatCellValue(result.range.max)}`,
+				text: `, range ${formatCellValue(result.range.min)}–${formatCellValue(result.range.max)}`,
 			});
 		}
 	}
@@ -378,6 +393,12 @@ class CrosswalkerPivotView extends Component {
 	 *  iterables. First non-empty source wins. */
 	private resolveRawEntries(): unknown[] {
 		const c = this.controller as unknown as Record<string, unknown>;
+		// The view's filtered result is authoritative, including an empty array.
+		const entries = this.data?.data;
+		if (Array.isArray(entries)) {
+			this.logEntryProbe(c, 'view.data.data', entries);
+			return entries;
+		}
 		const data = (c.data ?? {}) as Record<string, unknown>;
 		const query = (c.query ?? {}) as Record<string, unknown>;
 		const qstate = (c.queryState ?? {}) as Record<string, unknown>;

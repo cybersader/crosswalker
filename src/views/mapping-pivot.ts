@@ -1,4 +1,5 @@
 import type { App, BasesConfigFile, BasesConfigFileFilter } from 'obsidian';
+import { readNoteFrontmatterState } from '../export/note-frontmatter';
 import { IMPORT_SET_ID_PATTERN } from '../generation/import-set-block';
 import { conversionReadRule, importSetIdOf, readConversionReadState } from '../mappings/conversion-marker';
 import { inspectMappingTable, iterateTableEdges, MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
@@ -68,13 +69,19 @@ const indexing = 'Obsidian is still indexing notes. Wait for indexing to finish,
 
 /** Check ownership before filtering. Even a low-confidence note conflicts with
  * a table when there is no conversion marker to choose the authoritative form. */
-function noteState(app: App, set: string) {
+async function noteState(app: App, set: string, current: () => boolean) {
 	let release = false;
 	let cold = false;
 	for (const file of app.vault.getMarkdownFiles()) {
 		const cache = app.metadataCache.getFileCache(file);
-		if (!cache) { cold = true; continue; }
-		const fm = cache.frontmatter;
+		let fm: Record<string, unknown> | undefined = cache?.frontmatter;
+		if (!cache) {
+			if (!current()) return 'indexing';
+			const read = await readNoteFrontmatterState(app, file);
+			if (read.state === 'unreadable') { cold = true; continue; }
+			if (read.state === 'none') continue;
+			fm = read.frontmatter;
+		}
 		if (!fm || importSetIdOf(fm._crosswalker) !== set) continue;
 		if (fm.kind === 'crosswalk-edge') return 'edges';
 		if (fm.kind === 'mapping-set') release = true;
@@ -84,7 +91,7 @@ function noteState(app: App, set: string) {
 
 /** Respect the same conversion boundary as projection and export. A notes
  * set needs only a header conflict check, never a table body parse. */
-export async function mappingPivotSource(app: App, filter: MatrixFilter, notes: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
+export async function mappingPivotSource(app: App, filter: MatrixFilter, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
 	const files = app.vault.getFiles();
 	const { markers, unusable } = await readConversionReadState(app, undefined, files);
 	const reads = conversionReadRule(markers, unusable);
@@ -92,7 +99,10 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter, notes: 
 	const allowNotes = reads(set, 'notes');
 	const allowTable = reads(set, 'table');
 	if (!allowNotes && !allowTable) return { entries: [], message: 'Cannot verify the mapping conversion. Finish interrupted mapping conversions, then reopen the query.' };
-	const state = !allowNotes ? 'missing' : notes.length ? 'edges' : noteState(app, set);
+	// Only confirmed edges can populate the grid or prove mixed storage. A
+	// result without indexed properties is not evidence for either form.
+	const notes = allowNotes ? results.filter(note => note.kind === 'crosswalk-edge' && importSetIdOf(note._crosswalker) === set) : [];
+	const state = !allowNotes ? 'missing' : notes.length ? 'edges' : await noteState(app, set, current);
 	let source: Awaited<ReturnType<typeof inspectMappingTable>>;
 	let unknownOwner = false;
 	if (allowTable) for (const file of files) {

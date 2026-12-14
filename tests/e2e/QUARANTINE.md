@@ -2,16 +2,16 @@
 
 Quarantined means **unverified or failing**, never passing. These specs are excluded from the CI smoke journey and must remain visible in full-suite reporting until their removal condition is observed. A skipped or gated declaration is not verification.
 
-**Evidence cutoff:** 2026-12-13. One active defect affects a gated desktop check and the opt-in scale check. The other cases in `table-pivot.spec.ts` run normally.
+**Evidence cutoff:** 2026-12-13. No active quarantines.
 
 **Release rule:** any row marked **Yes** must be removed from quarantine before release. Rows marked **No** still count as quarantined and must be reported separately from passing tests.
 
 | Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
 |---|---|---|---|---|:---:|---|
-| `table-pivot.spec.ts` (switch from unrelated Bases results, `CW_RUN_QUARANTINED=1`) and `tools/scale/desktop.spec.ts` (opt-in pivot) | Product failure on first render | Obsidian 1.15.1 briefly reported a table-only set as both notes and a table. The wrong message lasted 148 ms in the small case and 119 ms at 10,000 mappings. The final grid and cell-limit warning were correct. | 2026-12-13 | Switch from a populated, unrelated Base to the table matrix without a conversion warning at any point, pass both checks unmodified, then remove the small check’s gate. | Yes | Before v0.1.7 closure |
 
 ## Verified green and therefore not quarantined
 
+- `table-pivot.spec.ts` (default suite) and `tools/scale/desktop.spec.ts` (opt-in) passed in Obsidian 1.15.1 on 2026-12-13. The observer recorded no false conversion warning when switching from a populated Base to a table matrix, including at 10,000 mappings. The notes check also rejects stale cells from a different query on the same set.
 - The CI journey itself: `smoke-ci.spec.ts`, 4/4 on 2026-08-27.
 - Source contracts observed individually green before consolidation: `smoke.spec.ts`, `import-flow.spec.ts`, `full-import-flow.spec.ts`, `sidecar-phase-1-smoke.spec.ts`, `sidecar-phase-2-projection.spec.ts`, and `sidecar-phase-3-queries.spec.ts` on 2026-08-27.
 - Seed-vault dependency chain: `crosswalks.spec.ts`, `streaming.spec.ts`, `sssom-import.spec.ts`, and `realistic-frameworks.spec.ts` ([2026-08-26 validation](../../.workspace/2026-08-24-e2e-validation-run.md#per-spec-results)); the Phase 3 residual was repaired and independently passed on 2026-08-27.

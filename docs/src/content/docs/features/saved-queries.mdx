@@ -6,7 +6,7 @@ tags: [queries, bases, crosswalks, grc]
 
 A [saved query](/concepts/terminology/#saved-query) is a question you can reuse. For example, put the same mapping matrix in your audit plan and your weekly review note. Both notes show a [live view](/concepts/terminology/#live-view) of current data. Neither keeps a copy of last week's results.
 
-**Status last verified:** 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. Screens described from source strings, not re-screenshotted.
+**Status last verified:** 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
 
 ## Create a mapping matrix
 
@@ -40,7 +40,7 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 
 **For evidence gaps**, run **Crosswalker: Evidence: create coverage report**. The [report](/concepts/evidence-coverage-and-review/) starts with controls, including those without a qualifying link. The picker no longer offers **Orphan controls (no evidence linked)**: filtering existing links cannot find missing ones. If you refresh an older saved query that used it, Crosswalker points you to the report and leaves the query files untouched. Do not rely on the old view for evidence gaps.
 
-**Custom queries:** Only built-in queries can be applied. Under **Recipes that cannot be applied**, the picker lists files from `_crosswalker/recipes/` and explains any read or validation problems. Even a [valid query definition](/concepts/view-shapes/#reading-a-pivot-recipe) cannot run there. If an older saved query came from a vault recipe that reused a built-in ID, refresh uses the built-in query because the saved settings identify the recipe only by ID (sources: `src/views/recipe-loader.ts`, `src/views/recipe-templates.ts`).
+**Custom queries:** Only built-in queries can be applied. Expand **Recipes that cannot be applied** to see which files from `_crosswalker/recipes/` the picker could not use and why. Even a [valid query definition](/concepts/view-shapes/#reading-a-pivot-recipe) cannot run there. If an older saved query came from a vault recipe that reused a built-in ID, refresh uses the built-in query because the saved settings identify the recipe only by ID (sources: `src/views/recipe-loader.ts`, `src/views/recipe-templates.ts`).
 
 **For mapping gaps**, run **Crosswalker: Unmapped framework entries** or choose **Unmapped framework entries** in the query browser. This [separate report](/reference/commands/#unmapped-framework-entries) finds entries without a direct crosswalk to another installed framework. It is not a saved query template.
 

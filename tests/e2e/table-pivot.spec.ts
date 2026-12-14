@@ -39,7 +39,7 @@ async function createMatrix(form: 'notes' | 'table', rows: string[]) {
 
 async function expectCells(first: string) {
 	await browser.waitUntil(() => browser.execute((selector, first) =>
-		document.querySelector(`${selector} tbody td`)?.textContent === first, grid, first), { timeout: 10_000 });
+		document.querySelectorAll(`${selector} tbody td`).length === 4 && document.querySelector(`${selector} tbody td`)?.textContent === first, grid, first), { timeout: 10_000 });
 	expect(await readPivot()).toEqual({
 		columns: ['demo-b:X', 'demo-b:Y'],
 		rows: [['demo-a:AC-2', first, null], ['demo-a:AC-3', '1', '1']],
@@ -55,6 +55,25 @@ async function expectMessage(text: string) {
 	expect(message).not.toContain('No data for this pivot');
 	if (!text.startsWith('No mappings match')) expect(message).not.toContain('No mappings match this query');
 	expect(await browser.$(`${grid} .crosswalker-pivot-cell`).isExisting()).toBe(false);
+}
+
+async function expectSwitch(filter: string, first: string) {
+	const previous = `${root}/Previous.base`;
+	await browser.executeObsidian(async ({ app }, { previous, filter }) => {
+		await app.vault.create(previous, `filters: '${filter}'\nviews:\n  - type: table\n    name: Previous results\n`);
+	}, { previous, filter });
+	await openVaultFile(previous);
+	await browser.$('.workspace-leaf.mod-active .bases-view[data-view-type="table"] .bases-table-cell').waitForDisplayed();
+	await observePivot();
+	try {
+		await openVaultFile(view);
+		await expectCells(first);
+	} finally {
+		const changes = await stopObservingPivot();
+		const settled = await browser.execute(selector => document.querySelector(selector)?.textContent?.trim(), grid);
+		// An empty grid while loading is fine. Every visible answer must be the final one.
+		expect(changes.map(c => c.text).filter(Boolean)).toEqual([settled]);
+	}
 }
 
 async function overwrite(path: string, text: string) {
@@ -93,6 +112,7 @@ describe('Mapping coverage matrix for a table', () => {
 			viewKeys: expect.arrayContaining(['config', 'name', 'type']) });
 		await expectCells('2');
 		await captureThemes('matrix-table');
+		expect(await browser.$(`${grid} .crosswalker-pivot-footer`).getText()).toBe('2 rows × 2 cols, 4 entries, range 1–2');
 	});
 
 	it('updates the open matrix on disk edits and distinguishes an empty table from a filtered one', async () => {
@@ -137,23 +157,8 @@ describe('Mapping coverage matrix for a table', () => {
 		await expectCells('2');
 	});
 
-	// See QUARANTINE.md. Observe even a diagnosis replaced by the eventual correct cells.
-	const checkSwitch = process.env.CW_RUN_QUARANTINED === '1' ? it : it.skip;
-	checkSwitch('does not report a conversion conflict when switching from unrelated Bases results', async () => {
-		const previous = `${root}/Previous.base`;
-		await browser.executeObsidian(async ({ app }, previous) => {
-			await app.vault.create(previous, `filters: 'file.name == "Review"'\nviews:\n  - type: table\n    name: Review notes\n`);
-		}, previous);
-		await openVaultFile(previous);
-		await browser.$('.workspace-leaf.mod-active .bases-view[data-view-type="table"] .bases-table-cell').waitForDisplayed();
-		await observePivot();
-		try {
-			await openVaultFile(view);
-			await expectCells('2');
-		} finally {
-			const changes = await stopObservingPivot();
-			expect(changes.map(c => c.text).join('\n')).not.toContain('recorded as both notes and a table');
-		}
+	it('never shows a conflict or stale cells when switching from unrelated Bases results', async () => {
+		await expectSwitch('file.name == "Review"', '2');
 	});
 });
 
@@ -162,6 +167,8 @@ describe('A saved mapping matrix across conversion', () => {
 	it('follows the same set through the finish command and never combines the two forms', async () => {
 		await createMatrix('notes', mappings);
 		await expectCells('1');
+		// Even the right set is stale: this previous query returns just one of three notes.
+		await expectSwitch('subject_id == "demo-a:AC-2"', '1');
 		const fixture = await browser.executeObsidian(async ({ app, obsidian }, { root, view, query }) => {
 			const folder = `${root}/Maps`;
 			const note = app.vault.getMarkdownFiles().find(f => f.path.startsWith(`${folder}/`) &&

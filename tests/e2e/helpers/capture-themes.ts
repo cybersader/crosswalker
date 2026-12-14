@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 /** Capture the same live view in both themes, then restore the sandbox's theme. */
-export async function captureThemes(name: string) {
+export async function captureThemes(name: string, inspect?: (theme: string) => Promise<void>) {
 	mkdirSync('test-screenshots', { recursive: true });
 	// Startup and command notices otherwise cover the result being inspected.
 	await browser.execute(() => document.querySelectorAll<HTMLElement>('.notice').forEach(el => el.click()));
@@ -19,6 +19,7 @@ export async function captureThemes(name: string) {
 				await document.fonts.ready;
 				await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			}, theme);
+			await inspect?.(theme);
 			await browser.saveScreenshot(path.resolve('test-screenshots', `${name}-${theme}.png`));
 		}
 	} finally {

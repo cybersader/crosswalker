@@ -57,7 +57,7 @@ Without a reload, Obsidian keeps the OLD plugin code in memory regardless of wha
 **Expected:**
 - 11 rows × 1 col grid (subject_id × object_id) — but ISO 27001 has 9 distinct objects so it'll be ~11 × 9 with mostly-empty cells
 - Cells show `1` where a mapping exists, `—` (em-dash) where empty
-- Footer shows `11 rows × 9 cols · 11 entries · range 1–1`
+- Footer shows `11 rows × 9 cols, 11 entries, range 1–1`
 
 **If you don't see the custom view in the picker:**
 - Settings → Core plugins → verify Bases is enabled

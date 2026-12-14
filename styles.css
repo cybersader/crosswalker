@@ -1099,9 +1099,29 @@
 .crosswalker-recipe-load-errors {
 	margin: 0 0 1em 0;
 	padding: 0.75em 1em;
-	background: var(--background-modifier-error, rgba(255, 100, 100, 0.08));
-	border: 1px solid var(--text-warning, var(--color-orange, #d97706));
-	border-radius: 6px;
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.crosswalker-recipe-load-errors summary {
+	cursor: pointer;
+}
+
+.crosswalker-recipe-load-errors ul {
+	margin: 0;
+	padding-inline-start: 1.25em;
+}
+
+.crosswalker-recipe-load-errors li {
+	margin-top: 0.5em;
+	overflow-wrap: anywhere;
+}
+
+.crosswalker-recipe-load-errors strong {
+	color: var(--text-normal);
 }
 
 /* Phase 4.5 UPDATE-mode badge */

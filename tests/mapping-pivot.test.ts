@@ -63,7 +63,7 @@ function element(tag = 'div', options?: { cls?: string; text?: string }): HTMLEl
 	});
 }
 
-function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName') {
+function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName', deferUpdate = false) {
 	const root = element();
 	const controller = {
 		query: { getSerializable: missing === 'getSerializable' ? undefined : () => config, views: config.views.map(v => ({ ...v, data: { config: v.config } })) },
@@ -72,12 +72,68 @@ function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missin
 	const warn = jest.fn();
 	const view = buildCrosswalkerPivotViewFactory({ app, debug: { warn } })(controller, root);
 	view.onload();
-	return { view, root, warn, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
+	if (!deferUpdate) view.onDataUpdated();
+	return { view, root, warn, controller, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
 }
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('Saved mapping matrices in the existing Bases pivot', () => {
+	it('waits for the first Bases update even when a vault event arrives and the previous query used the same set', async () => {
+		const app = vault({}, edges);
+		const { view, root, grid, controller } = open(app, matrix(), [edges[0]], undefined, true);
+		document.body.appendChild(root);
+		try {
+			const modify = (app.vault.on as jest.Mock).mock.calls.find(([event]) => event === 'modify')![1];
+			modify(new TFile('other.mapping-table.tsv'));
+			await new Promise(resolve => setTimeout(resolve, 120));
+			expect(root.textContent).toBe('');
+			controller.results = [{ frontmatter: edges[1] }];
+			view.onDataUpdated();
+			await tick();
+			expect(grid()).toEqual([['', 'Y'], ['B', '1']]);
+		} finally {
+			view.onunload();
+			root.remove();
+		}
+	});
+
+	it('respects an empty query result even when the controller still has earlier matches', async () => {
+		const { view, root, grid } = open(vault({}, edges), matrix(), [edges[0]], undefined, true);
+		Object.assign(view, { data: { data: [] } });
+		view.onDataUpdated();
+		await tick();
+		expect(grid()).toEqual([]);
+		expect(root.textContent).toMatch(/no mappings match/i);
+	});
+
+	const unrelated = [
+		{ ...edges[1], kind: 'concept' },
+		{ ...edges[1], _crosswalker: { import_set: { id: 'iset-demo34' } } },
+		{ subject_id: 'B', object_id: 'Y' },
+	];
+	it.each(unrelated)('ignores unrelated or unindexed results when a table owns the set: %j', async entry => {
+		const result = open(vault({ 'set.mapping-table.tsv': table([edges[0]]) }), matrix(), [entry]);
+		await tick();
+		expect(result.root.textContent).not.toMatch(/both notes and a table/i);
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+	});
+
+	it('checks a cold cache against the note before diagnosing a conflict', async () => {
+		const app = vault({ 'set.mapping-table.tsv': table([edges[0]]), '0.md': '---\nkind: concept\n---\n' }, [undefined]);
+		app.metadataCache.getFileCache = () => null;
+		const result = open(app, matrix(), [{}]);
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+		expect(app.vault.read).toHaveBeenCalledWith(app.vault.getMarkdownFiles()[0]);
+	});
+
+	it('never draws unverified or unrelated entries alongside a mapping note', async () => {
+		const result = open(vault({}, edges), matrix(), [edges[0], ...unrelated]);
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+	});
+
 	it.each(['', 'Keep'])('shows the same cells for both forms with tactic "%s"', async tactic => {
 		// Bases supplies only the qualifying notes. The last note has no endpoint.
 		const qualifying = tactic ? edges.slice(0, 1) : edges.slice(0, 2);

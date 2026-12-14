@@ -26,6 +26,17 @@ async function openPicker() {
 		'Tip: edit params in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.');
 }
 
+// WCAG relative luminance for the opaque colors in Obsidian's default themes.
+function luminance(color: string) {
+	const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color);
+	if (!rgb) throw new Error(`Expected an opaque RGB color, received ${color}`);
+	const [r, g, b] = rgb.slice(1).map(value => {
+		const c = Number(value) / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 async function closePicker() {
 	await browser.keys('Escape');
 	await browser.$(picker).waitForExist({ reverse: true });
@@ -55,7 +66,10 @@ describe('Saved query picker', () => {
 			await app.vault.create(`${folder}/broken.json`, '{');
 		}, { folder, copy, custom: JSON.stringify(custom) });
 		await openPicker();
-		const group = `${picker} details.crosswalker-recipe-load-errors[open]`;
+		const group = `${picker} details.crosswalker-recipe-load-errors`;
+		const collapsed = !(await browser.$(group).getProperty('open'));
+		if (collapsed) await browser.$(`${group} summary`).click();
+		await browser.$(`${group} li`).waitForDisplayed();
 		expect(await browser.$(`${group} summary`).getText()).toBe('Recipes that cannot be applied (3)');
 		const reasons = await browser.execute(selector => Array.from(document.querySelectorAll(`${selector} li`), li => li.textContent), group);
 		expect(reasons.sort()).toEqual([
@@ -64,6 +78,20 @@ describe('Saved query picker', () => {
 			expect.stringContaining('custom.json: “Local coverage” is a custom recipe.'),
 		]);
 		expect(await browser.$(`${group} :is(button, input, a, [role="button"])`).isExisting()).toBe(false);
-		await captureThemes('picker-cannot-apply');
+		const contrasts: number[] = [];
+		await captureThemes('picker-cannot-apply', async theme => {
+			const colors = await browser.execute(selector => {
+				const group = document.querySelector(selector)!;
+				return { text: getComputedStyle(group.querySelector('li')!).color, background: getComputedStyle(group).backgroundColor };
+			}, group);
+			const [dark, light] = [colors.text, colors.background].map(luminance).sort((a, b) => a - b);
+			const contrast = (light + 0.05) / (dark + 0.05);
+			console.log(`[picker] ${theme}: ${colors.text} on ${colors.background}, ${contrast.toFixed(2)}:1`);
+			contrasts.push(contrast);
+		});
+		expect(contrasts).toHaveLength(2);
+		expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5);
+		expect(collapsed).toBe(true);
+		expect(await browser.$(picker).getText()).toContain('Once you choose a query and set its options, Crosswalker saves it and adds it to your note.');
 	});
 });
