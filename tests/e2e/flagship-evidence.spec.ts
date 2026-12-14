@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { openVaultFile, removeFixtures } from './helpers/acceptance-vault';
 import { captureThemes } from './helpers/capture-themes';
+import { closePicker, openPicker } from './helpers/query-picker';
 import { importFrameworks, importRows, nativeRows, root } from './helpers/flagship-vault';
 
 const base = `${root}/AC-2 evidence.base`;
@@ -24,7 +25,6 @@ async function coverageReport() {
 
 describe('What evidence covers AC-2?', () => {
 	before(async () => {
-		await importFrameworks();
 		const rows = [
 			['Register', 'AC-2', 'full', 'approved'], ['Sample', 'AC-2', 'partial', 'approved'],
 			['Draft', 'AC-2', 'full', 'proposed'], ['Expired', 'AC-2', 'full', 'approved'],
@@ -32,17 +32,28 @@ describe('What evidence covers AC-2?', () => {
 		].map(([id, control, extent, decision]) => ({ id, control, extent, decision,
 			expiry: id === 'Expired' ? '2000-01-01T00:00:00Z' : '2999-01-01T00:00:00Z' }));
 		await browser.executeObsidian(async ({ app }, { root, rows, base, yaml }) => {
+			await app.vault.createFolder(root);
 			for (const row of rows) {
 				if (row.id !== 'Missing') await app.vault.create(`${root}/${row.id}.md`, `# ${row.id}`);
 			}
 			await app.vault.create(base, yaml);
 		}, { root, rows, base, yaml: readFileSync(path.join(__dirname, 'fixtures/ac-2-evidence.base'), 'utf8') });
+		// Import links before controls so none has a review baseline. The report
+		// then names every counted link, including ones on fully covered controls.
 		await importRows('links', rows, {
 			subject: `[[${root}/nist-800-53/{control}]]`, subject_curie: 'nist-800-53:{control}', predicate: 'has_evidence',
 			object: `[[${root}/{id}]]`, coverage: '{extent}', status: '{decision}', expires_at: '{expiry}',
 		});
+		await importFrameworks();
 	});
 	after(async () => removeFixtures(root, report));
+
+	it('offers no evidence query in the built-in picker', async () => {
+		await openVaultFile(`${root}/Register.md`);
+		const titles = await openPicker(); // Also asserts the exact list of built-in titles.
+		await closePicker();
+		expect(titles).not.toContainEqual(expect.stringMatching(/evidence/i));
+	});
 
 	it('lists the five recorded links, including expired and missing documents still marked approved', async () => {
 		await openVaultFile(base);
@@ -63,11 +74,16 @@ describe('What evidence covers AC-2?', () => {
 		expect(text).toContain('| Partially covered | 1 |');
 		expect(text).toContain('nist-800-53:AC-1)]] | 0 |');
 		expect(text).toContain('nist-800-53:AU-1)]] | 1 |');
+		const counted = text.split('## Links with no review baseline\n')[1].split('\n## ')[0];
+		const ac2 = counted.split('\n').filter(line => line.includes('| nist-800-53:AC-2 |'));
+		expect(ac2).toHaveLength(2);
+		expect(ac2.map(line => line.split('|')[1].trim()).sort()).toEqual([
+			`[[${root}/links/Register.md]]`, `[[${root}/links/Sample.md]]`,
+		]);
 		expect(text).toContain('3 evidence links were set aside');
 		for (const [link, reason] of [['Draft', 'not-approved'], ['Expired', 'expired'], ['Missing', 'evidence-missing']]) {
 			expect(text).toContain(`[[${root}/links/${link}.md]] | \`${reason}\``);
 		}
-		// The report lists gaps and partial controls, not the links behind a full one.
 		// Withdraw the full document: AC-2 must now have exactly one qualifying link.
 		await removeFixtures(report, `${root}/Register.md`);
 		const partial = await coverageReport();

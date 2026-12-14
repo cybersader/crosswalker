@@ -3,28 +3,10 @@ import { expect } from 'expect';
 import { readFileSync } from 'node:fs';
 import { openVaultFile, removeFixtures } from './helpers/acceptance-vault';
 import { captureThemes } from './helpers/capture-themes';
+import { closePicker, openPicker, picker } from './helpers/query-picker';
 
 const host = 'Picker review.md';
 const folder = '_crosswalker/recipes';
-const picker = '.crosswalker-recipe-picker-modal';
-const builtIns = [
-	'Controls by family', 'Crosswalk density by framework pair', 'Framework hierarchy',
-	'Mapping coverage matrix', 'Mapping coverage matrix by tactic',
-];
-
-async function openPicker() {
-	await browser.executeObsidianCommand('crosswalker:insert-query-into-note');
-	await browser.$(`${picker} .crosswalker-browser-footer`).waitForDisplayed();
-	const offered = await browser.execute(selector => Array.from(document.querySelectorAll(`${selector} .crosswalker-recipe-card`), card => ({
-		title: card.querySelector('.crosswalker-card-title')?.textContent,
-		configure: card.querySelector<HTMLButtonElement>('.crosswalker-card-header button:enabled')?.textContent,
-	})), picker);
-	expect(offered.map(card => card.title).sort()).toEqual(builtIns);
-	expect(offered.every(card => card.configure === 'Configure')).toBe(true);
-	expect(await browser.$(picker).getText()).not.toContain('Orphan controls');
-	expect(await browser.$(`${picker} .crosswalker-browser-footer span`).getText()).toBe(
-		'Tip: edit params in the query’s index.md. Refresh rebuilds view.base, so edit a separate copy for a custom view.');
-}
 
 // WCAG relative luminance for the opaque colors in Obsidian's default themes.
 function luminance(color: string) {
@@ -35,11 +17,6 @@ function luminance(color: string) {
 		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 	});
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-async function closePicker() {
-	await browser.keys('Escape');
-	await browser.$(picker).waitForExist({ reverse: true });
 }
 
 describe('Saved query picker', () => {

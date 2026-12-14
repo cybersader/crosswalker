@@ -82,12 +82,32 @@ describe('Which ISO controls map to the NIST AC family?', () => {
 		await captureThemes('mappings');
 	});
 
-	it('shows no native rows for a table; the built-in matrix counts pairs, not relationships', async () => {
-		await setup('table');
-		expect(await nativeRows(0, columns)).toEqual([]);
-		await createQuery(host, 'Mapping coverage matrix', matrix);
-		expect(await readPivot()).toEqual({ columns: ['nist-800-53:AC-1', 'nist-800-53:AC-2', 'nist-800-53:AU-1'], rows: [
-			['iso-27001:A.5.15', '1', null, null], ['iso-27001:A.5.16', null, '1', null], ['iso-27001:A.5.17', null, null, '1'],
-		] });
-	});
+	for (const form of ['notes', 'table'] as const) {
+		it(`checks the same family filter on the ${form} mapping matrix`, async () => {
+			await setup(form);
+			if (form === 'table') expect(await nativeRows(0, columns)).toEqual([]);
+			await createQuery(host, 'Mapping coverage matrix', matrix);
+			expect(await readPivot()).toEqual({ columns: ['nist-800-53:AC-1', 'nist-800-53:AC-2', 'nist-800-53:AU-1'], rows: [
+				['iso-27001:A.5.15', '1', null, null], ['iso-27001:A.5.16', null, '1', null], ['iso-27001:A.5.17', null, null, '1'],
+			] });
+			await filterToAC();
+			const grid = '.workspace-leaf.mod-active .crosswalker-pivot-grid';
+			if (form === 'notes') {
+				await browser.waitUntil(() => browser.execute(selector =>
+					document.querySelectorAll(`${selector} .crosswalker-pivot-cell`).length === 4, grid),
+				{ timeout: 10_000, timeoutMsg: 'Expected the filtered two-by-two matrix' });
+				expect(await readPivot()).toEqual({ columns: ['nist-800-53:AC-1', 'nist-800-53:AC-2'], rows: [
+					['iso-27001:A.5.15', '1', null], ['iso-27001:A.5.16', null, '1'],
+				] });
+			} else {
+				const warning = 'This query has a custom filter that Crosswalker cannot apply to a mapping table.';
+				// Loading and the refusal use the same placeholder. Wait for the actual answer.
+				await browser.waitUntil(() => browser.execute((selector, text) =>
+					document.querySelector<HTMLElement>(`${selector} .crosswalker-pivot-empty`)?.innerText.includes(text), grid, warning),
+				{ timeout: 10_000, timeoutMsg: warning });
+				expect(await browser.$(grid).getText()).toContain(warning);
+				expect(await browser.$(`${grid} .crosswalker-pivot-cell`).isExisting()).toBe(false);
+			}
+		});
+	}
 });

@@ -23,10 +23,13 @@ export async function importRows(ontology: string, rows: Record<string, string>[
 			columns: Object.keys(rows[0]), rows, rowCount: rows.length, source: { type: 'csv' }, headerRow: 0,
 		}, recipe, { basePath: destination, sourceFileName: `${ontology}.csv`, createFolders: true,
 			overwriteMode: 'replace', strictValidation: true, importSet: 'new' });
-		return { version: obsidian.apiVersion, plugins: Object.keys(plugins).filter(id => id !== 'wdio-obsidian-service-plugin'),
+		const minimum = plugins.crosswalker.manifest.minAppVersion;
+		return { version: obsidian.apiVersion, minimum, supported: obsidian.requireApiVersion(minimum),
+			plugins: Object.keys(plugins).filter(id => id !== 'wdio-obsidian-service-plugin'),
 			success: imported.success, errors: imported.errors };
 	}, { ontology, rows, destination, linkFields });
-	console.log('[flagship] Obsidian', result.version);
+	console.log(`[flagship] Obsidian ${result.version}, minimum ${result.minimum}`);
+	expect(result.supported).toBe(true);
 	expect(result).toMatchObject({ plugins: ['crosswalker'], success: true, errors: [] });
 	await requireFrontmatterIndexed({ pathPrefixes: destination, expectedCount: rows.length, requireKeys: ['curie', '_crosswalker'] });
 	const ids = await browser.executeObsidian(({ app }, folder) => app.vault.getMarkdownFiles()
