@@ -13,6 +13,7 @@
  * by the next refresh, and the thrown error tells the user so.
  */
 
+import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { ExecutionRecorder } from '../audit/execution';
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
@@ -196,16 +197,19 @@ export async function writeMappingTable(app: App, plan: MappingTableWritePlan, r
 	}
 	let file: TFile;
 	let created: boolean;
+	let previousBytes: Uint8Array | undefined;
 	if (existing) {
-		const previousBytes = recorder && await app.vault.read(existing);
+		if (recorder) previousBytes = new Uint8Array(await app.vault.readBinary(existing));
 		await app.vault.modify(existing, content);
-		recorder?.recordWrittenOutput({ path, action: 'updated', bytes: content, previousBytes, kind: 'mapping-table' });
 		file = existing;
 		created = false;
 	} else {
 		file = await app.vault.create(path, content);
-		recorder?.recordWrittenOutput({ path, action: 'created', bytes: content, kind: 'mapping-table' });
 		created = true;
+	}
+	if (recorder) {
+		await recordVaultOutput(app, recorder, { path, action: created ? 'created' : 'updated', previousBytes, kind: 'mapping-table' }, content);
+		return { bytes: utf8Length(content), created };
 	}
 	let readBack: string | undefined;
 	try {

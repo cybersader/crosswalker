@@ -128,11 +128,76 @@ describe('cw export — zero-row handling across all formats', () => {
 
 		expect(code).toBe(1);
 		expect(res.err.join('\n')).toContain('holds 3 mappings and no concepts');
+		expect(exportsIn(vault)[0].errors[0].message).toContain('holds 3 mappings and no concepts');
 		expect(fs.existsSync(out)).toBe(false);
 	});
 });
 
 describe('cw export — release record status and stale companion cleanup', () => {
+	it('observes command-line output after rename and omits host paths from failure causes', async () => {
+		const vault = tempDir('observed-exports');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps'], captureIo().io)).toBe(0);
+		const dir = tempDir('output with spaces');
+		const out = path.join(dir, 'output.tsv');
+		const run = (file: string) => runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'sssom', '--out', file], captureIo().io);
+		const rename = fs.renameSync;
+		const spy = jest.spyOn(jest.requireActual<typeof fs>('node:fs'), 'renameSync').mockImplementation((from, to) => {
+			rename(from, to);
+			if (to === out) fs.appendFileSync(out, '!');
+		});
+		try { expect(await run(out)).toBe(1); } finally { spy.mockRestore(); }
+		const actual = fs.readFileSync(out);
+		expect(exportsIn(vault)[0]).toMatchObject({ status: 'partial', outputs: { items: [
+			{ sha256: sha256DigestBytes(actual), byte_length: actual.length },
+		] } });
+		const folder = path.join(dir, 'folder.tsv');
+		fs.mkdirSync(folder);
+		expect(await run(folder)).toBe(1);
+		const failed = exportsIn(vault).find(r => r.status === 'failed')!;
+		expect(failed.errors[0].message).toContain('folder.tsv is not a file');
+		expect(JSON.stringify(failed)).not.toContain(dir);
+	});
+
+	it('keeps a companion write refusal without leaking the destination directory', async () => {
+		const vault = tempDir('companion-cause');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps'], captureIo().io)).toBe(0);
+		const out = path.join(tempDir('private output'), 'draft files', 'review.tsv');
+		fs.mkdirSync(releaseFilePathFor(out), { recursive: true });
+		expect(await runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'strm', '--out', out], captureIo().io)).toBe(1);
+		const message = exportsIn(vault)[0].errors[0].message;
+		expect(message).toContain('review.mapping-set.json because that path is not a file');
+		expect(message).not.toContain('draft files');
+		expect(message).not.toContain('files/');
+	});
+
+	it('records duplicate release deletion on a filesystem refresh but not on the next refresh', async () => {
+		const vault = tempDir('duplicate-release');
+		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
+		const run = async (set?: string) => {
+			const dir = path.join(vault, '_crosswalker/executions');
+			const before = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+			expect(await runCli(['import', '--vault', vault, '--source', src, '--destination', 'Maps', ...(set ? ['--set', set] : [])], captureIo().io)).toBe(0);
+			const name = fs.readdirSync(dir).find(n => n.endsWith('.json') && !before.includes(n))!;
+			const parsed = parseExecutionRecord(fs.readFileSync(path.join(dir, name), 'utf8'));
+			if (!parsed.ok) throw Error(parsed.errors.join('; '));
+			return parsed.value;
+		};
+		const first = await run();
+		if (first.outputs.state !== 'recorded') throw Error('No release');
+		const kept = first.outputs.items.find(i => i.kind === 'mapping-set')!.path;
+		const duplicate = kept + '.copy.md';
+		const bytes = fs.readFileSync(path.join(vault, kept));
+		fs.writeFileSync(path.join(vault, duplicate), bytes);
+		expect((await run(first.import_set_id)).outputs).toMatchObject({ items: [
+			{ path: kept, kind: 'mapping-set', action: 'updated' },
+			{ path: duplicate, kind: 'mapping-set', action: 'deleted', previous_sha256: sha256DigestBytes(bytes) },
+		] });
+		expect(fs.existsSync(path.join(vault, duplicate))).toBe(false);
+		expect((await run(first.import_set_id)).outputs).toMatchObject({ items: [] });
+	});
+
 	it('reports recorded, recorded-partial, and derived status for sssom and strm, and removes stale strm companion files', async () => {
 		const vault = tempDir('release-status');
 		const src = writeTempFile(tempDir('src-full'), 'demo.sssom.tsv', FULL_SSSOM);

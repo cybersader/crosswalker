@@ -1,4 +1,5 @@
 import type { App, TFolder } from 'obsidian';
+import { recordVaultOutput } from '../audit/execution/vault-output';
 import { Modal, Setting, TFile } from 'obsidian';
 import {
 	exportFolderAsStrmTsv,
@@ -244,17 +245,16 @@ export async function runFolderTypedTableExport(
 	}
 
 	try {
-		const previousTableContent = recorder && existing instanceof TFile ? await app.vault.read(existing) : undefined;
+		const previousTableContent = recorder && existing instanceof TFile ? new Uint8Array(await app.vault.readBinary(existing)) : undefined;
 		await writeFile(app, destinationPath, result.tsv, {
 			overwriteExisting: existing instanceof TFile,
 		});
-		recorder?.recordWrittenOutput({
+		await recordVaultOutput(app, recorder, {
 			path: destinationPath,
 			action: existing instanceof TFile ? 'updated' : 'created',
-			bytes: result.tsv,
 			...(previousTableContent !== undefined ? { previousBytes: previousTableContent } : {}),
 			kind: 'strm-tsv',
-		});
+		}, result.tsv);
 	} catch {
 		const message = existing instanceof TFile
 			? `Could not replace ${destinationPath}. Check that the file is writable, then try again.`
@@ -266,7 +266,7 @@ export async function runFolderTypedTableExport(
 			rowCount: result.rowCount,
 			skippedCount,
 			message,
-		}, 'failed', 'Export file write failed.');
+		}, recorder?.hasRetainedWrites ? 'partial' : 'failed', 'Export file write failed.');
 	}
 
 	const exportedLine = [`Exported ${result.rowCount} typed mapping${result.rowCount === 1 ? '' : 's'} to ${destinationPath}.${skippedSuffix(skippedCount)}`, ...reasons].join('\n');
@@ -280,10 +280,10 @@ export async function runFolderTypedTableExport(
 		// importer would read it, so it goes to the trash rather than stay wrong.
 		let releaseMessage = 'No release record for this set, so no release file was written.';
 		if (staleRelease instanceof TFile) {
-			let staleContent: string | undefined;
+			let staleContent: Uint8Array | undefined;
 			if (recorder) {
 				try {
-					staleContent = await app.vault.read(staleRelease);
+					staleContent = new Uint8Array(await app.vault.readBinary(staleRelease));
 				} catch {
 					staleContent = undefined;
 				}
@@ -328,19 +328,18 @@ export async function runFolderTypedTableExport(
 	const tableName = destinationPath.split('/').pop() ?? destinationPath;
 	const releaseContent = strmReleaseFileContent(result.record, tableName);
 	try {
-		const previousReleaseContent = recorder && staleRelease instanceof TFile ? await app.vault.read(staleRelease) : undefined;
+		const previousReleaseContent = recorder && staleRelease instanceof TFile ? new Uint8Array(await app.vault.readBinary(staleRelease)) : undefined;
 		// The table replacement the user confirmed (or a new table) covers its own
 		// release file: the two are one export.
 		await writeFile(app, releasePath, releaseContent, {
 			overwriteExisting: staleRelease instanceof TFile,
 		});
-		recorder?.recordWrittenOutput({
+		await recordVaultOutput(app, recorder, {
 			path: releasePath,
 			action: staleRelease instanceof TFile ? 'updated' : 'created',
-			bytes: releaseContent,
 			...(previousReleaseContent !== undefined ? { previousBytes: previousReleaseContent } : {}),
 			kind: 'mapping-set',
-		});
+		}, releaseContent);
 	} catch {
 		const message = `${exportedLine} Could not write its release file ${releasePath}. Check that the destination is writable, then export again.`;
 		recorder?.addError({ code: 'export.release_write_failed', message, path: releasePath, stage: 'write' });

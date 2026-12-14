@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { unzipSync, zipSync } from 'fflate';
 import { parseAuditEventNdjson, DEFAULT_AUDIT_EVENTS_PATH } from '../../src/audit/execution';
+import { classificationCases } from '../package-classification';
 import { runCli } from '../../cli/crosswalker';
 import {
 	createEd25519SigningKeyHandleFromSeed,
@@ -28,7 +29,7 @@ describe('cw runs and cw package CLI subcommands', () => {
 	it('records one verification for intact, changed and missing files only in an explicit vault', async () => {
 		const root = tempDir('verify-events');
 		const vault = path.join(root, 'vault');
-		fs.mkdirSync(vault);
+		fs.mkdirSync(path.join(vault, '_crosswalker/executions'), { recursive: true });
 		const filename = 'Release.md';
 		fs.writeFileSync(path.join(vault, filename), 'Original');
 		const zip = path.join(root, 'archive.zip');
@@ -59,8 +60,59 @@ describe('cw runs and cw package CLI subcommands', () => {
 		const events = parseAuditEventNdjson(fs.readFileSync(log, 'utf8'));
 		expect(events).toHaveLength(4);
 		expect(events[3].details).toMatchObject({ package_id: null, inventory_intact: false,
+			signature_status: 'not_applicable', signer_trust_status: 'not_applicable', signature_valid: false, signer_trusted: false,
 			zip_digest: expect.stringMatching(/^sha256-[a-f0-9]{64}$/), affected_files: ['package-manifest.json'] });
 		expect(fs.readdirSync(path.dirname(log))).toEqual(['audit-events.ndjson']);
+	});
+
+	it('preserves note roles and date-like identities in a CLI archive', async () => {
+		const vault = tempDir('carrier-roles');
+		for (const sample of classificationCases) {
+			const filename = path.join(vault, sample.path);
+			fs.mkdirSync(path.dirname(filename), { recursive: true });
+			fs.writeFileSync(filename, sample.text);
+		}
+		const zip = path.join(tempDir('package'), 'archive.zip');
+		expect(await runCli(['package', 'create', '--vault', vault, '--id', 'example', '--title', 'Example', '--version', '1', '--out', zip], captureIo().io)).toBe(0);
+		const parsed = parsePackageManifest(Buffer.from(unzipSync(fs.readFileSync(zip))['package-manifest.json']).toString());
+		if (!parsed.ok) throw Error(parsed.errors.join('; '));
+		for (const { path, role, identity } of classificationCases) {
+			const item = parsed.value.artifacts.find(a => a.path === path)!;
+			expect(item.role).toBe(role);
+			expect(item.identity).toBe(identity);
+		}
+	});
+
+	it('warns at creation and verification when a staged file is not a valid run record', async () => {
+		const vault = tempDir('bad-receipt');
+		const file = '_crosswalker/executions/exec-bad-record.json';
+		fs.mkdirSync(path.dirname(path.join(vault, file)), { recursive: true });
+		fs.writeFileSync(path.join(vault, file), '{broken');
+		const zip = path.join(tempDir('package'), 'archive.zip');
+		const create = captureIo();
+		expect(await runCli(['package', 'create', '--vault', vault, '--id', 'example', '--title', 'Example', '--version', '1', '--out', zip, '--include', file], create.io)).toBe(0);
+		const warning = /exec-bad-record.json.*not a valid run record/i;
+		expect(create.err.join('\n')).toMatch(warning);
+		const check = captureIo();
+		expect(await runCli(['package', 'verify', zip, '--json'], check.io)).toBe(0);
+		expect(JSON.parse(check.out.join('')).warnings).toContainEqual(expect.stringMatching(warning));
+	});
+
+	it.each(['unrelated', 'file', 'blocked'])('separates the package verdict from the log destination (%s)', async kind => {
+		const root = tempDir('destination');
+		const vault = path.join(root, 'vault');
+		if (kind === 'file') fs.writeFileSync(vault, 'not a vault');
+		else fs.mkdirSync(vault);
+		const zip = path.join(root, 'archive.zip');
+		fs.writeFileSync(path.join(root, 'Note.md'), 'Example');
+		expect(await runCli(['package', 'create', '--vault', root, '--id', 'example', '--title', 'Example', '--version', '1', '--out', zip, '--include', 'Note.md'], captureIo().io)).toBe(0);
+		if (kind === 'blocked') fs.mkdirSync(path.join(vault, DEFAULT_AUDIT_EVENTS_PATH), { recursive: true });
+		const check = captureIo();
+		const code = await runCli(['package', 'verify', zip, '--vault', vault], check.io);
+		expect(check.out.join('\n')).toContain('Inventory intact: true');
+		if (kind === 'unrelated') expect(fs.readdirSync(vault)).toEqual([]);
+		expect(code).toBe(kind === 'blocked' ? 0 : 2);
+		expect(check.out.join('\n')).toMatch(kind !== 'blocked' ? /not a Crosswalker vault/i : /could not be recorded.*directory/i);
 	});
 
 	it('runs list/show/export/commit-message and package create/inspect/verify/export-manifest/sign/fre-902-13', async () => {

@@ -294,7 +294,7 @@ export interface PackageManifest {
 }
 
 export type InventoryStatus = 'intact' | 'corrupted';
-export type SignatureStatus = 'valid' | 'invalid' | 'unsigned' | 'unsupported';
+export type SignatureStatus = 'valid' | 'invalid' | 'unsigned' | 'unsupported' | 'not_applicable';
 export type SignerTrustStatus = 'trusted' | 'untrusted' | 'unknown' | 'not_applicable';
 
 /**

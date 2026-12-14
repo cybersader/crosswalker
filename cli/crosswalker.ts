@@ -725,6 +725,17 @@ function mappingExportRefused(error: unknown): never {
 	throw new CliError(`${cause} ${NO_MAPPING_FILES_WRITTEN}`);
 }
 
+/** Strip known destinations (including spaces) and quoted filesystem paths before persisting a cause. */
+function exportFailureCause(error: unknown, output: string): string {
+	const message = error instanceof Error ? error.message : String(error);
+	const companion = releaseFilePathFor(output);
+	return message.split(companion).join(nodePath.basename(companion))
+		.split(output).join(nodePath.basename(output))
+		.replace(/(['"])(?:[A-Za-z]:)?[\\/]([^'"\r\n]+?)\1/g, (_, quote: string, path: string) => `${quote}${nodePath.win32.basename(path)}${quote}`)
+		.replace(/(^|\s)(?:[A-Za-z]:)?[\\/][^\s]+/g, match => match.replace(/.*[\\/]/, ' '))
+		.replace(/\s+/g, ' ').trim().slice(0, 320);
+}
+
 async function commandExport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'folder', 'format', 'out', 'bindings'], 'export');
 	const app = openVault(flags);
@@ -744,8 +755,9 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 		const path = receiptPath(file);
 		if (!validateSafeRelativePath(path).valid) throw new CliError('Choose a portable export file name without reserved characters or trailing dots or spaces.');
 		const previousBytes = fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(file) : undefined;
-		writeCliOutput(file, content);
-		recorder.recordWrittenOutput({ path, bytes: content, kind, action: previousBytes ? 'updated' : 'created', previousBytes });
+		writeCliOutput(file, content, bytes => recorder.recordObservedOutput({
+			path, bytes, kind, action: previousBytes ? 'updated' : 'created', previousBytes,
+		}, content));
 	}
 
 	async function perform(): Promise<number> {
@@ -842,7 +854,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 		code = await perform();
 	} catch (error) {
 		// Filesystem errors may contain absolute host paths. Keep them out of the receipt.
-		recorder.addError({ code: `export.${format}.failed`, message: `Could not export ${folder} as ${format}. Check the source and destination.`, stage: 'export' });
+		recorder.addError({ code: `export.${format}.failed`, message: `Could not export ${folder} as ${format}. ${exportFailureCause(error, outAbs)}`, stage: 'export' });
 		await recorder.finalize(recorder.hasRetainedWrites ? 'partial' : 'failed');
 		throw error;
 	}

@@ -17,6 +17,7 @@
  * Contract: spec/tier1.schema.json `$defs.mapping_set_frontmatter`.
  */
 
+import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { ExecutionRecorder } from '../audit/execution';
 import type { App, TFile } from 'obsidian';
 import { sha256Hex } from '../generation/hash';
@@ -641,8 +642,13 @@ export async function writeMappingSetNote(
 		const current = await app.vault.read(note.file);
 		const bytes = buildNoteContent(frontmatter, bodyOf(current));
 		await app.vault.modify(note.file, bytes);
-		input.recorder?.recordWrittenOutput({ path: note.file.path, action: 'updated', kind: 'mapping-set', bytes, previousBytes: current });
-		for (const duplicate of extra) await app.vault.trash(duplicate.file, false);
+		await recordVaultOutput(app, input.recorder, { path: note.file.path, action: 'updated', kind: 'mapping-set', previousBytes: current }, bytes);
+		for (const duplicate of extra) {
+			const path = duplicate.file.path;
+			const previousBytes = input.recorder && new Uint8Array(await app.vault.readBinary(duplicate.file));
+			await app.vault.trash(duplicate.file, false);
+			input.recorder?.recordDeletedOutput({ path, previousBytes, kind: 'mapping-set' });
+		}
 		return note.file.path;
 	}
 	const folder = normalizeFolderSetting(input.folder);
@@ -652,7 +658,7 @@ export async function writeMappingSetNote(
 	const path = mappingSetNoteDestination(folder, input.record, path => !!app.vault.getAbstractFileByPath(path));
 	const bytes = buildNoteContent(frontmatter, '');
 	await app.vault.create(path, bytes);
-	input.recorder?.recordWrittenOutput({ path, action: 'created', kind: 'mapping-set', bytes });
+	await recordVaultOutput(app, input.recorder, { path, action: 'created', kind: 'mapping-set' }, bytes);
 	return path;
 }
 

@@ -453,6 +453,15 @@ export class ExecutionRecorder {
 		return this;
 	}
 
+	/** Retain the observed output even when a concurrent edit makes the write fail. */
+	recordObservedOutput(params: RecordWrittenOutputParams & { bytes: Uint8Array }, intended: string): void {
+		this.recordWrittenOutput(params);
+		const expected = utf8EncodeBytes(intended);
+		if (params.bytes.length !== expected.length || params.bytes.some((byte, i) => byte !== expected[i])) {
+			throw new Error(`Could not verify ${params.path}: the file changed while writing. Check for other writers and try again.`);
+		}
+	}
+
 	recordWrittenOutput(params: RecordWrittenOutputParams): ExecutionOutputWrittenItem {
 		const raw = toUtf8Bytes(params.bytes);
 		const prevSha =

@@ -7,7 +7,9 @@
 
 import { webcrypto } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
-import { load } from 'js-yaml';
+import { load, JSON_SCHEMA } from 'js-yaml';
+import { parseYaml } from 'obsidian';
+import { classificationCases } from '../../package-classification';
 import {
 	PACKAGE_MANIFEST_FILENAME,
 	PACKAGE_MANIFEST_SIGNATURE_FILENAME,
@@ -85,13 +87,29 @@ function buildDuplicateEntryZip(filename: string, payloadA: Uint8Array, payloadB
 describe('Package ZIP carrier (createPackageZip / openPackageZip / verifyPackageZip)', () => {
 	const execId = importSucceededFixture.execution_id as ExecutionId;
 
+	it('keeps a date-like release identity as text rather than a YAML timestamp', () => {
+		const text = 'mapping_set_id: 2026-12-14';
+		expect(load(text)).toEqual({ mapping_set_id: expect.any(Date) });
+		expect(load(text, { schema: JSON_SCHEMA })).toEqual({ mapping_set_id: '2026-12-14' });
+	});
+
+	it.each(classificationCases)('agrees on the role and identity of $path for both YAML parsers', ({ path, text, role, identity }) => {
+		const bytes = utf8EncodeBytes(text);
+		const desktop = classifyArtifact(path, bytes, parseYaml);
+		const cli = classifyArtifact(path, bytes, source => load(source, { schema: JSON_SCHEMA }));
+		expect(cli).toEqual(desktop);
+		expect(cli.role).toBe(role);
+		expect(cli.identity).toBe(identity);
+		if (!path.endsWith('.md')) expect(cli.media_type).not.toBe('text/markdown');
+	});
+
 	it.each([
 		['concept', 'concept-note'], ['concept-note', 'concept-note'], ['facet', 'concept-note'], ['hub', 'concept-note'],
 		['crosswalk-edge', 'crosswalk-edge'], ['junction-note', 'junction-note'], ['mapping-set', 'mapping-set'],
 		['not-a-known-kind', 'other'], ['constructor', 'other'],
 	])('classifies %s by staged properties, even in a renamed note', (kind, role) => {
 		const bytes = utf8EncodeBytes(`---\r\nkind: ${kind}\r\ncurie: test:item\r\n_crosswalker:\r\n  execution_id: ${execId}\r\n---\r\n`);
-		expect(classifyArtifact('_crosswalker/queries/LICENSE.txt', bytes, load)).toMatchObject({ role, execution_id: execId, curie: 'test:item' });
+		expect(classifyArtifact('_crosswalker/queries/LICENSE.md', bytes, load)).toMatchObject({ role, execution_id: execId, curie: 'test:item' });
 	});
 
 	it.each([

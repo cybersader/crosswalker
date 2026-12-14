@@ -89,6 +89,12 @@ The folder picker supports the vault root. CSV and crosswalk exports use `<folde
 | **Inspect and verify package** | Opens a package archive for inspection, verification, manifest export, and certification-draft actions. The `fre-902-13` verb drafts a certification under US Federal Rule of Evidence 902(13) for a person to review and sign. | `cw package inspect <archive>`, `cw package verify <archive> [--vault <dir>]` (omit the vault to print results without logging), `cw package export-manifest <archive>`, `cw package fre-902-13 <archive>` |
 | **Create package or audit snapshot** | Opens the form to create a package archive or audit snapshot, with optional signing. | `cw package create`, `cw package sign <archive>` |
 
+`cw package verify` prints the package identity and fingerprint, then whether the check was recorded, before the inventory, signature and trust verdicts. Without `--vault` it writes nothing. Supply the root of an existing Crosswalker vault (with `_crosswalker` or `.obsidian/plugins/crosswalker`), not an empty output folder.
+
+`--json` keeps the verification report and adds `package_id`, `package_version`, `package_kind`, `manifest_digest` (or `zip_digest` without a readable manifest), `affected_files`, `recorded` and `recording_message`. A missing or unreadable manifest fails inventory; signature and trust are `not_applicable` because neither was checked.
+
+Exit `1` means inventory failed or the signature is invalid or unsupported. Otherwise an unrelated vault argument exits `2` without creating anything. A write failure in a recognized vault leaves the verification exit code unchanged (`0` for a passing check). Scripts that require logging must also check `recorded` and read `recording_message` (source: `tools/lib/cli-audit.ts`). See [run history and packages](/features/run-history-and-packages/).
+
 These commands are always registered. **Enable Git commit summaries** controls Git summary actions inside run history. Package signing controls require **Enable package signing** and **Signing key source → Per-operation key input (never saved)**; the package commands themselves remain available for unsigned work. See [Audit and attestation settings](/reference/settings/#audit-and-attestation). Unsigned run history is a record of activity, not authenticated audit evidence.
 
 ## Maintain imports, queries, and search data

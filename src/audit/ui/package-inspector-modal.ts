@@ -38,6 +38,7 @@ import {
 import {
 	buildPackageManifest,
 	classifyArtifact,
+	runRecordWarning,
 	createMemoryByteReader,
 	createPackageZip,
 	verifyPackageZip,
@@ -130,6 +131,7 @@ export class PackageInspectorModal extends Modal {
 	private keyIdInput = '';
 	private ephemeralKeyFile: File | null = null;
 	private createError = '';
+	private createWarnings: string[] = [];
 	private creating = false;
 
 	// Ephemeral password-masked input reference (never stored in state/settings!)
@@ -762,6 +764,10 @@ export class PackageInspectorModal extends Modal {
 			);
 		}
 
+		if (this.createWarnings.length) {
+			const list = root.createEl('ul', { cls: 'crosswalker-audit-warnings' });
+			for (const warning of this.createWarnings) list.createEl('li', { text: warning });
+		}
 		if (this.createError) {
 			root.createDiv({ cls: 'crosswalker-audit-error', text: this.createError });
 		}
@@ -782,6 +788,7 @@ export class PackageInspectorModal extends Modal {
 		if (this.creating) return;
 		this.creating = true;
 		this.createError = '';
+		this.createWarnings = [];
 
 		// Capture ephemeral hex input before re-rendering clears the DOM field.
 		const ephemeralHexSeed = this.hexSeedInputEl?.value.trim() ?? '';
@@ -805,29 +812,24 @@ export class PackageInspectorModal extends Modal {
 					if (!validateSafeRelativePath(file.path).valid) continue;
 					if (staged.has(file.path)) continue;
 					const raw = await this.app.vault.readBinary(file);
-					const bytes = raw instanceof Uint8Array ? new Uint8Array(raw) : new Uint8Array(raw);
-					staged.set(file.path, bytes);
-					const meta = classifyArtifact(file.path, bytes, parseYaml);
-					artifactInputs.push(meta);
-					if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
-						executionIds.push(meta.identity);
-					}
+					staged.set(file.path, new Uint8Array(raw));
 				}
 			}
 
 			for (const execId of this.selectedExecutionIds) {
 				const relPath = `${DEFAULT_EXECUTIONS_DIR}/${execId}.json`;
-				executionIds.push(execId);
 				if (!staged.has(relPath)) {
-					const rawText = await this.app.vault.adapter.read(relPath);
-					const bytes = new TextEncoder().encode(rawText);
-					staged.set(relPath, bytes);
-					artifactInputs.push({
-						path: relPath,
-						role: 'execution-record',
-						media_type: 'application/json',
-						identity: execId,
-					});
+					staged.set(relPath, new Uint8Array(await this.app.vault.adapter.readBinary(relPath)));
+				}
+			}
+
+			for (const [path, bytes] of staged) {
+				const warning = runRecordWarning(path, bytes);
+				if (warning) this.createWarnings.push(warning);
+				const meta = classifyArtifact(path, bytes, parseYaml);
+				artifactInputs.push(meta);
+				if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
+					executionIds.push(meta.identity);
 				}
 			}
 

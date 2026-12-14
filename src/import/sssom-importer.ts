@@ -586,6 +586,7 @@ async function runImportSssom(
 		const releaseRecord = buildMappingSetRecord(parsed.header, assertionFacts, gen.importSetId, identity);
 		attachMappingSet(releaseRecord);
 		await writeReleaseRecordNote(app, folder, releaseRecord, result, debug, recorder);
+		if (!gen.success) return finalizeResult(recorder?.hasRetainedWrites ? 'partial' : 'failed');
 	}
 
 	await projectAndPrecompute(app, result, gen, source, target, pluginRunProjection, pluginPrecomputeClosure, options, debug);
@@ -728,7 +729,11 @@ async function writeReleaseRecordNote(
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		result.summary.push(`The release record for this mapping set could not be written: ${message} Import the file again to record it.`);
-		recorder?.addWarning({ code: 'sssom.release_record_failed', message, stage: 'release-record' });
+		if (recorder && result.generation) {
+			result.generation.success = false;
+			result.generation.errors.push({ row: -1, message });
+			recorder.addError({ code: 'sssom.release_record_failed', message, stage: 'release-record' });
+		}
 		debug?.warn('sssom-import', 'release-record-failed', 'SSSOM import: release record write failed', { error: message });
 	}
 }

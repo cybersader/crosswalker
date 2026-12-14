@@ -47,7 +47,9 @@ With Git summaries enabled, choose **Copy Git commit summary** for a successful 
 
 The picker shows the 25 most recent receipts (source: `src/audit/ui/package-inspector-modal.ts`). For an older run, use `cw package create` with `--execution <id>` [from the command line](#command-line-equivalents).
 
-The inventory reads the properties of the packaged notes. For example, a [release record](/concepts/terminology/#release-record) is listed as `mapping-set`, even after a rename. An unrecognized note kind is listed as `other`. Earlier inventories keep their original labels when verified.
+The inventory reads the properties of the packaged notes. For example, a [release record](/concepts/terminology/#release-record) is listed as `mapping-set`, even after a rename. An unrecognized note kind is listed as `other`. Earlier inventories keep their original labels when verified. Rebuilding a package after a label changes gives the manifest a different fingerprint even with an unchanged vault. The individual file fingerprints stay the same.
+
+If a selected folder contains an invalid run record, creation and verification name it in a warning. The file stays in the inventory but does not count as a run. Check the original before sharing.
 
 Before sharing, inspect the ZIP yourself. Check the full inventory for confidential material, attachments and licensed content you cannot redistribute.
 
@@ -74,7 +76,7 @@ Each result reads **Yes** or **No** followed by a status word in brackets (sourc
 | Result | Wording you may see | Meaning |
 |---|---|---|
 | **Inventory intact** | **Yes (intact)**, **No (corrupted)** | Corrupted means a listed file is missing or changed, or an unlisted file is present. |
-| **Signature valid** | **Yes (valid)**, **No (unsigned)**, **No (invalid)**, **No (unsupported)** | Unsigned is normal for a package made without signing. It is not a failure, but nothing identifies who made the package. |
+| **Signature valid** | **Yes (valid)**, **No (unsigned)**, **No (invalid)**, **No (unsupported)**, **No (not_applicable)** | Without a readable manifest, inventory fails and signature and trust are `not_applicable`. Unsigned is normal for a package made without signing. It is not a failure, but nothing identifies who made the package. |
 | **Signer trusted** | **Yes (trusted)**, **No (untrusted)**, **No (unknown)**, **No (not_applicable)** | The screen shows `not_applicable` exactly like that for an unsigned package, where there is no signer to trust. |
 
 Changing even one byte in a packaged note without updating the manifest fails **Inventory intact** even if the manifest's signature still verifies. **Do not rely on or redistribute a package that fails the inventory check.** Ask the sender for a fresh copy.
@@ -116,7 +118,7 @@ From a repository checkout, use `bun run cw --` in place of `cw`. For `cw runs`,
 | `cw runs commit-message <execution-id>` | Print the Git message. If the run did not succeed, add `--allow-non-succeeded`. |
 | `cw package create --vault <dir> --out <zip> --id <pkg-id> --version <ver> --title <title> --include <path> --execution <id>` | Bundle a vault path and receipt. Add `--kind audit-snapshot` for a snapshot or `--sign-key <key-file>` to sign. The key file must be outside the vault; `cw` refuses one inside it. |
 | `cw package inspect <zip>` | Read the inventory without verifying file contents. |
-| `cw package verify <zip> [--vault <dir>]` | Check the package. With `--vault`, record the same event as the app. Without it, print the results and state that nothing was recorded. Supply `--public-key <file>` for signatures and `--trust-fingerprint <sha256-...>` for trust. Read each result, not just the exit code. |
+| `cw package verify <zip> [--vault <dir>]` | Check the package. With `--vault`, use an existing Crosswalker vault to record the same event as the app. Check the separate recording message for write failures. Without it, print the results and state that nothing was recorded. Supply `--public-key <file>` for signatures and `--trust-fingerprint <sha256-...>` for trust. Read each result, not just the exit code. |
 | `cw package export-manifest <zip> --out <file>` | Save the manifest as JSON. |
 | `cw package sign <zip> --out <signed-zip> --sign-key <key-file>` | Check the inventory and write a signed package using an external private key file. This replaces any previous signature in the output. |
 | `cw package fre-902-13 <zip> --out <file>` | Write a Markdown draft. Use `--format txt` or `--format json` for other formats. The same public key and trust options apply as for verification. |

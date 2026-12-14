@@ -129,7 +129,7 @@ export async function writeExportFileWithExecutionRecord(
 			path: params.destinationPath,
 			stage: 'write',
 		});
-		await recorder.finalize('failed', { notReachedReason: 'Export write failed.' });
+		await recorder.finalize(recorder.hasRetainedWrites ? 'partial' : 'failed', { notReachedReason: 'Export write failed.' });
 		throw error;
 	}
 	return recorder.finalize('succeeded');

@@ -588,6 +588,10 @@ export async function runCrosswalkEdgePass(
 				}
 			} catch (error) {
 				const message = error instanceof Error ? error.message : String(error);
+				if (args.executionRecorder) {
+					generation.success = false;
+					generation.errors.push({ row: -1, message });
+				}
 				recordWarnings.push(`The release record for crosswalk links from ${entry.column} could not be written: ${message} Run the import again to record it.`);
 				debug?.warn('crosswalk-edge-pass', 'release-record-failed', 'Crosswalk release record write failed', { error: message });
 			}

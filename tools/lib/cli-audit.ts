@@ -49,6 +49,7 @@ import {
 import {
 	buildPackageManifest,
 	classifyArtifact,
+	runRecordWarning,
 	createMemoryByteReader,
 	createPackageZip,
 	openPackageZip,
@@ -449,7 +450,6 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 				`Referenced execution record "${rawId}" was not found under ${DEFAULT_EXECUTIONS_DIR}.`,
 			);
 		}
-		executionIds.push(rawId);
 		const receiptRelPath = `${DEFAULT_EXECUTIONS_DIR}/${rawId}.json`;
 		if (!stagedFiles.has(receiptRelPath)) {
 			const absPath = store.absolutePathFor(rawId);
@@ -464,7 +464,10 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 
 	const artifactInputs: PackageArtifactInput[] = [];
 	for (const [relPath, bytes] of stagedFiles.entries()) {
-		const meta = classifyArtifact(relPath, bytes, yaml.load);
+		const warning = runRecordWarning(relPath, bytes);
+		if (warning) io.err(`warning: ${warning}`);
+		// Obsidian keeps date-like identifiers as text. Do not resolve timestamps here.
+		const meta = classifyArtifact(relPath, bytes, text => yaml.load(text, { schema: yaml.JSON_SCHEMA }));
 		artifactInputs.push(meta);
 		if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
 			executionIds.push(meta.identity);
@@ -599,15 +602,25 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 	const event = packageVerificationEvent(result, zipBytes);
 	let recorded = false;
 	let message = 'No vault was supplied. Nothing was recorded. Pass --vault <dir> to log this check.';
+	let invalidVault = false;
 	if (options.vaultDir) {
 		try {
-			if (!fs.statSync(options.vaultDir).isDirectory()) throw new Error('Not a vault directory');
-			const sink = new FsAuditEventSink(nodePath.join(options.vaultDir, DEFAULT_AUDIT_EVENTS_PATH));
-			await new AuditEventEmitter({ sink }).emitPackageVerified(event);
-			recorded = true;
-			message = 'Verification recorded in the vault audit log.';
-		} catch {
-			message = 'Could not record verification. Check the vault directory and write permissions, then verify again.';
+			// Unlike import, verification may not initialize a new vault.
+			const root = options.vaultDir;
+			const hasDirectory = (name: string) => fs.statSync(nodePath.join(root, name), { throwIfNoEntry: false })?.isDirectory();
+			if (!hasDirectory('_crosswalker') && !hasDirectory('.obsidian/plugins/crosswalker')) {
+				invalidVault = true;
+				message = 'Verification could not be recorded: this is not a Crosswalker vault. Pass the vault root with --vault or omit it to check without logging.';
+			} else {
+				const sink = new FsAuditEventSink(nodePath.join(root, DEFAULT_AUDIT_EVENTS_PATH));
+				await new AuditEventEmitter({ sink }).emitPackageVerified(event);
+				recorded = true;
+				message = 'Verification recorded in the vault audit log.';
+			}
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			const reason = code === 'EISDIR' ? 'the log path is a directory' : `the audit log is not writable${code ? ` (${code})` : ''}`;
+			message = `Verification could not be recorded: ${reason}. Check the log path and permissions, then verify again.`;
 		}
 	}
 	if (options.json) {
@@ -627,7 +640,8 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 	}
 
 	const invalidSignature = report.signature_status === 'invalid' || report.signature_status === 'unsupported';
-	return !report.inventory_intact || invalidSignature || (options.vaultDir && !recorded) ? 1 : 0;
+	if (!report.inventory_intact || invalidSignature) return 1;
+	return invalidVault ? 2 : 0;
 }
 
 export async function runCliPackageExportManifest(
