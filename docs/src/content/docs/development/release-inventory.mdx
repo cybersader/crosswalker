@@ -4,58 +4,58 @@ description: What the production plugin contains, which notices reach recipients
 tags: [release, licensing, development]
 ---
 
-**Keep the release check open.** The download lacks complete licence notices. It also contains labelled framework examples, not just instructions for reading a user's files. Build provenance can identify who built the bytes, but cannot settle redistribution rights.
+**Licence notices now travel with the plugin.** The end of `main.js` contains Crosswalker's licence and the licence text and copyright notices for each bundled package. Build provenance identifies the build, not redistribution rights.
 
-**Status last verified:** 2026-12-13 — verified against [source revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff), its frozen `bun.lock` installation, one production build, the emitted esbuild input map, all three local release files and [release.yml](https://github.com/cybersader/crosswalker/blob/2be48342/.github/workflows/release.yml). This is a local snapshot, **not** verification of a published tag, the source archives or a user's exported package. These are findings for review, not legal advice.
+**Status last verified:** 2026-12-14 for the local production files, package notices and size against a frozen `bun.lock` installation, esbuild input maps, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The embedded data and publisher review below dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). Neither check verifies a published tag, source archives or a user's exported package.
 
 ## Open decisions and risks
 
-1. **Deliver the notices with the code.** Prefer including reviewed terms in `main.js` so installers that fetch only plugin files get them. Include Crosswalker's own MIT text. Resolve the runtime and schema notices below first. The generated repository file does not change the download.
+1. **Review additional runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved. The [database runtime](#inlined-database-and-worker) and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
 2. **Replace unverified sample labels with invented data, or establish permission.** Even the developer command ships real-looking identifiers and labels. A synthetic mapping is not evidence that the labels on either end can be redistributed under the same terms. Check the attribution for the NIST conversion and the examples in recipe comments too.
 3. **Check the actual draft.** Review the host-specific wording noted below, repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Decide whether to provide separate checksums and link verification instructions from the installation guide.
 
 ## What an installer gets
 
-[Release workflow](https://github.com/cybersader/crosswalker/blob/2be48342/.github/workflows/release.yml#L150-L216) upload list compared with actual file lengths and `gzip -9c` per named file, as in `scripts/check-bundle-size.mjs`:
+[Obsidian downloads the plugin files by name](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin). Local production measurements on 2026-12-14 use `gzip -9c` per named install file, as in `scripts/check-bundle-size.mjs`:
 
 | File | Bytes | Gzip bytes | Source |
 | --- | ---: | ---: | --- |
-| `main.js` | 3,008,770 | 1,146,363 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/2be48342/esbuild.config.mjs), including the assets below |
+| `main.js` | 3,038,487 | 1,154,716 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/main/esbuild.config.mjs), including the assets below |
 | `manifest.json` | 364 | 262 | Tracked metadata, also imported into the script |
 | `styles.css` | 138,013 | 22,414 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
-| **Total** | **3,147,147** | **1,169,039** | **30,961 gzip bytes below the 1,200,000-byte check** |
+| **Total** | **3,176,864** | **1,177,392** | **22,608 gzip bytes below the 1,200,000-byte check** |
 
-The workflow installs with `bun install --frozen-lockfile` (Bun 1.3.14 from `.bun-version`), runs `bun run build` (plugin and CLI type checks, then production bundling), rechecks the SQLite assets and requires exactly those upload names. No CLI, source maps, standalone database files, `versions.json`, `LICENSE` or notices attachment. GitHub's automatic source archives are separate and include repository data not in the installer.
+The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
 `package.json` and `manifest.json` both say `0.1.6`; `versions.json` maps that version to the manifest minimum, Obsidian `1.10.0`. As the [install guide](/getting-started/installation/) explains, that same version label also identifies an older download. Use the commit and digests, not the displayed version, for this check.
 
 ## Third-party code
 
-Source: nonzero `bytesInOutput` in `outputs["main.js"].inputs` of `node_modules/.cache/crosswalker/sqlite-build-metafile.json`, checked against the installed packages, `bun.lock`, embedded strings and the minified file's licence footer. Each linked package points to upstream. Paths in the source column are **relative to `node_modules/`**. “Partial” means some credit survived, not that the full required text arrived.
+**Shipped** means `bun run check:notices` verified the full generated text in the local production `main.js` on 2026-12-14, not that a release has been published. The generator reads nonzero `bytesInOutput` from the main and embedded worker outputs in `node_modules/.cache/crosswalker/sqlite-build-metafile.json`. Paths below are relative to `node_modules/`.
 
 | Package | Version | Licence | Installed source | Notice required | Shipped |
 | --- | --- | --- | --- | --- | --- |
-| [@noble/ed25519](https://github.com/paulmillr/noble-ed25519) | 2.3.0 | MIT | `@noble/ed25519/LICENSE` | Yes | Partial: author and licence name |
-| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Partial: binding header |
-| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | No |
-| [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | No |
-| [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Partial: version, link and licence name |
-| [xlsx](https://github.com/SheetJS/sheetjs) | 0.18.5 | Apache-2.0 | `xlsx/LICENSE`, `xlsx/xlsx.mjs` | Yes | Partial: SheetJS credits |
-| [ajv](https://github.com/ajv-validator/ajv) | 8.20.0 | MIT | `ajv/LICENSE` | Yes | No |
-| [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | MIT | `ajv-formats/LICENSE` | Yes | No |
-| [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal) | 3.1.3 | MIT | `fast-deep-equal/LICENSE` | Yes | No |
-| [fast-uri](https://github.com/fastify/fast-uri) | 3.1.3 | BSD-3-Clause | `fast-uri/LICENSE` | Yes | No |
-| [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse) | 1.0.0 | MIT | `json-schema-traverse/LICENSE` | Yes | No |
+| [@noble/ed25519](https://github.com/paulmillr/noble-ed25519) | 2.3.0 | MIT | `@noble/ed25519/LICENSE` | Yes | Yes |
+| [@sqlite.org/sqlite-wasm](https://github.com/sqlite/sqlite-wasm) | 3.53.0-build1 | Apache-2.0 wrapper, mixed runtime | `@sqlite.org/sqlite-wasm/package.json`, `README.md`, `dist/index.mjs:266` | Yes, see below | Yes |
+| [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | Yes |
+| [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | Yes |
+| [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Yes |
+| [xlsx](https://github.com/SheetJS/sheetjs) | 0.18.5 | Apache-2.0 | `xlsx/LICENSE`, `xlsx/xlsx.mjs` | Yes | Yes |
+| [ajv](https://github.com/ajv-validator/ajv) | 8.20.0 | MIT | `ajv/LICENSE` | Yes | Yes |
+| [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | MIT | `ajv-formats/LICENSE` | Yes | Yes |
+| [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal) | 3.1.3 | MIT | `fast-deep-equal/LICENSE` | Yes | Yes |
+| [fast-uri](https://github.com/fastify/fast-uri) | 3.1.3 | BSD-3-Clause | `fast-uri/LICENSE` | Yes | Yes |
+| [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse) | 1.0.0 | MIT | `json-schema-traverse/LICENSE` | Yes | Yes |
 
 All six `dependencies` contribute. The next two, `ajv` and `ajv-formats`, are **devDependencies that ship**. The last three are Ajv transitives, not direct declarations. No other installed package path contributed bytes. Obsidian is the only recorded external import. Do not count all lockfile entries: for example `require-from-string` and the separate SheetJS helper packages have no inputs here. `xlsx.mjs` itself includes SheetJS code such as SSF, CFB (internal version 1.2.1), CRC32 (1.2.0) and js-harb credits; those are not the versions of separately installed dependencies.
 
-- [MIT](https://opensource.org/license/mit) calls for copyright and permission notices in copies or substantial portions. [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) calls for copyright, conditions and disclaimer, including accompanying materials for binaries, and limits endorsement. None of those complete texts was found. [Apache-2.0 section 4](https://www.apache.org/licenses/LICENSE-2.0#redistribution) calls for a licence copy, marking modified files, retaining relevant source notices and passing on applicable NOTICE credits if supplied. No full Apache text or separate package NOTICE was found in the download. Check modification credits for the minified code. No copyleft or source-available declaration appeared in the package list.
-- **Project code:** [LICENSE](https://github.com/cybersader/crosswalker/blob/2be48342/LICENSE), `package.json` and README agree on MIT. The manifest has no licence field. Scanning the 214 contributing `src/` modules from the input map and the stylesheet found no conflicting project licence headers. Individual files do not each declare MIT. The generated banner points to source but does not include the MIT notice. The repository's existing `Frameworks/LICENSES/mitre-f3-LICENSE.txt` concerns F3, not a plugin-wide notices file.
-- **Repository remedy:** after a fresh production build, `bun run notices:write` checks the package list against the metafile and generates [THIRD-PARTY-NOTICES.txt](https://github.com/cybersader/crosswalker/blob/main/THIRD-PARTY-NOTICES.txt) from the installed files. `tests/third-party-notices.test.ts` checks locked versions and generated text without building. This checks the reviewed list, not future imports before a fresh build. It does not clear downstream rights or supply missing upstream texts. Measured separately: 24,621 raw bytes, 6,460 gzip bytes. Appending it as line comments **in memory** added 26,074 bytes, 6,271 gzip bytes (GNU `gzip -9c` on stdin before and after). That estimate excludes additional notices still to review. An attachment instead would need changes to upload, attestation and exact-name checks, and installers may skip it.
+The production build stops if a contributing package lacks a licence field or licence text, or if the generated text differs from [THIRD-PARTY-NOTICES.txt](https://github.com/cybersader/crosswalker/blob/main/THIRD-PARTY-NOTICES.txt). On a mismatch, run `bun run notices:write`, review the changes and rebuild. The [Quality gate](/development/knowledge-ops/#production-build-check) rechecks the actual footer against both the notices and [Crosswalker’s MIT licence](https://github.com/cybersader/crosswalker/blob/main/LICENSE).
+
+The footer follows minification so it cannot move the opening directive or change the module body. The original 3,012,827 script bytes matched the baseline build at [aeeb49b0](https://github.com/cybersader/crosswalker/commit/aeeb49b0) byte for byte. Adding the footer cost 25,660 raw bytes and 6,248 gzip bytes, up from 1,171,144 gzip bytes across the install files (`scripts/check-bundle-size.mjs`). The SQLite wrapper shares the [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) text in the `xlsx` section; the binding header follows the wrapper credit.
 
 ### Inlined database and worker
 
-The [inliner and verifier](https://github.com/cybersader/crosswalker/blob/2be48342/scripts/sqlite-inline-build.mjs) read the installed package, not a separate network download. Measurements below are the build verifier's decoded lengths and SHA-256 digests.
+The [inliner and verifier](https://github.com/cybersader/crosswalker/blob/main/scripts/sqlite-inline-build.mjs) read the installed package, not a separate network download. Measurements below are the build verifier's decoded lengths and SHA-256 digests.
 
 | Source | Embedded form | SHA-256 of decoded data |
 | --- | --- | --- |
@@ -108,16 +108,16 @@ Paths below are relative to [recipes](https://github.com/cybersader/crosswalker/
 With a recent [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), get the expected full commit from the reviewed release tag. Set `SHA` to that commit and run this in the download directory. Require success for **every** file and check the reported workflow and source. A missing attestation is not a pass. Older releases may predate this workflow.
 
 ```sh
-(for f in main.js manifest.json styles.css; do gh attestation verify "$f" --repo cybersader/crosswalker --signer-workflow cybersader/crosswalker/.github/workflows/release.yml --source-digest "${SHA:?set the reviewed commit}" || exit 1; done)
+(for f in main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt; do gh attestation verify "$f" --repo cybersader/crosswalker --signer-workflow cybersader/crosswalker/.github/workflows/release.yml --source-digest "${SHA:?set the reviewed commit}" || exit 1; done)
 ```
 
 This is unrelated to [signing a user's audit package](/reference/roadmap/milestones/v0-1-8-audit-trail/). `cw package verify` does not verify a plugin download.
 
 ## Repeat the inventory
 
-Use a clean checkout, the pinned toolchain and the [production build](/development/setup/#build-commands-raw). Compare the output input map, including virtual SQLite and worker inputs, with `package.json`, `bun.lock` and installed licence files. Decode string literals without running the plugin; count non-comment table rows after each header. Check inline TypeScript data as well as JSON and TSV imports. Run `bun run notices:write` and the notices test. Recheck any changed input, source credit or publisher term.
+Use a clean checkout, the pinned toolchain and the [production build](/development/setup/#build-commands-raw). Compare the output input map, including virtual SQLite and worker inputs, with `package.json`, `bun.lock` and installed licence files. Decode string literals without running the plugin; count non-comment table rows after each header. Check inline TypeScript data as well as JSON and TSV imports. Run `bun run check:notices` and the notices test. Recheck any changed input, source credit or publisher term.
 
-In this build, the script's SHA-256 was `460c11d6e1fdfdde8a5c7f685bd25e764cde1cb7ff996b79515da26bf5d14d87`. Searches found no source map, local checkout path, personal email or `debugger` statement. Home-directory strings belong to the database runtime's virtual filesystem; public author metadata and old documentation URLs remain. Production disables `__DEBUG__`, but library diagnostics, the plugin logger, the synthetic [benchmark code](https://github.com/cybersader/crosswalker/blob/2be48342/src/views/benchmark-primitives.ts) and test-data command still ship. Review the unnecessary host reference in `src/settings/settings-tab.ts:1175` before distributing.
+The 2026-12-14 local script's SHA-256 was `a639b59bfc4f5b76e2122f9bc1885da299d9c9d5702e803c3b82d15a127fd5cf`. The 2026-12-13 searches found no source map, local checkout path, personal email or `debugger` statement. Home-directory strings belong to the database runtime's virtual filesystem; public author metadata and old documentation URLs remain. Production disables `__DEBUG__`, but library diagnostics, the plugin logger, the synthetic [benchmark code](https://github.com/cybersader/crosswalker/blob/2be48342/src/views/benchmark-primitives.ts) and test-data command still ship. Review the unnecessary host reference in `src/settings/settings-tab.ts:1175` before distributing.
 
 ## Related
 

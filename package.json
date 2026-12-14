@@ -26,6 +26,7 @@
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"lint:prune": "eslint . --prune-suppressions",
+		"check:notices": "node scripts/third-party-notices.mjs --check",
 		"check:bundle-size": "node scripts/check-bundle-size.mjs",
 		"check:versions": "bun scripts/check-obsidian-version.ts",
 		"check": "bun run lint && bun run test && bun run check:versions && bun run build",

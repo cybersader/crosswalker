@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,4 +11,71 @@ it('keeps the committed third-party notices in sync with the locked, installed p
 	expect(generated).toContain('© Copyright IBM Corp.');
 	expect(generated).toContain('LICENSE for the sqlite3 WebAssembly/JavaScript APIs');
 	expect(generated).toBe(readFileSync(join(root, 'THIRD-PARTY-NOTICES.txt'), 'utf8').replace(/\r\n/g, '\n'));
+});
+
+// Exercise the build helpers under Node's native ESM loader, like the SQLite verifier tests.
+function synthetic(action: string) {
+	return spawnSync(process.execPath, ['--input-type=module', '-e', `
+		import { bundledPackages, generateNotices, checkedFooter, verifyNotices } from './scripts/third-party-notices.mjs';
+		const files = {
+			'LICENSE': 'Crosswalker licence\\n',
+			'bun.lock': '    "example": ["example@1", ""],\\n    "example/@nested/helper": ["@nested/helper@2", ""],',
+			'node_modules/example/package.json': JSON.stringify({ name: 'example', version: '1', license: 'MIT' }),
+			'node_modules/example/LICENSE': 'Copyright One\\nPermission One',
+			'node_modules/example/node_modules/@nested/helper/package.json': JSON.stringify({ name: '@nested/helper', version: '2', license: 'BSD-3-Clause' }),
+			'node_modules/example/node_modules/@nested/helper/LICENSE': 'Copyright Two\\nPermission Two',
+		};
+		const read = path => {
+			if (!(path in files)) throw new Error('Missing fixture: ' + path);
+			return files[path];
+		};
+		const meta = { outputs: { 'main.js': { inputs: {
+			'src/main.ts': { bytesInOutput: 40 },
+			'node_modules/unused/index.js': { bytesInOutput: 0 },
+			'virtual:root/node_modules/example/extra.js': { bytesInOutput: 10 },
+			'node_modules/example/index.js': { bytesInOutput: 42 },
+			'crosswalker-tier2-worker-text:src/worker.ts': { bytesInOutput: 19 },
+		} } }, worker: { outputs: { 'worker.js': { inputs: {
+			'node_modules/example/node_modules/@nested/helper/index.js': { bytesInOutput: 13 },
+		} } } } };
+		const dirs = bundledPackages(meta);
+		${action}
+	`], { cwd: join(__dirname, '..'), encoding: 'utf8', timeout: 10_000 });
+}
+
+it('includes each contributing package once, including worker-only dependencies, and preserves both licences verbatim', () => {
+	const result = synthetic(`
+		files['THIRD-PARTY-NOTICES.txt'] = generateNotices(dirs, read);
+		const footer = checkedFooter(meta, read);
+		verifyNotices(meta, '"use strict";' + footer, read);
+		console.log(footer);
+	`);
+	expect(result.stderr).toBe('');
+	expect(result.status).toBe(0);
+	expect(result.stdout.match(/=== example@1 \(MIT\) ===/g)).toHaveLength(1);
+	expect(result.stdout).toContain('=== @nested/helper@2 (BSD-3-Clause) ===');
+	expect(result.stdout).toContain('Copyright One\nPermission One');
+	expect(result.stdout).toContain('Copyright Two\nPermission Two');
+	expect(result.stdout).toContain('Crosswalker licence\n');
+});
+
+it.each([
+	['delete files["node_modules/example/LICENSE"]', 'Missing or empty licence text for example@1'],
+	['files["node_modules/example/LICENSE"] = "  "', 'Missing or empty licence text for example@1'],
+	['files["node_modules/example/package.json"] = JSON.stringify({ name: "example", version: "1" })', 'Review the licence field for example@1'],
+	['files["node_modules/example/LICENSE"] = "Copyright */ run()"', 'comment terminator'],
+	['files["THIRD-PARTY-NOTICES.txt"] = generateNotices(["node_modules/example"], read)', 'Run bun run notices:write'],
+])('rejects an incomplete or unsafe inventory: %s', (change, error) => {
+	const result = synthetic(`${change}; checkedFooter(meta, read);`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain(error);
+});
+
+it('rejects a built script missing one credit even when the repository copy is current', () => {
+	const result = synthetic(`
+		files['THIRD-PARTY-NOTICES.txt'] = generateNotices(dirs, read);
+		verifyNotices(meta, checkedFooter(meta, read).replace('Copyright Two', ''), read);
+	`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('main.js is missing the complete licence footer');
 });
