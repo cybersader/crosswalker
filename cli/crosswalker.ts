@@ -47,9 +47,9 @@ import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
 import { plural } from '../src/utils/plural';
 import { exportFolderAsOscal } from '../src/export/oscal-mapping-collection';
-import { mappingSkipReasons } from '../src/export/mapping-skip-reasons';
+import { NO_MAPPING_FILES_WRITTEN } from '../src/export/mapping-skip-reasons';
 import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
-import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent, TypedTableSourceConflict } from '../src/export/strm-tsv-exporter';
+import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
 import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
 import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
@@ -718,6 +718,11 @@ function skippedNotesSuffix(count: number): string {
 	return ` (${count} note${count === 1 ? '' : 's'} skipped)`;
 }
 
+function mappingExportRefused(error: unknown): never {
+	const cause = error instanceof Error ? error.message : 'Could not read the mappings. Check the source folder.';
+	throw new CliError(`${cause} ${NO_MAPPING_FILES_WRITTEN}`);
+}
+
 async function commandExport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'folder', 'format', 'out', 'bindings'], 'export');
 	const app = openVault(flags);
@@ -758,11 +763,11 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 	}
 
 	if (format === 'sssom') {
-		const result = await exportFolderAsSssomTsv(app as never, folder);
-		const reasons = mappingSkipReasons(result.skipped);
+		const result = await exportFolderAsSssomTsv(app as never, folder).catch(mappingExportRefused);
+		const reasons = result.skipReasons ?? [];
 		for (const reason of reasons) io.err(`warning: ${reason}`);
 		if (result.rowCount === 0) {
-			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'}`);
+			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
 			return 1;
 		}
 		writeCliOutput(outAbs, result.tsv);
@@ -772,17 +777,17 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 		return 0;
 	}
 
-	const result = await exportFolderAsStrmTsv(app as never, folder);
-	const reasons = mappingSkipReasons(result.skipped);
+	const result = await exportFolderAsStrmTsv(app as never, folder).catch(mappingExportRefused);
+	const reasons = result.skipReasons ?? [];
 	for (const reason of reasons) io.err(`warning: ${reason}`);
 	if (result.rowCount === 0) {
-		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'}`);
+		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
 		return 1;
 	}
 	const releaseAbs = releaseFilePathFor(outAbs);
 	const releaseOut = releaseFilePathFor(out);
 	if (result.record && fs.existsSync(releaseAbs) && !fs.statSync(releaseAbs).isFile()) {
-		throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again.`);
+		throw new CliError(`Could not write release file ${releaseOut} because that path is not a file. Rename that item, then export again. ${NO_MAPPING_FILES_WRITTEN}`);
 	}
 	writeCliOutput(outAbs, result.tsv);
 	const releaseState: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
@@ -1166,7 +1171,7 @@ export async function runCli(argv: string[], io: Io = { out: (l) => console.log(
 				throw new CliError(`Unknown command "${command}". Run "bun run cw -- help" for the list.`);
 		}
 	} catch (error) {
-		if (error instanceof CliError || error instanceof CliAuditError || error instanceof TypedTableSourceConflict) io.err(error.message);
+		if (error instanceof CliError || error instanceof CliAuditError) io.err(error.message);
 		else if (error instanceof ConnectionsError) {
 			io.err(error.message);
 			if (error.details) io.err(JSON.stringify({ errorDetails: error.details }));

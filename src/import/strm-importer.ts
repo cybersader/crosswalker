@@ -198,16 +198,16 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 		return refuse(`This typed mapping table has no ${missing.join(', ')} column. Its first row must name the columns ${STRM_COLUMNS.join(', ')}. Export the table again, or fix its first row, then import again.`);
 	}
 
-	// Group the same mismatch across rows so long tables stay readable. A
-	// prefix map describes expansions, not additional declared participants.
-	const conflicts = new Map<string, { column: string; actual: string; declared: string; rows: number[] }>();
-	function checkDocument(column: string, actual: string, declared: string | undefined, row: number): boolean {
-		if (!actual || !declared || actual === declared) return true;
-		const key = `${column}:${actual}`;
-		const conflict = conflicts.get(key) ?? { column, actual, declared, rows: [] };
-		conflict.rows.push(row);
-		conflicts.set(key, conflict);
-		return false;
+	// A release identifies a document, not necessarily its prefix. Collect all
+	// prefixes on each declared side before deciding whether it conflicts.
+	const focalRows = new Map<string, number[]>();
+	const referenceRows = new Map<string, number[]>();
+	function observe(groups: Map<string, number[]>, actual: string, declared: string | undefined, row: number): void {
+		if (!declared) return;
+		const prefix = actual || declared;
+		const group = groups.get(prefix) ?? [];
+		group.push(row);
+		groups.set(prefix, group);
 	}
 
 	const unknownRelationship: number[] = [];
@@ -238,9 +238,8 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 
 		const focal = cell(raw, FOCAL_DOCUMENT);
 		const reference = cell(raw, REFERENCE_DOCUMENT);
-		const focalOk = checkDocument('Focal document', focal, record?.subject_source, rowNumber);
-		const referenceOk = checkDocument('Reference document', reference, record?.object_source, rowNumber);
-		if (!focalOk || !referenceOk) return;
+		observe(focalRows, focal, record?.subject_source, rowNumber);
+		observe(referenceRows, reference, record?.object_source, rowNumber);
 		const subject = curieOf(focal || record?.subject_source, focalElement);
 		const object = curieOf(reference || record?.object_source, referenceElement);
 		if (!subject) noPrefix.push({ row: rowNumber, document: focal, element: focalElement });
@@ -266,10 +265,17 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 		});
 	});
 
-	if (conflicts.size) {
-		const details = [...conflicts.values()].map(({ column, actual, declared, rows }) =>
-			`${column} in ${rowList(rows)}: “${actual}” instead of “${declared}”.`);
-		return refuse(`The table and release file disagree. ${details.join(' ')} Correct the table or the release file, then import again.`);
+	const conflicts: string[] = [];
+	function checkDocuments(column: string, groups: Map<string, number[]>, declared?: string): void {
+		if (groups.size < 2) return;
+		for (const [actual, numbers] of groups) {
+			if (actual !== declared) conflicts.push(`${column} in ${rowList(numbers)}: “${actual}” instead of “${declared}”.`);
+		}
+	}
+	checkDocuments('Focal document', focalRows, record?.subject_source);
+	checkDocuments('Reference document', referenceRows, record?.object_source);
+	if (conflicts.length) {
+		return refuse(`The table and release file disagree. ${conflicts.join(' ')} Correct the table or the release file, then import again.`);
 	}
 
 	const problems: string[] = [];

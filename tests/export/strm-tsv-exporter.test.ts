@@ -76,6 +76,13 @@ describe('crosswalkEdgesToStrmTsv', () => {
 		expect(cols[5]).toBe('8');
 	});
 
+	it('honors the stored modifier and ignores a stale original predicate', () => {
+		const frontmatter = { sssom_predicate: 'skos:narrowMatch' };
+		expect(crosswalkEdgesToStrmTsv([edge({ frontmatter })]).tsv).toContain('\tsubset of\t');
+		const denied = edge({ frontmatter: { ...frontmatter, predicate_modifier: 'NOT' } });
+		expect(crosswalkEdgesToStrmTsv([denied])).toMatchObject({ rowCount: 0, skipped: [{ reason: expect.stringMatching(/negation/) }] });
+	});
+
 	it('skips explicit negation because OLIR/STRM TSV cannot represent it', () => {
 		const result = crosswalkEdgesToStrmTsv([edge({ predicate_modifier: 'NOT' })]);
 		expect(result.rowCount).toBe(0);

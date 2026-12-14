@@ -7,7 +7,7 @@ import {
 	strmReleaseFileContent,
 	type StrmExportResult,
 } from './strm-tsv-exporter';
-import { mappingSkipReasons } from './mapping-skip-reasons';
+import { NO_MAPPING_FILES_WRITTEN } from './mapping-skip-reasons';
 import { partialExportLine, type ReleaseRecordState } from './exported-set-record';
 import {
 	exportSiblingPath,
@@ -211,7 +211,8 @@ export async function runFolderTypedTableExport(
 		result = await exportFolder(app, target.exporterRootPath);
 	} catch (error) {
 		const conflict = error instanceof TypedTableSourceConflict;
-		const message = conflict ? error.message : `Could not read typed mappings under "${target.sourceLabel}". Check that the source notes are readable, then try again.`;
+		const cause = conflict ? error.message : `Could not read typed mappings under "${target.sourceLabel}". Check that the source notes are readable, then try again.`;
+		const message = `${cause} ${NO_MAPPING_FILES_WRITTEN}`;
 		recorder?.addError({ code: conflict ? 'export.source_conflict' : 'export.read_failed', message, stage: 'read' });
 		return finalizeOutcome({
 			status: 'failed',
@@ -248,7 +249,7 @@ export async function runFolderTypedTableExport(
 	}
 
 	const skippedCount = result.skipped.length;
-	const reasons = mappingSkipReasons(result.skipped);
+	const reasons = result.skipReasons ?? [];
 	if (result.rowCount === 0) {
 		recorder?.markOutputsReached();
 		return finalizeOutcome({
@@ -256,14 +257,14 @@ export async function runFolderTypedTableExport(
 			destinationPath,
 			rowCount: 0,
 			skippedCount,
-			message: reasons.length ? [`No export was written.${skippedSuffix(skippedCount)}`, ...reasons].join('\n')
-				: `No typed mappings found under "${target.sourceLabel}". No export was written.${skippedSuffix(skippedCount)}`,
+			message: reasons.length ? [...reasons, NO_MAPPING_FILES_WRITTEN].join('\n')
+				: `No typed mappings found under "${target.sourceLabel}". No export was written.${skippedSuffix(skippedCount)} ${NO_MAPPING_FILES_WRITTEN}`,
 		}, 'succeeded');
 	}
 
 	const existing = app.vault.getAbstractFileByPath(destinationPath);
 	if (existing && !(existing instanceof TFile)) {
-		const message = `Could not export typed mappings because ${destinationPath} is not a file. Rename that item or choose a different folder, then try again.`;
+		const message = `Could not export typed mappings because ${destinationPath} is not a file. Rename that item or choose a different folder, then try again. ${NO_MAPPING_FILES_WRITTEN}`;
 		recorder?.addError({ code: 'export.destination_not_file', message, path: destinationPath, stage: 'preflight' });
 		return finalizeOutcome({
 			status: 'failed',
@@ -279,7 +280,7 @@ export async function runFolderTypedTableExport(
 		try {
 			confirmed = await confirmReplace(destinationPath);
 		} catch {
-			const message = `Could not confirm replacement of ${destinationPath}. Close other open windows and try again.`;
+			const message = `Could not confirm replacement of ${destinationPath}. Close other open windows and try again. ${NO_MAPPING_FILES_WRITTEN}`;
 			recorder?.addError({ code: 'export.confirm_failed', message, path: destinationPath, stage: 'confirm' });
 			return finalizeOutcome({
 				status: 'failed',

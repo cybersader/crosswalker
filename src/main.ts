@@ -41,7 +41,7 @@ import {
 import { PackageInspectorModal, RunHistoryModal } from './audit/ui';
 import { ConfigBrowserModal } from './config/config-browser-modal';
 import { RecipeLibraryModal, obsidianRecipeLibraryFiles } from './import/recipe-library-modal';
-import { mappingSkipReasons } from './export/mapping-skip-reasons';
+import { NO_MAPPING_FILES_WRITTEN } from './export/mapping-skip-reasons';
 import { exportFolderAsOscal } from './export/oscal-mapping-collection';
 import { OscalRefusal } from './export/oscal-catalog-binding';
 import { VaultImportFilePicker } from './ui/vault-file-picker';
@@ -1296,12 +1296,14 @@ export default class CrosswalkerPlugin extends Plugin {
 							await this.recordFailedVaultExport(folder.path, destPath, 'export.sssom.failed', error);
 							// The exporter's refusals (coexisting releases, an unreadable
 							// release record) already name the cause and the action.
-							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`, 10000);
+							const message = error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`;
+							new Notice(`${message} ${NO_MAPPING_FILES_WRITTEN}`, 10000);
 							return;
 						}
-						const reasons = mappingSkipReasons(result.skipped);
+						const reasons = result.skipReasons;
 						if (result.rowCount === 0) {
-							new Notice(reasons.length ? ['Nothing exported.', ...reasons].join('\n') : `No crosswalk mappings found under "${folder.path}". Nothing exported.`, 10000);
+							const details = reasons.length ? reasons : [`No crosswalk mappings found under "${folder.path}".`];
+							new Notice([...details, NO_MAPPING_FILES_WRITTEN].join('\n'), 10000);
 							return;
 						}
 						await writeExportFileWithExecutionRecord({

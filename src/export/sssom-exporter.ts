@@ -40,9 +40,8 @@
  *     normalization). This exporter prefers the note's `sssom_predicate`
  *     field (both importSssom's synthetic recipe AND tools/crosswalk-
  *     from-olir.ts write it — the one field name both producers agree on)
- *     to recover the exact original predicate. When a note has no
- *     `sssom_predicate` (e.g. a hand-authored crosswalk-edge note), the STRM
- *     value is reverse-mapped via STRM_TO_SKOS when representable.
+ *     only if it still means the stored relationship. Otherwise use the
+ *     importer’s inverse and report the stale spelling.
  *     `no_relationship` and its negation are omitted with distinct reasons.
  *
  *   - Release lineage (`superseded_by` / `supersedes`) is REFUSED, not
@@ -78,11 +77,14 @@ import { ExportSnapshot } from './export-snapshot';
 import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
 import { readVaultTree, type CrosswalkEdgeRow, type SkippedNote } from './vault-reader';
-import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
+import { normalizePredicate, strmToSkos } from '../import/sssom-importer';
+import type { CrosswalkPredicate } from '../import/mapping/types';
+import { normalizeMappingSetId } from '../utils/mapping-provenance';
 import { normalizeCurieMap, type MappingSetAssertionFacts, type MappingSetRecord } from '../mappings/mapping-set';
 import {
 	edgeConfidence,
 	edgeMembershipFacts,
+	edgeModifier,
 	partialExportLine,
 	readImportSetId,
 	recordOfExportedSet,
@@ -93,22 +95,8 @@ import {
 	LINEAGE_NOT_REPRESENTABLE_REASON,
 	isLineagePredicate,
 } from '../tier2/predicate-characteristics';
-import { DOUBLE_NEGATIVE_REASON, NO_RELATIONSHIP_REASON } from './mapping-skip-reasons';
+import { DOUBLE_NEGATIVE_REASON, MappingOmissions, NO_RELATIONSHIP_REASON } from './mapping-skip-reasons';
 import { plural } from '../utils/plural';
-
-/**
- * STRM predicate_id → SSSOM/SKOS predicate. Reverse of SKOS_TO_STRM in
- * src/import/sssom-importer.ts. Used only as a fallback when a note has no
- * `sssom_predicate` field to read directly (see module doc comment).
- * Only SKOS terms that normalize back to the stored predicate belong here.
- */
-const STRM_TO_SKOS: Record<string, string> = {
-	is_equivalent_to: 'skos:exactMatch',
-	is_approximate_to: 'skos:closeMatch',
-	is_narrower_than: 'skos:broadMatch',
-	is_broader_than: 'skos:narrowMatch',
-	intersects_with: 'skos:relatedMatch',
-};
 
 export const SSSOM_COLUMNS = [
 	'subject_id',
@@ -174,14 +162,15 @@ export interface SssomExportResult {
 	tsv: string;
 	rowCount: number;
 	skipped: SkippedNote[];
+	skipReasons: string[];
 	/**
 	 * Explicit SSSOM 1.0 conformance warnings/omissions when required metadata
 	 * (`mapping_set_id`, `license`) or row values (`mapping_justification`,
 	 * in-range `confidence`) are missing or non-conformant. Missing values are
-	 * never fabricated. Empty when the export satisfies SSSOM 1.0 requirements.
+	 * never fabricated. Also warns when an old spelling contradicts the stored relationship.
 	 */
 	warnings: string[];
-	/** Machine-readable conformance omissions/warnings matching `warnings`. */
+	/** Machine-readable conformance warnings, excluding stale spelling notices. */
 	conformanceWarnings: SssomConformanceWarning[];
 	release_record: ReleaseRecordSource;
 	/** The record's mapping count, when the export carries a record. */
@@ -328,7 +317,9 @@ export function crosswalkEdgesToSssomTsv(
 }
 
 function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Generator<void, SssomExportResult> {
-	const skipped: SkippedNote[] = [];
+	const omissions = new MappingOmissions();
+	const { skipped } = omissions;
+	let staleSpellings = 0;
 	const rows: Record<string, string>[] = [];
 	const providerCounts = new Map<string, number>();
 	const setIdCounts = new Map<string, number>();
@@ -351,40 +342,25 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 			continue;
 		}
 		const fm = edge.frontmatter;
-		let predicateModifier: '' | 'NOT';
-		try {
-			predicateModifier = Object.prototype.hasOwnProperty.call(fm, 'predicate_modifier')
-				? readStoredPredicateModifier(fm)
-				: edge.predicate_modifier ?? '';
-		} catch (error) {
-			skipped.push({
-				path: edge.path,
-				reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier',
-			});
-			continue;
-		}
+		const predicateModifier = edgeModifier(edge, skipped);
+		if (predicateModifier === null) continue;
 		// The typed importer accepts the bare internal verb, but SSSOM TSV requires
 		// a CURIE. Neither relatedMatch nor its negation says “no relationship”.
 		// A stale spelling must not override the stored claim either.
 		if (edge.predicate_id === 'no_relationship') {
-			skipped.push({ path: edge.path, reason: predicateModifier === 'NOT' ? DOUBLE_NEGATIVE_REASON : NO_RELATIONSHIP_REASON });
+			omissions.skip(edge, predicateModifier === 'NOT' ? DOUBLE_NEGATIVE_REASON : NO_RELATIONSHIP_REASON);
 			continue;
 		}
 		if (isLineagePredicate(edge.predicate_id)) {
-			// Release lineage is not a SKOS mapping property. Checked BEFORE the
-			// lookup because STRM_TO_SKOS is a `Record<string, string>` whose `??`
-			// fallback compiles cleanly and would emit `skos:relatedMatch` — the
-			// claim that a withdrawn control and its replacement are merely
-			// "related", with nothing in the type checker to flag it.
-			//
-			// The per-note `sssom_predicate` override does NOT rescue the row: a
-			// vault where lineage is mixed into a mapping-set export is exactly the
-			// case where a silently-included row would be trusted. Exporting lineage
-			// is a separate artifact, not a column value.
-			skipped.push({ path: edge.path, reason: LINEAGE_NOT_REPRESENTABLE_REASON });
+			omissions.skip(edge, LINEAGE_NOT_REPRESENTABLE_REASON);
 			continue;
 		}
-		const sssomPredicate = asOptionalString(fm.sssom_predicate) ?? STRM_TO_SKOS[edge.predicate_id] ?? 'skos:relatedMatch';
+		// Properties edits can leave the original spelling behind. Test it with
+		// the same normalization (including the unknown-term rule) as import.
+		const original = asOptionalString(fm.sssom_predicate)?.trim();
+		const matches = original && normalizePredicate(original).strm === edge.predicate_id;
+		if (original && !matches) staleSpellings++;
+		const sssomPredicate = matches ? original : strmToSkos(edge.predicate_id as CrosswalkPredicate);
 		const confidence = edgeConfidence(edge);
 		let confidenceCell = '';
 		if (confidence !== undefined) {
@@ -550,11 +526,14 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 	const body = yield* unparseBatches(rows, [...SSSOM_COLUMNS], '\t');
 	const tsv = headerLines.length > 0 ? `${headerLines.join('\n')}\n${body}\n` : `${body}\n`;
 
+	const warnings = conformanceWarnings.map((warning) => warning.message);
+	if (staleSpellings) warnings.push(`Used the stored relationship for ${plural(staleSpellings, 'mapping')}. The original spelling was not used because it no longer matches. Check the relationship before sharing.`);
 	return {
 		tsv,
 		rowCount: rows.length,
 		skipped,
-		warnings: conformanceWarnings.map((warning) => warning.message),
+		skipReasons: omissions.messages(),
+		warnings,
 		conformanceWarnings,
 		// S6: recomputed over the rows written, never assumed from the record.
 		release_record: yield* releaseRecordBatches(options.record, exportedFacts),

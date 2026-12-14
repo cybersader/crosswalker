@@ -50,7 +50,7 @@
  */
 
 import { finish, finishCooperatively } from '../utils/cooperative';
-import { TYPED_NEGATION_REASON } from './mapping-skip-reasons';
+import { MappingOmissions, TYPED_NEGATION_REASON } from './mapping-skip-reasons';
 import { ExportSnapshot } from './export-snapshot';
 import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
@@ -63,6 +63,7 @@ import { storedMappingSet, type MappingSetAssertionFacts, type MappingSetRecord 
 import {
 	edgeConfidence,
 	edgeMembershipFacts,
+	edgeModifier,
 	recordOfExportedSet,
 	releaseRecordBatches,
 	type ReleaseRecordState,
@@ -111,6 +112,7 @@ export interface StrmExportResult {
 	tsv: string;
 	rowCount: number;
 	skipped: SkippedNote[];
+	skipReasons?: string[];
 	/** Absent only from hand-built results (test seams); read as `derived`. */
 	release_record?: ReleaseRecordState;
 	/** The release record the companion file carries; absent when the set has none. */
@@ -165,11 +167,12 @@ export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: Strm
 }
 
 function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Generator<void, StrmExportResult> {
-	const skipped: SkippedNote[] = [];
+	const omissions = new MappingOmissions();
+	const { skipped } = omissions;
 	const rows: Record<string, string>[] = [];
 	const exportedFacts: MappingSetAssertionFacts[] = [];
-	const extraSubjects = new Set<string>();
-	const extraObjects = new Set<string>();
+	const subjects = new Set<string>();
+	const objects = new Set<string>();
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
 	let visited = 0;
@@ -179,18 +182,17 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
 			continue;
 		}
-		if (edge.predicate_modifier === 'NOT') {
-			skipped.push({
-				path: edge.path,
-				reason: TYPED_NEGATION_REASON,
-			});
+		const modifier = edgeModifier(edge, skipped);
+		if (modifier === null) continue;
+		if (modifier === 'NOT') {
+			omissions.skip(edge, TYPED_NEGATION_REASON);
 			continue;
 		}
 		if (isLineagePredicate(edge.predicate_id)) {
 			// Deliberately BEFORE the STRM_TO_OLIR lookup. Falling through would
 			// hit the `??` default and publish a lineage record as a set-theoretic
 			// overlap claim (see the module comment).
-			skipped.push({ path: edge.path, reason: LINEAGE_NOT_REPRESENTABLE_REASON });
+			omissions.skip(edge, LINEAGE_NOT_REPRESENTABLE_REASON);
 			continue;
 		}
 		const relationship = STRM_TO_OLIR[edge.predicate_id] ?? 'intersects with';
@@ -204,8 +206,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		// (often copied from the first row) are not endpoint identities.
 		const subject = curiePrefix(edge.subject_id);
 		const object = curiePrefix(edge.object_id);
-		if (options.record?.subject_source && subject !== options.record.subject_source) extraSubjects.add(subject);
-		if (options.record?.object_source && object !== options.record.object_source) extraObjects.add(object);
+		if (options.record?.subject_source) subjects.add(subject);
+		if (options.record?.object_source) objects.add(object);
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({
 			'Focal Document': subject,
@@ -218,12 +220,12 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		});
 	}
 
-	// A release declares at most one source per side. Never invent a declaration
-	// from observed prefixes, or ship a companion that contradicts its own table.
-	if (extraSubjects.size || extraObjects.size) {
+	// A declared document can be an address or a version label, not the
+	// prefix. Only multiple prefixes on that side contradict one declaration.
+	if (subjects.size > 1 || objects.size > 1) {
 		const conflicts: string[] = [];
-		if (extraSubjects.size) conflicts.push(`Focal document: ${[...extraSubjects].sort().join(', ')} instead of ${options.record?.subject_source}.`);
-		if (extraObjects.size) conflicts.push(`Reference document: ${[...extraObjects].sort().join(', ')} instead of ${options.record?.object_source}.`);
+		if (subjects.size > 1) conflicts.push(`Focal document prefixes: ${[...subjects].sort().join(', ')}. Declared source: ${options.record?.subject_source}.`);
+		if (objects.size > 1) conflicts.push(`Reference document prefixes: ${[...objects].sort().join(', ')}. Declared source: ${options.record?.object_source}.`);
 		throw new TypedTableSourceConflict(`Cannot export this typed mapping table. The rows disagree with the release record. ${conflicts.join(' ')} Split the set by source pair, then export each set separately.`);
 	}
 
@@ -233,6 +235,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		tsv: `${body}\n`,
 		rowCount: rows.length,
 		skipped,
+		skipReasons: omissions.messages(),
 		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { record: options.record } : {}),
 	};

@@ -285,6 +285,24 @@ describe('source warnings', () => {
 	knownLoss('cw preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 });
 
+// Independent exchange contract: positive and negated rows, in that order.
+// “Keep” for approximate in a typed table pins today's row inventory; its
+// separate strict meaning assertion stays red under #259.
+const keep = null;
+const negation = /negation/i, lineage = /lineage|replacement/i;
+const representable: Record<string, Record<Format, [RegExp | null, RegExp | null]>> = {
+	is_equivalent_to: { sssom: [keep, keep], strm: [keep, negation] },
+	is_broader_than: { sssom: [keep, keep], strm: [keep, negation] },
+	is_narrower_than: { sssom: [keep, keep], strm: [keep, negation] },
+	is_approximate_to: { sssom: [keep, keep], strm: [keep, negation] },
+	intersects_with: { sssom: [keep, keep], strm: [keep, negation] },
+	no_relationship: { sssom: [/not related/i, /double negative/i], strm: [keep, negation] },
+	superseded_by: { sssom: [lineage, lineage], strm: [lineage, negation] },
+	supersedes: { sssom: [lineage, lineage], strm: [lineage, negation] },
+};
+
+const noWrites = 'No files were written. Any earlier export at this location is unchanged and out of date.';
+
 describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 	it.each(['SS', 'STS', 'TT', 'TST'])('common %s: exact files, participants, release, digests and refresh', async path => {
 		let file: File = path[0] === 'S' ? S : T;
@@ -433,11 +451,56 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(report).toMatch(/another.*demo-a/);
 			expect(report).toMatch(/third.*demo-b/);
 			expect(report).toMatch(/split the set/i);
+			expect(report).toContain(noWrites);
 			expect(fs.existsSync(path)).toBe(false);
 			expect(fs.existsSync(releaseFilePathFor(path))).toBe(false);
 		}
 		const refresh = await receive(original, form, first, first.importSetId);
 		expect(refresh.release).toEqual(first.release);
+	});
+
+	it('a refused typed export leaves earlier table and release bytes untouched', async () => {
+		const first = await receive(changeFirst({ subject_id: 'another:X1' }), form);
+		for (const [run, name] of [[pluginExport, 'Maps.export.typed-mappings.tsv'], [cliExport, 'output-strm.tsv']] as const) {
+			const path = join(first.dir, name);
+			fs.writeFileSync(path, 'old table\r\n');
+			fs.writeFileSync(releaseFilePathFor(path), 'old release\n');
+			const result = await run(first, 'strm');
+			expect(result.path).toBe(path);
+			expect(read(path)).toBe('old table\r\n');
+			expect(read(releaseFilePathFor(path))).toBe('old release\n');
+			expect(result.report).toContain(noWrites);
+		}
+	});
+
+	it.each(['https://csrc.nist.gov/pubs/sp/800/53/r5', 'nist-800-53-r5'])('document reference %s is not an endpoint prefix', async subject => {
+		const file = { tsv: S.tsv.replaceAll('demo-a:', 'nist-800-53:').replaceAll('nist-800-53:X1', 'nist-800-53:AC-2')
+			.replace('subject_source: "demo-a"', `subject_source: "${subject}"`).replace('object_source: "demo-b"', 'object_source: "demo-b-r2"') };
+		const first = await receive(file, form);
+		expect(first.release).toMatchObject({ subject_source: subject, object_source: 'demo-b-r2' });
+		for (const run of [pluginExport, cliExport]) {
+			const { report, path } = await run(first, 'strm');
+			expect(report).not.toMatch(/split the set/i);
+			const out = { tsv: read(path), release: read(releaseFilePathFor(path)) };
+			expect(out.tsv).toContain('nist-800-53\tAC-2\tdemo-b\tY1');
+			expect(JSON.parse(out.release)).toMatchObject(first.release);
+			const back = await receive(out, form);
+			expect(back.release).toEqual(first.release);
+			expect(back.rows[0]).toMatchObject({ subject_id: 'nist-800-53:AC-2', object_id: 'demo-b:Y1' });
+			expect((await sssom(back)).tsv).toBe((await sssom(first)).tsv);
+		}
+	});
+
+	it('warns on both surfaces when a stale spelling would invert direction', async () => {
+		const first = await receive(S, form);
+		const path = join(first.dir, first.result.tablePath ?? first.rows[2].path);
+		fs.writeFileSync(path, read(path).replace('skos:narrowMatch', 'skos:broadMatch'));
+		for (const run of [pluginExport, cliExport]) {
+			const result = await run(first, 'sssom');
+			expect(result.report).toMatch(/original.*spelling.*no longer match/i);
+			expect(read(result.path)).toBe(S.tsv);
+			expect((await receive({ tsv: read(result.path) }, form)).release).toEqual(first.release);
+		}
 	});
 
 	describe('typed prefixes', () => {
@@ -537,24 +600,43 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(skipped.size).toBe(raw.skipped.length);
 			for (const cli of [false, true]) observations.push(await observeExport(first, form, target, cli));
 		});
-		it('returns no extra, duplicate or skipped claims', () => {
-			const expectedIds = claims.map(c => c.subject_id).filter(id => !skipped.has(id)).sort();
+		const skipReason = (claim: typeof claims[number]) => representable[claim.predicate_id][target][claim.predicate_modifier ? 1 : 0];
+		it('returns exactly the independently expected surviving and skipped claims', () => {
+			expect(Object.keys(representable).sort()).toEqual([...TIER1_EDGE_PREDICATE_IDS].sort());
+			expect([...skipped.keys()].sort()).toEqual(claims.filter(skipReason).map(c => c.subject_id).sort());
+			const expectedIds = claims.filter(c => !skipReason(c)).map(c => c.subject_id).sort();
 			for (const { rows } of observations) expect(rows.map(row => row.subject_id).sort()).toEqual(expectedIds);
+		});
+		it('counts each omission separately with up to three example endpoint pairs', () => {
+			for (const { report } of observations) {
+				const lines = report.split('\n');
+				const replacements = lines.find(line => /cannot describe replacements/.test(line))!;
+				expect(replacements).toContain(target === 'sssom' ? '4 skipped' : '2 skipped');
+				expect(replacements.match(/([\w-]+):X\d+ → ([\w-]+):Y\d+/g)).toHaveLength(target === 'sssom' ? 3 : 2);
+				if (target === 'strm') {
+					const denied = lines.find(line => /cannot express negation/.test(line))!;
+					expect(denied).toContain('8 skipped');
+					expect(denied.match(/ → /g)).toHaveLength(3);
+					expect(denied).toMatch(/crosswalk mapping file.*equivalent.*broader.*narrower.*approximate.*overlapping/i);
+				} else {
+					for (const claim of claims.filter(c => c.predicate_id === 'no_relationship')) {
+						const line = lines.find(text => text.includes(`1 skipped (${claim.subject_id} → ${claim.object_id})`));
+						expect(line).toMatch(claim.predicate_modifier ? /double negative/ : /cannot state that two concepts are not related/);
+					}
+				}
+			}
 		});
 		for (const claim of claims) {
 			// #259: the typed table still changes a positive close match to overlap.
 			const check = target === 'strm' && claim.predicate_id === 'is_approximate_to' && !claim.predicate_modifier ? knownLoss : it;
 			check(`${claim.predicate_modifier ?? 'positive'} ${claim.predicate_id} survives or is skipped with a shown reason`, () => {
 				for (const { rows, report } of observations) {
-					const reason = skipped.get(claim.subject_id);
-					if (!reason) {
+					const why = skipReason(claim);
+					if (!why) {
 						expect(rows.find(row => row.subject_id === claim.subject_id)).toMatchObject(claim);
 						continue;
 					}
-					const why = target === 'strm' && claim.predicate_modifier ? /negation/i
-						: claim.predicate_id.startsWith('supersed') ? /lineage|replacement/i
-						: claim.predicate_modifier ? /double negative/i : /not related/i;
-					expect(reason).toMatch(why);
+					expect(skipped.get(claim.subject_id)).toMatch(why);
 					expect(report).toMatch(why);
 				}
 			});
@@ -706,6 +788,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			const { report, path } = await run(first, 'sssom');
 			expect(report).toMatch(/cannot state that two concepts are not related/i);
 			expect(report).toMatch(/typed mapping table/i);
+			expect(report).toContain(noWrites);
 			expect(fs.existsSync(path)).toBe(false);
 		}
 	});
