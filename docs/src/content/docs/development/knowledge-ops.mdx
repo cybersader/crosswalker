@@ -9,7 +9,7 @@ sidebar:
 
 Knowledge operations (keeping project knowledge aligned with shipped behavior) combines mechanical gates with cross-document review. A checkable invariant belongs in CI; a contextual decision belongs in the contributor and agent checklists, following the [workflow audit](/agent-context/zz-log/2026-05-06-workflow-audit-and-agent-design/).
 
-**Status last verified:** 2026-12-13 — verified against `.github/workflows/static-checks.yml`, `.github/workflows/quality-gate.yml`, `package.json` and the check scripts they invoke.
+**Status last verified:** 2026-12-14 for the production checks against `.github/workflows/quality-gate.yml`, `package.json`, the check scripts and a local build. Static Checks verified 2026-12-13 against `.github/workflows/static-checks.yml` and the scripts it invokes.
 
 ## Static Checks
 
@@ -29,7 +29,7 @@ Run all **7 static checks (source: `.github/workflows/static-checks.yml`)** befo
 
 ## Production build check
 
-The separate Quality gate (`.github/workflows/quality-gate.yml`) runs `bun run check:bundle-size` after `bun run check` builds the plugin. It checks the [compressed release files](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#release-engineering) against the byte limit in `scripts/check-bundle-size.mjs`. It is not a Static Check.
+The separate Quality gate (`.github/workflows/quality-gate.yml`) builds the plugin once with `bun run check`. Then `bun run check:notices` compares the [licences in the installed script](/development/release-inventory/#third-party-code) and the repository copy with the build’s actual inputs (`scripts/third-party-notices.mjs`). Finally `bun run check:bundle-size` checks the [compressed install files](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/#release-engineering) against the byte limit in `scripts/check-bundle-size.mjs`. Neither is a Static Check.
 
 ## What still needs review
 

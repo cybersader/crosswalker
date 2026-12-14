@@ -33,8 +33,6 @@ Wrapper: https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md
 Apache License 2.0 terms are reproduced in the xlsx section below.
 Check additional runtime notices against the release inventory.
 
-/* @preserve
-**
 ** LICENSE for the sqlite3 WebAssembly/JavaScript APIs.
 **
 ** This bundle (typically released as sqlite3.js or sqlite3.mjs)
@@ -58,7 +56,6 @@ Check additional runtime notices against the release inventory.
 ** *   May you do good and not evil.
 ** *   May you find forgiveness for yourself and forgive others.
 ** *   May you share freely, never taking more than you give.
-*/
 
 === ajv@8.20.0 (MIT) ===
 Source: node_modules/ajv/LICENSE
@@ -273,12 +270,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 === xlsx@0.18.5 (Apache-2.0) ===
 Source: node_modules/xlsx/LICENSE
 Additional credits from node_modules/xlsx/xlsx.mjs:
-/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
-/* ssf.js (C) 2013-present SheetJS -- http://sheetjs.com */
-/* cfb.js (C) 2013-present SheetJS -- http://sheetjs.com */
-/* crc32.js (C) 2014-present SheetJS -- http://sheetjs.com */
-/* from js-harb (C) 2014-present  SheetJS */
-/*! sheetjs (C) 2013-present SheetJS -- http://sheetjs.com */
+xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com
+ssf.js (C) 2013-present SheetJS -- http://sheetjs.com
+cfb.js (C) 2013-present SheetJS -- http://sheetjs.com
+crc32.js (C) 2014-present SheetJS -- http://sheetjs.com
+from js-harb (C) 2014-present  SheetJS
+sheetjs (C) 2013-present SheetJS -- http://sheetjs.com
 
                                  Apache License
                            Version 2.0, January 2004

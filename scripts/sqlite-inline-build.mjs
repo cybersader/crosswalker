@@ -118,6 +118,7 @@ export function createInlineSqliteAssetsPlugin(assets = resolveSqlitePackageAsse
 					metafile: true,
 					logLevel: 'silent',
 				});
+				options.onWorkerMetafile?.(result.metafile);
 				const payload = result.outputFiles[0].text;
 				return {
 					contents: `export default ${JSON.stringify({ cwTier2Worker: 'worker-text', payload })};`,

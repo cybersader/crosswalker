@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: licence notices travel with the installed plugin (2026-12-14)
+
+The end of `main.js` now contains Crosswalker’s licence and the licence text and copyright notices for each bundled package. The same texts are available as separate release downloads. The production build checks the [notices](https://crosswalker.io/development/release-inventory/#third-party-code) against the packages that contributed code, including dependencies used only by the embedded worker.
+
 ### Fixed: recorded imports leave unreadable notes untouched (2026-12-14)
 
 If Crosswalker cannot read an existing note just before replacing it, the recorded import reports the row error instead of overwriting the note. Check file access and retry the import.
