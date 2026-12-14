@@ -373,6 +373,10 @@ describe('the developer fixture command', () => {
 		expect(source).toContain('newSetSchemeFor(this.app, SSSOM_CURIE_PREFIX, candidateCrosswalkCuries(');
 	});
 
+	it('passes the sample storage form so repeated endpoint pairs stay in a table', () => {
+		expect(source).toContain('mappingForm: fx.mappingForm');
+	});
+
 	it('carries no import-set literal of its own', () => {
 		// Matched with a terminator so the pattern names a VALUE handed to the
 		// importer (`importSet: 'new',`) rather than a type annotation on the

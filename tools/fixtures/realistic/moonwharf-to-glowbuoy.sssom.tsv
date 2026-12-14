@@ -1,0 +1,24 @@
+# curie_map:
+#   moonwharf: "https://example.org/moonwharf/"
+#   glowbuoy: "https://example.org/glowbuoy/"
+#   skos: "http://www.w3.org/2004/02/skos/core#"
+#   semapv: "https://w3id.org/semapv/vocab/"
+# mapping_set_id: "https://example.org/crosswalks/moonwharf-to-glowbuoy"
+# mapping_set_title: "Moonwharf Rules → Glowbuoy Practices"
+# mapping_set_description: "The frameworks and labels are invented for testing. This file is dedicated to the public domain (CC0)."
+# mapping_provider: "https://example.org/moonwharf/"
+# mapping_date: "2026-12-14"
+# license: "https://creativecommons.org/publicdomain/zero/1.0/"
+# subject_source: "moonwharf"
+# object_source: "glowbuoy"
+subject_id	predicate_id	object_id	predicate_modifier	confidence	mapping_justification	subject_label	object_label
+moonwharf:bell	skos:exactMatch	glowbuoy:sunset		1.00	semapv:ManualMappingCuration	Ring the dusk bell	Ring the bell at dusk
+moonwharf:charts	skos:narrowMatch	glowbuoy:tide		0.95	semapv:ManualMappingCuration	Check all tide charts	Check the north tide chart
+moonwharf:lamps	skos:broadMatch	glowbuoy:oil		0.90	semapv:ManualMappingCuration	Refill east pier lamps	Refill all pier lamps
+moonwharf:signals	skos:closeMatch	glowbuoy:fog		0.85	semapv:ManualMappingCuration	Post the mist signals	Display mist signals
+moonwharf:rope	skos:relatedMatch	glowbuoy:twine		0.75	semapv:ManualMappingCuration	Inspect the moon ropes	Test and mend moon ropes
+moonwharf:cargo	skos:exactMatch	glowbuoy:tally		0.98	semapv:ManualMappingCuration	Count the star crates	Tally star crates
+moonwharf:glow	skos:broadMatch	glowbuoy:light		0.88	semapv:ManualMappingCuration	Record buoy brightness	Log lamp and buoy brightness
+moonwharf:dawn	skos:relatedMatch	glowbuoy:sunset		0.35	semapv:ManualMappingCuration	Sound the dawn chime	Ring the bell at dusk
+moonwharf:colors	skos:closeMatch	glowbuoy:paint		0.80	semapv:ManualMappingCuration	Mark the shoals in violet	Paint violet shoal markers
+moonwharf:bins	skos:relatedMatch	glowbuoy:tally		0.45	semapv:ManualMappingCuration	Seal the shell bins	Tally star crates

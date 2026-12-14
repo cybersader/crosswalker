@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-12 — verified against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-14 for bundled test data only (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -115,7 +115,7 @@ These commands support testing and troubleshooting rather than the normal import
 
 | Command | What it does | `cw` equivalent |
 |---|---|---|
-| **Developer tools: import bundled test data** | Imports a selected bundled crosswalk fixture as a new mapping set. | None. |
+| **Developer tools: import bundled test data** | Creates a new set in `_crosswalker/mappings/` using [invented frameworks](/development/release-inventory/#embedded-data-and-publisher-terms). Moonwharf Rules to Glowbuoy Practices creates mapping notes. Moonwharf Rules to Mothwake Checks creates a table so one pair can have two mappings. | None. |
 | **Developer tools: delete a test import** | Deletes selected generated test imports while protecting curated data. | None. |
 | **Developer tools: run a performance check** | Runs the built-in performance check and offers its summary for copying. | None. |
 | **Developer tools: open troubleshooting log** | Opens an existing troubleshooting log, or explains how to enable logging if no file exists. | None. |

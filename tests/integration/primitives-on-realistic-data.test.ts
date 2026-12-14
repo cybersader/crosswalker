@@ -8,7 +8,7 @@
  *
  * Fixtures cover NIST CSF 2.0 (Govern + Identify), NIST 800-53 (AC family),
  * ISO 27001:2022, SOC 2, CIS Controls v8, MITRE ATT&CK (Persistence) +
- * three crosswalks (CSF→800-53, ISO→SOC2 SSSOM, CSF→ATT&CK SSSOM).
+ * three crosswalks (CSF→800-53, Moonwharf→Glowbuoy, Moonwharf→Mothwake).
  *
  * The numbers asserted are derived from running the loader once + sanity-
  * checking against the fixture files; if a fixture is edited the count
@@ -95,11 +95,11 @@ describe('bind — derived columns on realistic data', () => {
 		expect(typeof enriched[0].is_short).toBe('boolean');
 	});
 
-	it('binds confidence threshold over real SSSOM crosswalk rows', () => {
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+	it('binds confidence threshold over bundled crosswalk rows', () => {
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 		const flagged = bind(mappings, 'high_confidence', (r) => (r.confidence as number) >= 0.8);
 		const highCount = flagged.filter((r) => r.high_confidence === true).length;
-		expect(highCount).toBeGreaterThan(0); // some real mappings are >= 0.8
+		expect(highCount).toBeGreaterThan(0); // some mappings are >= 0.8
 		expect(highCount).toBeLessThan(mappings.length); // not all are
 	});
 });
@@ -123,8 +123,8 @@ describe('aggregate — group-by count over realistic data', () => {
 		expect(total).toBe(csf.length);
 	});
 
-	it('counts CSF→ATT&CK crosswalk mappings by predicate', () => {
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+	it('counts Moonwharf→Mothwake crosswalk mappings by predicate', () => {
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 		const byPredicate = new Map<string, number>();
 		for (const m of mappings) {
 			byPredicate.set(m.predicate_id, (byPredicate.get(m.predicate_id) ?? 0) + 1);
@@ -139,9 +139,9 @@ describe('aggregate — group-by count over realistic data', () => {
 // ---------------------------------------------------------------------------
 
 describe('anti-join — realistic "concepts without mappings" gap query', () => {
-	it('finds NIST CSF concepts with NO mapping to MITRE ATT&CK', () => {
+	it('finds all concepts unmapped when the sources are disjoint', () => {
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 
 		// Join key: concept's id (with CURIE prefix) vs mapping's subject_id
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
@@ -150,25 +150,19 @@ describe('anti-join — realistic "concepts without mappings" gap query', () => 
 			rightOn: 'subject_id',
 		});
 
-		// Most CSF concepts in our fixture have NO mapping (only 13 mappings, ~25 concepts)
+		// Different source ontologies have no common identifiers.
 		expect(gaps.length).toBeGreaterThan(0);
-		expect(gaps.length).toBeLessThanOrEqual(csfWithCurie.length);
+		expect(gaps.length).toBe(csfWithCurie.length);
 		// Every gap row preserves the original CSF concept fields
 		expect(gaps.every((g) => g.id != null && g.title != null)).toBe(true);
 	});
 
-	it('finds ISO 27001 controls with NO mapping to SOC 2', () => {
-		const iso = loadConceptFixture(REALISTIC_FIXTURES.concepts.iso27001);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.iso27001ToSoc2);
-
-		const isoWithCurie = bind(iso, 'curie', (r) => `iso27001:${r.id}`);
-		const gaps = antiJoin(isoWithCurie, mappings, {
-			leftOn: 'curie',
-			rightOn: 'subject_id',
-		});
-
-		// All ISO controls not in the (small) mapping set should appear
-		expect(gaps.length).toBeGreaterThan(0);
+	it('finds Moonwharf rules mapped to Glowbuoy but not Mothwake', () => {
+		const glowbuoy = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToGlowbuoy);
+		const mothwake = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
+		const gaps = antiJoin(glowbuoy, mothwake, { leftOn: 'subject_id', rightOn: 'subject_id' });
+		expect(gaps).toHaveLength(7);
+		expect(gaps.some(row => row.subject_id === 'moonwharf:lamps')).toBe(true);
 	});
 });
 
@@ -179,8 +173,7 @@ describe('anti-join — realistic "concepts without mappings" gap query', () => 
 describe('join modes — realistic concept × crosswalk', () => {
 	it('inner-joins CSF concepts (GOVERN/IDENTIFY) with their CSF→800-53 mappings', () => {
 		// Use CSF→800-53 crosswalk, which actually overlaps the GOVERN-family concepts
-		// in the fixture. (The CSF→ATT&CK crosswalk targets PROTECT/DETECT subjects,
-		// which our fixture does not include — the empty case is verified separately below.)
+		// in the fixture. The disjoint case is verified separately below.
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
 		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.csfTo80053);
 
@@ -196,10 +189,10 @@ describe('join modes — realistic concept × crosswalk', () => {
 	});
 
 	it('inner-join over non-overlapping fixture subsets returns empty (realistic data shape)', () => {
-		// CSF concepts fixture = GOVERN/IDENTIFY; ATT&CK mapping subjects = PROTECT/DETECT.
+		// CSF concepts and Moonwharf subjects have different prefixes.
 		// These intentionally don't overlap — documents the data shape via a passing test.
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
 		const joined = innerJoin(csfWithCurie, mappings, {
@@ -211,7 +204,7 @@ describe('join modes — realistic concept × crosswalk', () => {
 
 	it('left-outer-joins CSF concepts with mappings; preserves unmapped concepts', () => {
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
 		const allRows = leftOuterJoin(csfWithCurie, mappings, {
@@ -319,7 +312,7 @@ describe('diff — synthetic version-delta over realistic data shape', () => {
 	});
 
 	it('uses a custom equality function for fuzzy confidence comparison', () => {
-		const before = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const before = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 		// Wiggle every confidence by ±0.001
 		const after = before.map((r) => ({ ...r, confidence: (r.confidence as number) + 0.001 }));
 

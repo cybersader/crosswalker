@@ -29,21 +29,23 @@ Synthetic-but-structurally-correct CSV fixtures modeled on real compliance frame
 | File | Maps | Mappings | Format | Special characteristics |
 |---|---|---|---|---|
 | `csf-to-800-53-crosswalk.csv` | NIST CSF 2.0 → NIST SP 800-53 r5 (OLIR) | ~30 | CSV | Real-shaped STRM predicates; SSSOM-shaped envelope columns; same-family crosswalk |
-| `nist-csf-to-mitre-attack.sssom.tsv` (Phase 4a, 2026-05-15) | NIST CSF 2.0 → MITRE ATT&CK Enterprise | ~12 | SSSOM TSV | Cross-domain (defensive controls → offensive techniques); modeled on MITRE Mappings Explorer structure |
-| `iso27001-to-soc2.sssom.tsv` (Phase 4a, 2026-05-15) | ISO 27001:2022 Annex A → SOC 2 TSC | ~10 | SSSOM TSV | Mixed match types (exact / close / broad); aggregates public ISO ↔ SOC 2 crosswalks structurally |
+| `moonwharf-to-glowbuoy.sssom.tsv` | Moonwharf Rules → Glowbuoy Practices | 10 | SSSOM TSV | Five positive relationships, including both directions of broader and narrower |
+| `moonwharf-to-mothwake.sssom.tsv` | Moonwharf Rules → Mothwake Checks | 13 | Crosswalker TSV | Two claims for one pair, a negation and `no_relationship` (a Crosswalker extension without a SKOS equivalent) |
+
+These two tables use invented frameworks and labels. `src/views/bundled-fixtures.ts` embeds these exact files for **Developer tools: import bundled test data**. Import the first as notes and the second as a table: a note can hold only one claim per pair. The framework CSVs and the separate public demo are not the source of the bundled samples.
 
 ### Lifecycle coverage matrix (which fixture exercises which pipeline stage)
 
 | Stage | Fixtures used |
 |---|---|
 | **Input** — CSV → Tier 1 markdown | All 6 framework CSVs above |
-| **Crosswalk import** — SSSOM TSV → junction notes | All 3 crosswalk files above (`csf-to-800-53` + the 2 new TSVs) |
+| **Crosswalk import** — Mapping file → notes or table | The two bundled TSV files |
 | **Tier 2 projection** — markdown → sqlite cache | Exercised end-to-end by any imported fixture |
-| **Query layer** — Bases + crosswalkerPivot | The 6 reference recipes in `recipes/v0-1/` reference these ontology IDs |
-| **Cross-domain demo** — Crosswalker's distinguishing capability | `nist-csf-to-mitre-attack.sssom.tsv` — the most compelling test of what Crosswalker can do that other compliance tools can't (defensive-to-offensive crosswalk across domains) |
+| **Query layer** — Bases + crosswalkerPivot | Use the mapping coverage matrix for either invented set |
 
 ## Used by
 
+- `tests/bundled-fixtures.test.ts` checks the invented tables and reads back every imported claim.
 - `tests/e2e/realistic-frameworks.spec.ts` — milestone-level integration test exercising the full pipeline (import → projection → query → closure) across all framework fixtures
 
 ## Maintenance
