@@ -50,6 +50,7 @@
  */
 
 import { finish, finishCooperatively } from '../utils/cooperative';
+import { MappingOmissions, TYPED_NEGATION_REASON } from './mapping-skip-reasons';
 import { ExportSnapshot } from './export-snapshot';
 import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
@@ -62,6 +63,7 @@ import { storedMappingSet, type MappingSetAssertionFacts, type MappingSetRecord 
 import {
 	edgeConfidence,
 	edgeMembershipFacts,
+	edgeModifier,
 	recordOfExportedSet,
 	releaseRecordBatches,
 	type ReleaseRecordState,
@@ -98,11 +100,10 @@ export const STRM_COLUMNS = [
 	'Rationale',
 ] as const;
 
+/** Only these expected refusals are safe to show instead of a generic read error. */
+export class TypedTableSourceConflict extends Error {}
+
 export interface StrmExportOptions {
-	/** Override the `Focal Document` column (default: per-row `source_framework` frontmatter, else the subject CURIE prefix). */
-	focalDocument?: string;
-	/** Override the `Reference Document` column (default: per-row `target_framework` frontmatter, else the object CURIE prefix). */
-	referenceDocument?: string;
 	/** The exported set's release record, written as the companion release file (S1). */
 	record?: MappingSetRecord;
 }
@@ -111,6 +112,7 @@ export interface StrmExportResult {
 	tsv: string;
 	rowCount: number;
 	skipped: SkippedNote[];
+	skipReasons?: string[];
 	/** Absent only from hand-built results (test seams); read as `derived`. */
 	release_record?: ReleaseRecordState;
 	/** The release record the companion file carries; absent when the set has none. */
@@ -145,10 +147,6 @@ function curiePrefix(curie: string): string {
 	return idx === -1 ? curie : curie.slice(0, idx);
 }
 
-function asString(v: unknown): string | undefined {
-	return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
 /**
  * Convert a 0-1 confidence value to an integer on OLIR's 0-10 strength scale.
  * Finite values outside [0, 1] are clamped to [0, 10] so emitted rows stay
@@ -169,9 +167,12 @@ export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: Strm
 }
 
 function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Generator<void, StrmExportResult> {
-	const skipped: SkippedNote[] = [];
+	const omissions = new MappingOmissions();
+	const { skipped } = omissions;
 	const rows: Record<string, string>[] = [];
 	const exportedFacts: MappingSetAssertionFacts[] = [];
+	const subjects = new Set<string>();
+	const objects = new Set<string>();
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
 	let visited = 0;
@@ -181,18 +182,17 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
 			continue;
 		}
-		if (edge.predicate_modifier === 'NOT') {
-			skipped.push({
-				path: edge.path,
-				reason: 'explicit negation is not representable in OLIR/STRM TSV; use the crosswalk mapping file export',
-			});
+		const modifier = edgeModifier(edge, skipped);
+		if (modifier === null) continue;
+		if (modifier === 'NOT') {
+			omissions.skip(edge, TYPED_NEGATION_REASON);
 			continue;
 		}
 		if (isLineagePredicate(edge.predicate_id)) {
 			// Deliberately BEFORE the STRM_TO_OLIR lookup. Falling through would
 			// hit the `??` default and publish a lineage record as a set-theoretic
 			// overlap claim (see the module comment).
-			skipped.push({ path: edge.path, reason: LINEAGE_NOT_REPRESENTABLE_REASON });
+			omissions.skip(edge, LINEAGE_NOT_REPRESENTABLE_REASON);
 			continue;
 		}
 		const relationship = STRM_TO_OLIR[edge.predicate_id] ?? 'intersects with';
@@ -202,16 +202,31 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		const confidence = edgeConfidence(edge);
 		const strength = confidenceToOlirStrength(confidence);
 
+		// Document columns complete the identifiers. Set-level framework labels
+		// (often copied from the first row) are not endpoint identities.
+		const subject = curiePrefix(edge.subject_id);
+		const object = curiePrefix(edge.object_id);
+		if (options.record?.subject_source) subjects.add(subject);
+		if (options.record?.object_source) objects.add(object);
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({
-			'Focal Document': options.focalDocument ?? asString(edge.frontmatter.source_framework) ?? curiePrefix(edge.subject_id),
+			'Focal Document': subject,
 			'Focal Document Element': localOf(edge.subject_id),
-			'Reference Document': options.referenceDocument ?? asString(edge.frontmatter.target_framework) ?? curiePrefix(edge.object_id),
+			'Reference Document': object,
 			'Reference Document Element': localOf(edge.object_id),
 			Relationship: relationship,
 			'Strength of Relationship (Optional)': strength,
 			Rationale: edge.mapping_justification ?? '',
 		});
+	}
+
+	// A declared document can be an address or a version label, not the
+	// prefix. Only multiple prefixes on that side contradict one declaration.
+	if (subjects.size > 1 || objects.size > 1) {
+		const conflicts: string[] = [];
+		if (subjects.size > 1) conflicts.push(`Focal document prefixes: ${[...subjects].sort().join(', ')}. Declared source: ${options.record?.subject_source}.`);
+		if (objects.size > 1) conflicts.push(`Reference document prefixes: ${[...objects].sort().join(', ')}. Declared source: ${options.record?.object_source}.`);
+		throw new TypedTableSourceConflict(`Cannot export this typed mapping table. The rows disagree with the release record. ${conflicts.join(' ')} Split the set by source pair, then export each set separately.`);
 	}
 
 	sortMappingRows(rows, STRM_COLUMNS);
@@ -220,6 +235,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		tsv: `${body}\n`,
 		rowCount: rows.length,
 		skipped,
+		skipReasons: omissions.messages(),
 		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { record: options.record } : {}),
 	};

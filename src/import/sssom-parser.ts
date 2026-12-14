@@ -33,6 +33,7 @@
  */
 
 import Papa, { type ParseError } from 'papaparse';
+import { isTier1CuriePrefix } from '../validation/validator';
 import { normalizePredicateModifierInput } from '../utils/mapping-provenance';
 
 /** A single parsed SSSOM mapping row. SSSOM-shape; all standard cols + extras. */
@@ -292,14 +293,16 @@ function stripQuotes(s: string): string {
 
 /**
  * Derive the source/target ontology pair from a parse result. Tries (in order):
- *   1. header.subject_source / header.object_source (SSSOM mapping-set-level)
+ *   1. header.subject_source / header.object_source if usable as local prefixes
  *   2. The first row's subject CURIE prefix / object CURIE prefix
  *
  * Used by the importer to construct the junction-note folder path
  * (`_crosswalker/mappings/<source>-to-<target>/`).
  */
 export function detectOntologyPair(result: SssomParseResult): { source: string; target: string } | null {
-	if (typeof result.header.subject_source === 'string' && typeof result.header.object_source === 'string') {
+	// Document titles and addresses belong in the release record, not folder
+	// names, recipe ids or tags. Keep that header intact and use local prefixes.
+	if (isTier1CuriePrefix(result.header.subject_source) && isTier1CuriePrefix(result.header.object_source)) {
 		return { source: result.header.subject_source, target: result.header.object_source };
 	}
 	const firstRow = result.rows[0];

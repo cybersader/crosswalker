@@ -62,7 +62,7 @@ it('CLI: a typed table takes the generic source route, not the mapping importer'
 	expect(tree.crosswalkEdges).toHaveLength(0);
 	expect(fs.existsSync(cliOut)).toBe(false);
 	expect(exported).toEqual({
-		status: 1, stdout: '', stderr: 'Nothing to export from Maps as sssom. Check the folder holds mappings.\n',
+		status: 1, stdout: '', stderr: 'Nothing to export from Maps as sssom. Check the folder holds mappings. No files were written. Any earlier export at this location is unchanged and out of date.\n',
 	});
 }, 35_000);
 

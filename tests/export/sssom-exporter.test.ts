@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { importSssom } from '../../src/import/sssom-importer';
 import { readVaultTree, type CrosswalkEdgeRow } from '../../src/export/vault-reader';
 import { crosswalkEdgesToSssomTsv } from '../../src/export/sssom-exporter';
+import { parseSssomTsv } from '../../src/import/sssom-parser';
 import { makeMockApp } from './helpers';
 
 const FIXTURE_PATH = join(__dirname, '..', '..', 'tools', 'fixtures', 'realistic', 'iso27001-to-soc2.sssom.tsv');
@@ -106,6 +107,35 @@ describe('crosswalkEdgesToSssomTsv — unit behavior', () => {
 		tags: [],
 		frontmatter: {},
 		...overrides,
+	});
+
+	it.each([
+		['is_equivalent_to', 'skos:exactMatch'], ['is_broader_than', 'skos:narrowMatch'],
+		['is_narrower_than', 'skos:broadMatch'], ['intersects_with', 'skos:relatedMatch'],
+		['is_approximate_to', 'skos:closeMatch'],
+	])('checks the original spelling against %s with either polarity', (predicate_id, standard) => {
+		for (const predicate_modifier of [undefined, 'NOT'] as const) {
+			const stale = standard === 'skos:broadMatch' ? 'skos:narrowMatch' : 'skos:broadMatch';
+			for (const spelling of [standard, stale, 'example:custom']) {
+				const matches = spelling === standard || (spelling === 'example:custom' && predicate_id === 'intersects_with');
+				const edge = baseEdge({ predicate_id, predicate_modifier, frontmatter: { sssom_predicate: spelling } });
+				const result = crosswalkEdgesToSssomTsv([edge]);
+				const [row] = parseSssomTsv(result.tsv).rows;
+				expect(row.predicate_id).toBe(matches ? spelling : standard);
+				expect(row.predicate_modifier).toBe(predicate_modifier);
+				expect(result.warnings.some(w => /original.*spelling.*no longer match/i.test(w))).toBe(!matches);
+			}
+		}
+	});
+
+	it.each(['no_relationship', 'supersedes', 'superseded_by'])('a stale spelling never rescues unsupported %s', predicate_id => {
+		for (const predicate_modifier of [undefined, 'NOT'] as const) {
+			const edge = baseEdge({ predicate_id, predicate_modifier, frontmatter: { sssom_predicate: 'skos:broadMatch' } });
+			const result = crosswalkEdgesToSssomTsv([edge]);
+			expect(result.rowCount).toBe(0);
+			expect(result.skipped).toHaveLength(1);
+			expect(result.tsv).not.toContain('skos:broadMatch');
+		}
 	});
 
 	it('prefers the note\'s sssom_predicate field over the reverse-STRM fallback', () => {

@@ -8,9 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: typed table imports reject conflicting sources (2026-12-14)
+
+A release file can fill in a missing document, but no longer replaces one named in a row. If rows use several prefixes on a side with one declared document, import and refresh stop before writing mappings and show which rows and sources disagree. A single prefix need not match the document’s name or address. If you imported a conflicting pair of files before, check the original table, correct the conflict and import again before sharing a new export.
+
+### Fixed: typed mapping exports keep each row’s sources (2026-12-14)
+
+Earlier typed tables with mixed sources or a framework label different from the identifier prefix may have moved mappings to different controls. Regenerate both kinds from the original vault. Document columns are unchanged where the set’s label equals its rows’ prefix. Otherwise they now use the prefix, such as `nist-800-53` in `nist-800-53:AC-2`, not the label `nist-800-53-r5`. The release file retains the declared document. If that side uses several prefixes, split the set before exporting.
+
+### Fixed: exported relationships follow edits in the vault (2026-12-14)
+
+Earlier crosswalk mapping files could reverse a relationship after an edit, for example changing broader to narrower. Re-export edited mappings. If the original spelling no longer matches, the plugin and `cw` use the standard term for the stored relationship and warn you.
+
+### Fixed: “not related” no longer exports as overlap (2026-12-14)
+
+Earlier crosswalk mapping files (SSSOM) may have changed “not related” to an overlap, or turned a double negative into a denial of overlap. Re-export from the original vault. The plugin and `cw` now skip those claims and explain why. Use a typed mapping table to share “not related”. Keep double negatives in the vault. Both tools count skips by reason, show example pairs and explain when a different format can carry the claim. If an export is refused, any previous files are unchanged and out of date.
+
 ### Added: mapping file round-trip guide (2026-12-13)
 
-- [What survives a round trip](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) shows which claims and release details return unchanged. It flags silent losses, including “not related” coming back as overlap through SSSOM. This documents existing behavior; it does not change the exporters.
+- [What survives a round trip](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) shows which claims and release details return unchanged. It distinguishes omissions and refusals from silent losses, such as approximate matches coming back as overlaps through a typed table.
 
 ### Added: release inventory and third-party notices (2026-12-13)
 

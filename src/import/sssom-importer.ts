@@ -1111,7 +1111,7 @@ export function strmToSkos(predicate: CrosswalkPredicate): string {
 	return match[0];
 }
 
-function normalizePredicate(sssomPredicate: string): { strm: string; warning?: string; passthrough?: true } {
+export function normalizePredicate(sssomPredicate: string): { strm: string; warning?: string; passthrough?: true } {
 	const strm = SKOS_TO_STRM[sssomPredicate];
 	if (strm) return { strm };
 	// Slice 2 ruling S7: a value that already is a Tier 1 crosswalk-edge predicate

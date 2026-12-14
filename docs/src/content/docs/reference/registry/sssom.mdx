@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **SSSOM** (*Simple Standard for Sharing Ontological Mappings*) is a tabular exchange format for [crosswalks](/concepts/terminology/#crosswalk), the assertions connecting concepts in different ontologies. Crosswalker imports SSSOM TSV and exports a supported SSSOM 1.0 subset today; it is not a candidate awaiting adoption.
 
-**Status last verified:** 2026-12-12 — product behavior checked against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. Publisher specification links below were not revalidated online.
+**Status last verified:** 2026-12-14 — product behavior checked against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. The predicate and TSV identifier rules below were checked against the publisher’s specification.
 
 ## Import a mapping file
 
@@ -48,9 +48,11 @@ The command **Crosswalker: Import and export: export folder as a crosswalk mappi
 bun run cw -- export --vault <vault> --folder <mapping-folder> --format sssom --out <output.sssom.tsv>
 ```
 
-The exporter writes the supported SSSOM 1.0 columns and standard release-header keys, emits `Not` for stored negation, and reports conformance warnings for missing or invalid required metadata instead of fabricating a licence, URI expansion or justification. It prefers the preserved `sssom_predicate`; otherwise it reverse-maps the stored predicate. The fallback for `no_relationship` is `skos:relatedMatch`, which loses the explicit no-relationship assertion. Release-lineage predicates are skipped, not relabelled as semantic matches. A folder containing coexisting releases cannot be collapsed into one SSSOM release export (source: `src/export/sssom-exporter.ts`). Check skipped rows and warnings before sharing the file.
+The exporter writes the supported SSSOM 1.0 columns and standard release-header keys, emits `Not` for stored negation, and reports conformance warnings for missing or invalid required metadata instead of fabricating a licence, URI expansion or justification. It reuses `sssom_predicate` only when the importer would read it back as the stored `predicate_id`. An unknown spelling therefore survives only for `intersects_with`. If an edit makes the spelling stale, export warns and uses the standard term for the stored relationship. For example, `is_broader_than` exports as `skos:narrowMatch` even when the note still carries `skos:broadMatch`. Release-lineage predicates are skipped, not relabelled as semantic matches. A folder containing coexisting releases cannot be collapsed into one SSSOM release export (source: `src/export/sssom-exporter.ts`). Check skipped rows and warnings before sharing the file.
 
-Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) before sending a release. A recorded release can still lose per-row attribution or turn “not related” into overlap without an export warning.
+**“Not related” is not a related match.** The importer accepts the bare stored verb `no_relationship` for compatibility with the [typed table adapter](/reference/registry/strm/). But SSSOM's [`predicate_id`](https://mapping-commons.github.io/sssom/dev/predicate_id/) is an entity reference, and [TSV identifiers must be CURIEs](https://mapping-commons.github.io/sssom/dev/spec-formats-tsv/#identifiers). The bare verb is not one. No predicate identifier the importer recognizes expresses that claim. `Not skos:relatedMatch` denies a specific match, not every relationship. Export skips both `no_relationship` and its double negative with distinct explanations, even if the row has an old predicate spelling. Use a typed mapping table for positive “not related” claims and keep double negatives in the vault.
+
+Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) before sending a release. A recorded release can still lose per-row attribution without an export warning.
 
 ## Evidence links are a separate shipped model
 

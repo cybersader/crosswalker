@@ -41,6 +41,7 @@ import {
 import { PackageInspectorModal, RunHistoryModal } from './audit/ui';
 import { ConfigBrowserModal } from './config/config-browser-modal';
 import { RecipeLibraryModal, obsidianRecipeLibraryFiles } from './import/recipe-library-modal';
+import { NO_MAPPING_FILES_WRITTEN } from './export/mapping-skip-reasons';
 import { exportFolderAsOscal } from './export/oscal-mapping-collection';
 import { OscalRefusal } from './export/oscal-catalog-binding';
 import { VaultImportFilePicker } from './ui/vault-file-picker';
@@ -1295,11 +1296,14 @@ export default class CrosswalkerPlugin extends Plugin {
 							await this.recordFailedVaultExport(folder.path, destPath, 'export.sssom.failed', error);
 							// The exporter's refusals (coexisting releases, an unreadable
 							// release record) already name the cause and the action.
-							new Notice(error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`, 10000);
+							const message = error instanceof Error ? error.message : `Could not export "${folder.path}". Check that its mapping notes are readable, then try again.`;
+							new Notice(`${message} ${NO_MAPPING_FILES_WRITTEN}`, 10000);
 							return;
 						}
+						const reasons = result.skipReasons;
 						if (result.rowCount === 0) {
-							new Notice(`No crosswalk mappings found under "${folder.path}". Nothing exported.`, 6000);
+							const details = reasons.length ? reasons : [`No crosswalk mappings found under "${folder.path}".`];
+							new Notice([...details, NO_MAPPING_FILES_WRITTEN].join('\n'), 10000);
 							return;
 						}
 						await writeExportFileWithExecutionRecord({
@@ -1318,9 +1322,10 @@ export default class CrosswalkerPlugin extends Plugin {
 									: '') +
 								'.',
 							releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }),
+							...reasons,
 							...result.warnings,
 						];
-						new Notice(noticeLines.join('\n'), result.warnings.length > 0 ? 12000 : 8000);
+						new Notice(noticeLines.join('\n'), result.warnings.length || reasons.length ? 12000 : 8000);
 					})();
 				}).open();
 				return true;

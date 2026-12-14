@@ -18,7 +18,8 @@
 
 import { ExportSnapshot } from './export-snapshot';
 import type { App } from 'obsidian';
-import type { CrosswalkEdgeRow } from './vault-reader';
+import { readStoredPredicateModifier } from '../utils/mapping-provenance';
+import type { CrosswalkEdgeRow, SkippedNote } from './vault-reader';
 import { discoverImportSet } from '../generation/import-set';
 import {
 	membershipClaim,
@@ -29,6 +30,18 @@ import {
 import { sha256TextBatches } from '../generation/hash';
 import { finish } from '../utils/cooperative';
 import { plural } from '../utils/plural';
+
+/** The stored modifier is canonical in either format. Never treat a malformed denial as positive. */
+export function edgeModifier(edge: CrosswalkEdgeRow, skipped: SkippedNote[]): '' | 'NOT' | null {
+	try {
+		return Object.prototype.hasOwnProperty.call(edge.frontmatter, 'predicate_modifier')
+			? readStoredPredicateModifier(edge.frontmatter)
+			: edge.predicate_modifier ?? '';
+	} catch (error) {
+		skipped.push({ path: edge.path, reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier' });
+		return null;
+	}
+}
 
 /** Where an export's release metadata came from (M5, S6). */
 export type ReleaseRecordState = 'recorded' | 'recorded-partial' | 'derived';

@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **STRM** (*Set Theory Relationship Mapping*) describes how concepts in different frameworks relate. Crosswalker stores [crosswalk assertions](/concepts/terminology/#crosswalk) using a vocabulary based on these set-theory relations and imports and exports spreadsheet-friendly typed mapping tables today.
 
-**Status last verified:** 2026-12-12 — product behavior checked against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
+**Status last verified:** 2026-12-14 — product behavior checked against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
 
 ## Standard relations and stored predicates
 
@@ -41,7 +41,9 @@ The table has seven columns (source: `STRM_COLUMNS` in `src/export/strm-tsv-expo
 
 When the exported set has a [release record](/concepts/terminology/#release-record), it travels alongside the table as `<same-stem>.mapping-set.json`. Import reads declared identity and version from that companion and recomputes digests over the rows actually read, warning if they differ. Without a companion, a new set gets a minted release identity; a chosen refresh keeps its pinned identity (source: `src/import/strm-importer.ts`). Keep both files together when transferring a release.
 
-Use the plugin to import the typed table. `cw import` does not read its companion or recognize it as a typed mapping release. Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) first: if the rows mix prefixes, a mapping can come back with different endpoints.
+Use the plugin to import the typed table. `cw import` does not read its companion or recognize it as a typed mapping release. The [typed export](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) writes each row's own identifier [prefixes](/concepts/terminology/#curie) in the document columns. Mixed prefixes can travel on a side without a declared source. The release record can declare only one source per side (`subject_source` and `object_source` in `spec/tier1.schema.json`); a prefix map is not a list of participants. The declared document may have a different name, version label or address from the row prefix. If a declared side uses multiple prefixes, export names them and stops before writing either file. Split the set by source pair and export each separately.
+
+On import, a declaration that is a valid prefix can fill a blank document, never replace a named one. Multiple prefixes on a declared side stop the whole import or refresh before writing mappings. The preview names the conflicting documents and mapping rows (the first data row is row 1). Correct the table or the release file, then import again.
 
 ## What does not round-trip
 
