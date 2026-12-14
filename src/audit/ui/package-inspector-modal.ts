@@ -13,7 +13,7 @@
  *   `Inventory intact`, `Signature valid`, and `Signer trusted`.
  */
 
-import { App, Modal, Notice, Setting, TFile, TFolder } from 'obsidian';
+import { App, Modal, Notice, Setting, parseYaml, TFolder } from 'obsidian';
 import {
 	canonicalJsonString,
 	DEFAULT_EXECUTIONS_DIR,
@@ -23,7 +23,6 @@ import {
 	validateSafeRelativePath,
 	type ExecutionId,
 	type ExecutionRecordSummary,
-	type PackageArtifactRole,
 	type PackageKind,
 	type PackageManifest,
 	type PublicKeyDescriptor,
@@ -37,6 +36,7 @@ import {
 } from '../execution';
 import {
 	buildPackageManifest,
+	classifyArtifact,
 	createMemoryByteReader,
 	createPackageZip,
 	verifyPackageZip,
@@ -88,58 +88,6 @@ async function readKeyBytesFromBrowserFile(
 	} finally {
 		raw.fill(0);
 	}
-}
-
-function inferVaultArtifactRole(
-	app: App,
-	file: TFile,
-): { role: PackageArtifactRole; media_type?: string; curie?: string; identity?: string; execution_id?: ExecutionId } {
-	const path = file.path;
-	const lower = path.toLowerCase();
-	const execMatch = /(?:^|\/)(exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122})\.json$/.exec(path);
-	if (execMatch && isValidExecutionId(execMatch[1])) {
-		return { role: 'execution-record', media_type: 'application/json', identity: execMatch[1] };
-	}
-	if (lower.endsWith('.stack.json')) return { role: 'stack', media_type: 'application/json' };
-	if (lower.endsWith('.mapping-set.json')) return { role: 'mapping-set', media_type: 'application/json' };
-	if (lower.endsWith('.sssom.tsv') || lower.endsWith('.typed-mappings.tsv')) {
-		return { role: 'mapping-table', media_type: 'text/tab-separated-values' };
-	}
-	if (lower.startsWith('_crosswalker/import-recipes/') || /(?:^|\/)recipe-.*\.json$/i.test(path)) {
-		return { role: 'recipe', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.base') || lower.startsWith('_crosswalker/queries/')) {
-		return { role: 'query', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/yaml' };
-	}
-	if (/(?:^|\/)license(?:\.[^/]*)?$/i.test(path)) {
-		return { role: 'license', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/plain' };
-	}
-	if (lower.endsWith('.md')) {
-		const fm = app.metadataCache.getFileCache(file)?.frontmatter;
-		if (fm && typeof fm === 'object') {
-			const kind = typeof fm.kind === 'string' ? fm.kind : '';
-			const curie = typeof fm.curie === 'string' && fm.curie.trim().length > 0 ? fm.curie : undefined;
-			const cw = fm._crosswalker && typeof fm._crosswalker === 'object'
-				? (fm._crosswalker as Record<string, unknown>)
-				: undefined;
-			const execId = typeof cw?.execution_id === 'string' && isValidExecutionId(cw.execution_id)
-				? cw.execution_id
-				: undefined;
-			let role: PackageArtifactRole = 'documentation';
-			if (kind === 'crosswalk-edge') role = 'crosswalk-edge';
-			else if (kind === 'junction-note') role = 'junction-note';
-			else if (kind === 'concept' || curie) role = 'concept-note';
-			return {
-				role,
-				media_type: 'text/markdown',
-				...(curie ? { curie } : {}),
-				...(execId ? { execution_id: execId } : {}),
-			};
-		}
-		return { role: 'documentation', media_type: 'text/markdown' };
-	}
-	if (lower.endsWith('.json')) return { role: 'asset', media_type: 'application/json' };
-	return { role: 'asset' };
 }
 
 export interface PackageInspectorModalOptions {
@@ -850,15 +798,8 @@ export class PackageInspectorModal extends Modal {
 					const raw = await this.app.vault.readBinary(file);
 					const bytes = raw instanceof Uint8Array ? new Uint8Array(raw) : new Uint8Array(raw);
 					staged.set(file.path, bytes);
-					const meta = inferVaultArtifactRole(this.app, file);
-					artifactInputs.push({
-						path: file.path,
-						role: meta.role,
-						...(meta.media_type ? { media_type: meta.media_type } : {}),
-						...(meta.curie ? { curie: meta.curie } : {}),
-						...(meta.identity ? { identity: meta.identity } : {}),
-						...(meta.execution_id ? { execution_id: meta.execution_id } : {}),
-					});
+					const meta = classifyArtifact(file.path, bytes, parseYaml);
+					artifactInputs.push(meta);
 					if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
 						executionIds.push(meta.identity);
 					}

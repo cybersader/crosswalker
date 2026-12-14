@@ -18,6 +18,6 @@ describe('cw release scenario', () => {
 	});
 	it('exports the same release identity in valid SSSOM and OSCAL', () => checkExports(result.exported));
 	it('records creation of a new mapping release', () => checkNewRecord(result.receipts[3]));
-	strict('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(result.stages[3], result.artifacts));
+	it('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(result.stages[3], result.artifacts));
 	strict('writes a terminal receipt for each export', () => expect(result.receipts.filter(r => r.operation === 'export')).toHaveLength(2));
 });

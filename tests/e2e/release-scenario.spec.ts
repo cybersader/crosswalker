@@ -250,7 +250,7 @@ describe('Desktop release scenario', function () {
 		expect(inspections.map(({ events }) => events.filter(e => e.event === 'package_verified'))).toEqual(expected);
 	});
 	it('records creation of a new mapping release', () => checkNewRecord(run.receipts[3]));
-	strict('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(run.stages[3], inventory(run, zip)));
+	it('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(run.stages[3], inventory(run, zip)));
 	describe('against a fresh command-line run', () => {
 		let cli: ReturnType<typeof runCliScenario>;
 		before(() => { cli = runCliScenario(); });

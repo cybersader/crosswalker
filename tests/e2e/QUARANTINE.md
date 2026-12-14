@@ -9,7 +9,6 @@ Quarantined means **unverified or failing**, never passing. These specs are excl
 | Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
 |---|---|---|---|---|:---:|---|
 | `../cli/release-scenario.test.ts` | Failing | `cw export` wrote both files but no receipts. | 2026-12-13 | SSSOM and OSCAL exports each produce a verifiable terminal receipt. | Yes | Before RC sign-off |
-| `release-scenario.spec.ts` and `../cli/release-scenario.test.ts` | Failing | The mapping release record has package role `documentation`. | 2026-12-13 | Both manifests identify the record as `mapping-set`. | Yes | Before RC sign-off |
 | `release-scenario.spec.ts` | Failing | The inspector reports verdicts but adds no `package_verified` event. | 2026-12-13 | Define the verification execution ID (not specified in `src/audit/execution/audit-events.ts`), then show a new event per intact, changed and missing inspection with that ID, package ID and version, and matching integrity, signature and trust verdicts. The test uses the publisher's first manifest execution pending that decision. | Yes | Before RC sign-off |
 
 Run the release scenario with `CW_RELEASE_STRICT=1` to include these assertions. There is no separate Jest quarantine ledger. The default runs still exercise the full transaction, including the actual export files and package verifier.

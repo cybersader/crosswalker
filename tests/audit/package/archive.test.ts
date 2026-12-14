@@ -7,6 +7,7 @@
 
 import { webcrypto } from 'node:crypto';
 import { unzipSync, zipSync } from 'fflate';
+import { load } from 'js-yaml';
 import {
 	PACKAGE_MANIFEST_FILENAME,
 	PACKAGE_MANIFEST_SIGNATURE_FILENAME,
@@ -22,6 +23,7 @@ import {
 } from '../../../src/audit/attestation';
 import {
 	buildPackageManifest,
+	classifyArtifact,
 	createMemoryByteReader,
 	createPackageZip,
 	openPackageZip,
@@ -82,6 +84,38 @@ function buildDuplicateEntryZip(filename: string, payloadA: Uint8Array, payloadB
 
 describe('Package ZIP carrier (createPackageZip / openPackageZip / verifyPackageZip)', () => {
 	const execId = importSucceededFixture.execution_id as ExecutionId;
+
+	it.each([
+		['concept', 'concept-note'], ['concept-note', 'concept-note'], ['facet', 'concept-note'], ['hub', 'concept-note'],
+		['crosswalk-edge', 'crosswalk-edge'], ['junction-note', 'junction-note'], ['mapping-set', 'mapping-set'],
+		['not-a-known-kind', 'other'], ['constructor', 'other'],
+	])('classifies %s by staged properties, even in a renamed note', (kind, role) => {
+		const bytes = utf8EncodeBytes(`---\r\nkind: ${kind}\r\ncurie: test:item\r\n_crosswalker:\r\n  execution_id: ${execId}\r\n---\r\n`);
+		expect(classifyArtifact('_crosswalker/queries/LICENSE.txt', bytes, load)).toMatchObject({ role, execution_id: execId, curie: 'test:item' });
+	});
+
+	it.each([
+		['Entry.md', '---\ncurie: test:one\n---\n', 'concept-note'], ['Readme.md', 'Text', 'documentation'],
+		['Broken.md', '---\nkind: [\n---\n', 'other'], ['LICENSE', 'Terms', 'license'], ['View.base', '', 'query'],
+		['rows.tsv', '# crosswalker_format: "crosswalker-mapping-table-v1"\n', 'mapping-table'],
+		['Demo.stack.json', '{}', 'stack'], ['recipe-one.json', '{}', 'recipe'], ['picture.png', '', 'asset'],
+		['renamed.json', JSON.stringify(importSucceededFixture), 'execution-record'],
+		['release.json', '{"kind":"mapping-set","mapping_set_id":"demo"}', 'mapping-set'],
+	])('classifies %s in a folder selection', (path, text, role) => {
+		expect(classifyArtifact(path, utf8EncodeBytes(text), load).role).toBe(role);
+	});
+
+	it('still verifies a release note inventoried as documentation by an earlier producer', async () => {
+		const files = { 'Release.md': utf8EncodeBytes('---\nkind: mapping-set\n---\n') };
+		const manifest = await buildPackageManifest({
+			package_id: 'previous', package_version: '1', package_kind: 'release', title: 'Previous',
+			created_at: '2026-12-10T18:15:00.000Z', reader: createMemoryByteReader(files),
+			artifacts: [{ role: 'documentation', path: 'Release.md' }],
+		});
+		const result = await verifyPackageZip({ zipBytes: createPackageZip({ manifest, files }) });
+		expect(result.report.inventory_intact).toBe(true);
+		expect(result.manifest?.artifacts[0].role).toBe('documentation');
+	});
 
 	it('round-trips unsigned release and signed audit-snapshot ZIPs deterministically', async () => {
 		const noteBytes = utf8EncodeBytes('---\ncurie: nist:AC-2\n---\n# AC-2 Account Management\n');

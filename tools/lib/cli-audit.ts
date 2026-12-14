@@ -29,7 +29,6 @@ import {
 	type ExecutionListFilter,
 	type ExecutionOperation,
 	type ExecutionStatus,
-	type PackageArtifactRole,
 	type PackageKind,
 	type PackageManifest,
 	type PublicKeyDescriptor,
@@ -49,6 +48,7 @@ import {
 } from '../../src/audit/attestation';
 import {
 	buildPackageManifest,
+	classifyArtifact,
 	createMemoryByteReader,
 	createPackageZip,
 	openPackageZip,
@@ -272,75 +272,6 @@ export async function runCliRunsCommitMessage(
 // cw package
 // ---------------------------------------------------------------------------
 
-function inferArtifactMetadata(
-	relPath: string,
-	bytes: Uint8Array,
-): { role: PackageArtifactRole; media_type?: string; curie?: string; identity?: string; execution_id?: ExecutionId } {
-	const lower = relPath.toLowerCase();
-	const execMatch = /(?:^|\/)(exec-[A-Za-z0-9][A-Za-z0-9_-]{5,122})\.json$/.exec(relPath);
-	if (execMatch && isValidExecutionId(execMatch[1])) {
-		return {
-			role: 'execution-record',
-			media_type: 'application/json',
-			identity: execMatch[1],
-		};
-	}
-	if (lower.endsWith('.stack.json')) {
-		return { role: 'stack', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.mapping-set.json')) {
-		return { role: 'mapping-set', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.sssom.tsv') || lower.endsWith('.typed-mappings.tsv')) {
-		return { role: 'mapping-table', media_type: 'text/tab-separated-values' };
-	}
-	if (lower.startsWith('_crosswalker/import-recipes/') || /(?:^|\/)recipe-.*\.json$/i.test(relPath)) {
-		return { role: 'recipe', media_type: 'application/json' };
-	}
-	if (lower.endsWith('.base') || lower.startsWith('_crosswalker/queries/')) {
-		return { role: 'query', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/yaml' };
-	}
-	if (/(?:^|\/)license(?:\.[^/]*)?$/i.test(relPath)) {
-		return { role: 'license', media_type: lower.endsWith('.md') ? 'text/markdown' : 'text/plain' };
-	}
-	if (lower.endsWith('.md')) {
-		const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8');
-		const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-		if (fmMatch) {
-			try {
-				const fm = yaml.load(fmMatch[1]) as Record<string, unknown> | undefined;
-				if (fm && typeof fm === 'object') {
-					const kind = typeof fm.kind === 'string' ? fm.kind : '';
-					const curie = typeof fm.curie === 'string' && fm.curie.trim().length > 0 ? fm.curie : undefined;
-					const cw = fm._crosswalker && typeof fm._crosswalker === 'object'
-						? (fm._crosswalker as Record<string, unknown>)
-						: undefined;
-					const execId = typeof cw?.execution_id === 'string' && isValidExecutionId(cw.execution_id)
-						? cw.execution_id
-						: undefined;
-					let role: PackageArtifactRole = 'documentation';
-					if (kind === 'crosswalk-edge') role = 'crosswalk-edge';
-					else if (kind === 'junction-note') role = 'junction-note';
-					else if (kind === 'concept' || curie) role = 'concept-note';
-					return {
-						role,
-						media_type: 'text/markdown',
-						...(curie ? { curie } : {}),
-						...(execId ? { execution_id: execId } : {}),
-					};
-				}
-			} catch {
-				// Treat unreadable frontmatter as generic documentation.
-			}
-		}
-		return { role: 'documentation', media_type: 'text/markdown' };
-	}
-	if (lower.endsWith('.json')) {
-		return { role: 'asset', media_type: 'application/json' };
-	}
-	return { role: 'asset' };
-}
-
 function isPathInsideDir(candidateReal: string, dirReal: string): boolean {
 	if (candidateReal === dirReal) return true;
 	const prefix = dirReal.endsWith(nodePath.sep) ? dirReal : `${dirReal}${nodePath.sep}`;
@@ -532,15 +463,8 @@ export async function runCliPackageCreate(options: PackageCreateOptions, io: Cli
 
 	const artifactInputs: PackageArtifactInput[] = [];
 	for (const [relPath, bytes] of stagedFiles.entries()) {
-		const meta = inferArtifactMetadata(relPath, bytes);
-		artifactInputs.push({
-			path: relPath,
-			role: meta.role,
-			...(meta.media_type ? { media_type: meta.media_type } : {}),
-			...(meta.curie ? { curie: meta.curie } : {}),
-			...(meta.identity ? { identity: meta.identity } : {}),
-			...(meta.execution_id ? { execution_id: meta.execution_id } : {}),
-		});
+		const meta = classifyArtifact(relPath, bytes, yaml.load);
+		artifactInputs.push(meta);
 		if (meta.role === 'execution-record' && meta.identity && isValidExecutionId(meta.identity)) {
 			executionIds.push(meta.identity);
 		}
