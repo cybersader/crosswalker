@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-14 for bundled test data only (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -103,7 +103,7 @@ These commands are always registered. **Enable Git commit summaries** controls G
 |---|---|---|
 | **Finish interrupted mapping conversions** | Resumes mapping-set storage conversions left unfinished by an interruption. | None. |
 | **Maintenance: update saved queries to the current layout** | Moves older saved query definitions into the current folder layout. | None. |
-| **Maintenance: refresh saved query views** | Rebuilds saved query views from their current definitions. | None. |
+| **Maintenance: refresh saved query views** | Rebuilds saved query views from their current definitions and rechecks open [evidence views](/features/saved-queries/#check-evidence-for-one-control). | None. |
 | **Maintenance: record selected housekeeping changes as baseline** | Records selected non-substantive control changes as the comparison baseline without changing reviewer facts. | None. |
 | **Maintenance: reset search data** | Clears derived search data so Crosswalker can rebuild it from notes. | None. |
 | **Maintenance: clear all import drafts** | Deletes every saved import draft. | None. |

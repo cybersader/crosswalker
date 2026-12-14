@@ -200,6 +200,18 @@ describe('loadAllRecipes — shipped catalog', () => {
 		vault: new Vault(),
 	} as never;
 
+	it('offers the evidence query with one control and a native fallback', async () => {
+		const { recipes } = await loadAllRecipes(mockApp, 'A');
+		const evidence = recipes.find(r => r.title === 'Evidence for a control');
+		expect(evidence?.id).toBe('evidence-for-control');
+		expect(getRecipeParams(evidence!).map(p => p.name)).toEqual(['control']);
+		const template = getRecipeTemplate(evidence!.id)!;
+		expect(template).toContain('subject_curie == "{{control}}"');
+		expect(template).toContain('type: crosswalker-evidence');
+		expect(template).toContain('type: table');
+		expect(template).not.toContain('status ==');
+	});
+
 	it('ships every Bases reference recipe and only recipes with a template', async () => {
 		const result = await loadAllRecipes(mockApp, 'A');
 		expect(result.errors).toEqual([]);

@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: see which evidence counts for one control (2026-12-14)
+
+Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. It shows when it last checked, flags missing approval baselines and rechecks when a document disappears or a review expires. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.
 ### Changed: the demo distinguishes examples from published mappings (2026-12-14)
 
 The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set, the folder that holds its link notes, matrix and framework-pair listing. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
@@ -33,6 +36,7 @@ The installed plugin now includes the Emscripten copyright notices and licence t
 Choose **Mappings to a family** in the saved query picker, select a mapping set and pick a source or target family. The view lists each relationship from source to target, links to the controls, shows confidence and review status, and keeps negated mappings separate from the totals. No filter expression is needed.
 
 The picker includes standalone techniques in hierarchical frameworks, explains duplicate identifiers and retries when indexing finishes. The view keeps your page and choice of included or negated mappings when data changes, and tells you if a saved family disappears.
+
 
 ### Changed: signing key settings explain when a key is used (2026-12-14)
 

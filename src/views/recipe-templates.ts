@@ -33,6 +33,8 @@
 
 // Only Bases recipes ship in the picker. The orphan-controls reference
 // describes an evidence report, not a view (query.output.target = tier2).
+import { extractTier1Curie } from '../validation/validator';
+import evidenceForControl from '../../recipes/v0-1/evidence-for-control.json';
 import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
 import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
 import hierarchyView from '../../recipes/v0-1/hierarchy-view.json';
@@ -40,9 +42,27 @@ import listView from '../../recipes/v0-1/list-view.json';
 import mappingsByFamily from '../../recipes/v0-1/mappings-by-family.json';
 import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
 
-export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mappingsByFamily, mitreCoverage] as const;
+export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mappingsByFamily, mitreCoverage, evidenceForControl] as const;
 
 const TEMPLATES: Record<string, string> = {
+	'evidence-for-control': `filters:
+  and:
+    - 'kind == "junction-note"'
+    - 'subject_curie == "{{control}}"'
+views:
+  - type: crosswalker-evidence
+    name: "Counts today"
+  - type: table
+    name: "Recorded links (no counts)"
+    order:
+      - object
+      - coverage
+      - status
+      - reviewer
+      - review_date
+      - expires_at
+      - file.name`,
+
 	'nist-csf-coverage-matrix': `filters:
   and:
 {{#mapping_set}}    - 'note._crosswalker.import_set.id == "{{mapping_set}}"'
@@ -124,11 +144,8 @@ views:
 	// note in this module's doc comment. Use conceptsWithoutValidEvidence() in
 	// src/tier2/evidence-coverage.ts instead; a Bases filter cannot express it.
 
-	// Positive evidence report. This is what Bases CAN answer honestly: it lists
-	// junction notes that exist and qualify. It deliberately does not attempt a
-	// count of controls, because the controls with no junction have no note here
-	// to count. Validity mirrors src/tier2/evidence-coverage.ts; the two must be
-	// changed together or a reader gets different answers from the same vault.
+	// Legacy, template-only listing of recorded approvals. It cannot check
+	// validity. Use evidence-for-control above for the report's actual verdicts.
 	'evidence-junctions-by-control': `filters:
   and:
     - 'kind == "junction-note"'
@@ -193,6 +210,7 @@ export function resolveQueryTemplate(request: {
 	title?: string;
 	source?: 'shipped' | 'user';
 	validationError?: string;
+	params?: Record<string, unknown>;
 }): { ok: true; template: string } | { ok: false; message: string } {
 	if (request.validationError) return { ok: false, message: request.validationError };
 	const name = request.title?.trim() || request.id;
@@ -203,6 +221,12 @@ export function resolveQueryTemplate(request: {
 			return { ok: false, message: `“${name}” reuses a built-in ID. Use the built-in “${builtIn.query.title}” in this list instead; a copy in your vault is not applied.` };
 		}
 		return { ok: false, message: `“${name}” is a custom recipe. The picker can apply only built-in queries.` };
+	}
+	if (request.id === 'evidence-for-control' && request.params) {
+		const control = request.params.control;
+		if (typeof control !== 'string' || extractTier1Curie(control) !== control) {
+			return { ok: false, message: `Choose an imported control for “${name}” before refreshing the query.` };
+		}
 	}
 	if (request.id === 'orphan-controls-no-evidence') {
 		return { ok: false, message: `“${name}” was withdrawn because a saved view cannot find missing evidence links. Run “Evidence: create coverage report” instead.` };
@@ -237,9 +261,8 @@ export function renderRecipeTemplate(
 	recipeId: string,
 	params: Record<string, unknown>,
 ): string | null {
-	const template = getRecipeTemplate(recipeId);
-	if (template === null) return null;
-	return interpolate(template, params);
+	const resolved = resolveQueryTemplate({ id: recipeId, params });
+	return resolved.ok ? interpolate(resolved.template, params) : null;
 }
 
 export function interpolate(template: string, params: Record<string, unknown>): string {

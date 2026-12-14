@@ -10,6 +10,7 @@ import {
 	renderParameterEditor,
 	type ParameterEditorHandle,
 } from './recipe-parameter-editor';
+import { listEvidenceControls } from './evidence-report-command';
 import { isMobile } from './mobile-detection';
 import type { CrosswalkerQueryFrontmatter } from './query-frontmatter-schema';
 
@@ -197,6 +198,7 @@ export class RecipePickerModal extends Modal {
 			let applyButton: ButtonComponent | null = null;
 			const editor = renderParameterEditor(details, recipe, initialValues, {
 				app: this.app,
+				loadControls: () => listEvidenceControls(this.plugin.evidenceViewDeps),
 				onValidityChange: (complete) => applyButton?.setDisabled(!complete),
 			});
 			this.currentEditor = editor;

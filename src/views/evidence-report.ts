@@ -64,12 +64,14 @@ export interface EvidenceReportInput {
 
 const DEFAULT_LIMIT = 500;
 
+export const WEB_CAVEAT = 'Crosswalker cannot check whether a web page still exists or has changed.';
+
 /**
  * Plain-language explanation per exclusion reason. Deliberately phrased as the
  * fix rather than the rule: a reader looking at this table wants to know what
  * to change, not to be told their data is invalid.
  */
-const REASON_HELP: Record<ExclusionReason, string> = {
+export const REASON_HELP: Record<ExclusionReason, string> = {
 	'predicate-not-canonical':
 		'The link does not use `has_evidence`, so it is not a claim that this evidence satisfies the control.',
 	'no-subject-identity':
@@ -108,7 +110,7 @@ function reasonHelp(item: ExcludedJunction): string {
  * REASON_HELP, and never as reassurance: none of these states says the control
  * is unchanged, only that nobody can check.
  */
-const BASELINE_HELP: Record<BaselineGap, string> = {
+export const BASELINE_HELP: Record<BaselineGap, string> = {
 	unrecorded:
 		'Re-approve this link to record the baseline. Links approved from now on record it automatically.',
 	'subject-absent':
@@ -231,7 +233,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	if (webOnly.length > 0) {
 		out.push(
 			`${webOnly.length} ${webOnly.length === 1 ? 'control with coverage relies' : 'controls with coverage rely'} only on web links. `
-			+ 'Crosswalker cannot check whether a web page still exists or has changed.',
+			+ WEB_CAVEAT,
 		);
 		out.push('');
 	}

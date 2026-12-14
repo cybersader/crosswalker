@@ -21,8 +21,8 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 
 {/* parity:generated:start */}
 
-58 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 12; map: 6; query: 11; share: 10; maintain: 19. Gaps: CLI 38; UI 2 (source: tools/parity/capabilities.ts).
+59 capabilities (source: tools/parity/capabilities.ts).
+Stages: import: 12; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 39; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
@@ -54,6 +54,7 @@ Stages: import: 12; map: 6; query: 11; share: 10; maintain: 19. Gaps: CLI 38; UI
 | query | Embed a saved query in the current note (query-embed) | Command: embed-existing-query | Missing | CLI: No query embedding writer. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | query | Browse saved queries (query-browse) | Command: browse-queries | Missing | CLI: No saved-query listing verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | query | Save a snapshot of the current query (query-snapshot) | Command: materialize-query | Missing | CLI: No query execution or snapshot verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
+| query | See which evidence links count for one control (control-evidence) | Create a query &gt; Evidence for a control | Missing | CLI: Stack builds can write the view, but the CLI has no coverage query or vault document resolver. Plan: UI/CLI parity backlog priority 3: approvals and evidence actions (reference/ui-cli-parity). |
 | query | Create an evidence coverage report (evidence-report) | Command: evidence-coverage-report | Missing | CLI: No coverage report verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | share | Export a saved recipe for sharing (recipe-share) | Import recipes &gt; Export | Missing | CLI: No recipe-library export verb. Plan: UI/CLI parity backlog priority 4: recipe library (reference/ui-cli-parity). |
 | share | Copy the troubleshooting log to the clipboard (debug-export) | Settings &gt; Export log to clipboard; Command: export-debug-log | Missing | CLI: CLI has no clipboard log export. Plan: Not planned: cw reports to stdout and stderr, not a plugin clipboard. |

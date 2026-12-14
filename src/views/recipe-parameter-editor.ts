@@ -19,7 +19,8 @@
  * params dict at "Insert" time.
  */
 
-import { Setting } from 'obsidian';
+import { FuzzySuggestModal, Setting } from 'obsidian';
+import type { listEvidenceControls } from './evidence-report-command';
 import type { App, EventRef } from 'obsidian';
 import type { LoadedRecipe, RecipeParam, RecipeParamType } from './recipe-loader';
 import { familyQuery, familyHelp } from './mapping-families';
@@ -47,6 +48,7 @@ export interface ParameterEditorHandle {
 export interface ParameterEditorOptions {
 	/** Needed to list the vault's sets for `import-set` parameters. */
 	app?: App;
+	loadControls?: () => ReturnType<typeof listEvidenceControls>;
 	/** Called whenever `isComplete()` may have changed. */
 	onValidityChange?: (complete: boolean) => void;
 	/** Test seam: replaces the vault lookup behind `import-set` parameters. */
@@ -106,7 +108,8 @@ export function renderParameterEditor(
 	const section = container.createEl('div', { cls: 'crosswalker-param-editor' });
 	section.createEl('h4', { text: 'Parameters' });
 
-	const setParams = params.filter((p) => p.type === 'import-set');
+	const controlParam = (p: RecipeParam) => recipe.id === 'evidence-for-control' && p.name === 'control';
+	const setParams = params.filter((p) => p.type === 'import-set' || controlParam(p));
 	let familyReady = true;
 	let dispose: (() => void) | undefined;
 	const isComplete = (): boolean =>
@@ -121,7 +124,9 @@ export function renderParameterEditor(
 	};
 
 	for (const p of params) {
-		if (p.type === 'import-set') {
+		if (controlParam(p)) {
+			renderControlRow(section, p, values, ctx, options);
+		} else if (p.type === 'import-set') {
 			renderImportSetRow(section, p, values, ctx);
 		} else if (recipe.id === 'mappings-by-family') {
 			if (p.name === 'family' && app) {
@@ -293,6 +298,49 @@ function renderImportSetRow(
 		);
 		ctx.notify();
 	});
+}
+
+interface ControlChoice { id: string; title: string; framework: string }
+
+export function controlLabel(choice: ControlChoice): string {
+	const short = choice.id.slice(choice.id.indexOf(':') + 1);
+	return `${short}${choice.title ? `, ${choice.title}` : ''} (${choice.framework})`;
+}
+
+function renderControlRow(
+	container: HTMLElement, param: RecipeParam, values: Record<string, unknown>, ctx: ImportSetContext, options: ParameterEditorOptions,
+): void {
+	const setting = new Setting(container).setName('Control').setDesc('Indexing notes and looking for controls…');
+	const wanted = values[param.name];
+	delete values[param.name];
+	const app = options.app;
+	if (!app || !options.loadControls) return;
+	ctx.pending++;
+	void options.loadControls().then(result => {
+		if ('message' in result) { setting.setDesc(result.message); return; }
+		const { controls } = result;
+		if (!controls.length) { setting.setDesc('No imported controls found. Import a framework first.'); return; }
+		const initial = controls.find(c => c.id === wanted);
+		if (initial) values[param.name] = initial.id;
+		setting.setDesc(initial ? controlLabel(initial) : param.description);
+		setting.addButton(button => {
+			button.setButtonText(initial ? 'Change control' : 'Choose control').onClick(() => {
+				class ControlPicker extends FuzzySuggestModal<ControlChoice> {
+					getItems() { return controls; }
+					getItemText(item: ControlChoice) { return controlLabel(item); }
+					onChooseItem(item: ControlChoice) {
+						values[param.name] = item.id;
+						setting.setDesc(controlLabel(item));
+						button.setButtonText('Change control');
+						ctx.notify();
+					}
+				}
+				const picker = new ControlPicker(app);
+				picker.setPlaceholder('Search by control identifier or title');
+				picker.open();
+			});
+		});
+	}).finally(() => { ctx.pending--; ctx.notify(); });
 }
 
 function renderParamRow(

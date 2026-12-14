@@ -87,6 +87,7 @@
  * evidence document that matches no concept.
  */
 
+import { EVIDENCE_REVIEW_DAYS } from './migrations';
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
 import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
@@ -217,6 +218,8 @@ export interface EvidenceDocumentCheck {
 	 * the check learned nothing, and a report built on it would show only gaps.
 	 */
 	readonly lookedUp: number;
+	/** A fresher on-disk target, if a missing cached link was re-read. */
+	readonly correctedObjects?: ReadonlyMap<string, string>;
 }
 
 /** JSON array of set-aside paths, bound as `$set_aside`. Empty when unchecked. */
@@ -300,6 +303,8 @@ const VALID_JUNCTION_CONDITIONS = `
  */
 export const SUCCESSOR_WALK_MAX_DEPTH = 5;
 
+const BASELINE_GAP = `j.subject_baseline IN ('unrecorded', 'subject-absent', 'subject-unhashed')`;
+
 /**
  * Does the subject of this junction have an outbound successor edge? Written as
  * a correlated EXISTS over the aliased row `j`.
@@ -347,6 +352,7 @@ export async function evidenceCoverageByConcept(
 	dbLike: Tier2DbLike,
 	ontologyId: string,
 	documents?: EvidenceDocumentCheck,
+	control?: string,
 ): Promise<EvidenceCoverageRow[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
@@ -364,10 +370,11 @@ export async function evidenceCoverageByConcept(
 				ON j.subject_curie = c.curie
 				AND ${VALID_JUNCTION_CONDITIONS}
 			WHERE c.ontology_id = $ontology_id
+				AND ($control IS NULL OR c.curie = $control)
 			GROUP BY c.curie, c.title, c.vault_path
 			ORDER BY c.curie
 		`,
-		bind: { $ontology_id: ontologyId, $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
+		bind: { $ontology_id: ontologyId, $control: control ?? null, $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	}) as RawCoverageRow[];
@@ -467,7 +474,7 @@ export async function listUnbaselinedValidJunctions(
 				AND j.subject_curie IS NOT NULL
 				AND j.subject_curie <> ''
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
-				AND j.subject_baseline IN ('unrecorded', 'subject-absent', 'subject-unhashed')
+				AND ${BASELINE_GAP}
 			ORDER BY j.vault_path
 		`,
 		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
@@ -510,6 +517,7 @@ export async function listUnbaselinedValidJunctions(
 export async function diagnoseExcludedJunctions(
 	dbLike: Tier2DbLike,
 	documents?: EvidenceDocumentCheck,
+	control?: string,
 ): Promise<ExcludedJunction[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
@@ -547,9 +555,10 @@ export async function diagnoseExcludedJunctions(
 				AND j.subject_curie <> ''
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
 			) IS NOT TRUE
+				AND ($control IS NULL OR j.subject_curie = $control)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: setAsideBinding(documents) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -603,6 +612,7 @@ export async function checkEvidenceDocuments(
 	resolve: EvidenceDocumentResolver,
 	readObject?: JunctionObjectReader,
 	ontologyId?: string,
+	control?: string,
 ): Promise<EvidenceDocumentCheck> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
@@ -614,18 +624,20 @@ export async function checkEvidenceDocuments(
 				END AS outside_frameworks
 			FROM junction_notes_with_freshness j
 			WHERE ${VALID_JUNCTION_CONDITIONS}
+				AND ($control IS NULL OR j.subject_curie = $control)
 				AND j.subject_curie IS NOT NULL
 				AND j.subject_curie <> ''
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: '[]', $ontology: ontologyId ?? null },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: '[]', $ontology: ontologyId ?? null },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
 	const webSites = new Map<string, string | null>();
+	const correctedObjects = new Map<string, string>();
 	const outsideFramework = new Map<string, number>();
 	let lookedUp = 0;
 	for (const r of rows) {
@@ -648,6 +660,7 @@ export async function checkEvidenceDocuments(
 			if (onDisk === null) {
 				verdict = { lookedUp: true, entry: { ...verdict.entry, reason: 'evidence-unchecked' } };
 			} else if (onDisk !== object) {
+				correctedObjects.set(vaultPath, onDisk);
 				verdict = await judgeEvidenceObject(onDisk, vaultPath, resolve);
 			}
 		}
@@ -660,7 +673,62 @@ export async function checkEvidenceDocuments(
 			if (verdict.webSite !== undefined) webSites.set(vaultPath, verdict.webSite);
 		}
 	}
-	return { setAside, lookedUp, webSites, outsideFramework };
+	return { setAside, lookedUp, webSites, outsideFramework, correctedObjects };
+}
+
+export function allDocumentChecksFailed(documents: EvidenceDocumentCheck): boolean {
+	const unconfirmed = [...documents.setAside.values()].filter(l => l.reason === 'evidence-unchecked').length;
+	return documents.lookedUp > 0 && unconfirmed >= documents.lookedUp;
+}
+
+/** The freshness view compares stored text strictly against whole UTC seconds.
+ * A literal Z matches that second; a fractional suffix sorts before Z. Only
+ * schedule a wake-up here. SQLite still decides the verdict on every read. */
+function nextBoundary(timestamp: string, days: number, now: number): number | null {
+	if (!timestamp) return null;
+	const second = `${timestamp.slice(0, 19)}Z`;
+	const change = Date.parse(second) + days * 86_400_000 + (timestamp < second ? 0 : 1000);
+	return change > now ? change : null;
+}
+
+/** Link details for one control. The report owns eligibility and exclusion
+ * priority; the detail query only adds the fields recorded on each link. */
+export async function evidenceForControl(
+	dbLike: Tier2DbLike, control: string, resolve: EvidenceDocumentResolver, readObject?: JunctionObjectReader,
+) {
+	const db = asTier2Db(dbLike);
+	const concepts = await db.exec({
+		sql: 'SELECT ontology_id FROM concepts WHERE curie = $control', bind: { $control: control },
+		rowMode: 'array', returnValue: 'resultRows',
+	});
+	if (!concepts.length) return null;
+	const ontology = String(concepts[0][0]);
+	const documents = await checkEvidenceDocuments(db, resolve, readObject, ontology, control);
+	const now = Date.now();
+	const [summary] = await evidenceCoverageByConcept(db, ontology, documents, control);
+	const excluded = await diagnoseExcludedJunctions(db, documents, control);
+	const reasons = new Map(excluded.map(link => [link.vault_path, link]));
+	const rows = await db.exec({
+		sql: `SELECT vault_path, object, coverage, status, reviewer, review_date, expires_at,
+			CASE WHEN ${BASELINE_GAP} THEN j.subject_baseline END
+			FROM junction_notes_with_freshness j WHERE subject_curie = $control ORDER BY vault_path`,
+		bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows',
+	});
+	let nextCheck = Infinity;
+	const links = rows.map(row => {
+		const [path, object, coverage, status, reviewer, reviewDate, expiry] = row.map(value => typeof value === 'string' ? value : '');
+		for (const boundary of [nextBoundary(expiry, 0, now), nextBoundary(reviewDate, EVIDENCE_REVIEW_DAYS, now)]) {
+			if (boundary !== null) nextCheck = Math.min(nextCheck, boundary);
+		}
+		const exclusion = reasons.get(path);
+		return { path, object: documents.correctedObjects?.get(path) ?? object, coverage, status, reviewer, reviewDate, expiry,
+			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target,
+			baseline: row[7] as BaselineGap | null };
+	}).sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
+	// A projection or clock boundary between reads must not produce a contradictory answer.
+	if (!summary || links.length !== summary.valid_count + excluded.length) throw new Error('Coverage changed during refresh');
+	const unbaselined = links.filter(link => !link.reason && link.baseline).length;
+	return { summary, links, unbaselined, nextCheck: Number.isFinite(nextCheck) ? nextCheck : null };
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */

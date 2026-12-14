@@ -1,0 +1,28 @@
+{
+  "$schema": "https://crosswalker.dev/spec/recipe.schema.json",
+  "recipe": "evidence-for-control",
+  "spec_version": "https://crosswalker.dev/spec/recipe.schema.json",
+  "source": { "ontology": "evidence", "levels": ["link"] },
+  "target": {
+    "layout": [{ "level": "link", "mechanism": "file", "kind": "junction-note", "template": "{id}.md" }]
+  },
+  "query": {
+    "version": "1.0.0",
+    "id": "evidence-for-control",
+    "title": "Evidence for a control",
+    "description": "See which links count toward coverage today and why others do not. Checks for vault files, not their contents or web pages.",
+    "shape": "table",
+    "primitives": {
+      "from": "evidence",
+      "select": [
+        { "field": "object" }, { "field": "coverage" }, { "field": "status" },
+        { "field": "reviewer" }, { "field": "review_date" }, { "field": "expires_at" }
+      ]
+    },
+    "params": {
+      "control": { "type": "string", "description": "Search by identifier or title across all imported frameworks." }
+    },
+    "output": { "target": "bases" },
+    "provenance": { "source": "system", "recipe_id": "evidence-for-control" }
+  }
+}

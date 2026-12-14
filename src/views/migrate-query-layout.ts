@@ -155,7 +155,7 @@ async function migrateOneNote(
 	}
 
 	// 3. Render view.base body from recipe + params
-	const resolved = resolveQueryTemplate({ id: legacy.recipe, title: displayName });
+	const resolved = resolveQueryTemplate({ id: legacy.recipe, title: displayName, params: legacy.params });
 	if (!resolved.ok) return resolved.message;
 	const baseBody = interpolate(resolved.template, legacy.params);
 

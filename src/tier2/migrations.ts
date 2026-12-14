@@ -16,6 +16,7 @@
 import { asTier2Db, type Tier2DbLike } from './db';
 
 export const TIER2_SCHEMA_VERSION = 'tier2-sqlite-v6';
+export const EVIDENCE_REVIEW_DAYS = 180;
 
 /**
  * Bundled DDL for tier2-sqlite-v6. The canonical authoring surface is
@@ -139,7 +140,7 @@ SELECT
          AND jn.expires_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
       THEN 'expired'
     WHEN jn.review_date IS NOT NULL
-         AND jn.review_date < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-180 days')
+         AND jn.review_date < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${EVIDENCE_REVIEW_DAYS} days')
       THEN 'stale'
     WHEN jn.reviewed_against_cid IS NOT NULL
          AND c.review_cid IS NOT NULL

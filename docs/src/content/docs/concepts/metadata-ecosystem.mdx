@@ -8,7 +8,7 @@ tags: [obsidian-metadata, evidence-mapping-queries, data-model]
 
 **Use [Obsidian Bases](/concepts/terminology/#bases), the built-in property viewer, to inspect existing notes. Use the [coverage report](/concepts/evidence-coverage-and-review/) to find controls without qualifying evidence.** An approved link to a missing policy can still appear in Bases. It no longer counts as evidence in the report.
 
-**Status last verified:** 2026-12-13 — verified against `spec/tier1.schema.json`, `src/views/evidence-link.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/tier2/evidence-coverage.ts` and `src/main.ts`.
+**Status last verified:** 2026-12-14 for the checked view (`tests/e2e/flagship-evidence.spec.ts`). Other material: 2026-12-13, verified against `spec/tier1.schema.json`, `src/views/evidence-link.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/tier2/evidence-coverage.ts` and `src/main.ts`.
 
 ## Typed links have their own properties
 
@@ -58,6 +58,8 @@ views:
 The rows are **links, not controls**. Several notes can refer to the same control. A control with no link supplies no row. Counting [backlinks](https://help.obsidian.md/plugins/backlinks) instead would include navigation and unrelated references. That is [why the old gap filter was withdrawn](/agent-context/zz-log/2026-08-21-evidence-closeout/).
 
 [Evidence: create coverage report](/reference/commands/#link-evidence-and-report-coverage) starts with the controls in the [query index](/concepts/terminology/#tier-2), then matches links by `subject_curie`. It also checks [review dates and control changes](/concepts/evidence-coverage-and-review/#approved-is-not-the-same-as-confirmed) and [whether vault documents exist](/concepts/evidence-coverage-and-review/#check-the-evidence-document). A web address is not a vault file: it can still count without Crosswalker fetching the page (`src/tier2/evidence-coverage.ts`, `src/views/evidence-report-command.ts`).
+
+For one control, the [Evidence for a control saved query](/features/saved-queries/#check-evidence-for-one-control) adds the report’s checks to a custom Bases view. The native table still shows only recorded fields.
 
 ## Is the answer frozen?
 

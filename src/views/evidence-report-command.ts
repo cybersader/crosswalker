@@ -15,7 +15,9 @@ import { App, FuzzySuggestModal, Notice, TFile } from 'obsidian';
 // S15: the one composition of a configured folder plus a file name.
 import { joinInFolder } from './evidence-link';
 import {
+	allDocumentChecksFailed,
 	checkEvidenceDocuments,
+	evidenceForControl,
 	diagnoseExcludedJunctions,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
@@ -27,6 +29,7 @@ import { vaultJunctionObjectReader } from '../tier2/evidence-junction-reader';
 import { readProjectionStatus, type ProjectionResult } from '../tier2/projector';
 import { asTier2Db, type Tier2DbLike } from '../tier2/db';
 import { readNoteFrontmatterState } from '../export/vault-reader';
+import { isTier1Curie } from '../validation/validator';
 import { renderEvidenceReport } from './evidence-report';
 
 /** One ontology the index knows about, as offered in the chooser. */
@@ -140,7 +143,7 @@ function refreshFailure(result: ReportRefresh): string {
 }
 
 /** Never use old rows after a failed, interrupted or incomplete pass. */
-async function refreshCoverage(deps: EvidenceReportDeps): Promise<ReportRefresh | undefined> {
+async function refreshCoverage(deps: Pick<EvidenceReportDeps, 'refreshForReport'>): Promise<ReportRefresh | undefined> {
 	if (!deps.refreshForReport) return undefined;
 	let result: ReportRefresh;
 	try {
@@ -152,6 +155,63 @@ async function refreshCoverage(deps: EvidenceReportDeps): Promise<ReportRefresh 
 		throw new Error(refreshFailure(result));
 	}
 	return result;
+}
+
+async function checkedStatus(db: Tier2DbLike, refresh?: ReportRefresh) {
+	const status = await readProjectionStatus(db);
+	if (status.mode === 'partial' || status.succeeded === false
+		|| (refresh?.coverageStamp && (status.lastProjectedAt !== refresh.coverageStamp || status.mode !== 'full' || !status.succeeded))) {
+		throw new Error(REFRESH_FAILED);
+	}
+	return status;
+}
+
+export type EvidenceViewDeps = Required<Pick<EvidenceReportDeps, 'app' | 'openTier2' | 'refreshForReport'>>;
+
+/** The same complete, stamped pass as the report. Never use the last good
+ * result after a failed refresh, even to populate the control chooser. */
+async function withFreshCoverage<T>(deps: EvidenceViewDeps, read: (db: Tier2DbLike, result?: ReportRefresh) => Promise<T>) {
+	let refresh: ReportRefresh | undefined;
+	try {
+		refresh = await refreshCoverage(deps);
+	} catch (error) {
+		// refreshCoverage emits only the curated, actionable report messages.
+		return { message: (error instanceof Error ? error.message : REFRESH_FAILED).replace(/run the report again/i, 'reopen the query') };
+	}
+	try {
+		const { db } = await deps.openTier2();
+		const answer = await read(db, refresh);
+		await checkedStatus(db, refresh);
+		return answer;
+	} catch {
+		return { message: REFRESH_FAILED };
+	}
+}
+
+export function listEvidenceControls(deps: EvidenceViewDeps) {
+	return withFreshCoverage(deps, async db => {
+		const rows = await asTier2Db(db).exec({
+			sql: `SELECT c.curie, c.title, coalesce(nullif(o.name, ''), c.ontology_id)
+				FROM concepts c LEFT JOIN ontologies o ON o.id = c.ontology_id ORDER BY c.curie`, rowMode: 'array', returnValue: 'resultRows',
+		});
+		return { controls: rows.filter(row => isTier1Curie(row[0])).map(row => ({ id: String(row[0]), title: String(row[1]), framework: String(row[2]) })) };
+	});
+}
+
+export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
+	return withFreshCoverage(deps, async (db, refresh) => {
+		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
+		if (!answer) {
+			const excluded = await diagnoseExcludedJunctions(db, undefined, control);
+			const [replacement] = await listSupersededSubjects(db, excluded);
+			const successors = replacement?.successors.map(item => item.curie).join(', ');
+			const action = successors ? `Choose a replacement: ${successors}.` : 'Choose another control or import the framework again.';
+			return { message: `${control} is no longer in the vault. ${action}` };
+		}
+		// Only the report checks the whole vault and can refuse a blanket lookup failure.
+		const damaged = (refresh?.unreadableLinks ?? []).filter(link => !link.subject_curie || link.subject_curie === control);
+		return { ...answer, damaged: damaged.map(link => link.vault_path) };
+	});
 }
 
 /**
@@ -188,8 +248,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 	// A check that could confirm nothing would print every control as a gap.
 	// That reads as a real compliance finding, so it is refused before anything
 	// is written, and the previous report stays as it was.
-	const unconfirmed = [...documents.setAside.values()].filter((l) => l.reason === 'evidence-unchecked').length;
-	if (documents.lookedUp > 0 && unconfirmed >= documents.lookedUp) {
+	if (allDocumentChecksFailed(documents)) {
 		throw new Error(
 			'Crosswalker could not confirm that any evidence document exists, so nothing was written and the previous report was kept. '
 			+ 'Wait for the vault to finish loading, then run the report again.',
@@ -207,11 +266,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		superseded: await listSupersededSubjects(db, excluded),
 		unreadableLinks: refresh?.unreadableLinks,
 	};
-	const status = await readProjectionStatus(db);
-	if (status.mode === 'partial' || status.succeeded === false
-		|| (refresh?.coverageStamp && (status.lastProjectedAt !== refresh.coverageStamp || status.mode !== 'full' || !status.succeeded))) {
-		throw new Error(REFRESH_FAILED);
-	}
+	const status = await checkedStatus(db, refresh);
 	const markdown = renderEvidenceReport({
 		...data,
 		status,

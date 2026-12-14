@@ -21,6 +21,7 @@ import {
 	diagnoseExcludedJunctions,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
+	evidenceForControl,
 } from '../src/tier2/evidence-coverage';
 
 const { DatabaseSync } = require('node:sqlite');
@@ -104,6 +105,35 @@ describe('evidence coverage anti-join', () => {
 		await applyMigrations(db as any);
 	});
 	afterEach(() => db.close());
+
+	it('schedules the next change at the first SQLite second past expiry or review age', async () => {
+		const id = `${ONTOLOGY}:AC-1`;
+		addConcept(db, id);
+		const future = Math.floor(Date.now() / 1000) * 1000 + 60_000;
+		const stamp = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
+		addJunction(db, 'earlier', { review_date: stamp(future - 180 * 86400000) });
+		addJunction(db, 'later', { expires_at: stamp(future + 60_000) });
+		addJunction(db, 'old', { expires_at: '2000-01-01T00:00:00Z' });
+		const read = () => evidenceForControl(db, id, () => 'present');
+		expect(await read()).toMatchObject({ nextCheck: future + 1000, unbaselined: 2 });
+		db.exec("DELETE FROM junction_notes WHERE vault_path = 'earlier'");
+		expect(await read()).toMatchObject({ nextCheck: future + 61_000, links: [
+			{ baseline: 'unrecorded', reason: null }, { reason: 'expired' },
+		] });
+	});
+
+	it('distinguishes a removed control, no links and web-only coverage', async () => {
+		const id = 'nist:AC-2';
+		const resolve = jest.fn(() => 'unknown' as const);
+		expect(await evidenceForControl(db, id, resolve)).toBeNull();
+		addConcept(db, id);
+		expect(await evidenceForControl(db, id, resolve)).toMatchObject({ links: [], summary: { coverage_state: 'uncovered' } });
+		addJunction(db, 'web', { subject_curie: id, object: 'https://example.org/private/path' });
+		expect(await evidenceForControl(db, id, resolve)).toMatchObject({
+			summary: { web_only_links: [{ site: 'example.org' }] }, links: [{ path: 'web', reason: null }],
+		});
+		expect(resolve).not.toHaveBeenCalled();
+	});
 
 	it('reports a control that has no evidence at all', async () => {
 		// The original failure: this row could not exist, because a Bases filter
@@ -219,6 +249,18 @@ describe('junctions that must not count', () => {
 		const excluded = await diagnoseExcludedJunctions(db, documents);
 		const local = excluded.filter(link => link.subject_curie === control);
 		expect(rows[0]).toMatchObject({ valid_count: 3, full_count: 2, partial_count: 1 });
+		// The saved view must reconcile to the report, including noncanonical links.
+		// Missing, unknown and superseded subjects cannot belong to this control.
+		const resolve = jest.fn((path: string, _source: string) => {
+			if (path === 'Error') throw new Error('lookup failed');
+			return path === 'Gone' ? 'missing' as const : path === 'Loading' ? 'unknown' as const : 'present' as const;
+		});
+		const view = await evidenceForControl(db, control, resolve);
+		expect(view?.summary).toEqual(rows[0]);
+		expect(view?.links.map(link => [link.path, link.reason]).sort()).toEqual(inScope.map(([path, , reason]) => [path, reason]).sort());
+		expect(view?.links.filter(link => link.reason).map(link => link.reason)).toEqual(local.map(link => link.reason));
+		expect(view?.links.slice(0, 3).map(link => link.path)).toEqual(['approved', 'partial', 'web']);
+		expect(resolve.mock.calls.map(([, source]) => source)).not.toContain('outside');
 		const totals = new Map<string, number>();
 		for (const { reason } of local) totals.set(reason, (totals.get(reason) ?? 0) + 1);
 		expect(rows[0].valid_count + [...totals.values()].reduce((sum, count) => sum + count, 0)).toBe(inScope.length);
