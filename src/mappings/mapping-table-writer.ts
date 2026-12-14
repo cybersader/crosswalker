@@ -15,7 +15,7 @@
 
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
-import { serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
+import { OCCURRENCE_KEY_FIELDS, serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
 import { normalizeMappingSetId } from '../utils/mapping-provenance';
 import { hasMappingReview, recordReviewReset, resetReviewNotes, type MappingReviewResets } from './mapping-review-refresh';
 import { mappingEvidence } from './mapping-set';
@@ -57,6 +57,25 @@ export function mappingTablePath(folder: string, sourceFramework?: string, targe
 	return base ? `${base}/${stem}${MAPPING_TABLE_SUFFIX}` : `${stem}${MAPPING_TABLE_SUFFIX}`;
 }
 
+/** Equal-sized groups with identical claim and evidence, both in id order.
+ * Reserve unchanged source facts (including labels) before filling the gaps
+ * in id order. A label edit can otherwise swap two decisions. */
+function alignCopies(old: MappingTableRow[], incoming: MappingTableRow[]): MappingTableRow[] {
+	const facts = (row: MappingTableRow) => JSON.stringify(OCCURRENCE_KEY_FIELDS.map(field => row[field]));
+	const copies = new Map<string, MappingTableRow[]>();
+	for (const row of [...old].reverse()) {
+		const key = facts(row);
+		const group = copies.get(key);
+		if (group) group.push(row);
+		else copies.set(key, [row]);
+	}
+	const exact = incoming.map(row => copies.get(facts(row))?.pop());
+	const used = new Set(exact);
+	const rest = old.filter(row => !used.has(row));
+	let i = 0;
+	return exact.map(row => row ?? rest[i++]);
+}
+
 /** A row id is an address in one snapshot, not proof of continuity. Reserve
  * exact claims and evidence first, then relax confidence, provider and finally
  * justification for unique matches. Last, a single old
@@ -92,16 +111,11 @@ export function matchRefreshRows(next: MappingTableRow[], existing: MappingTable
 		for (const row of unmatched.values()) group(row).incoming.push(row);
 		for (const { old, incoming } of groups.values()) {
 			if (old.length !== incoming.length) continue;
-			if (old.length > 1) {
-				// Indistinguishable copies: preserve their id order only at equal
-				// multiplicity. Never pick which copy survived a removal.
-				if (level !== 'content') continue;
-				old.sort(byId);
-				incoming.sort(byId);
-			}
+			if (old.length > 1 && level !== 'content') continue;
+			const previous = old.length === 1 ? old : alignCopies(old.sort(byId), incoming.sort(byId));
 			incoming.forEach((row, i) => {
-				matches.set(row.row_id, old[i]);
-				remaining.delete(old[i].row_id);
+				matches.set(row.row_id, previous[i]);
+				remaining.delete(previous[i].row_id);
 				unmatched.delete(row.row_id);
 			});
 		}

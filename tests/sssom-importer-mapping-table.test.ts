@@ -142,11 +142,13 @@ describe('review follows the claim, not its occurrence number', () => {
 		const dropped = before.filter(line => !decisions.has(why(line)));
 		const lost = dropped.filter(line => reviewed.includes(line)).length;
 		let bytes: string | undefined;
-		for (const reverse of [false, true]) {
-			const lines = original.slice(0, -1).split('\n');
-			const body = lines.splice(-rows.length);
-			written.set(TABLE, reverse ? [...lines, ...body.reverse(), ''].join('\n') : original);
-			const result = await refresh(reverse ? [...after].reverse() : after);
+		const lines = original.slice(0, -1).split('\n');
+		const body = lines.splice(-rows.length);
+		const reversed = [...lines, ...body.reverse(), ''].join('\n');
+		const reversedSource = [...after].reverse();
+		for (const [table, source] of [[original, after], [reversed, after], [original, reversedSource], [reversed, reversedSource]] as const) {
+			written.set(TABLE, table);
+			const result = await refresh(source);
 			expect(result.generation?.errors).toEqual([]);
 			expect(result).toMatchObject({ rowsDropped: dropped.length, reviewsDropped: lost, reviewCarried: reviewed.length - lost - Number(after.includes(changed)) });
 			if (lost) expect(result.summary[0]).toBe('Warning: The removed row had a review decision.');
@@ -190,6 +192,23 @@ describe('importSssom with mappingForm table', () => {
 		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 1, reviewCarried: 0 });
 		expect(result.summary[0]).toContain('Warning: 1 of 2 removed rows had a review decision.');
 		expect(result.summary.join(' ')).not.toMatch(/custom value/i);
+	});
+
+	it('reports both reviews lost when only confidence distinguishes two claims and both values change', async () => {
+		const { app, written } = makeVault();
+		const options = { runTier2Projection: false, mappingForm: 'table' as const };
+		const source = (...values: string[]) => sssom(values.map(value => ROW_1.replace('0.9', value)));
+		const first = await importSssom(app, source('0.9', '0.8'), null, null, { ...options, importSet: 'new-set-qualified' });
+		const { header, rows } = parseMappingTable(written.get(TABLE)!);
+		written.set(TABLE, serializeMappingTable(header, rows.map(row => ({
+			...row, review_status: row.confidence === '0.9' ? 'approved' : 'deprecated', reviewer: 'Reviewer',
+		}))));
+		const result = await importSssom(app, source('0.7', '0.6'), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
+		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 2, reviewCarried: 0 });
+		expect(result.summary[0]).toBe('Warning: 2 of 2 removed rows had a review decision.');
+		const saved = parseMappingTable(written.get(TABLE)!).rows;
+		expect(saved.map(row => row.confidence).sort()).toEqual(['0.6', '0.7']);
+		expect(saved.every(row => !row.review_status && !row.reviewer && !row.notes)).toBe(true);
 	});
 
 	it('reports two lost reviews without guessing, regardless of source order', async () => {

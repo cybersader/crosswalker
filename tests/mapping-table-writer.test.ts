@@ -114,6 +114,15 @@ describe('mergeReviewColumns', () => {
 		expect(mergeReviewColumns(next, old, runStartedAt)).toMatchObject({ rows: next, carried: 0, dropped: 2, reviewsDropped: 2 });
 	});
 
+	it('reserves unchanged copies before id order when a label change renumbers the group', () => {
+		const copy = (subject_label: string) => ({ ...rows()[0], subject_label, object_label: 'Target' });
+		const old = assignMappingRowIds([{ ...copy('x'), review_status: 'approved' }, { ...copy('y'), review_status: 'rejected' }]);
+		const next = assignMappingRowIds([copy('z'), copy('x')]);
+		expect(next[0].row_id).toBe(old[0].row_id); // z now occupies x's address
+		const merged = mergeReviewColumns(next, old, runStartedAt);
+		expect(merged.rows.map(row => [row.subject_label, row.review_status])).toEqual([['z', 'rejected'], ['x', 'approved']]);
+	});
+
 	it('pairs equal populations of identical claims in id order only; a changed multiplicity is ambiguous', () => {
 		const [base] = rows();
 		const old = assignMappingRowIds([{ ...base, review_status: 'approved' }, { ...base, review_status: 'deprecated' }]);
