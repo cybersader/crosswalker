@@ -14,7 +14,9 @@ tags: [milestone, v0-1, bases, query-layer]
 ## Success criteria
 
 - [ ] Generate working Bases views inside concept notes during import, or record a scope decision to defer this. Verify every emitted query in Obsidian, including the absence of legacy query syntax.
-- [ ] Answer “What evidence covers AC-2?” and “Which ISO controls map to the NIST AC family?” in Bases with no extra plugins. A separate report is not proof of those queries.
+- [ ] Answer both questions in Bases with no extra plugins. Checked in Obsidian 1.15.1 on 2026-12-13:
+  - **What evidence covers AC-2?** A [hand-written view](https://github.com/cybersader/Crosswalker/blob/main/tests/e2e/fixtures/ac-2-evidence.base) lists the documents, coverage, review status and expiry. An expired link and a link to a missing document still show as approved. The picker has no evidence query. Only the separate [coverage report](/concepts/evidence-coverage-and-review/) checks which links count (`tests/e2e/flagship-evidence.spec.ts`).
+  - **Which ISO controls map to the NIST AC family?** For mapping notes, use [Crosswalk density by framework pair](/features/saved-queries/#choose-a-template). In **Properties**, show `subject_id`, `object_id` and `predicate_id`. In **Filter**, add an advanced filter such as `subject_id.startsWith("iso-27001:") && object_id.startsWith("nist-800-53:AC-")` for those ID prefixes. This lists the relationships and excludes negated mappings. For [table storage](/concepts/mapping-sets-and-storage/), the same query shows zero results. The mapping matrix counts pairs but does not show relationship types or filter by family (`tests/e2e/flagship-mappings.spec.ts`).
 - [x] 2026-12-13: Check the rendered control-by-framework matrix in Obsidian, including row and column headers, a count of two and an empty cell (`tests/e2e/pivot-cells.spec.ts`).
 
 ## Phase status

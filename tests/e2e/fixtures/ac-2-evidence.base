@@ -1,0 +1,13 @@
+filters:
+  and:
+    - 'kind == "junction-note"'
+    - 'predicate == "has_evidence"'
+    - 'subject_curie == "nist-800-53:AC-2"'
+views:
+  - type: table
+    name: AC-2 evidence links
+    order:
+      - object
+      - coverage
+      - status
+      - expires_at
