@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: release inventory and third-party notices (2026-12-13)
+
+- The [release inventory](https://crosswalker.io/development/release-inventory/) records bundled code, framework examples and outstanding attribution checks. `bun run notices:write` generates repository notices after a production build. The plugin download is unchanged.
+
 ### Fixed: switching mapping matrices and reading query explanations (2026-12-13)
 
 - Opening a [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix) no longer flashes numbers from the previous view or warns that a table also exists as notes when it does not. If Obsidian has not sent results after five seconds, the matrix suggests reopening the query.

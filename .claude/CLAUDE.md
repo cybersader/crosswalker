@@ -184,6 +184,7 @@ A **living page** describes *current* behavior (vs a `zz-log/` entry, which desc
 | `agent-context/v0-1-schema-spec.mdx` | `spec/tier1.schema.json` + `spec/recipe.schema.json` (field-by-field) |
 | `reference/ui-cli-parity.mdx` | `tools/parity/capabilities.ts`, command registrations and CLI dispatch |
 | `development/knowledge-ops.mdx` | `.github/workflows/static-checks.yml` + check scripts |
+| `development/release-inventory.mdx` | Production files and esbuild metafile, lockfile and installed licences, embedded data, publisher terms and `.github/workflows/release.yml` |
 | `concepts/terminology.mdx` | Current code vocabulary; retired terms move to a "Retired" table, they are not silently kept |
 | `concepts/system-model.mdx`, `concepts/system-architecture.mdx` | `src/` module layout + the commitments table |
 
