@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: the demo distinguishes examples from published mappings (2026-12-14)
+
+The public demo labels its four CSF to ATT&CK pairings as illustrative in Start here, the mapping set and the saved query name. The set credits the real NIST and MITRE identifiers and labels. The separate SP 800-53 to ATT&CK mapping still comes from the publisher file you supply.
+
 ### Added: verify release downloads before installing (2026-12-14)
 
 New drafts include a signed build record for every download, including a SHA-256 checksum list. The release workflow downloads the draft files and checks them against the build commit. Maintainers and installers can repeat the check with `node scripts/verify-release.mjs TAG SHA` and optionally supply a download directory.
