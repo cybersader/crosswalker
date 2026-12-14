@@ -78,7 +78,7 @@ views:
   and:
 {{#mapping_set}}    - 'note._crosswalker.import_set.id == "{{mapping_set}}"'
     - 'kind == "crosswalk-edge"'
-{{/mapping_set}}{{^mapping_set}}    - file.inFolder("_crosswalker/mappings/csf-to-mitre")
+{{/mapping_set}}{{^mapping_set}}    - file.inFolder("_crosswalker/mappings/csf-to-mitre{{#illustrative_set}}-illustrative{{/illustrative_set}}")
 {{/mapping_set}}    - or:
         - match_confidence.isEmpty()
         - 'match_confidence >= {{confidence_threshold}}'
@@ -88,7 +88,7 @@ views:
 {{#tactic_filter}}    - 'tactic == "{{tactic_filter}}"'
 {{/tactic_filter}}views:
   - type: crosswalker-pivot
-    name: "{{#mapping_set}}Mapping coverage matrix by tactic{{/mapping_set}}{{^mapping_set}}NIST CSF → MITRE ATT&CK coverage{{/mapping_set}}"
+    name: "{{#illustrative_set}}Illustrative CSF to ATT&CK links (not coverage){{/illustrative_set}}{{^illustrative_set}}{{#mapping_set}}Mapping coverage matrix by tactic{{/mapping_set}}{{^mapping_set}}NIST CSF → MITRE ATT&CK coverage{{/mapping_set}}{{/illustrative_set}}"
     config:
       rowsBy: "subject_id"
       colsBy: "object_id"
@@ -110,7 +110,7 @@ views:
         - predicate_modifier.isEmpty()
         - 'predicate_modifier != "NOT"'
 formulas:
-  pair: 'source_framework + " → " + target_framework'
+  pair: '{{#illustrative_set}}if(note._crosswalker.import_set.id == "{{illustrative_set}}", "Illustrative CSF to ATT&CK links (not coverage)", {{/illustrative_set}}source_framework + " → " + target_framework{{#illustrative_set}}){{/illustrative_set}}'
 views:
   - type: table
     name: "Crosswalk density by framework pair (notes only)"

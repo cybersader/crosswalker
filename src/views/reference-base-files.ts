@@ -193,13 +193,13 @@ views:
 \`\`\`base
 filters:
   and:
-    - file.inFolder("_crosswalker/mappings/csf-to-mitre")
+    - file.inFolder("_crosswalker/mappings/csf-to-mitre-illustrative")
     - or:
         - match_confidence.isEmpty()
         - 'match_confidence >= 0.7'
 views:
   - type: crosswalker-pivot
-    name: "NIST CSF → MITRE ATT&CK coverage"
+    name: "Illustrative CSF to ATT&CK links (not coverage)"
     config:
       rowsBy: "subject_id"
       colsBy: "object_id"

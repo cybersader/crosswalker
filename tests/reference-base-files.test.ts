@@ -13,9 +13,15 @@ import type { App } from 'obsidian';
 
 import {
 	writeReferenceBaseFiles,
+	REFERENCE_SKILL_MD,
 	REFERENCE_COVERAGE_MATRIX_BASE,
 	COVERAGE_MATRIX_BASE_PATH,
 } from '../src/views/reference-base-files';
+
+it('labels the illustrative example as distinct from coverage', () => {
+	expect(REFERENCE_SKILL_MD).toContain('Illustrative CSF to ATT&CK links (not coverage)');
+	expect(REFERENCE_SKILL_MD).toContain('csf-to-mitre-illustrative');
+});
 
 /** Mock vault matching the Obsidian API surface writeReferenceBaseFiles uses. */
 function makeMockApp(): { app: App; written: Map<string, string>; folders: Set<string>; existing: (path: string) => boolean } {

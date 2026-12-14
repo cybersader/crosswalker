@@ -6,7 +6,7 @@ tags: [getting-started, obsidian-plugins]
 
 Back up your vault and try Crosswalker in a test vault first.
 
-**Status last verified:** 2026-12-12 against `manifest.json`, `package.json`, the `0.1.6` tag, `src/main.ts` and the [roadmap](/reference/roadmap/).
+**Status last verified:** 2026-12-14 for the download check against the release workflow and synthetic tests only; 2026-12-12 against `manifest.json`, `package.json`, the `0.1.6` tag, `src/main.ts` and the [roadmap](/reference/roadmap/).
 
 :::caution[Which version should I install?]
 **The [0.1.6 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.6)** includes single-file imports, guided framework stacks, evidence links and mapping review. You can store mappings as notes or as a table.
@@ -25,6 +25,16 @@ Use Obsidian **1.10.0 or newer**. This is the minimum declared by the plugin, no
 1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.6 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.6).
 2. Create `.obsidian/plugins/crosswalker/` inside your vault and copy all three files into it.
 3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
+
+## Verify your download
+
+For releases with `SHA256SUMS`, check the files **before** copying them into your vault. The older `0.1.6` download predates this check. Install [Node.js](https://nodejs.org/) and the latest [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. From a trusted [source checkout](/development/setup/#clone-and-install) containing the verifier, run the following, replacing `TAG` with the release version and `SHA` with the full 40-character commit you expect from the reviewed source. Use `git rev-parse TAG^{commit}` in your trusted checkout, or the commit linked from the release tag on GitHub. Copying the SHA from the release page itself proves less because it is not an independent check against the source you reviewed. Put **only the six** release files (including `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`) in `downloads` first.
+
+```sh
+node scripts/verify-release.mjs TAG SHA downloads
+```
+
+The check compares the tag, GitHub's signed build record and the file checksums. Only install the three plugin files if **every file says PASS** and the command succeeds. Otherwise stop, check the version and connection, and download again. A missing build record is not a pass. See [how maintainers check a draft](/development/release-inventory/#before-publishing-a-draft).
 
 ## Prerelease installation through BRAT
 

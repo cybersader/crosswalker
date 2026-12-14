@@ -793,3 +793,23 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		}
 	});
 });
+
+it('carries the bundled NIST conversion credit into both export formats', async () => {
+	const tsv = read(join(REPO, 'recipes/import/crosswalks/nist-csf-2-to-nist-800-53.sssom.tsv'));
+	const parsed = parseSssomTsv(tsv);
+	expect(parsed.warnings).toEqual([]);
+	expect(parsed.header.comment).toContain('6f613405d915187b878196851a9792687b4f67f8c2aa7f31c86802bcd632bded');
+	expect(parsed.header.mapping_date).toBe('2026-06-03');
+	const state = await receive({ tsv }, 'table');
+	const attribution = {
+		mapping_set_version: '1.0.0', subject_source_version: '2.0', object_source_version: '5.1.1',
+		mapping_set_title: expect.stringContaining('SP-800-53-Rev-5-to-Cybersecurity-Framework-v2.0'),
+		mapping_provider: 'https://www.nist.gov/', license: 'https://www.nist.gov/open/license',
+		mapping_set_description: expect.stringMatching(/National Institute of Standards and Technology.*referenceId=131.*2026-06-03.*skos:relatedMatch.*2026-07-05/),
+	};
+	expect(state.release).toMatchObject({ ...attribution, assertion_count: 740 });
+	const exported = parseSssomTsv((await sssom(state)).tsv);
+	expect(exported.header).toMatchObject(attribution);
+	expect(exported.rows).toHaveLength(740);
+	expect(JSON.parse((await typed(state)).release)).toMatchObject(attribution);
+}, 30000);

@@ -10,13 +10,19 @@ it('keeps the committed third-party notices in sync with the locked, installed p
 	});
 	expect(generated).toContain('© Copyright IBM Corp.');
 	expect(generated).toContain('LICENSE for the sqlite3 WebAssembly/JavaScript APIs');
+	expect(generated).toContain('Copyright (c) 2010-2014 Emscripten authors, see AUTHORS file.');
+	expect(generated).toContain(readFileSync(join(root, 'scripts/emscripten-5.0.5-LICENSE.txt'), 'utf8').replace(/\r\n/g, '\n').trimEnd());
 	expect(generated).toBe(readFileSync(join(root, 'THIRD-PARTY-NOTICES.txt'), 'utf8').replace(/\r\n/g, '\n'));
 });
 
 // Exercise the build helpers under Node's native ESM loader, like the SQLite verifier tests.
 function synthetic(action: string) {
 	return spawnSync(process.execPath, ['--input-type=module', '-e', `
-		import { bundledPackages, generateNotices, checkedFooter, verifyNotices } from './scripts/third-party-notices.mjs';
+		import { bundledPackages, generateNotices as generate, checkedFooter as check, verifyNotices as verify } from './scripts/third-party-notices.mjs';
+		const list = dir => Object.keys(files).filter(path => path.startsWith(dir + '/')).map(path => path.slice(dir.length + 1));
+		const generateNotices = (dirs, read) => generate(dirs, read, list);
+		const checkedFooter = (meta, read) => check(meta, read, list);
+		const verifyNotices = (meta, script, read) => verify(meta, script, read, list);
 		const files = {
 			'LICENSE': 'Crosswalker licence\\n',
 			'bun.lock': '    "example": ["example@1", ""],\\n    "example/@nested/helper": ["@nested/helper@2", ""],',
@@ -78,4 +84,40 @@ it('rejects a built script missing one credit even when the repository copy is c
 	`);
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain('main.js is missing the complete licence footer');
+});
+
+it.each(['** Emscripten SDK: 6.0.0', '', '** Emscripten SDK: 5.0.5\n** Emscripten SDK: 5.0.5'])(
+	'requires one reviewed Emscripten SDK line: %s', replacement => {
+		const result = synthetic(`
+			import { readFileSync } from 'node:fs';
+			generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'],
+				path => readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n').replace('** Emscripten SDK: 5.0.5', ${JSON.stringify(replacement)}));
+		`);
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain('Review the Emscripten SDK');
+	},
+);
+
+it('stops when the committed SDK licence is missing', () => {
+	const result = synthetic(`
+		import { readFileSync } from 'node:fs';
+		generateNotices(['node_modules/@sqlite.org/sqlite-wasm', 'node_modules/xlsx'], path => {
+			if (path.endsWith('emscripten-5.0.5-LICENSE.txt')) throw new Error('Missing SDK text');
+			return readFileSync(path, 'utf8').replace(/\\r\\n/g, '\\n');
+		});
+	`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('Missing SDK text');
+});
+
+it.each(['NOTICE', 'notice.txt', 'NOTICE.md'])('requires review for an extra %s file', name => {
+	const result = synthetic(`files['node_modules/example/${name}'] = 'Other credits'; generateNotices(dirs, read);`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('Review the additional notice');
+});
+
+it.each(['tools/fixtures/realistic/unreviewed.tsv', 'recipes/import/crosswalks/new.tsv', '../linked/index.js', 'vendor/code.js', 'src/../external/code.js', 'not_node_modules/example/index.js'])('rejects unexpected contributing input %s', path => {
+	const result = synthetic(`meta.outputs['main.js'].inputs['${path}'] = { bytesInOutput: 1 }; bundledPackages(meta);`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('Review the contributing input');
 });
