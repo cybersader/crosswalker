@@ -72,6 +72,7 @@ import { buildProvenance } from './generation/provenance';
 import { generateNotes, generateFromRecipe } from './generation/generation-engine';
 import { openSidecar, clearSidecar, shutdownSidecarHost, lastSidecarInfo, searchIndexStatusLine, type SidecarHandle, type SidecarRecoveryEvent } from './tier2/sidecar';
 import { copyTextWithFallback } from './utils/clipboard';
+import { buildEvidenceViewFactory } from './views/control-evidence-view';
 import { runEvidenceReportCommand } from './views/evidence-report-command';
 import { runHousekeepingRebaselineCommand } from './views/rebaseline-housekeeping';
 import { EvidenceLinkModal } from './views/evidence-link-modal';
@@ -405,6 +406,11 @@ export default class CrosswalkerPlugin extends Plugin {
 	private tier2RecoveryQuietMs = TIER2_RECOVERY_QUIET_MS;
 	private tier2RecoveryPollMs = TIER2_RECOVERY_POLL_MS;
 	private tier2RecoveryRetryBaseMs = TIER2_RECOVERY_RETRY_BASE_MS;
+
+	private readonly evidenceRefresh = new EventTarget();
+	get evidenceViewDeps() {
+		return { app: this.app, openTier2: this.openTier2, refreshForReport: () => this.runProjection('coverage') };
+	}
 
 	runProjection = async (mode: 'full' | 'coverage' = 'full'): Promise<ProjectionResult> => {
 		if (this.tier2TeardownInProgress || this.tier2Unloaded) {
@@ -1033,6 +1039,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				const traceId = this.debug.newTraceId();
 				await this.debug.withTrace(traceId, async () => {
 					const result = await regenerateAll(this.app, this.debug);
+					this.evidenceRefresh.dispatchEvent(new Event('refresh'));
 					new Notice(refreshNotice(result), result.errors.length ? 12000 : 5000);
 				});
 			},
@@ -1523,6 +1530,10 @@ export default class CrosswalkerPlugin extends Plugin {
 		// Bases-disabled fallback Notice surfaces if the user has the Bases
 		// internal plugin disabled.
 		this.registerCrosswalkerPivotView();
+		registerCrosswalkerBasesView(this, 'crosswalker-evidence', {
+			name: 'Evidence for a control', icon: 'list-checks',
+			factory: buildEvidenceViewFactory(this.evidenceViewDeps, this.evidenceRefresh),
+		});
 
 		// v0.1.5 Phase 4: auto-trigger Tier 2 projection on vault load.
 		// `onLayoutReady` means the workspace is initialized, not that every

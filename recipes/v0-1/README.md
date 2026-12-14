@@ -9,6 +9,7 @@ The [saved query picker](https://crosswalker.io/features/saved-queries/#choose-a
 | `coverage-matrix.json` | `pivot` | `crosswalkerPivot` (custom Bases view) | v0.1.6 — first-class. Launch-market Coverage Matrix. |
 | `crosswalk-density.json` | `table` | Bases-native Table view | v0.1.6 — first-class. |
 | `mitre-coverage.json` | `pivot` | Custom Bases view | Mapping coverage matrix by tactic. |
+| `evidence-for-control.json` | `table` | `crosswalker-evidence` and a native table | Choose one imported control. Only the custom view checks which links count. |
 | `orphan-controls.json` | `list` | None | Reference only, excluded from the picker. To find controls without qualifying evidence, run **Evidence: create coverage report**. |
 | `hierarchy-view.json` | `hierarchy` | `crosswalkerHierarchy` (custom view) | v0.1.7-v0.1.8 — schema declared in v0.1.6; renderer ships later. |
 | `list-view.json` | `list` | Bases-native List view | v0.1.6 — first-class. |
@@ -25,4 +26,4 @@ Both recipes validate identically under either discriminator style (per [Ch 31 d
 
 - The 8 query verbs ([Ch 29 Settled #14](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-29-ontology-web-query-verbs-validation/)) are the only Layer A primitives. `closure` is parameterized into `traverse(depth=*, transitive=true)`. `pivot` is a Layer B view shape, not a Layer A verb.
 - JSONata is the only allowed string-expression language inside the `query:` block ([Ch 36](https://cybersader.github.io/crosswalker/agent-context/zz-research/2026-05-09-challenge-36-query-language-rerun/)). All filter strings are JSONata.
-- The recipe `query.shape` field selects which renderer the embedded `\`\`\`base` block targets. v0.1.6 ships `pivot` as the only custom Crosswalker view; `table`/`list`/`cards` are Bases-native; `hierarchy`/`graph`/`timeline` are schema-declared but render-deferred.
+- The recipe `query.shape` field selects which renderer the embedded `\`\`\`base` block targets. The pivot and checked evidence table use custom views; ordinary tables, lists and cards use native Bases views; `hierarchy`/`graph`/`timeline` are schema-declared but render-deferred.

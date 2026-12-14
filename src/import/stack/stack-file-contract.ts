@@ -667,7 +667,7 @@ export function planStackBuild(stack: StackFile, options: PlanStackBuildOptions 
 				break;
 			}
 			case 'query': {
-				const query = resolveQueryTemplate({ id: step.template });
+				const query = resolveQueryTemplate({ id: step.template, params: step.params });
 				if (!(options.hasQueryTemplate?.(step.template) ?? query.ok)) {
 					const reason = query.ok ? 'Choose an available query template.' : query.message;
 					throw new StackFileError(`Query step "${step.id}": ${reason}`);

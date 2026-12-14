@@ -12,7 +12,9 @@ import { projectFromTier1 } from '../src/tier2/projector';
 import { applyMigrations } from '../src/tier2/migrations';
 import {
 	evidenceReportPath,
+	readControlEvidence,
 	listOntologiesForReport,
+	listEvidenceControls,
 	runEvidenceReportCommand,
 	writeEvidenceReport,
 } from '../src/views/evidence-report-command';
@@ -153,6 +155,32 @@ describe('writing the report', () => {
 			now: () => new Date('2026-08-21T12:00:00.000Z'),
 		};
 	}
+
+	it('never presents old verdicts after indexing lag, interruption, failure or a superseding projection', async () => {
+		seedOntology(db, 'nist-800-53', ['nist:AC-1']);
+		const host = deps(mockApp());
+		for (const result of [{ success: true, notIndexed: 1 }, { success: true, aborted: true },
+			{ success: false }, { success: true, coverageStamp: 'old' }]) {
+			const answer = await readControlEvidence({ ...host, refreshForReport: async () => result }, 'nist:AC-1');
+			expect(answer).toMatchObject({ message: expect.stringMatching(/indexing|interrupted/i) });
+			expect(answer).not.toHaveProperty('links');
+		}
+	});
+
+	it('lists all frameworks and refuses to invent a gap for a removed control or unreadable link', async () => {
+		seedOntology(db, 'nist-800-53', ['nist:AC-1']);
+		seedOntology(db, 'other', ['other:1']);
+		const host = { ...deps(mockApp()), refreshForReport: async () => ({ success: true }) };
+		expect(await listEvidenceControls(host)).toMatchObject({ controls: [{ id: 'nist:AC-1' }, { id: 'other:1' }] });
+		expect(await readControlEvidence(host, 'nist:AC-2')).toEqual({ message: expect.stringContaining('no longer in the vault') });
+		expect(await readControlEvidence(host, 'nist:AC-1')).toMatchObject({ links: [] });
+		const damaged = { vault_path: 'broken.md', subject_curie: null, fields: [] };
+		expect(await readControlEvidence({ ...host, refreshForReport: async () => ({ success: true, unreadableLinks: [damaged] }) }, 'nist:AC-1'))
+			.toEqual({ message: expect.stringContaining('broken.md') });
+		db.exec(`INSERT INTO junction_notes (vault_path, curie, subject, subject_curie, predicate, object, coverage, status, source_hash, modified_at)
+			VALUES ('link.md', 'cwk:1', 'AC-1', 'nist:AC-1', 'has_evidence', '[[Policy]]', 'full', 'approved', 'h', '2026-12-14')`);
+		expect(await readControlEvidence(host, 'nist:AC-1')).toEqual({ message: expect.stringContaining('could not confirm') });
+	});
 
 	it('creates the report folder when it does not exist yet', async () => {
 		// A fresh vault has no Reports/. Failing here would make the command

@@ -929,6 +929,53 @@
  * Uses Obsidian theme variables so light/dark/community-theme all work.
  */
 
+.crosswalker-control-evidence {
+	padding: var(--size-4-3);
+	overflow: auto;
+	color: var(--text-normal);
+	background: var(--background-primary-alt);
+	font-size: var(--font-ui-medium);
+}
+
+.crosswalker-control-evidence table {
+	margin-top: var(--size-4-3);
+	border-collapse: collapse;
+	width: 100%;
+	text-align: left;
+	font-size: var(--font-ui-small);
+}
+
+.crosswalker-control-evidence :is(th, td) {
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding: var(--size-4-2) var(--size-4-1);
+	vertical-align: top;
+	min-width: 5em;
+	overflow-wrap: anywhere;
+}
+
+.crosswalker-control-evidence th {
+	overflow-wrap: normal;
+}
+
+.crosswalker-control-evidence :is(th, td):nth-child(4) {
+	min-width: 6em;
+}
+
+.crosswalker-control-evidence :is(th, td):nth-child(n+6) {
+	min-width: 7em;
+}
+
+.crosswalker-control-evidence :is(th, td):nth-child(2) {
+	min-width: 11em;
+	width: 28%;
+}
+
+.crosswalker-control-evidence a {
+	color: var(--text-normal);
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
 .crosswalker-pivot-grid {
 	padding: 8px 12px;
 	overflow-x: auto;

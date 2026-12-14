@@ -678,6 +678,14 @@ describe('ordered build planning and pure renderers', () => {
 		expect(() => planStackBuild(badQueryStack, { hasQueryTemplate: () => true })).not.toThrow();
 	});
 
+	it('refuses a missing or malformed evidence control before writing a view', () => {
+		for (const params of [{}, { control: 'AC-2' }, { control: 'nist:AC-2"' }]) {
+			expect(() => planStackBuild({ ...FULL_NINE_KIND_STACK, guard: undefined, steps: [{
+				kind: 'query', id: 'evidence', path: 'Queries/Links.base', template: 'evidence-for-control', params,
+			}] })).toThrow(/evidence.*choose an imported control/i);
+		}
+	});
+
 	it('directs a withdrawn stack query to the evidence coverage report', () => {
 		expect(() => planStackBuild({ ...FULL_NINE_KIND_STACK, guard: undefined, steps: [{
 			kind: 'query', id: 'gaps', path: 'Queries/Gaps.base', template: 'orphan-controls-no-evidence', params: {},

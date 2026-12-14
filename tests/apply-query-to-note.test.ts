@@ -116,6 +116,15 @@ describe('applyQueryToNote — CREATE flow (Layout B+)', () => {
 		expect(editor.replaceRange).toHaveBeenCalledTimes(1);
 	});
 
+	it('explains the native fallback above the evidence embed', async () => {
+		const app = makeApp();
+		const result = await applyQueryToNote({ app: app as never, file: null, editor: null,
+			recipeId: 'evidence-for-control', shape: 'table', params: { control: 'nist:AC-2' } });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(app.vault.__written.get(result.indexFile)).toMatch(/Without Crosswalker.*Recorded links.*\n\n!\[\[/);
+	});
+
 	it('fails gracefully when recipe has no template', async () => {
 		const app = makeApp({});
 		const result = await applyQueryToNote({

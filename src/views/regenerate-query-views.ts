@@ -139,7 +139,7 @@ export async function regenerateOne(
 	const { recipe, params, view_file: viewFile, query_id: queryId, slug } = fm.data;
 
 	// Re-render the template
-	const resolved = resolveQueryTemplate({ id: recipe, title: slug });
+	const resolved = resolveQueryTemplate({ id: recipe, title: slug, params });
 	if (!resolved.ok) return resolved.message;
 	const baseBody = interpolate(resolved.template, params);
 	const newContent = buildBaseFileContent(baseBody, {

@@ -6,7 +6,7 @@ tags: [queries, bases, crosswalks, grc]
 
 A [saved query](/concepts/terminology/#saved-query) is a question you can reuse. For example, put the same mapping matrix in your audit plan and your weekly review note. Both notes show a [live view](/concepts/terminology/#live-view) of current data. Neither keeps a copy of last week's results.
 
-**Status last verified:** 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
+**Status last verified:** 2026-12-14 for evidence (`tests/e2e/flagship-evidence.spec.ts` in Obsidian 1.15.1). Other templates: 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
 
 ## Create a mapping matrix
 
@@ -36,6 +36,7 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 | **Crosswalk density by framework pair** | Lists non-negated mapping notes (not table rows) across sets with a framework-pair label and a count summary, not one ranked row per pair. |
 | **Controls by family** | Lists entries from one framework; the optional filter needs an exact `family` property value, so a folder name alone will not match. |
 | **Framework hierarchy** | Shows folder, parent and file name in a table because the tree renderer is reserved. |
+| **Evidence for a control** | [See which links count today](#check-evidence-for-one-control) and why others do not. |
 | **Approved evidence links by control** | Lists approved full or partial evidence links, but this registered template has no shipped picker entry and does not check all the conditions of the coverage report. |
 
 **For evidence gaps**, run **Crosswalker: Evidence: create coverage report**. The [report](/concepts/evidence-coverage-and-review/) starts with controls, including those without a qualifying link. The picker no longer offers **Orphan controls (no evidence linked)**: filtering existing links cannot find missing ones. If you refresh an older saved query that used it, Crosswalker points you to the report and leaves the query files untouched. Do not rely on the old view for evidence gaps.
@@ -43,6 +44,16 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 **Custom queries:** Only built-in queries can be applied. Expand **Recipes that cannot be applied** to see which files from `_crosswalker/recipes/` the picker could not use and why. Even a [valid query definition](/concepts/view-shapes/#reading-a-pivot-recipe) cannot run there. If an older saved query came from a vault recipe that reused a built-in ID, refresh uses the built-in query because the saved settings identify the recipe only by ID (sources: `src/views/recipe-loader.ts`, `src/views/recipe-templates.ts`).
 
 **For mapping gaps**, run **Crosswalker: Unmapped framework entries** or choose **Unmapped framework entries** in the query browser. This [separate report](/reference/commands/#unmapped-framework-entries) finds entries without a direct crosswalk to another installed framework. It is not a saved query template.
+
+## Check evidence for one control
+
+In a Markdown note, run **Crosswalker: Explore data: create a query in the current note**. Configure **Evidence for a control** and click **Choose control**. Search by identifier or title across imported frameworks, select a control and click **Apply**. The query saves the identifier, not the note path.
+
+**Counts today** shows full, partial or no valid coverage. Each row shows the document, whether the link counts, the coverage claimed, status, reviewer, review date and expiry. Counting links come first. Select a status to open its link note. A missing document opens the link note instead of creating an empty file.
+
+The [coverage report's checks](/concepts/evidence-coverage-and-review/) apply. A vault file is checked for presence, not content. Web addresses show only the site name and can count without checking the page. Wait for indexing before relying on the result. To check again, reopen the query or run **Maintenance: refresh saved query views**. Use the native table for custom filters, not for coverage decisions.
+
+**Without Crosswalker**, Bases may show “Unknown view type: crosswalker-evidence”. Open the **Counts today** view menu and select **Recorded links (no counts)**. That table shows recorded properties only, so an expired link can still say approved (sources: `src/views/control-evidence-view.ts`, `src/views/evidence-report-command.ts`, `src/tier2/evidence-coverage.ts`).
 
 ## Embed or browse saved queries
 

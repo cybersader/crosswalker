@@ -94,7 +94,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
 	const { app, file, editor, recipeId, recipeName, shape, params, existingSlug, collisionMode = 'refuse', debug } = options;
 
 	const name = recipeName ?? recipeId;
-	const template = resolveQueryTemplate({ id: recipeId, title: name, source: options.source });
+	const template = resolveQueryTemplate({ id: recipeId, title: name, source: options.source, params });
 	if (!template.ok) return { ok: false, reason: 'template-missing', error: template.message };
 
 	// 1. Decide CREATE vs UPDATE
@@ -232,7 +232,7 @@ export async function applyQueryToNote(options: ApplyOptions): Promise<ApplyResu
  * processFrontMatter later — this just establishes the file with a default
  * body that transcludes view.base so opening the folder note shows the query.
  */
-export function buildIndexBody(_frontmatter: CrosswalkerQueryFrontmatter, slug: string): string {
+export function buildIndexBody(frontmatter: CrosswalkerQueryFrontmatter, slug: string): string {
 	return [
 		'',
 		`# ${slug}`,
@@ -241,6 +241,9 @@ export function buildIndexBody(_frontmatter: CrosswalkerQueryFrontmatter, slug: 
 		'     Edit the frontmatter (via the Crosswalker picker or hand-edit) to change params.',
 		'     Run "Crosswalker: Maintenance: refresh saved query views" to regenerate view.base. -->',
 		'',
+		...(frontmatter.recipe === 'evidence-for-control' ? [
+			'Without Crosswalker, switch from **Counts today** to **Recorded links** in the view menu. The table shows recorded approvals, not which links count.', '',
+		] : []),
 		`![[${slug}/view.base]]`,
 		'',
 	].join('\n');

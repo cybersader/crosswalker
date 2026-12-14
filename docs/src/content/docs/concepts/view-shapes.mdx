@@ -9,7 +9,7 @@ sidebar:
 
 A [view shape](/concepts/terminology/#view-shape) is how a query displays its answer. A table can list individual mappings. A pivot can show how many mappings connect each pair of entries. Counting is a [query operation](/concepts/query-primitives/); arranging the counts in a grid is presentation.
 
-**Status last verified:** 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts` and `src/views/crosswalker-pivot-view.ts`.
+**Status last verified:** 2026-12-14 for the evidence table (`tests/e2e/flagship-evidence.spec.ts`). Other shapes: 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts` and `src/views/crosswalker-pivot-view.ts`.
 
 ## Which shapes render today?
 
@@ -19,7 +19,7 @@ The [recipe schema](https://github.com/cybersader/Crosswalker/blob/main/spec/rec
 
 | `query.shape` | What the reader gets today | Example or limit |
 | --- | --- | --- |
-| `table` | A native Bases table. | **Crosswalk density by framework pair** lists mapping notes with a framework-pair label. |
+| `table` | A native Bases table. [Evidence for a control](/features/saved-queries/#check-evidence-for-one-control) adds a custom view for coverage decisions. | **Crosswalk density by framework pair** lists mapping notes with a framework-pair label. |
 | `list` | A native Bases list. | **Controls by family** lists entries from a chosen framework. |
 | `pivot` | The [Crosswalker pivot view](/concepts/terminology/#crosswalker-pivot), registered as `crosswalker-pivot` in `src/main.ts`. | **Mapping coverage matrix** counts mapping notes or [table rows](/concepts/mapping-sets-and-storage/#query-or-export-the-set) by source and target. Heatmap shading is a display option on the grid, not another shape. |
 | `hierarchy` | The tree renderer is reserved. **Framework hierarchy** uses a native table instead. | The table shows folder, parent and file name, not an expandable tree. |

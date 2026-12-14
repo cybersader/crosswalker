@@ -183,11 +183,13 @@ describe('regenerateAll', () => {
 		const frontmatter: Record<string, Record<string, unknown>> = {};
 		const existingBaseFiles: Record<string, string> = {};
 		for (const { id, shape } of recipes) {
-			const fm = { ...validFm(id), recipe: id, shape };
+			const fm = { ...validFm(id), recipe: id, shape,
+				...(id === 'evidence-for-control' && { params: { control: 'nist:AC-2' } }) };
 			const file = new TFile(`_crosswalker/queries/${id}/index.md`);
 			markdownFiles.push(file);
 			frontmatter[file.path] = { crosswalker_query: fm };
 			existingBaseFiles[fm.view_file] = renderRecipeTemplate(id, fm.params)!;
+			expect(existingBaseFiles[fm.view_file]).toContain('views:');
 		}
 		const app = makeApp({ markdownFiles, frontmatter, existingBaseFiles });
 		expect(await regenerateAll(app as never)).toMatchObject({ scanned: recipes.length, skipped: recipes.length, regenerated: 0, errors: [] });
