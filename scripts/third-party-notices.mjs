@@ -35,6 +35,7 @@ function section(name) {
 	if (pkg.name !== name || !lock.some(line => line.trimStart().startsWith(`"${name}": ["${id}",`))) {
 		throw new Error(`Expected ${id} in bun.lock. Run bun install --frozen-lockfile and review the inventory.`);
 	}
+	if (typeof pkg.license !== 'string' || !pkg.license) throw new Error(`Review the licence field for ${id}: it is missing or not text.`);
 	const heading = `=== ${id} (${pkg.license}) ===`;
 	if (name === '@sqlite.org/sqlite-wasm') {
 		// The npm distribution omits LICENSE.md. Don't substitute the SQLite
