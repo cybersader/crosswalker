@@ -85,7 +85,7 @@ views:
       empty: "gap"
       heatmap: true`,
 
-	// Spans every mapping set, so it selects mapping notes by identity (every
+	// Spans all notes-form sets, so it selects mapping notes by identity (every
 	// crosswalk edge carries kind: crosswalk-edge, whichever writer made it),
 	// not by the demo folder it used to name. It has no set param, so a saved
 	// query regenerates with this filter. That is the one deliberate exception
@@ -102,7 +102,7 @@ formulas:
   pair: 'source_framework + " → " + target_framework'
 views:
   - type: table
-    name: "Crosswalk density by framework pair"
+    name: "Crosswalk density by framework pair (notes only)"
     order:
       - formula.pair
       - file.name

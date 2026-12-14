@@ -10,6 +10,6 @@
  * The surfaces a table-form mapping set leaves. One source for the trade-off
  * line and the Light stack profile description, so the two cannot drift.
  */
-export const MAPPING_TABLE_HIDDEN_FROM = 'Bases views, graph view or backlinks';
+export const MAPPING_TABLE_HIDDEN_FROM = 'native Bases views, graph view or backlinks';
 
 export const MAPPING_TABLE_TRADE_OFF = `One file that opens in a spreadsheet. These mappings will not appear in ${MAPPING_TABLE_HIDDEN_FROM}.`;

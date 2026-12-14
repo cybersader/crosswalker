@@ -35,7 +35,7 @@ For a new mapping file import, **Store as** starts with [Default mapping storage
 
 The import control warns (source: `src/import/mapping-form-copy.ts`):
 
-> One file that opens in a spreadsheet. These mappings will not appear in Bases views, graph view or backlinks.
+> One file that opens in a spreadsheet. These mappings will not appear in native Bases views, graph view or backlinks.
 
 **Convert the example:** Open **Installed stacks** in the workspace. On the crosswalk's row, choose **Convert to table**. The GV.OC-01 claim becomes a row, with its review status, reviewer and review notes. The release moves into the header. Crosswalker checks the new records against the originals before moving the old files to the trash. Use **Convert to notes** to reverse the change. It refuses a table with two rows for the same subject and object, or a review status other than proposed, in_review, approved or deprecated.
 
@@ -81,6 +81,8 @@ Sources: `src/generation/existing-note.ts`, `src/mappings/mapping-review-refresh
 - **Older identities:** new mapping notes use `sssom:` [CURIEs](/concepts/terminology/#curie), compact identifiers. Crosswalker also [recognizes `xwalk:` notes](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) by endpoint pair. Ambiguous or foreign-owned matches block adoption (source: `src/generation/crosswalk-identity.ts`, `src/generation/generation-engine.ts`).
 
 ## Query or export the set
+
+The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) count mappings in either form. The custom pivot reads table rows by import set ID. Native Bases views, including **Crosswalk density by framework pair**, still need individual notes (source: `src/views/mapping-pivot.ts`, `src/views/recipe-templates.ts`).
 
 [Projection](/concepts/terminology/#projection), the step that builds Crosswalker's query index, reads mapping notes or table rows addressed as `path#row_id`. The release record is not another mapping. The separate [write-time ownership check](/concepts/import-ownership-and-refresh/#known-limits) scans Markdown only, so avoid concurrent imports (source: `src/tier2/projector.ts`, `src/mappings/mapping-table-reader.ts`, `src/generation/identity-index.ts`).
 

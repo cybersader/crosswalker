@@ -14,7 +14,7 @@ tags: [milestone, v0-1, portability, import-recipe, mapping-set, exporters, strm
 ## Remaining before closure
 
 - [ ] Open a typed mapping table (STRM TSV) in desktop Microsoft Excel. Confirm the OLIR column order and that tabs, quotes and multiline cells survive. `tests/export/strm-tsv-exporter.test.ts` checks the bytes, not Excel.
-- [ ] Decide whether [large vault responsiveness](#large-vault-measurements) is acceptable. The table-backed pivot opened without data ([issue 230](https://github.com/cybersader/crosswalker/issues/230)); resolve that before claiming successful large-vault coverage. The command-line OSCAL export that returned success without a file was fixed and confirmed at this size on 2026-12-13.
+- [ ] Decide whether [large vault responsiveness](#large-vault-measurements) is acceptable. The pivot now reads table rows ([issue 230](https://github.com/cybersader/crosswalker/issues/230)). Recheck it in Obsidian with 10,000 mappings. The fixture spans 1,000 sources by 1,000 targets, so expect the [cell limit](/features/saved-queries/#share-a-view-or-save-a-snapshot) warning, not an empty result (source: `tools/scale/run.mjs`, `tools/scale/desktop.spec.ts`). The command-line OSCAL export that returned success without a file was fixed and confirmed at this size on 2026-12-13.
 - [ ] Resolve the [destination question](#open-questions). Keep the [release-wide replay and interchange checks](/reference/roadmap/milestones/v0-1-rc-bundle-and-ship/) separate.
 
 ## Success criteria
@@ -62,7 +62,7 @@ One run in Obsidian 1.15.1 under Xvfb, not a median. Interaction times include a
 | --- | ---: | ---: | --- |
 | Plugin loaded to automatic index ready | 5,708 ms | Not sampled | 2,004 concepts and 10,000 mappings, one table, no projection errors |
 | Saved framework hierarchy | 151 ms | 82 ms | A control appeared in the [Bases](/features/saved-queries/) table |
-| Mapping coverage pivot | 72 ms | 66 ms | **Empty state**, not a populated grid. The saved filter selects mapping notes (`kind == "crosswalk-edge"` in `src/views/recipe-templates.ts`), not rows inside the table |
+| Mapping coverage pivot | 72 ms | 66 ms | **Before the fix:** empty result. The pivot used only the mapping notes returned by Bases. This timing does not measure reading the table |
 | OSCAL command through both pickers to success notice | 1,706 ms | 75 ms | Parsed the sibling JSON separately and confirmed 10,000 maps |
 
 ### Filesystem and Node

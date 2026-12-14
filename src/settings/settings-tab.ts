@@ -11,6 +11,7 @@ import {
 import type { DebugLevel } from '../utils/debug';
 import { exportConfigToString, importConfig } from '../config/config-manager';
 import { ConfigBrowserModal } from '../config/config-browser-modal';
+import { MAPPING_TABLE_HIDDEN_FROM } from '../import/mapping-form-copy';
 import { ImportWizardModal } from '../import/import-wizard';
 import { renderPresetGuide } from '../import/import-preset-guide';
 import { VaultSourceScanModal } from '../import/vault-source-scan-modal';
@@ -979,7 +980,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(details)
 			.setName('Default mapping storage')
-			.setDesc('How a new mapping set is stored. Notes: one note per mapping. Table: one file that opens in a spreadsheet, not visible to Bases, graph view or backlinks.')
+			.setDesc(`How a new mapping set is stored. Notes: one note per mapping. Table: one file that opens in a spreadsheet, not visible to ${MAPPING_TABLE_HIDDEN_FROM}.`)
 			.addDropdown((dropdown) => dropdown
 				.addOption('notes', 'Notes')
 				.addOption('table', 'Table')

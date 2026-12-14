@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: mapping matrices read sets stored as tables (2026-12-13)
+
+- Choose a table or notes in either [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix). A saved matrix keeps counting the same set after conversion, including unscored mappings and excluding negated ones. An empty set and a filter that excludes every mapping now give different messages. **Crosswalk density by framework pair** still lists notes only.
+
 ### Fixed: saved query picker offers only usable queries (2026-12-13)
 
 The picker explains why custom or unreadable recipes cannot run instead of offering to apply them. A matching ID no longer runs a built-in query in place of a custom definition. For controls without evidence, the picker and refresh command point to **Evidence: create coverage report**. Refresh leaves withdrawn queries untouched. The picker now directs edits to `index.md`, not the generated `view.base`.

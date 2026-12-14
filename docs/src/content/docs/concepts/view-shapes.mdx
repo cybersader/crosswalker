@@ -21,7 +21,7 @@ The [recipe schema](https://github.com/cybersader/Crosswalker/blob/main/spec/rec
 | --- | --- | --- |
 | `table` | A native Bases table. | **Crosswalk density by framework pair** lists mapping notes with a framework-pair label. |
 | `list` | A native Bases list. | **Controls by family** lists entries from a chosen framework. |
-| `pivot` | The [Crosswalker pivot view](/concepts/terminology/#crosswalker-pivot), registered as `crosswalker-pivot` in `src/main.ts`. | **Mapping coverage matrix** counts mapping notes by source and target. Heatmap shading is a display option on the grid, not another shape. |
+| `pivot` | The [Crosswalker pivot view](/concepts/terminology/#crosswalker-pivot), registered as `crosswalker-pivot` in `src/main.ts`. | **Mapping coverage matrix** counts mapping notes or [table rows](/concepts/mapping-sets-and-storage/#query-or-export-the-set) by source and target. Heatmap shading is a display option on the grid, not another shape. |
 | `hierarchy` | The tree renderer is reserved. **Framework hierarchy** uses a native table instead. | The table shows folder, parent and file name, not an expandable tree. |
 | `graph` | Reserved, with no query renderer. | [Configuring Obsidian's graph](/concepts/producing-vaults-outside-obsidian/#graph-display-preserve-first-overview-by-choice) is a separate action. |
 | `timeline` | Reserved, with no query renderer. | A recipe can describe dated events but cannot display them as a timeline here. |

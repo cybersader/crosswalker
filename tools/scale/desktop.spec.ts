@@ -72,7 +72,7 @@ describe('10,000 mappings in a single table', function () {
 		});
 	});
 
-	it('distinguishes opening the pivot from rendering populated cells', async () => {
+	it('reads both 1,000-control axes and stops at the cell ceiling', async () => {
 		await time('mapping coverage pivot', async () => {
 			await openVaultFile(`${root}/pivot/view.base`);
 			const outcome = await browser.waitUntil(() => browser.execute(() => {
@@ -80,7 +80,8 @@ describe('10,000 mappings in a single table', function () {
 				return grid?.querySelector('.crosswalker-pivot-cell') ? 'cells' : grid?.querySelector('.crosswalker-pivot-empty, .crosswalker-pivot-error')?.textContent;
 			}), wait);
 			console.log('[scale] pivot outcome:', outcome);
-			expect(outcome).toMatch(/^(cells|No data for this pivot)/);
+			// Ignore locale-specific thousands separators, but never accept an empty pivot.
+			expect(String(outcome).replace(/(\d)[^\d](?=\d{3}\b)/g, '$1')).toMatch(/too large to render: 1000 rows × 1000 cols = 1000000 cells/);
 		});
 	});
 
