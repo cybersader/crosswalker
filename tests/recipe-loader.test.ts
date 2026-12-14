@@ -2,8 +2,8 @@
  * recipe-loader.test.ts — Phase 4a unit tests.
  *
  * Verifies the recipe loader's shipped-recipes inventory + the
- * `buildLoadedRecipe` projection + `getRecipeParams` extraction. User-recipes
- * folder scan is covered by E2E in Phase 4c (needs real vault).
+ * `buildLoadedRecipe` projection + `getRecipeParams` extraction. Includes a
+ * mock vault with custom, invalid and unreadable files.
  *
  * NOTE: The Jest config maps `obsidian` → `tests/__mocks__/obsidian.ts`, so
  * the actual recipe-loader import + validation runs against the mocked
@@ -16,13 +16,14 @@ import {
 	loadAllRecipes,
 	type LoadedRecipe,
 } from '../src/views/recipe-loader';
-import { initValidator } from '../src/validation/validator';
-import { Vault } from 'obsidian';
+import * as validator from '../src/validation/validator';
+import { TFile, TFolder, Vault } from 'obsidian';
+import { getRecipeTemplate } from '../src/views/recipe-templates';
 import { loadAllRecipes as loadFixturesFromDisk, loadRecipe } from './helpers/recipe-fixtures';
 
 // Initialize AJV once for the whole suite
 beforeAll(() => {
-	initValidator();
+	validator.initValidator();
 });
 
 // ---------------------------------------------------------------------------
@@ -30,7 +31,7 @@ beforeAll(() => {
 // ---------------------------------------------------------------------------
 
 describe('recipe-fixtures helper', () => {
-	it('loads all 6 shipped recipes from disk', () => {
+	it('loads all 6 reference recipes from disk, including non-Bases examples', () => {
 		const all = loadFixturesFromDisk();
 		const ids = Object.keys(all).sort();
 		expect(ids).toContain('nist-csf-coverage-matrix');
@@ -181,17 +182,84 @@ describe('getRecipeParams', () => {
 // loadAllRecipes — shipped catalog inventory + validation
 // ---------------------------------------------------------------------------
 
+function loadVaultRecipes(files: Record<string, string | Error>, debug?: Parameters<typeof loadAllRecipes>[2]) {
+	const vault = new Vault();
+	const folder = new TFolder('_crosswalker/recipes');
+	folder.children = Object.keys(files).map(name => Object.assign(new TFile(`${folder.path}/${name}`), { name }));
+	(vault.getAbstractFileByPath as jest.Mock).mockReturnValue(folder);
+	(vault.read as jest.Mock).mockImplementation(async (file: TFile) => {
+		const content = files[file.name];
+		if (content instanceof Error) throw content;
+		return content;
+	});
+	return loadAllRecipes({ vault } as never, 'A', debug);
+}
+
 describe('loadAllRecipes — shipped catalog', () => {
 	const mockApp = {
 		vault: new Vault(),
 	} as never;
 
-	it('loads all 6 shipped recipes successfully when AJV validates them', async () => {
+	it('ships every Bases reference recipe and only recipes with a template', async () => {
 		const result = await loadAllRecipes(mockApp, 'A');
-		// All shipped recipes must validate. If they don't, the schema or
-		// recipe is broken — fail loudly.
-		expect(result.errors.filter((e) => e.source === 'shipped')).toEqual([]);
-		expect(result.recipes.length).toBeGreaterThanOrEqual(6);
+		expect(result.errors).toEqual([]);
+		const bases = Object.entries(loadFixturesFromDisk()).filter(([, json]) =>
+			(json as { query: { output: { target: string } } }).query.output.target === 'bases');
+		expect(result.recipes.map(r => r.id).sort()).toEqual(bases.map(([id]) => id).sort());
+		for (const r of result.recipes) expect(getRecipeTemplate(r.id)).toContain('views:');
+	});
+
+	it('separates custom files, including a matching built-in ID, from the configurable recipes', async () => {
+		const json = loadRecipe<Record<string, unknown>>('nist-csf-coverage-matrix');
+		const result = await loadVaultRecipes({
+			'custom.json': JSON.stringify({ ...json, recipe: 'custom' }),
+			'collision.json': JSON.stringify(json),
+		});
+		expect(result.recipes.filter(r => r.source === 'user')).toEqual([]);
+		expect(result.recipes.filter(r => r.id === json.recipe)).toHaveLength(1);
+		expect(result.errors.map(e => e.originPath)).toEqual(['_crosswalker/recipes/custom.json', '_crosswalker/recipes/collision.json']);
+		expect(result.errors[0].error).toBe('“Mapping coverage matrix” is a custom recipe. The picker can apply only built-in queries.');
+		expect(result.errors[1].error).toBe('“Mapping coverage matrix” reuses a built-in ID. Use the built-in “Mapping coverage matrix” in this list instead; a copy in your vault is not applied.');
+	});
+
+	it('logs read, parse and validation exceptions without showing them in the picker', async () => {
+		const debug = { warn: jest.fn(), info: jest.fn() };
+		const validate = validator.validateRecipe;
+		const spy = jest.spyOn(validator, 'validateRecipe').mockImplementation((json, style) => {
+			if (json === 'fail') throw new Error('check exception');
+			return validate(json, style);
+		});
+		try {
+			const result = await loadVaultRecipes({ 'read.json': new Error('read exception'), 'parse.json': '{', 'check.json': '"fail"' }, debug as never);
+			expect(result.errors.map(e => e.error)).toEqual([expect.stringMatching(/read this file/), expect.stringMatching(/valid JSON/), expect.stringMatching(/check this recipe/)]);
+			expect(JSON.stringify(result.errors)).not.toContain('exception');
+			expect(debug.warn.mock.calls.map(([category, event, , data]) => [category, event, data.originPath, data.error])).toEqual([
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/read.json', 'read exception'],
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/parse.json', expect.stringMatching(/.+/)],
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/check.json', 'check exception'],
+			]);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it('explains every unreadable, malformed or invalid vault file in plain words', async () => {
+		const json = loadRecipe<Record<string, unknown>>('nist-csf-coverage-matrix');
+		const result = await loadVaultRecipes({
+			'unreadable.json': new Error('EACCES: private details'),
+			'broken.json': '{',
+			'missing.json': '{}',
+			'null.json': 'null',
+			'shape.json': JSON.stringify({ ...json, query: { shape: 'cube', primitives: {} } }),
+			'pivot.json': JSON.stringify({ ...json, query: { shape: 'pivot', primitives: {} } }),
+			'notes.txt': 'ignored',
+		});
+		expect(result.errors.map(e => e.error)).toEqual([
+			expect.stringMatching(/read.*check/i), expect.stringMatching(/invalid JSON|not valid JSON/i),
+			expect.stringMatching(/missing.*recipe/i), expect.stringMatching(/object/i),
+			expect.stringMatching(/shape.*pivot/i), expect.stringMatching(/missing.*(rows|cols|cell)/i),
+		]);
+		expect(JSON.stringify(result.errors)).not.toMatch(/EACCES|private details|oneOf|must match|schema|Unexpected token/);
 	});
 
 	it('shipped catalog includes the new cross-domain mitre-coverage recipe (Phase 4a)', async () => {

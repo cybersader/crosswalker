@@ -12,6 +12,17 @@ const legacy = {
 	generated_at: '2026-05-15T20:55:00.000Z',
 	schema_version: 1,
 };
+it('leaves a withdrawn legacy query in place and points to the coverage report', async () => {
+	const vault = { getMarkdownFiles: () => [new TFile(host)], getAbstractFileByPath: () => null, create: jest.fn() };
+	const query = { ...legacy, recipe: 'orphan-controls-no-evidence' };
+	const metadataCache = { getFileCache: () => ({ frontmatter: { crosswalker_query: query } }) };
+	const debug = { info: jest.fn(), warn: jest.fn() };
+	const result = await migrateQueriesToFolderLayout({ app: { vault, metadataCache } as unknown as App, debug: debug as never });
+	expect(debug.warn).toHaveBeenCalledWith('view', 'migrate-query-failed', result.errors[0].reason, { note: host });
+	expect(result.errors).toEqual([{ note: host, reason: expect.stringMatching(/withdrawn.*Evidence: create coverage report/i) }]);
+	expect(vault.create).not.toHaveBeenCalled();
+});
+
 const folder = '_crosswalker/queries/controls-by-family-list';
 const index = `${folder}/index.md`;
 const view = `${folder}/view.base`;

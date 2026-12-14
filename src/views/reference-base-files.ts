@@ -252,7 +252,7 @@ The \`crosswalker-pivot\` view renders a rows × cols × cells matrix from filte
 
 1. **YAML quoting**: predicates like \`is_equivalent_to\` are bare strings and don't need quotes. But values with colons, hyphens at the start, or special chars DO need quotes (\`":0.7"\`, \`"AC-2(1)"\`).
 2. **Folder filters**: \`file.inFolder(...)\` accepts a vault-relative folder path. To filter by file path pattern instead, use \`file.path.startsWith(...)\`.
-3. **Anti-join "orphan" queries**: use \`length(<linked_property>) == 0\` to find notes with no incoming references in that property.
+3. **Missing evidence links**: run **Evidence: create coverage report**. A filter on existing links cannot list controls with no matching link.
 4. **Custom view rendering when Crosswalker is disabled**: declare a fallback Bases-native view (e.g. \`type: table\`) AFTER the \`crosswalker-pivot\` view — Bases shows both in the view picker; users can switch.
 
 ## Where Crosswalker writes its data in your vault
@@ -279,7 +279,7 @@ The \`crosswalker-pivot\` view renders a rows × cols × cells matrix from filte
 
 ## Recipe schema (for plugin-authored recipes in \`_crosswalker/recipes/*.json\`)
 
-The Crosswalker plugin's recipe picker reads JSON recipes that include a \`query:\` block. The block declares the abstract view shape; the picker translates it to ` + '`' + `` + '`' + '`' + `base codeblock YAML. The schema lives at [\`spec/recipe.schema.json\`](https://github.com/cybersader/Crosswalker/blob/main/spec/recipe.schema.json).
+The picker checks custom query recipes but can only apply built-in queries. Reusing a built-in ID does not run a custom definition. The schema lives at [\`spec/recipe.schema.json\`](https://github.com/cybersader/Crosswalker/blob/main/spec/recipe.schema.json).
 
 Key fields per the v0.1.6 schema:
 
@@ -288,7 +288,7 @@ Key fields per the v0.1.6 schema:
 - \`target.layout\` — how generation lays out Tier 1 markdown (folder/file/heading/tag/wikilink mechanisms)
 - \`query.shape\` — \`pivot\` / \`table\` / \`list\` / \`hierarchy\` / \`cards\`
 - \`query.primitives\` — the abstract WHERE/ROW/COL/CELL — schema-only, not user-editable inline
-- \`query.params\` — user-editable parameters (these ARE what the picker exposes inline)
+- \`query.params\` — parameters exposed by the picker for built-in queries
 
 ## Reference
 

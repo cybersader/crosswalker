@@ -34,7 +34,9 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 | **Framework hierarchy** | Shows folder, parent and file name in a table because the tree renderer is reserved. |
 | **Approved evidence links by control** | Lists approved full or partial evidence links, but this registered template has no shipped picker entry and does not check all the conditions of the coverage report. |
 
-**For evidence gaps**, run **Crosswalker: Evidence: create coverage report**. The [report](/concepts/evidence-coverage-and-review/) starts with controls, including those without a qualifying link. **Orphan controls (no evidence linked)** can appear in the picker, but its Bases template was withdrawn: filtering existing links cannot find missing ones. Applying a recipe without a registered template fails with `template-missing` (source: `src/views/apply-query-to-note.ts`).
+**For evidence gaps**, run **Crosswalker: Evidence: create coverage report**. The [report](/concepts/evidence-coverage-and-review/) starts with controls, including those without a qualifying link. The picker no longer offers **Orphan controls (no evidence linked)**: filtering existing links cannot find missing ones. If you refresh an older saved query that used it, Crosswalker points you to the report and leaves the query files untouched. Do not rely on the old view for evidence gaps.
+
+**Custom queries:** Only built-in queries can be applied. Under **Recipes that cannot be applied**, the picker lists files from `_crosswalker/recipes/` and explains any read or validation problems. Even a [valid query definition](/concepts/view-shapes/#reading-a-pivot-recipe) cannot run there. If an older saved query came from a vault recipe that reused a built-in ID, refresh uses the built-in query because the saved settings identify the recipe only by ID (sources: `src/views/recipe-loader.ts`, `src/views/recipe-templates.ts`).
 
 **For mapping gaps**, run **Crosswalker: Unmapped framework entries** or choose **Unmapped framework entries** in the query browser. This [separate report](/reference/commands/#unmapped-framework-entries) finds entries without a direct crosswalk to another installed framework. It is not a saved query template.
 
@@ -51,7 +53,7 @@ Sources: `src/views/embed-existing-query-modal.ts`, `src/views/browse-queries-mo
 Each query owns a [folder](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/) under `_crosswalker/queries/`. For example, a new matrix might insert `![[mapping-coverage-matrix/view.base]]` in your note. Open the corresponding `mapping-coverage-matrix` folder to find:
 
 - **`index.md`** holds the settings in `crosswalker_query` in the [frontmatter](/concepts/terminology/#frontmatter), the properties at the top of the note. To change a parameter, edit its value under `params` here.
-- **`view.base`** is generated. Run **Crosswalker: Maintenance: refresh saved query views** to rebuild views from their settings. Refresh skips matching views and can replace edits to the generated file, so **do not hand-edit `view.base`**.
+- **`view.base`** is generated. Run **Crosswalker: Maintenance: refresh saved query views** to rebuild views from their settings. Refresh skips matching views and can replace edits to the generated file, so **do not hand-edit `view.base`**. For an independent view, copy it outside the query folder and edit the copy instead.
 
 Refreshing rebuilds view definitions. You do not need to recreate a query to see changes to the notes it reads (sources: `src/views/query-frontmatter-schema.ts`, `src/views/regenerate-query-views.ts`).
 

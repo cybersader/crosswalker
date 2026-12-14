@@ -19,6 +19,11 @@
 
 import type { Editor } from 'obsidian';
 
+export function embedFailureMessage(name: string, reason: Extract<InsertResult, { ok: false }>['reason']): string {
+	const cause = reason === 'no-editor' ? 'No editor is open.' : 'The editor could not insert the link.';
+	return `Could not embed “${name}”. ${cause} Open a Markdown note for editing and try again.`;
+}
+
 export type InsertResult =
 	| { ok: true; insertedAt: { line: number; ch: number }; reason: 'after-line' | 'after-frontmatter' | 'after-code-block' }
 	| { ok: false; reason: 'no-editor' | 'unknown-error'; error?: string };

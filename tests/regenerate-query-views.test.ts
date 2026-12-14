@@ -4,6 +4,8 @@
  * the sibling `view.base` from the validated v2 frontmatter.
  */
 
+import { loadAllRecipes } from '../src/views/recipe-loader';
+import { renderRecipeTemplate } from '../src/views/recipe-templates';
 import { regenerateAll, regenerateOne, yamlBodyMatches } from '../src/views/regenerate-query-views';
 import { FileManager, TFile, Vault } from 'obsidian';
 import type { CrosswalkerQueryFrontmatter } from '../src/views/query-frontmatter-schema';
@@ -174,6 +176,51 @@ describe('regenerateOne', () => {
 // ---------------------------------------------------------------------------
 
 describe('regenerateAll', () => {
+	it('skips every shipped query whose saved view matches its template output', async () => {
+		const { recipes } = await loadAllRecipes(makeApp() as never, 'A');
+		expect(recipes.length).toBeGreaterThan(0);
+		const markdownFiles: TFile[] = [];
+		const frontmatter: Record<string, Record<string, unknown>> = {};
+		const existingBaseFiles: Record<string, string> = {};
+		for (const { id, shape } of recipes) {
+			const fm = { ...validFm(id), recipe: id, shape };
+			const file = new TFile(`_crosswalker/queries/${id}/index.md`);
+			markdownFiles.push(file);
+			frontmatter[file.path] = { crosswalker_query: fm };
+			existingBaseFiles[fm.view_file] = renderRecipeTemplate(id, fm.params)!;
+		}
+		const app = makeApp({ markdownFiles, frontmatter, existingBaseFiles });
+		expect(await regenerateAll(app as never)).toMatchObject({ scanned: recipes.length, skipped: recipes.length, regenerated: 0, errors: [] });
+		expect(app.vault.create).not.toHaveBeenCalled();
+		expect(app.vault.modify).not.toHaveBeenCalled();
+	});
+
+	it('logs all refresh problems even after the notice limit', async () => {
+		const markdownFiles = Array.from({ length: 7 }, (_, i) => new TFile(`_crosswalker/queries/q${i}/index.md`));
+		const frontmatter = Object.fromEntries(markdownFiles.map((file, i) => [file.path, {
+			crosswalker_query: { ...validFm(`q${i}`), recipe: 'orphan-controls-no-evidence' },
+		}]));
+		const app = makeApp({ markdownFiles, frontmatter });
+		const debug = { info: jest.fn(), warn: jest.fn() };
+		const result = await regenerateAll(app as never, debug as never);
+		expect(result.errors).toHaveLength(7);
+		expect(debug.warn.mock.calls).toEqual(result.errors.map(({ reason, note }) => ['view', 'refresh-query-failed', reason, { note }]));
+	});
+
+	it('directs withdrawn queries to coverage and leaves their files untouched', async () => {
+		const fm = { ...validFm('audit-gaps'), recipe: 'orphan-controls-no-evidence', shape: 'list' };
+		const file = new TFile('_crosswalker/queries/audit-gaps/index.md');
+		const app = makeApp({
+			markdownFiles: [file], frontmatter: { [file.path]: { crosswalker_query: fm } },
+			existingBaseFiles: { [fm.view_file]: 'keep this view' },
+		});
+		const result = await regenerateAll(app as never);
+		expect(result.errors).toEqual([{ note: file.path, reason: expect.stringMatching(/audit-gaps.*withdrawn.*Evidence: create coverage report/i) }]);
+		expect(app.vault.modify).not.toHaveBeenCalled();
+		expect(app.vault.create).not.toHaveBeenCalled();
+		expect(app.vault.__written.get(fm.view_file)).toBe('keep this view');
+	});
+
 	it('scans canonical query folders only; counts legacy separately', async () => {
 		const fmA = validFm('coverage-a', 'q-2026-05-15-aaaaaaaa');
 		const fmB = validFm('coverage-b', 'q-2026-05-15-bbbbbbbb');

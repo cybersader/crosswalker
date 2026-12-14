@@ -674,8 +674,14 @@ describe('ordered build planning and pure renderers', () => {
 			}],
 		};
 		expect(() => planStackBuild(badQueryStack))
-			.toThrow('The shipped query template "no-such-template" is missing. Choose a shipped query template and update step "missingTpl".');
+			.toThrow('Query step "missingTpl": No template is available for “no-such-template”. Choose a built-in query instead.');
 		expect(() => planStackBuild(badQueryStack, { hasQueryTemplate: () => true })).not.toThrow();
+	});
+
+	it('directs a withdrawn stack query to the evidence coverage report', () => {
+		expect(() => planStackBuild({ ...FULL_NINE_KIND_STACK, guard: undefined, steps: [{
+			kind: 'query', id: 'gaps', path: 'Queries/Gaps.base', template: 'orphan-controls-no-evidence', params: {},
+		}] })).toThrow(/gaps.*withdrawn.*Evidence: create coverage report/);
 	});
 
 	it('renders license files and start-here lines identically to v0 CLI rules', () => {

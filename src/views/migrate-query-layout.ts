@@ -20,7 +20,7 @@
 
 import type { App, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
-import { renderRecipeTemplate } from './recipe-templates';
+import { interpolate, resolveQueryTemplate } from './recipe-templates';
 import {
 	slugify,
 	addCollisionSuffix,
@@ -96,11 +96,12 @@ export async function migrateQueriesToFolderLayout(options: MigrateOptions): Pro
 			else if (subResult === 'skipped') result.skipped += 1;
 			else result.errors.push({ note: file.path, reason: subResult });
 		} catch (err) {
-			const msg = err instanceof Error ? err.message : String(err);
-			result.errors.push({ note: file.path, reason: msg });
+			debug?.warn('view', 'migrate-failed', `Could not update ${file.path}`, { error: String(err) });
+			result.errors.push({ note: file.path, reason: `Could not update ${file.path}. Check read and write access and try again.` });
 		}
 	}
 
+	for (const { note, reason } of result.errors) debug?.warn('view', 'migrate-query-failed', reason, { note });
 	debug?.info('view', 'migrate-complete', `Migration scan complete`, {
 		scanned: result.scanned,
 		migrated: result.migrated,
@@ -154,10 +155,9 @@ async function migrateOneNote(
 	}
 
 	// 3. Render view.base body from recipe + params
-	const baseBody = renderRecipeTemplate(legacy.recipe, legacy.params);
-	if (baseBody === null) {
-		return `No template registered for recipe '${legacy.recipe}'. Cannot migrate (note: ${hostNote.path})`;
-	}
+	const resolved = resolveQueryTemplate({ id: legacy.recipe, title: displayName });
+	if (!resolved.ok) return resolved.message;
+	const baseBody = interpolate(resolved.template, legacy.params);
 
 	// 4. Build v2 frontmatter
 	const viewFilePath = viewFileFor(slug);
@@ -189,7 +189,7 @@ async function migrateOneNote(
 	const indexFile = app.vault.getAbstractFileByPath(indexPath) as TFile;
 	const writeFmResult = await writeQueryFrontmatter(app, indexFile, newFrontmatter);
 	if (!writeFmResult.ok) {
-		return `Failed to write index.md frontmatter: ${(writeFmResult.errors ?? []).join('; ')}`;
+		return `Could not save the query settings in ${indexPath}. Check the file and write access before trying again.`;
 	}
 
 	// 6. Create view.base

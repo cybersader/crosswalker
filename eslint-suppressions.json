@@ -574,11 +574,6 @@
       "count": 1
     }
   },
-  "src/views/recipe-loader.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 6
-    }
-  },
   "src/views/recipe-parameter-editor.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2

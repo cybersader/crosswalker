@@ -21,8 +21,10 @@
 
 import type { App, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
+import { plural } from '../utils/plural';
+import type { MigrateResult } from './migrate-query-layout';
 import { readQueryFrontmatter } from './query-frontmatter-io';
-import { renderRecipeTemplate } from './recipe-templates';
+import { interpolate, resolveQueryTemplate } from './recipe-templates';
 import { buildBaseFileContent } from './apply-query-to-note';
 
 const QUERY_FOLDER_PREFIX = '_crosswalker/queries/';
@@ -33,6 +35,24 @@ export interface RegenerateResult {
 	skipped: number;
 	legacyDetected: number;
 	errors: Array<{ note: string; reason: string }>;
+}
+
+function queryNotice(summary: string, errors: RegenerateResult['errors']): string {
+	const lines = errors.slice(0, 5).map(({ reason }) => reason);
+	const remaining = errors.length - lines.length;
+	if (remaining) lines.push(`and ${remaining.toLocaleString()} more`);
+	return [summary, ...lines].join('\n');
+}
+
+export function refreshNotice(result: RegenerateResult): string {
+	const summary = `Refreshed ${plural(result.regenerated, 'view')}` +
+		(result.skipped > 0 ? `; ${result.skipped} up-to-date` : '');
+	return queryNotice(summary, result.errors);
+}
+
+export function migrationNotice(result: MigrateResult): string {
+	const summary = `Migration scan: scanned ${plural(result.scanned, 'note')}, migrated ${result.migrated}, skipped ${result.skipped}`;
+	return queryNotice(summary, result.errors);
 }
 
 /**
@@ -65,8 +85,8 @@ export async function regenerateAll(app: App, debug?: DebugLog): Promise<Regener
 					result.errors.push({ note: file.path, reason: subResult });
 				}
 			} catch (err) {
-				const msg = err instanceof Error ? err.message : String(err);
-				result.errors.push({ note: file.path, reason: msg });
+				debug?.warn('view', 'refresh-failed', `Could not refresh ${file.path}`, { error: String(err) });
+				result.errors.push({ note: file.path, reason: `Could not refresh ${file.path}. Check read and write access and try again.` });
 			}
 		} else {
 			// Legacy detection — host note with v1 crosswalker_query: frontmatter
@@ -77,6 +97,7 @@ export async function regenerateAll(app: App, debug?: DebugLog): Promise<Regener
 		}
 	}
 
+	for (const { note, reason } of result.errors) debug?.warn('view', 'refresh-query-failed', reason, { note });
 	debug?.info('view', 'regenerate-all-complete', `Regeneration scan complete`, {
 		scanned: result.scanned,
 		regenerated: result.regenerated,
@@ -105,7 +126,7 @@ export async function regenerateOne(
 		return 'not-applicable';
 	}
 	if (!fm.data) {
-		const err = `Malformed crosswalker_query block: ${fm.errors.join('; ')}`;
+		const err = `The saved settings in ${file.path} are invalid. Check the crosswalker_query properties before refreshing.`;
 		if (!opts._shared) {
 			debug?.warn('view', 'regenerate-malformed-frontmatter', `Skipping query with malformed frontmatter`, {
 				note: file.path,
@@ -118,18 +139,9 @@ export async function regenerateOne(
 	const { recipe, params, view_file: viewFile, query_id: queryId, slug } = fm.data;
 
 	// Re-render the template
-	const baseBody = renderRecipeTemplate(recipe, params);
-	if (baseBody === null) {
-		const err = `No template registered for recipe '${recipe}': cannot regenerate`;
-		if (!opts._shared) {
-			debug?.warn('view', 'regenerate-missing-template', err, {
-				note: file.path,
-				recipe,
-			});
-		}
-		return err;
-	}
-
+	const resolved = resolveQueryTemplate({ id: recipe, title: slug });
+	if (!resolved.ok) return resolved.message;
+	const baseBody = interpolate(resolved.template, params);
 	const newContent = buildBaseFileContent(baseBody, {
 		recipeId: recipe,
 		queryId,
@@ -138,6 +150,7 @@ export async function regenerateOne(
 	});
 
 	// Idempotent check — compare semantic YAML body, skip if identical
+	const writeError = `Could not refresh “${slug}”. Check read and write access to ${viewFile} and try again.`;
 	const existing = app.vault.getAbstractFileByPath(viewFile);
 	if (existing && 'path' in existing && typeof (existing as { extension?: string }).extension === 'string') {
 		const existingFile = existing as TFile;
@@ -147,8 +160,8 @@ export async function regenerateOne(
 				return 'skipped';
 			}
 			await app.vault.modify(existingFile, newContent);
-		} catch (err) {
-			return err instanceof Error ? err.message : String(err);
+		} catch {
+			return writeError;
 		}
 	} else {
 		// view.base missing — create it
@@ -159,14 +172,14 @@ export async function regenerateOne(
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err);
 				if (!msg.includes('already exists')) {
-					return msg;
+					return writeError;
 				}
 			}
 		}
 		try {
 			await app.vault.create(viewFile, newContent);
-		} catch (err) {
-			return err instanceof Error ? err.message : String(err);
+		} catch {
+			return writeError;
 		}
 	}
 

@@ -62,7 +62,7 @@ import { DebugLog, type DebugLevel } from './utils/debug';
 import { DraftStore } from './import/draft-store';
 import { RecipePickerModal } from './views/recipe-picker-modal';
 import { applyQueryToNote } from './views/apply-query-to-note';
-import { regenerateAll } from './views/regenerate-query-views';
+import { regenerateAll, refreshNotice, migrationNotice } from './views/regenerate-query-views';
 import { readQueryFrontmatter } from './views/query-frontmatter-io';
 import { initValidator, validateRecipe as validateRecipeFn, validateTier1Frontmatter } from './validation/validator';
 import { render } from './render';
@@ -646,6 +646,7 @@ export default class CrosswalkerPlugin extends Plugin {
 								app: this.app,
 								file,
 								editor,
+								source: result.source,
 								recipeId: result.recipeId,
 								recipeName: result.recipeName,
 								shape: result.shape,
@@ -654,11 +655,9 @@ export default class CrosswalkerPlugin extends Plugin {
 								debug: this.debug,
 							});
 							if (applyResult.ok) {
-								new Notice(`Created query: ${applyResult.slug}`, 4000);
-							} else if (applyResult.reason === 'slug-collision') {
-								new Notice(`Query name "${applyResult.existingSlug}" already exists. Pick a different name or use a different recipe.`, 8000);
+								new Notice(applyResult.warning ?? `Created query: ${applyResult.slug}`, applyResult.warning ? 10000 : 4000);
 							} else {
-								new Notice(`Could not apply query: ${applyResult.reason}.`, 6000);
+								new Notice(applyResult.error, 10000);
 							}
 						})();
 					}, null).open();
@@ -683,11 +682,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						debug: this.debug,
 						recipes: loadResult.recipes,
 					});
-					new Notice(
-						`Migration scan: scanned ${result.scanned}, migrated ${result.migrated}, skipped ${result.skipped}` +
-							(result.errors.length > 0 ? `, ${result.errors.length} error${result.errors.length === 1 ? '' : 's'}` : ''),
-						8000,
-					);
+					new Notice(migrationNotice(result), 8000);
 				});
 			},
 		});
@@ -707,7 +702,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				const traceId = this.debug.newTraceId();
 				await this.debug.withTrace(traceId, async () => {
 					const { EmbedExistingQueryModal } = await import('./views/embed-existing-query-modal');
-					const { insertEmbedAtCursor } = await import('./views/insert-base-block');
+					const { insertEmbedAtCursor, embedFailureMessage } = await import('./views/insert-base-block');
 					new EmbedExistingQueryModal(this.app, (result) => {
 						if (result.action === 'cancel') {
 							this.debug.info('view', 'embed-picker-cancelled', 'Embed picker cancelled');
@@ -719,7 +714,7 @@ export default class CrosswalkerPlugin extends Plugin {
 							new Notice(`Embedded "${result.slug}" at cursor.`, 4000);
 						} else {
 							this.debug.warn('view', 'embed-insert-failed', `Could not insert embed`, { reason: insertResult.reason });
-							new Notice(`Could not insert embed: ${insertResult.reason}`, 6000);
+							new Notice(embedFailureMessage(result.slug, insertResult.reason), 6000);
 						}
 					}).open();
 				});
@@ -735,7 +730,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				const traceId = this.debug.newTraceId();
 				await this.debug.withTrace(traceId, async () => {
 					const { BrowseQueriesModal } = await import('./views/browse-queries-modal');
-					const { insertEmbedAtCursor } = await import('./views/insert-base-block');
+					const { insertEmbedAtCursor, embedFailureMessage } = await import('./views/insert-base-block');
 					const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
 					const editor = activeView?.editor ?? null;
 					const activeFile = activeView?.file ?? null;
@@ -750,7 +745,7 @@ export default class CrosswalkerPlugin extends Plugin {
 								new Notice(`Embedded "${slug}" at cursor.`, 4000);
 							} else {
 								this.debug.warn('view', 'embed-insert-failed', `Could not embed from Browse`, { reason: r.reason });
-								new Notice(`Could not embed: ${r.reason}`, 6000);
+								new Notice(embedFailureMessage(slug, r.reason), 6000);
 							}
 						},
 					}).open();
@@ -1039,12 +1034,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				const traceId = this.debug.newTraceId();
 				await this.debug.withTrace(traceId, async () => {
 					const result = await regenerateAll(this.app, this.debug);
-					new Notice(
-						`Refreshed ${result.regenerated} view${result.regenerated === 1 ? '' : 's'}` +
-							(result.skipped > 0 ? `; ${result.skipped} up-to-date` : '') +
-							(result.errors.length > 0 ? `; ${result.errors.length} error${result.errors.length === 1 ? '' : 's'}` : ''),
-						5000,
-					);
+					new Notice(refreshNotice(result), result.errors.length ? 12000 : 5000);
 				});
 			},
 		});
