@@ -582,9 +582,6 @@
   "src/views/recipe-templates.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 1
     }
   },
   "src/views/regenerate-query-views.ts": {

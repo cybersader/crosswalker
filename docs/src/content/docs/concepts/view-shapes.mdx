@@ -19,7 +19,7 @@ The [recipe schema](https://github.com/cybersader/Crosswalker/blob/main/spec/rec
 
 | `query.shape` | What the reader gets today | Example or limit |
 | --- | --- | --- |
-| `table` | A native Bases table. | **Crosswalk density by framework pair** lists mapping notes with a framework-pair label. |
+| `table` | A native Bases table or, for [Mappings to a family](/features/saved-queries/#find-mappings-to-a-family), the custom `crosswalker-mappings` table (`src/main.ts`). | **Crosswalk density by framework pair** lists mapping notes with a framework-pair label. |
 | `list` | A native Bases list. | **Controls by family** lists entries from a chosen framework. |
 | `pivot` | The [Crosswalker pivot view](/concepts/terminology/#crosswalker-pivot), registered as `crosswalker-pivot` in `src/main.ts`. | **Mapping coverage matrix** counts mapping notes or [table rows](/concepts/mapping-sets-and-storage/#query-or-export-the-set) by source and target. Heatmap shading is a display option on the grid, not another shape. |
 | `hierarchy` | The tree renderer is reserved. **Framework hierarchy** uses a native table instead. | The table shows folder, parent and file name, not an expandable tree. |
@@ -57,9 +57,9 @@ The [saved query picker](/features/saved-queries/#choose-a-template) offers only
 
 ## What survives without Crosswalker?
 
-A [live view](/concepts/terminology/#live-view) reads current data. With Bases enabled and access to the same notes, a reader can still use generated native tables and lists without Crosswalker. The `.base` file for a pivot remains, but the [custom grid](https://github.com/cybersader/Crosswalker/blob/main/src/views/crosswalker-pivot-view.ts) needs the plugin.
+A [live view](/concepts/terminology/#live-view) reads current data. With Bases enabled and access to the same notes, a reader can still use generated native tables and lists without Crosswalker. The `.base` files remain, but the family mapping table needs Crosswalker and the [custom grid](https://github.com/cybersader/Crosswalker/blob/main/src/views/crosswalker-pivot-view.ts) needs the plugin.
 
-The [design rule](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09) requires a durable export of each custom view's results so people can read them without the plugin. **That export is still missing for the pivot.** The [snapshot command](/features/saved-queries/#share-a-view-or-save-a-snapshot) records the query settings and timestamp, not the rows or grid cells (sources: `src/main.ts`, `src/views/materialize.ts`).
+The [design rule](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09) requires a durable export of each custom view's results so people can read them without the plugin. **That export is still missing for the pivot and family mapping table.** The [snapshot command](/features/saved-queries/#share-a-view-or-save-a-snapshot) records the query settings and timestamp, not the rows or grid cells (sources: `src/main.ts`, `src/views/materialize.ts`).
 
 ## Related
 

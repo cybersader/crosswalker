@@ -20,8 +20,9 @@
  */
 
 import { Setting } from 'obsidian';
-import type { App } from 'obsidian';
+import type { App, EventRef } from 'obsidian';
 import type { LoadedRecipe, RecipeParam, RecipeParamType } from './recipe-loader';
+import { familyQuery, familyHelp } from './mapping-families';
 import { getRecipeParams } from './recipe-loader';
 import {
 	importSetParamLabel,
@@ -35,6 +36,7 @@ export interface ParameterEditorHandle {
 	getValues(): Record<string, unknown>;
 	hasAnyParams(): boolean;
 	reset(): void;
+	dispose?(): void;
 	/**
 	 * False while a set choice is still loading, or while any `import-set`
 	 * parameter has no chosen set. The picker keeps Apply disabled until true.
@@ -105,8 +107,10 @@ export function renderParameterEditor(
 	section.createEl('h4', { text: 'Parameters' });
 
 	const setParams = params.filter((p) => p.type === 'import-set');
+	let familyReady = true;
+	let dispose: (() => void) | undefined;
 	const isComplete = (): boolean =>
-		ctx.pending === 0 &&
+		familyReady && ctx.pending === 0 &&
 		setParams.every((p) => typeof values[p.name] === 'string' && (values[p.name] as string).length > 0);
 	const app = options.app;
 	const ctx: ImportSetContext = {
@@ -119,12 +123,24 @@ export function renderParameterEditor(
 	for (const p of params) {
 		if (p.type === 'import-set') {
 			renderImportSetRow(section, p, values, ctx);
+		} else if (recipe.id === 'mappings-by-family') {
+			if (p.name === 'family' && app) {
+				familyReady = false;
+				const notify = ctx.notify;
+				const families = familyParameters(app, section, values, ready => {
+					familyReady = ready;
+					notify();
+				});
+				ctx.notify = families.refresh;
+				dispose = families.dispose;
+			}
 		} else {
 			renderParamRow(section, p, values);
 		}
 	}
 
 	return {
+		dispose,
 		getValues: () => ({ ...values }),
 		hasAnyParams: () => params.length > 0,
 		reset: () => {
@@ -141,6 +157,76 @@ export function renderParameterEditor(
 		},
 		isComplete,
 	};
+}
+
+/** Both controls depend on the selected set. Invalidate the prior family
+ * immediately, even if its table read finishes after the next selection. */
+function familyParameters(app: App, section: HTMLElement, values: Record<string, unknown>, ready: (ok: boolean) => void) {
+	section.addClass('crosswalker-family-parameters');
+	let revision = 0;
+	let retry: EventRef | undefined;
+	const cancelRetry = () => {
+		if (retry) app.metadataCache.offref(retry);
+		retry = undefined;
+	};
+	let initial = typeof values.family === 'string' ? values.family : '';
+	const sideSetting = new Setting(section).setName('Group by').setDesc('Relationships always read from source to target.');
+	const group = new Setting(section).setName('Family').setDesc('Choose a mapping set first.');
+	const refresh = () => {
+		cancelRetry();
+		const generation = ++revision;
+		const current = () => generation === revision;
+		const set = values.mapping_set;
+		const side = values.group_side === 'source' ? 'source' : 'target';
+		values.family = '';
+		group.controlEl.empty();
+		ready(false);
+		if (typeof set !== 'string' || !set) {
+			group.setDesc('Choose a mapping set first.');
+			return;
+		}
+		group.setDesc('Looking for families…');
+		const wanted = initial;
+		initial = '';
+		void familyQuery(app, { set, side, family: '' }, undefined, current).then(result => {
+			if (!current()) return;
+			if (result.indexing) {
+				group.setDesc('Obsidian is still indexing notes. Families will appear when indexing finishes.');
+				retry = app.metadataCache.on('resolved', () => {
+					if (!current()) return;
+					initial = wanted;
+					refresh();
+				});
+				return;
+			}
+			if (result.message && !result.rows.length && !result.negated.length) {
+				group.setDesc(result.message);
+				return;
+			}
+			const missing = wanted && !result.groups.some(g => g.id === wanted);
+			const prompt = missing ? 'The saved family is unavailable. Choose a family to continue.' : result.message;
+			group.setDesc([prompt, familyHelp(result)].filter(Boolean).join(' '));
+			group.addDropdown(d => {
+				d.selectEl.setAttribute('aria-label', 'Family');
+				if (missing) d.addOption('?', 'Choose a family');
+				d.addOption('', 'All families');
+				for (const g of result.groups) d.addOption(g.id, g.label);
+				d.setValue(missing ? '?' : wanted);
+				d.onChange(value => { values.family = value; ready(value !== '?'); });
+			});
+			values.family = wanted;
+			ready(!missing);
+		}).catch(() => {
+			if (current()) group.setDesc('Could not load families. Check the mapping set and reopen the query picker.');
+		});
+	};
+	sideSetting.addDropdown(d => {
+		d.selectEl.setAttribute('aria-label', 'Group by');
+		d.addOption('target', 'Target families').addOption('source', 'Source families');
+		d.setValue(values.group_side === 'source' ? 'source' : 'target');
+		d.onChange(value => { values.group_side = value; refresh(); });
+	});
+	return { refresh, dispose: () => { revision++; cancelRetry(); } };
 }
 
 /** No app to read the vault with: nothing can be offered, so nothing is complete. */
