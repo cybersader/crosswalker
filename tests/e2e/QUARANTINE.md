@@ -8,10 +8,10 @@ Quarantined means **unverified or failing**, never passing. These specs are excl
 
 | Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
 |---|---|---|---|---|:---:|---|
-
 | `../cli/release-scenario.test.ts` | Failing | `cw export` wrote both files but no receipts. | 2026-12-13 | SSSOM and OSCAL exports each produce a verifiable terminal receipt. | Yes | Before RC sign-off |
-| `../cli/release-scenario.test.ts` | Failing | A one-cell refresh changed 20 managed notes. Outside the edited control only the whole-file source hash changed. | 2026-12-13 | Demonstrate one changed managed note or explicitly reconcile this criterion with the documented file-wide provenance rule. | Yes | Before RC sign-off |
-| `../cli/release-scenario.test.ts` | Failing | First mapping import calls the new release record `updated`; its package role is `documentation`. | 2026-12-13 | The fresh receipt says `created` and the manifest says `mapping-set`. | Yes | Before RC sign-off |
+| `release-scenario.spec.ts` and `../cli/release-scenario.test.ts` | Failing | A one-cell refresh changed 20 managed notes. Outside the edited control only the whole-file source hash changed. | 2026-12-13 | Demonstrate one changed managed note or explicitly reconcile this criterion with the documented file-wide provenance rule. | Yes | Before RC sign-off |
+| `release-scenario.spec.ts` and `../cli/release-scenario.test.ts` | Failing | First mapping import calls the new release record `updated`; its package role is `documentation`. | 2026-12-13 | The fresh receipt says `created` and the manifest says `mapping-set`. | Yes | Before RC sign-off |
+| `release-scenario.spec.ts` | Failing | Inspecting intact, changed and missing payloads reports verdicts but adds no `package_verified` event to the vault trail. | 2026-12-13 | Correlate the real inspection with a durable verification event, or explicitly narrow the event requirement. | Yes | Before RC sign-off |
 
 Run the release scenario with `CW_RELEASE_STRICT=1` to include these assertions. There is no separate Jest quarantine ledger. The default runs still exercise the full transaction, including the actual export files and package verifier.
 

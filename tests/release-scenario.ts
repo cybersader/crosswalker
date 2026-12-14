@@ -239,7 +239,9 @@ export function comparableNotes(stages: Notes[]) {
 // Preserve all other inventory fields, including the execution-to-file links.
 export function comparableInventory(items: PackageArtifact[], receipts: ExecutionRecord[]) {
 	const alias = (s: string) => receipts.reduce((v, r, i) => v.replace(r.execution_id, `run-${i}`), s);
-	return items.map(({ sha256, byte_length, ...item }) => JSON.parse(alias(JSON.stringify(item))))
+	return items.map(({ sha256, byte_length, path, identity, execution_id, ...item }) => ({
+		...item, path: alias(path), identity: identity && alias(identity), execution_id: execution_id && alias(execution_id),
+	}))
 		.sort((a, b) => a.path.localeCompare(b.path));
 }
 
