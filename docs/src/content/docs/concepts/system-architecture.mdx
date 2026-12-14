@@ -112,14 +112,14 @@ Sharing an engine does not mean every command exists in both hosts. The [parity 
 
 ## How queries reach the reader
 
-**Obsidian Bases is the output query layer.** It filters note properties directly. A mapping stored as a table row has no note of its own, so Bases cannot show it as an individual entry. The query index can still include it (`src/import/mapping-form-copy.ts`, `src/tier2/projector.ts`).
+**Obsidian Bases is the output query layer.** It filters note properties directly. A mapping stored as a table row has no note of its own, so native Bases cannot show it as an individual entry. The query index can still include it (`src/import/mapping-form-copy.ts`, `src/tier2/projector.ts`).
 
 A [saved query](/reference/commands/#explore-frameworks-and-saved-queries) owns a folder at `_crosswalker/queries/<slug>/` (`src/views/apply-query-to-note.ts`, `query-frontmatter-schema.ts`):
 
 - `index.md` holds the `crosswalker_query` definition. This is the file to edit.
 - `view.base` is generated from that definition. The note where you inserted the query gets an embed, not another copy of the definition.
 
-The plugin registers `crosswalker-pivot` to group Bases entries into rows, columns and cells (`src/main.ts`, `src/views/crosswalker-pivot-view.ts`). A generic [query code block processor](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d2-codeblock-processor-timing--v016-or-v017) was deferred.
+The [family mapping table](/features/saved-queries/#find-mappings-to-a-family) (`crosswalker-mappings`) shares the pivot’s mapping reader to list individual claims from either storage form (`src/views/mapping-pivot.ts`). The plugin registers `crosswalker-pivot` to group Bases entries into rows, columns and cells (`src/main.ts`, `src/views/crosswalker-pivot-view.ts`). A generic [query code block processor](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d2-codeblock-processor-timing--v016-or-v017) was deferred.
 
 Hierarchy, graph and timeline **query renderers** are reserved in `src/views/recipe-picker-modal.ts`. That does not prevent configuring [Obsidian's graph](/concepts/producing-vaults-outside-obsidian/#graph-display-preserve-first-overview-by-choice) or browsing [Connections](/concepts/producing-vaults-outside-obsidian/#readable-connections-between-chosen-sets). The former edits graph settings; the latter reads vault records (`src/graph/graph-configuration.ts`, `connections-query.ts`).
 

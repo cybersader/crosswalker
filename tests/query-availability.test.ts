@@ -37,7 +37,7 @@ it.each(['refresh', 'migration'])('caps %s notices at five problems and avoids r
 });
 
 it('names the supported edit and how to keep independent view edits', () => {
-	expect(QUERY_EDIT_TIP).toMatch(/params.*index\.md.*refresh.*view\.base.*copy/i);
+	expect(QUERY_EDIT_TIP).toMatch(/options.*index\.md.*refresh.*view\.base.*copy/i);
 	expect(QUERY_EDIT_TIP).not.toContain('_crosswalker/views/');
 	expect(REFERENCE_SKILL_MD).toMatch(/custom query recipes.*built-in/i);
 });

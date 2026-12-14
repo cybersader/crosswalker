@@ -56,7 +56,7 @@ export async function readPivot() {
 	}, selector);
 }
 
-export async function createQuery(host: string, title: string, slug: string, family?: string) {
+export async function createQuery(host: string, title: string, slug: string, family?: string | (() => Promise<void>)) {
 	const queries = '_crosswalker/queries';
 	const view = `${queries}/${slug}/view.base`;
 	expect(await browser.executeObsidian(({ app }, path) => app.vault.adapter.exists(path), view)).toBe(false);
@@ -71,7 +71,8 @@ export async function createQuery(host: string, title: string, slug: string, fam
 	}, title), { timeout: 10_000, timeoutMsg: `Missing query template: ${title}` });
 	const apply = browser.$('.crosswalker-recipe-card .crosswalker-insert-row button');
 	await apply.waitForEnabled({ timeout: 10_000 });
-	if (family) await browser.$('.crosswalker-param-editor input[type="text"]').setValue(family);
+	if (typeof family === 'function') await family();
+	else if (family) await browser.$('.crosswalker-param-editor input[type="text"]').setValue(family);
 	await apply.click();
 	await browser.waitUntil(() => browser.executeObsidian(({ app, obsidian }, slug) =>
 		app.workspace.getActiveViewOfType(obsidian.MarkdownView)?.editor.getValue().includes(`![[${slug}/view.base]]`), slug),

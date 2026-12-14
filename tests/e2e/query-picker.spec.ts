@@ -25,7 +25,7 @@ describe('Saved query picker', () => {
 		await removeFixtures(host, ...['custom', 'copy', 'broken'].map(name => `${folder}/${name}.json`));
 	});
 
-	it('keeps the five built-ins runnable and explains each unavailable vault recipe separately', async () => {
+	it('keeps the built-ins runnable and explains each unavailable vault recipe separately', async () => {
 		await browser.executeObsidian(async ({ app }, host) => { await app.vault.create(host, '# Review\n'); }, host);
 		await openVaultFile(host);
 		await openPicker();

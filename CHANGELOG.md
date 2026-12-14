@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: find mappings to a family in notes or tables (2026-12-14)
+
+Choose **Mappings to a family** in the saved query picker, select a mapping set and pick a source or target family. The view lists each relationship from source to target, links to the controls, shows confidence and review status, and keeps negated mappings separate from the totals. No filter expression is needed.
+
+The picker includes standalone techniques in hierarchical frameworks, explains duplicate identifiers and retries when indexing finishes. The view keeps your page and choice of included or negated mappings when data changes, and tells you if a saved family disappears.
+
 ### Changed: signing key settings explain when a key is used (2026-12-14)
 
 **Signing key source** now says that you enter a private key for one operation at a time. It is never saved in vault files, plugin settings, browser storage or logs.

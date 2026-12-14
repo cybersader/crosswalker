@@ -1,0 +1,31 @@
+{
+  "$schema": "https://crosswalker.dev/spec/recipe.schema.json",
+  "recipe": "mappings-by-family",
+  "spec_version": "https://crosswalker.dev/spec/recipe.schema.json",
+  "source": { "ontology": "crosswalk", "levels": ["mapping"] },
+  "target": {
+    "layout": [{ "level": "mapping", "mechanism": "file", "template": "{id}.md", "kind": "crosswalk-edge" }]
+  },
+  "query": {
+    "version": "1.0.0",
+    "id": "mappings-by-family",
+    "title": "Mappings to a family",
+    "description": "Which controls map to a family, and how? See relationships, confidence and reviews for notes or tables. Negated mappings appear separately on request.",
+    "shape": "table",
+    "primitives": {
+      "from": "crosswalk",
+      "select": [
+        { "field": "subject_id" }, { "field": "predicate_id" }, { "field": "object_id" },
+        { "field": "match_confidence" }, { "field": "review_status" }
+      ],
+      "sort": [{ "by": "object_id", "direction": "asc" }, { "by": "subject_id", "direction": "asc" }]
+    },
+    "params": {
+      "mapping_set": { "type": "import-set", "kind": "mapping", "description": "Choose a crosswalk stored as notes or a table." },
+      "group_side": { "type": "string", "default": "target" },
+      "family": { "type": "string", "default": "" }
+    },
+    "output": { "target": "bases", "view_id": "crosswalker-mappings" },
+    "provenance": { "source": "system", "recipe_id": "mappings-by-family" }
+  }
+}
