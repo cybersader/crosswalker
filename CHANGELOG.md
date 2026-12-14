@@ -15,6 +15,9 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Changed: built-in test mappings use invented frameworks (2026-12-14)
 
 **Developer tools: import bundled test data** now uses invented frameworks so the samples ship without any publisher's identifiers or labels. Choose Moonwharf Rules to Glowbuoy Practices for 10 mapping notes, or Moonwharf Rules to Mothwake Checks for a 13-row table that preserves two mappings for the same pair.
+### Fixed: licence notices travel with the installed plugin (2026-12-14)
+
+The end of `main.js` now contains Crosswalker’s licence and the licence text and copyright notices for each bundled package. The same texts are available as separate release downloads. The production build checks the [notices](https://crosswalker.io/development/release-inventory/#third-party-code) against the packages that contributed code, including dependencies used only by the embedded worker.
 
 ### Fixed: recorded imports leave unreadable notes untouched (2026-12-14)
 

@@ -1,69 +1,121 @@
-// Print the reviewed inventory without a build for Jest. Regeneration also
-// requires the production metafile so new bundle inputs cannot silently pass.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
-const read = path => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n');
-const packages = [
-	...Object.keys(JSON.parse(read('package.json')).dependencies),
-	// Dev dependencies and transitives with bytes in outputs['main.js'].inputs.
-	'ajv', 'ajv-formats', 'fast-deep-equal', 'fast-uri', 'json-schema-traverse',
-].sort();
-const lock = read('bun.lock').split('\n');
+const readFile = path => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n');
+const inventory = 'THIRD-PARTY-NOTICES.txt';
+export const metafilePath = 'node_modules/.cache/crosswalker/sqlite-build-metafile.json';
 
-function checkBundle() {
-	const meta = JSON.parse(read('node_modules/.cache/crosswalker/sqlite-build-metafile.json'));
-	const actual = new Set();
-	for (const [path, input] of Object.entries(meta.outputs['main.js'].inputs)) {
-		if (!input.bytesInOutput) continue;
-		// SQLite's virtual module paths also point into node_modules. Do not
-		// conflate a nested installation with the top-level locked package.
-		const parts = path.replaceAll('\\', '/').split('node_modules/');
-		if (parts.length === 1) continue;
-		if (parts.length !== 2) throw new Error('Review nested dependency: ' + path);
-		actual.add(parts[1].split('/').slice(0, parts[1].startsWith('@') ? 2 : 1).join('/'));
+// Use contributing inputs, not the top-level dependencies or even all parsed modules.
+// The worker is bundled separately and appears in the main input map as one string.
+export function bundledPackages(meta) {
+	const dirs = new Set();
+	const main = meta.outputs['main.js'];
+	if (!main) throw new Error('Expected the production main.js input map. Run bun run build first.');
+	const outputs = [main];
+	if (Object.entries(main.inputs).some(([path, input]) => input.bytesInOutput && path.startsWith('crosswalker-tier2-worker-text:'))) {
+		if (!meta.worker?.outputs) throw new Error('Missing embedded worker input map. Run bun run build first.');
+		outputs.push(...Object.values(meta.worker.outputs));
 	}
-	if ([...actual].sort().join() !== packages.join()) {
-		throw new Error(`Review changed bundle inputs before writing notices. Found: ${[...actual].sort().join(', ')}`);
+	for (const output of outputs) {
+		for (const [path, input] of Object.entries(output.inputs)) {
+			if (!input.bytesInOutput) continue;
+			// Virtual SQLite inputs include an absolute prefix. Keep nested installations
+			// distinct so each notice comes from the package that supplied the bytes.
+			const parts = path.replaceAll('\\', '/').split('node_modules/');
+			if (parts.length === 1) continue;
+			const leaf = parts.pop();
+			const name = leaf.split('/').slice(0, leaf.startsWith('@') ? 2 : 1).join('/');
+			dirs.add(['', ...parts.slice(1), name].join('node_modules/'));
+		}
 	}
+	return [...dirs].sort();
 }
 
-function section(name) {
-	const dir = `node_modules/${name}`;
+function section(dir, lock, dirs, read) {
+	const name = dir.split('node_modules/').at(-1);
 	const pkg = JSON.parse(read(`${dir}/package.json`));
 	const id = `${name}@${pkg.version}`;
-	if (pkg.name !== name || !lock.some(line => line.trimStart().startsWith(`"${name}": ["${id}",`))) {
+	const key = dir.replaceAll('node_modules/', '');
+	if (pkg.name !== name || !lock.some(line => line.trimStart().startsWith(`"${key}": ["${id}",`))) {
 		throw new Error(`Expected ${id} in bun.lock. Run bun install --frozen-lockfile and review the inventory.`);
 	}
-	if (typeof pkg.license !== 'string' || !pkg.license) throw new Error(`Review the licence field for ${id}: it is missing or not text.`);
+	if (typeof pkg.license !== 'string' || !pkg.license.trim()) throw new Error(`Review the licence field for ${id}: it is missing or not text.`);
 	const heading = `=== ${id} (${pkg.license}) ===`;
 	if (name === '@sqlite.org/sqlite-wasm') {
-		// The npm distribution omits LICENSE.md. Don't substitute the SQLite
-		// public-domain dedication for the wrapper or its generated glue.
-		const header = read(`${dir}/dist/index.mjs`).match(/\/\* @preserve\n\*\*\n\*\* LICENSE for the sqlite3[\s\S]*?\*\//);
+		// This distribution omits LICENSE.md. Keep its binding notice and share
+		// the full Apache text only while the reviewed source is also bundled.
+		if (pkg.license !== 'Apache-2.0' || !dirs.includes('node_modules/xlsx')
+			|| JSON.parse(read('node_modules/xlsx/package.json')).license !== pkg.license) {
+			throw new Error(`Review the shared Apache-2.0 licence text for ${id} before building.`);
+		}
+		const header = read(`${dir}/dist/index.mjs`).match(/\/\* @preserve\n\*\*\n(\*\* LICENSE for the sqlite3[\s\S]*?)\n\*\//);
 		if (!header) throw new Error('Review the new SQLite binding licence header.');
 		return [heading, `Sources: ${dir}/package.json, README.md and dist/index.mjs`,
 			'Wrapper: https://github.com/sqlite/sqlite-wasm/blob/main/LICENSE.md',
 			'Apache License 2.0 terms are reproduced in the xlsx section below.',
-			'Check additional runtime notices against the release inventory.', '', header[0]].join('\n');
+			'Check additional runtime notices against the release inventory.', '', header[1]].join('\n');
 	}
 	const lines = [heading, `Source: ${dir}/LICENSE`];
-	// These sources carry additional copyright lines outside LICENSE.
+	// Keep the credits, not the source comment delimiters, inside the footer.
 	if (name === 'jsonata' || name === 'xlsx') {
 		const source = `${dir}/${name === 'jsonata' ? 'jsonata.js' : 'xlsx.mjs'}`;
 		const pattern = name === 'jsonata' ? /© Copyright IBM Corp\..+/g : /^\/\*.*\(C\).*SheetJS.*$/gm;
 		const credits = read(source).match(pattern);
 		if (!credits) throw new Error(`Review changed credits in ${source}.`);
-		lines.push(`Additional credits from ${source}:`, ...new Set(credits));
+		lines.push(`Additional credits from ${source}:`, ...new Set(credits.map(line => line.replace(/^\/\*!? | \*\/$/g, ''))));
 	}
-	return [...lines, '', read(`${dir}/LICENSE`).trimEnd()].join('\n');
+	const missing = `Missing or empty licence text for ${id}. Review ${dir}/LICENSE and update the notice generator before building.`;
+	let text;
+	try { text = read(`${dir}/LICENSE`).trimEnd(); }
+	catch { throw new Error(missing); }
+	if (!text) throw new Error(missing);
+	return [...lines, '', text].join('\n');
 }
 
-const write = process.argv.includes('--write');
-if (write) checkBundle();
-const notices = [
-	'Crosswalker third-party notices\nGenerated by bun run notices:write. Bundled code is minified for distribution.\nSee https://crosswalker.io/development/release-inventory/ for scope and outstanding reviews.',
-	...packages.map(section),
-].join('\n\n') + '\n';
-if (write) writeFileSync(new URL('THIRD-PARTY-NOTICES.txt', root), notices);
-else process.stdout.write(notices);
+function safeComment(text) {
+	if (text.includes('*/')) throw new Error('Licence text contains a comment terminator. Review the notice sources before embedding.');
+	return text;
+}
+
+export function generateNotices(dirs, read = readFile) {
+	const lock = read('bun.lock').split('\n');
+	return safeComment([
+		'Crosswalker third-party notices\nGenerated by bun run notices:write. Bundled code is minified for distribution.\nSee https://crosswalker.io/development/release-inventory/ for scope and outstanding reviews.',
+		...dirs.map(dir => section(dir, lock, dirs, read)),
+	].join('\n\n') + '\n');
+}
+
+export function checkedFooter(meta, read = readFile) {
+	const notices = generateNotices(bundledPackages(meta), read);
+	const stale = `${inventory} does not match the bundled packages. Run bun run notices:write, review the changes and rebuild.`;
+	let reviewed;
+	try { reviewed = read(inventory); }
+	catch { throw new Error(stale); }
+	if (notices !== reviewed) throw new Error(stale);
+	const license = safeComment(read('LICENSE'));
+	if (!license.trim()) throw new Error('Restore the project LICENSE before building.');
+	return `\n/*! Crosswalker licence\n${license}\n${notices}*/\n`;
+}
+
+export function verifyNotices(meta, script, read = readFile) {
+	if (!script.endsWith(checkedFooter(meta, read))) {
+		throw new Error('main.js is missing the complete licence footer. Run bun run build and check the production output.');
+	}
+	console.log(`[crosswalker notices] main.js contains the Crosswalker licence and all ${bundledPackages(meta).length} bundled package notices. ${inventory} matches.`);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+	if (process.argv.includes('--write') || process.argv.includes('--check')) {
+		let meta;
+		try { meta = JSON.parse(readFile(metafilePath)); }
+		catch { throw new Error('Missing or invalid production input map. Run bun run build first.'); }
+		if (process.argv.includes('--write')) writeFileSync(new URL(inventory, root), generateNotices(bundledPackages(meta)));
+		else verifyNotices(meta, readFileSync(new URL('main.js', root), 'utf8'));
+	} else {
+		// Jest checks the reviewed sources before building. Only production's
+		// metafile can establish completeness; never use this list for --write.
+		const dirs = [...readFile(inventory).matchAll(/^Sources?: (node_modules\/.*)\/(?:LICENSE|package\.json)/gm)].map(match => match[1]);
+		process.stdout.write(generateNotices(dirs, readFile));
+	}
+}

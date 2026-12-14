@@ -3,6 +3,7 @@ import process from "process";
 import builtins from "builtin-modules";
 import { copyFileSync, mkdirSync, existsSync, watch, writeFileSync } from "fs";
 import { resolve } from "path";
+import { checkedFooter, metafilePath } from "./scripts/third-party-notices.mjs";
 import {
 	createInlineSqliteAssetsPlugin,
 	resolveSqlitePackageAssets,
@@ -19,21 +20,33 @@ if you want to view the source, please visit the github repository of this plugi
 const prod = (process.argv[2] === "production");
 const outdir = prod ? "./" : "test-vault/.obsidian/plugins/crosswalker/";
 const sqliteAssets = resolveSqlitePackageAssets();
-const sqliteMetafilePath = resolve("node_modules/.cache/crosswalker/sqlite-build-metafile.json");
+let workerMetafile;
 
 if (!prod && !existsSync(outdir)) {
 	mkdirSync(outdir, { recursive: true });
 }
 
-const verifyInlineSqlitePlugin = {
-	name: "crosswalker-verify-inline-sqlite",
+const verifyBundlePlugin = {
+	name: "crosswalker-verify-bundle",
 	setup(build) {
 		build.onEnd((result) => {
 			if (result.errors.length > 0) return;
 			try {
 				if (!result.metafile) throw new Error("esbuild did not return the required metafile");
-				mkdirSync(resolve("node_modules/.cache/crosswalker"), { recursive: true });
-				writeFileSync(sqliteMetafilePath, JSON.stringify(result.metafile, null, 2));
+				if (prod) {
+					const meta = { ...result.metafile, worker: workerMetafile };
+					try {
+						// Only now do we know which packages survived minification. Append a
+						// comment without touching the banner, strict directive or module body.
+						const script = result.outputFiles[0].text + checkedFooter(meta);
+						meta.outputs["main.js"].bytes = Buffer.byteLength(script);
+						writeFileSync(resolve(outdir, "main.js"), script);
+					} finally {
+						// Save the fresh inputs even on notice drift so notices:write can repair it.
+						mkdirSync(resolve("node_modules/.cache/crosswalker"), { recursive: true });
+						writeFileSync(metafilePath, JSON.stringify(meta, null, 2));
+					}
+				}
 				verifyInlineSqliteBundle({
 					bundlePath: resolve(outdir, "main.js"),
 					metafile: result.metafile,
@@ -87,9 +100,13 @@ const context = await esbuild.context({
 	treeShaking: true,
 	outdir: outdir,
 	metafile: true,
+	write: !prod,
 	plugins: [
-		createInlineSqliteAssetsPlugin(sqliteAssets, { minifyWorker: prod }),
-		verifyInlineSqlitePlugin,
+		createInlineSqliteAssetsPlugin(sqliteAssets, {
+			minifyWorker: prod,
+			onWorkerMetafile: meta => { workerMetafile = meta; },
+		}),
+		verifyBundlePlugin,
 	],
 });
 

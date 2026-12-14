@@ -174,6 +174,7 @@ jobs:
           test -f main.js
           test -f manifest.json
           test -f styles.css
+          bun run check:notices
           node -e "const m = JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')); if (m.version !== process.env.VERSION) { console.error('manifest.json version ' + m.version + ' does not match release version ' + process.env.VERSION); process.exit(1); } console.log('manifest.json version matches ' + m.version);"
 
       # Create only. A tag is never deleted, moved, or force pushed. If the push
@@ -186,6 +187,8 @@ jobs:
             main.js
             manifest.json
             styles.css
+            LICENSE
+            THIRD-PARTY-NOTICES.txt
 
       - name: Create and push tag
         if: steps.preflight.outputs.action == 'publish' && github.ref_type != 'tag'
@@ -202,9 +205,9 @@ jobs:
           PRERELEASE: ${{ steps.preflight.outputs.prerelease }}
         run: |
           if [ "$PRERELEASE" = "true" ]; then
-            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --prerelease --latest=false main.js manifest.json styles.css
+            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --prerelease --latest=false main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt
           else
-            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --latest=true main.js manifest.json styles.css
+            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --latest=true main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt
           fi
 
       - name: Verify draft release
@@ -213,5 +216,5 @@ jobs:
           PRERELEASE: ${{ steps.preflight.outputs.prerelease }}
         run: |
           gh release view "$VERSION" --json tagName,isPrerelease,assets > release-view.json
-          node -e "const r = JSON.parse(require('fs').readFileSync('release-view.json', 'utf8')); const names = r.assets.map((a) => a.name).sort(); const want = ['main.js', 'manifest.json', 'styles.css']; if (names.join(',') !== want.join(',')) { console.error('published assets ' + names.join(',') + ' do not match ' + want.join(',')); process.exit(1); } if (String(r.isPrerelease) !== process.env.PRERELEASE) { console.error('published prerelease flag ' + r.isPrerelease + ' does not match expected ' + process.env.PRERELEASE); process.exit(1); } console.log('published ' + r.tagName + ' prerelease=' + r.isPrerelease);"
+          node -e "const r = JSON.parse(require('fs').readFileSync('release-view.json', 'utf8')); const names = r.assets.map((a) => a.name).sort(); const want = ['LICENSE', 'THIRD-PARTY-NOTICES.txt', 'main.js', 'manifest.json', 'styles.css']; if (names.join(',') !== want.join(',')) { console.error('published assets ' + names.join(',') + ' do not match ' + want.join(',')); process.exit(1); } if (String(r.isPrerelease) !== process.env.PRERELEASE) { console.error('published prerelease flag ' + r.isPrerelease + ' does not match expected ' + process.env.PRERELEASE); process.exit(1); } console.log('published ' + r.tagName + ' prerelease=' + r.isPrerelease);"
           rm -f release-view.json
