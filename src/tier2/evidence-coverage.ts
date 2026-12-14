@@ -141,6 +141,7 @@ export type ExclusionReason =
 	| 'no-subject-identity'
 	| 'subject-superseded'
 	| 'subject-not-a-known-concept'
+	| 'no-review-decision'
 	| 'not-approved'
 	| 'coverage-not-asserted'
 	| 'expired'
@@ -205,6 +206,8 @@ export interface SetAsideEvidenceLink {
  * percentages and the exclusions table describe the same population.
  */
 export interface EvidenceDocumentCheck {
+	/** Otherwise qualifying links whose control is only in another framework. */
+	readonly outsideFramework?: readonly string[];
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
 	/** Web link note to hostname. A null site means the address could not be parsed, not that the link was excluded. */
 	readonly webSites: ReadonlyMap<string, string | null>;
@@ -526,7 +529,8 @@ export async function diagnoseExcludedJunctions(
 						THEN 'subject-superseded'
 					WHEN NOT EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
 						THEN 'subject-not-a-known-concept'
-					WHEN j.status IS NULL OR j.status <> 'approved' THEN 'not-approved'
+					WHEN j.status IS NULL OR trim(j.status, char(9, 10, 13, 32)) = '' THEN 'no-review-decision'
+					WHEN j.status <> 'approved' THEN 'not-approved'
 					WHEN j.coverage IS NULL OR j.coverage NOT IN ('full', 'partial')
 						THEN 'coverage-not-asserted'
 					WHEN j.freshness = 'expired' THEN 'expired'
@@ -536,12 +540,13 @@ export async function diagnoseExcludedJunctions(
 					ELSE 'stale'
 				END AS reason
 			FROM junction_notes_with_freshness j
-			WHERE NOT (
+			-- NOT NULL is still NULL. Include unknown eligibility as well as false.
+			WHERE (
 				${VALID_JUNCTION_CONDITIONS}
 				AND j.subject_curie IS NOT NULL
 				AND j.subject_curie <> ''
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
-			)
+			) IS NOT TRUE
 			ORDER BY j.vault_path
 		`,
 		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
@@ -597,11 +602,15 @@ export async function checkEvidenceDocuments(
 	dbLike: Tier2DbLike,
 	resolve: EvidenceDocumentResolver,
 	readObject?: JunctionObjectReader,
+	ontologyId?: string,
 ): Promise<EvidenceDocumentCheck> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
 		sql: `
-			SELECT j.vault_path, j.object
+			SELECT j.vault_path, j.object,
+				$ontology IS NOT NULL AND NOT EXISTS (
+					SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie AND c.ontology_id = $ontology
+				) AS outside_framework
 			FROM junction_notes_with_freshness j
 			WHERE ${VALID_JUNCTION_CONDITIONS}
 				AND j.subject_curie IS NOT NULL
@@ -609,13 +618,14 @@ export async function checkEvidenceDocuments(
 				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: '[]' },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: '[]', $ontology: ontologyId ?? null },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
 	const webSites = new Map<string, string | null>();
+	const outsideFramework: string[] = [];
 	let lookedUp = 0;
 	for (const r of rows) {
 		const vaultPath = String(r[0]);
@@ -642,11 +652,12 @@ export async function checkEvidenceDocuments(
 		}
 		if (verdict.entry) {
 			setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
-		} else if (verdict.webSite !== undefined) {
-			webSites.set(vaultPath, verdict.webSite);
+		} else {
+			if (r[2]) outsideFramework.push(vaultPath);
+			if (verdict.webSite !== undefined) webSites.set(vaultPath, verdict.webSite);
 		}
 	}
-	return { setAside, lookedUp, webSites };
+	return { setAside, lookedUp, webSites, outsideFramework };
 }
 
 /** One link's evidence value, judged. `entry` is null when it counts. */

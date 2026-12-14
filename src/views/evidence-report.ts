@@ -39,6 +39,7 @@ export interface EvidenceReportInput {
 	summary: EvidenceCoverageSummary;
 	rows: EvidenceCoverageRow[];
 	excluded: ExcludedJunction[];
+	outsideFramework?: readonly string[];
 	/**
 	 * Valid links with no comparable review baseline, and why (Ch 43 §2.3).
 	 * These COUNT toward the numbers above; they are listed so a reader knows
@@ -56,7 +57,7 @@ export interface EvidenceReportInput {
 	status: ProjectionStatus;
 	/** ISO timestamp for "generated at". Injected so tests are deterministic. */
 	generatedAt: string;
-	/** Cap on listed rows per section; the rest are summarized, never dropped silently. */
+	/** Cap on summary tables. Every excluded link gets its own explanation. */
 	limit?: number;
 }
 
@@ -76,9 +77,10 @@ const REASON_HELP: Record<ExclusionReason, string> = {
 		'The control this link points at is no longer in the index, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
 	'subject-not-a-known-concept':
 		'The link points at something that is not an imported control. A link written the wrong way round lands here.',
-	'not-approved': 'The link is not approved yet.',
+	'no-review-decision': 'No review decision yet. Open the link and review it.',
+	'not-approved': 'The status is not `approved`. Open the link and check the review decision.',
 	'coverage-not-asserted':
-		'The link does not state how much of the control it covers, or states that it covers none.',
+		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
 	expired: 'The evidence is past its expiry date.',
 	'subject-changed':
 		'The control changed after this link was approved. Re-review the evidence against the current control text, then re-approve.',
@@ -348,7 +350,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('## Links that did not count');
 	out.push('');
 	if (excluded.length === 0) {
-		out.push('Every evidence link in the vault counted toward the numbers above.');
+		out.push(input.outsideFramework?.length ? 'No links failed the evidence checks.' : 'Every evidence link in the vault counted toward the numbers above.');
 	} else {
 		out.push(
 			'Each of these exists in the vault but was not counted. The reason names what to change.',
@@ -379,7 +381,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 				if (group.length === 0) {
 					out.push('None.');
 				} else {
-					out.push(...renderChangedJunctionTable(group, limit));
+					renderChangedJunctionTable(out, group);
 				}
 				out.push('');
 			}
@@ -395,19 +397,21 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			// baselines: adopting none of this feature changes none of their report.
 			out.push('| Link | Reason | What it means |');
 			out.push('|---|---|---|');
-			for (const item of other.slice(0, limit)) {
+			for (const item of other) {
 				out.push(
 					`| [[${cell(item.vault_path)}]] | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
 				);
-			}
-			if (other.length > limit) {
-				out.push('');
-				out.push(`_${other.length - limit} more not listed (showing the first ${limit})._`);
 			}
 		}
 	}
 	out.push('');
 
+	if (input.outsideFramework?.length) {
+		out.push('## Outside this framework', '');
+		out.push('These links passed the evidence checks but point to controls outside the selected framework. They count only in their own framework.', '');
+		for (const path of input.outsideFramework) out.push(`- [[${cell(path)}]]`);
+		out.push('');
+	}
 	return out.join('\n');
 }
 
@@ -424,22 +428,17 @@ function changeKindHeading(kind: ReviewChangeKind): string {
 }
 
 /** One changed-baseline table. The first cell is intentionally selection-safe. */
-function renderChangedJunctionTable(rows: ExcludedJunction[], limit: number): string[] {
-	const out = [
+function renderChangedJunctionTable(out: string[], rows: ExcludedJunction[]): void {
+	out.push(
 		'| Link | Subject baseline | Change kind | Primary exclusion | What it means |',
 		'|---|---|---|---|---|',
-	];
-	for (const item of rows.slice(0, limit)) {
+	);
+	for (const item of rows) {
 		out.push(
 			`| [[${cell(item.vault_path)}]] | \`${cell(item.subject_baseline)}\` `
 			+ `| \`${cell(item.change_kind ?? 'wording')}\` | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
 		);
 	}
-	if (rows.length > limit) {
-		out.push('');
-		out.push(`_${rows.length - limit} more not listed (showing the first ${limit})._`);
-	}
-	return out;
 }
 
 /** A control table, truncated loudly rather than silently. */

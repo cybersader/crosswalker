@@ -143,6 +143,7 @@ export async function writeEvidenceReport(
 		db,
 		vaultEvidenceResolver(deps.app),
 		vaultJunctionObjectReader(deps.app),
+		ontologyId,
 	);
 	// A check that could confirm nothing would print every control as a gap.
 	// That reads as a real compliance finding, so it is refused before anything
@@ -161,6 +162,7 @@ export async function writeEvidenceReport(
 		summary: await evidenceCoverageSummary(db, ontologyId, documents),
 		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
 		excluded,
+		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents),
 		superseded: await listSupersededSubjects(db, excluded),
 		status: await readProjectionStatus(db),
