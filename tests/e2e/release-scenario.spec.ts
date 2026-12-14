@@ -194,9 +194,6 @@ async function inspect(run: Scenario, zip: Uint8Array) {
 	return inspections;
 }
 
-// Failing release claims, not passing coverage. See QUARANTINE.md.
-const strict = process.env.CW_RELEASE_STRICT === '1' ? it : it.skip;
-
 describe('Desktop release scenario', function () {
 	this.timeout(180_000);
 	let run: Scenario;
@@ -235,16 +232,14 @@ describe('Desktop release scenario', function () {
 		}
 		expect(auditEvents(run).map(e => e.event)).toContain('manifest_published');
 	});
-	strict('records a new matching package verdict for each intact, changed and missing payload inspection', () => {
+	it('records a new matching package verdict for each intact, changed and missing payload inspection', () => {
 		const manifest = packageManifest(unzipSync(zip));
-		// audit-events.ts requires an execution_id, but does not select one for
-		// verification. Use the publisher's primary execution convention until
-		// the contract specifies one (package-inspector-modal.ts, QUARANTINE.md).
 		const expected = [true, false, false].map(inventory_intact => [expect.objectContaining({
 			execution_id: manifest.executions[0],
 			details: expect.objectContaining({
 				package_id: manifest.package_id, package_version: manifest.package_version,
 				inventory_intact, signature_valid: false, signer_trusted: false,
+				affected_files: inventory_intact ? [] : [reviewed],
 			}),
 		})]);
 		expect(inspections.map(({ events }) => events.filter(e => e.event === 'package_verified'))).toEqual(expected);

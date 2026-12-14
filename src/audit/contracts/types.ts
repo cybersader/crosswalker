@@ -309,6 +309,8 @@ export interface PackageTrustVerdicts {
 }
 
 export interface PackageVerificationReport extends PackageTrustVerdicts {
+	/** Distinct carrier paths that failed inventory checks, not parsed from error text. */
+	affected_files?: string[];
 	inventory_status: InventoryStatus;
 	signature_status: SignatureStatus;
 	signer_trust_status: SignerTrustStatus;

@@ -5,6 +5,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { unzipSync, zipSync } from 'fflate';
+import { parseAuditEventNdjson, DEFAULT_AUDIT_EVENTS_PATH } from '../../src/audit/execution';
 import { runCli } from '../../cli/crosswalker';
 import {
 	createEd25519SigningKeyHandleFromSeed,
@@ -23,6 +25,44 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 describe('cw runs and cw package CLI subcommands', () => {
+	it('records one verification for intact, changed and missing files only in an explicit vault', async () => {
+		const root = tempDir('verify-events');
+		const vault = path.join(root, 'vault');
+		fs.mkdirSync(vault);
+		const filename = 'Release.md';
+		fs.writeFileSync(path.join(vault, filename), 'Original');
+		const zip = path.join(root, 'archive.zip');
+		expect(await runCli(['package', 'create', '--vault', vault, '--id', 'example', '--title', 'Example', '--version', '1', '--out', zip, '--include', filename], captureIo().io)).toBe(0);
+		const log = path.join(vault, DEFAULT_AUDIT_EVENTS_PATH);
+		const plain = captureIo();
+		expect(await runCli(['package', 'verify', zip], plain.io)).toBe(0);
+		expect(plain.out.join('\n')).toMatch(/nothing was recorded/i);
+		expect(fs.existsSync(log)).toBe(false);
+		const files = unzipSync(fs.readFileSync(zip));
+		for (const i of [0, 1, 2]) {
+			if (i === 1) files[filename] = Buffer.from('Different length');
+			if (i === 2) delete files[filename];
+			fs.writeFileSync(zip, zipSync(files));
+			const result = captureIo();
+			expect(await runCli(['package', 'verify', zip, '--vault', vault, '--json'], result.io)).toBe(i ? 1 : 0);
+			const events = parseAuditEventNdjson(fs.readFileSync(log, 'utf8'));
+			expect(events).toHaveLength(i + 1);
+			const facts = { package_id: 'example', package_version: '1', inventory_intact: !i,
+				signature_valid: false, signer_trusted: false, affected_files: i ? [filename] : [],
+				manifest_digest: expect.stringMatching(/^sha256-[a-f0-9]{64}$/) };
+			expect(events[i]).toMatchObject({ event: 'package_verified', details: facts });
+			expect(events[i].execution_id).toBe(events[0].execution_id);
+			expect(JSON.parse(result.out.join('\n'))).toMatchObject({ ...facts, recorded: true });
+		}
+		fs.writeFileSync(zip, zipSync({ [filename]: Buffer.from('No manifest') }));
+		expect(await runCli(['package', 'verify', zip, '--vault', vault], captureIo().io)).toBe(1);
+		const events = parseAuditEventNdjson(fs.readFileSync(log, 'utf8'));
+		expect(events).toHaveLength(4);
+		expect(events[3].details).toMatchObject({ package_id: null, inventory_intact: false,
+			zip_digest: expect.stringMatching(/^sha256-[a-f0-9]{64}$/), affected_files: ['package-manifest.json'] });
+		expect(fs.readdirSync(path.dirname(log))).toEqual(['audit-events.ndjson']);
+	});
+
 	it('runs list/show/export/commit-message and package create/inspect/verify/export-manifest/sign/fre-902-13', async () => {
 		const work = tempDir('cw-audit-cli');
 		const vault = path.join(work, 'vault');

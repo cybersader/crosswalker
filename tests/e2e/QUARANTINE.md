@@ -2,18 +2,11 @@
 
 Quarantined means **unverified or failing**, never passing. These specs are excluded from the CI smoke journey and must remain visible in full-suite reporting until their removal condition is observed. A skipped or gated declaration is not verification.
 
-**Evidence cutoff:** 2026-12-13. The release scenario has active quarantined assertions.
-
-**Release rule:** any row marked **Yes** must be removed from quarantine before release. Rows marked **No** still count as quarantined and must be reported separately from passing tests.
-
-| Spec | Verdict | Evidence | Date added | Exact removal condition | Blocks release | Review by |
-|---|---|---|---|---|:---:|---|
-| `release-scenario.spec.ts` | Failing | The inspector reports verdicts but adds no `package_verified` event. | 2026-12-13 | Define the verification execution ID (not specified in `src/audit/execution/audit-events.ts`), then show a new event per intact, changed and missing inspection with that ID, package ID and version, and matching integrity, signature and trust verdicts. The test uses the publisher's first manifest execution pending that decision. | Yes | Before RC sign-off |
-
-Run the release scenario with `CW_RELEASE_STRICT=1` to include these assertions. There is no separate Jest quarantine ledger. The default runs still exercise the full transaction, including the actual export files and package verifier.
+**Evidence cutoff:** 2026-12-14. No active quarantine rows.
 
 ## Verified green and therefore not quarantined
 
+- `release-scenario.spec.ts` and `../cli/release-scenario.test.ts` now check export receipts, mapping creation and package roles by default. The desktop scenario also checks a new verification event for each intact, changed and missing payload inspection.
 - `table-pivot.spec.ts` (default suite) and `tools/scale/desktop.spec.ts` (opt-in) passed in Obsidian 1.15.1 on 2026-12-13. The observer recorded no false conversion warning when switching from a populated Base to a table matrix, including at 10,000 mappings. The notes check also rejects stale cells from a different query on the same set.
 - The CI journey itself: `smoke-ci.spec.ts`, 4/4 on 2026-08-27.
 - Source contracts observed individually green before consolidation: `smoke.spec.ts`, `import-flow.spec.ts`, `full-import-flow.spec.ts`, `sidecar-phase-1-smoke.spec.ts`, `sidecar-phase-2-projection.spec.ts`, and `sidecar-phase-3-queries.spec.ts` on 2026-08-27.

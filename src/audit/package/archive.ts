@@ -425,6 +425,7 @@ export async function verifyPackageZip(
 				inventory_status: 'corrupted',
 				signature_status: 'invalid',
 				signer_trust_status: 'not_applicable',
+				affected_files: [manifestPath],
 				errors: manifestResult.errors,
 				warnings: [],
 			},

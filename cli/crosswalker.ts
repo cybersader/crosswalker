@@ -128,7 +128,7 @@ const USAGE = [
 	'            [--kind release|audit-snapshot] [--include <path>...] [--execution <id>...]',
 	'            [--sign-key <key-file>] [--key-id <id>]',
 	'  package inspect <zip> [--json]',
-	'  package verify <zip> [--public-key <file>] [--trust-fingerprint <sha256-...>...] [--json]',
+	'  package verify <zip> [--vault <dir>] [--public-key <file>] [--trust-fingerprint <sha256-...>...] [--json]',
 	'  package export-manifest <zip> --out <file>',
 	'  package sign <zip> --out <signed-zip> --sign-key <key-file> [--key-id <id>]',
 	'  package fre-902-13 <zip> --out <file> [--format md|txt|json] [--public-key <file>]',
@@ -1132,8 +1132,9 @@ async function commandPackage(
 		return runCliPackageInspect({ zipPath, json: booleanFlag(flags, 'json') }, io);
 	}
 	if (action === 'verify') {
-		allowOnly(flags, ['public-key', 'trust-fingerprint', 'json'], 'package verify');
+		allowOnly(flags, ['vault', 'public-key', 'trust-fingerprint', 'json'], 'package verify');
 		return runCliPackageVerify({
+			vaultDir: stringFlag(flags, 'vault'),
 			zipPath,
 			publicKeyFile: stringFlag(flags, 'public-key'),
 			trustFingerprints: repeatedStringFlag(flags, multiFlags, 'trust-fingerprint'),

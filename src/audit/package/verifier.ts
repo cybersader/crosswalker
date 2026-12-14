@@ -78,6 +78,7 @@ export class PackageVerifier implements VerifierPort {
 		const errors: string[] = [];
 		const warnings: string[] = [];
 		let inventoryOk = true;
+		const affected = new Set<string>();
 
 		const manifestPath = input.manifestPath ?? PACKAGE_MANIFEST_FILENAME;
 		const manifestPathCheck = validateSafeRelativePath(manifestPath);
@@ -123,6 +124,7 @@ export class PackageVerifier implements VerifierPort {
 			const lower = artifact.path.toLowerCase();
 			const prior = seenArtifactLower.get(lower);
 			if (prior !== undefined && prior !== artifact.path) {
+				affected.add(prior).add(artifact.path);
 				inventoryOk = false;
 				errors.push(
 					`Case-colliding artifact paths "${prior}" and "${artifact.path}" are not allowed in portable packages.`,
@@ -132,6 +134,7 @@ export class PackageVerifier implements VerifierPort {
 
 			const bytes = await input.reader.readBytes(artifact.path);
 			if (bytes === null) {
+				affected.add(artifact.path);
 				inventoryOk = false;
 				errors.push(`Missing payload artifact: "${artifact.path}"`);
 				continue;
@@ -139,6 +142,7 @@ export class PackageVerifier implements VerifierPort {
 
 			const actualDigest = sha256DigestBytes(bytes);
 			if (actualDigest !== artifact.sha256) {
+				affected.add(artifact.path);
 				inventoryOk = false;
 				errors.push(
 					`SHA-256 mismatch for artifact "${artifact.path}": expected ${artifact.sha256}, actual ${actualDigest}`,
@@ -146,6 +150,7 @@ export class PackageVerifier implements VerifierPort {
 			}
 
 			if (artifact.byte_length !== undefined && bytes.byteLength !== artifact.byte_length) {
+				affected.add(artifact.path);
 				inventoryOk = false;
 				errors.push(
 					`Byte length mismatch for artifact "${artifact.path}": expected ${artifact.byte_length}, actual ${bytes.byteLength}`,
@@ -172,6 +177,7 @@ export class PackageVerifier implements VerifierPort {
 			if (dupCarrierPaths.length > 0) {
 				inventoryOk = false;
 				for (const dup of dupCarrierPaths) {
+					affected.add(dup);
 					errors.push(`Duplicate path in package carrier: "${dup}"`);
 				}
 			}
@@ -187,6 +193,7 @@ export class PackageVerifier implements VerifierPort {
 				const lower = carrierPath.toLowerCase();
 				const prior = seenCarrierLower.get(lower);
 				if (prior !== undefined && prior !== carrierPath) {
+					affected.add(prior).add(carrierPath);
 					inventoryOk = false;
 					errors.push(
 						`Case-colliding paths in package carrier: "${prior}" and "${carrierPath}"`,
@@ -195,6 +202,7 @@ export class PackageVerifier implements VerifierPort {
 				seenCarrierLower.set(lower, carrierPath);
 
 				if (!allowedPaths.has(carrierPath)) {
+					affected.add(carrierPath);
 					inventoryOk = false;
 					errors.push(`Unexpected unlisted file in package carrier: "${carrierPath}"`);
 				}
@@ -246,6 +254,7 @@ export class PackageVerifier implements VerifierPort {
 
 		return {
 			inventory_intact: inventoryOk,
+			...(affected.size ? { affected_files: [...affected].sort() } : {}),
 			signature_valid: signatureValid,
 			signer_trusted: signerTrusted,
 			inventory_status: inventoryOk ? 'intact' : 'corrupted',

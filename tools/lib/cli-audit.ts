@@ -57,7 +57,8 @@ import {
 	type PackageArtifactInput,
 } from '../../src/audit/package';
 import { writeCliOutput } from './cli-output';
-import { FsExecutionStore } from './audit-execution-store';
+import { FsAuditEventSink, FsExecutionStore } from './audit-execution-store';
+import { AuditEventEmitter, DEFAULT_AUDIT_EVENTS_PATH, packageVerificationEvent } from '../../src/audit/execution';
 
 export interface CliAuditIo {
 	out: (line: string) => void;
@@ -577,6 +578,7 @@ function buildTrustAnchor(fingerprints: readonly string[]): PinnedKeyTrustAnchor
 }
 
 export interface PackageVerifyOptions {
+	vaultDir?: string;
 	zipPath: string;
 	publicKeyFile?: string;
 	trustFingerprints: readonly string[];
@@ -593,15 +595,27 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 		trustAnchor,
 	});
 
-	const { report, manifest } = result;
+	const { report } = result;
+	const event = packageVerificationEvent(result, zipBytes);
+	let recorded = false;
+	let message = 'No vault was supplied. Nothing was recorded. Pass --vault <dir> to log this check.';
+	if (options.vaultDir) {
+		try {
+			if (!fs.statSync(options.vaultDir).isDirectory()) throw new Error('Not a vault directory');
+			const sink = new FsAuditEventSink(nodePath.join(options.vaultDir, DEFAULT_AUDIT_EVENTS_PATH));
+			await new AuditEventEmitter({ sink }).emitPackageVerified(event);
+			recorded = true;
+			message = 'Verification recorded in the vault audit log.';
+		} catch {
+			message = 'Could not record verification. Check the vault directory and write permissions, then verify again.';
+		}
+	}
 	if (options.json) {
-		io.out(JSON.stringify({
-			package_id: manifest?.package_id ?? null,
-			package_version: manifest?.package_version ?? null,
-			package_kind: manifest?.package_kind ?? null,
-			...report,
-		}, null, 2));
+		io.out(JSON.stringify({ ...report, ...event.details, recorded, recording_message: message }, null, 2));
 	} else {
+		const facts = event.details;
+		io.out(`Package: ${facts.package_id ? `${facts.package_id}@${facts.package_version}` : 'unidentified'} (${'manifest_digest' in facts ? facts.manifest_digest : facts.zip_digest})`);
+		io.out(message);
 		io.out(`Inventory intact: ${String(report.inventory_intact)} (${report.inventory_status})`);
 		io.out(`Signature valid: ${String(report.signature_valid)} (${report.signature_status})`);
 		io.out(`Signer trusted: ${String(report.signer_trusted)} (${report.signer_trust_status})`);
@@ -613,7 +627,7 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 	}
 
 	const invalidSignature = report.signature_status === 'invalid' || report.signature_status === 'unsupported';
-	return !report.inventory_intact || invalidSignature ? 1 : 0;
+	return !report.inventory_intact || invalidSignature || (options.vaultDir && !recorded) ? 1 : 0;
 }
 
 export async function runCliPackageExportManifest(

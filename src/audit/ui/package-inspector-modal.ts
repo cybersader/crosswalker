@@ -30,6 +30,7 @@ import {
 } from '../contracts';
 import {
 	AuditEventEmitter,
+	packageVerificationEvent,
 	createObsidianVaultExecutionAdapter,
 	VaultAuditEventSink,
 	VaultExecutionStore,
@@ -135,6 +136,7 @@ export class PackageInspectorModal extends Modal {
 	private hexSeedInputEl: HTMLInputElement | null = null;
 
 	private readonly store: VaultExecutionStore;
+	private readonly auditEvents: AuditEventEmitter;
 
 	constructor(
 		app: App,
@@ -145,6 +147,7 @@ export class PackageInspectorModal extends Modal {
 		this.activeTab = initialTab;
 		this.signingAllowedBySettings = options.enablePackageSigning === true;
 		this.store = new VaultExecutionStore(createObsidianVaultExecutionAdapter(app.vault));
+		this.auditEvents = new AuditEventEmitter({ sink: new VaultAuditEventSink(app.vault.adapter) });
 	}
 
 	onOpen(): void {
@@ -397,6 +400,12 @@ export class PackageInspectorModal extends Modal {
 				publicKey,
 				trustAnchor,
 			});
+			// A newer request may supersede this display, but not the completed check.
+			try {
+				await this.auditEvents.emitPackageVerified(packageVerificationEvent(result, zipBytes));
+			} catch {
+				new Notice('The package was checked but the audit log could not be written. Check vault permissions and verify again.', 10000);
+			}
 			if (reqSeq !== this.verifyRequestSeq) return;
 			this.verifyResult = result;
 		} catch (error) {
@@ -898,12 +907,9 @@ export class PackageInspectorModal extends Modal {
 			// Emit durable execution-keyed audit event if executions are referenced.
 			if (manifest.executions.length > 0) {
 				try {
-					const emitter = new AuditEventEmitter({
-						sink: new VaultAuditEventSink(this.app.vault.adapter),
-					});
 					const primaryExec = manifest.executions[0];
 					if (manifest.signature) {
-						await emitter.emitPackageSigned({
+						await this.auditEvents.emitPackageSigned({
 							execution_id: primaryExec,
 							details: {
 								package_id: manifest.package_id,
@@ -912,7 +918,7 @@ export class PackageInspectorModal extends Modal {
 							},
 						});
 					}
-					await emitter.emitManifestPublished({
+					await this.auditEvents.emitManifestPublished({
 						execution_id: primaryExec,
 						details: {
 							package_id: manifest.package_id,

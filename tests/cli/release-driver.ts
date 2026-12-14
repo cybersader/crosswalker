@@ -58,7 +58,8 @@ export function runCliScenario() {
 		for (const [i, bytes] of variants(zip).entries()) {
 			writeFileSync(archive, bytes);
 			const report = JSON.parse(cw(['package', 'verify', archive, '--json'], i ? 1 : 0));
-			expect(report).toMatchObject({ inventory_intact: !i, inventory_status: i ? 'corrupted' : 'intact',
+			expect(report).toMatchObject({ recorded: false, recording_message: expect.stringMatching(/nothing was recorded/i),
+				affected_files: i ? [reviewed] : [], inventory_intact: !i, inventory_status: i ? 'corrupted' : 'intact',
 				signature_valid: false, signature_status: 'unsigned', signer_trusted: false, signer_trust_status: 'not_applicable' });
 			if (i) expect(report.errors.join(' ')).toContain(reviewed);
 		}
