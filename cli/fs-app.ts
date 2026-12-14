@@ -93,7 +93,7 @@ function vaultKey(input: string): string {
 	return vaultRelative(String(input ?? '').replace(/\\/g, '/').replace(/^\/+/, ''));
 }
 
-function frontmatterOf(text: string): Record<string, unknown> | undefined {
+function frontmatterOf(text: string): Record<string, unknown> | null | undefined {
 	const normalized = text.replace(/\r\n/g, '\n');
 	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
 	if (!match) return undefined;
@@ -103,14 +103,14 @@ function frontmatterOf(text: string): Record<string, unknown> | undefined {
 			? parsed as Record<string, unknown>
 			: undefined;
 	} catch {
-		// Obsidian reports an unparseable block as no frontmatter, not an error.
-		return undefined;
+		// Keep an unreadable block distinct from an ordinary note without properties.
+		return null;
 	}
 }
 
 /** A cold CLI has no vault-wide metadata index. Inspect headers for moved releases,
  * but don't read the rest of every Markdown body just to do that lookup. */
-function readFileProperties(path: string): Record<string, unknown> | undefined {
+function readFileProperties(path: string): Record<string, unknown> | null | undefined {
 	const fd = fs.openSync(path, 'r');
 	try {
 		const chunks: Buffer[] = [];
@@ -435,6 +435,7 @@ export function createFsApp(rootDir: string): FsApp {
 			if (!(entry instanceof TFile)) return null;
 			if (entry.extension !== 'md') return {};
 			const frontmatter = readFileProperties(abs(key));
+			if (frontmatter === null) return { frontmatterPosition: {}, frontmatterParseFailed: true };
 			if (!frontmatter) return {};
 			const links = frontmatterLinksOf(frontmatter);
 			return { frontmatter, ...(links.length > 0 ? { frontmatterLinks: links } : {}) };

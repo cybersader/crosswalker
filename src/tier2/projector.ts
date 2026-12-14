@@ -22,7 +22,7 @@
  * keyed on vault_path / curie).
  */
 
-import { App, TFile } from 'obsidian';
+import { App, parseYaml, TFile } from 'obsidian';
 import { DebugLog } from '../utils/debug';
 import { extractTier1Curie } from '../validation/validator';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
@@ -31,11 +31,23 @@ import { readMappingTables, tableRowsAsEdgeRecords } from '../mappings/mapping-t
 import { conversionReadRule, importSetIdOf, readConversionReadState, unusableMarkerMessage, type ConversionReadRule } from '../mappings/conversion-marker';
 import { asTier2Db, Tier2DbError, type ExecInput, type Tier2Db, type Tier2DbLike } from './db';
 
+/** A known link omitted by a coverage refresh, never a database or indexing error. */
+export interface UnreadableLink {
+	vault_path: string;
+	subject_curie: string | null;
+	/** Empty when the properties block itself could not be parsed. */
+	fields: string[];
+}
+
 /**
  * Result of a projection pass. Counts per Tier 2 table + skipped (files
  * without `_crosswalker`) + errors.
  */
 export interface ProjectionResult {
+	/** Only the coverage command accepts these omissions and shows them to the reader. */
+	unreadableLinks?: UnreadableLink[];
+	/** Match the report to the same full pass even if the chooser stays open. */
+	coverageStamp?: string;
 	success: boolean;
 	counts: {
 		concepts: number;
@@ -47,7 +59,7 @@ export interface ProjectionResult {
 		skipped: number;
 		errors: number;
 	};
-	errors: Array<{ vault_path: string; message: string }>;
+	errors: Array<{ vault_path: string; message: string; kind?: 'properties' | 'mapping-table' | 'conversion-marker' }>;
 	durationMs: number;
 	/**
 	 * True when the run stopped early because `shouldAbort` asked it to.
@@ -66,6 +78,7 @@ export interface ProjectionResult {
 	 * caller should run the pass again once indexing finishes.
 	 */
 	notIndexed?: number;
+	notIndexedPath?: string;
 }
 
 export interface ProjectionOptions {
@@ -80,10 +93,10 @@ export interface ProjectionOptions {
 	pathFilter?: (path: string) => boolean;
 	/**
 	 * Whether this pass has complete-vault coverage. Default: 'partial'.
-	 * Pruning is allowed only when callers explicitly declare 'full'; a path
-	 * filter is never compatible with a full projection.
+	 * 'coverage' is a full pass that can report individual unreadable links.
+	 * Neither full pass can use a path filter.
 	 */
-	projectionMode?: 'full' | 'partial';
+	projectionMode?: 'full' | 'partial' | 'coverage';
 	/**
 	 * Cooperative cancellation, polled at each yield point.
 	 *
@@ -96,6 +109,8 @@ export interface ProjectionOptions {
 	 */
 	shouldAbort?: () => boolean;
 }
+
+class NotePropertiesError extends Error {}
 
 /** Where per-row statements go. The projection writer is the only sink. */
 interface StatementSink {
@@ -232,7 +247,8 @@ export async function projectFromTier1(
 	const db = asTier2Db(dbLike);
 	const startMs = Date.now();
 	const yieldEvery = options.yieldEvery ?? 50;
-	const fullProjection = options.projectionMode === 'full';
+	const coverage = options.projectionMode === 'coverage';
+	const fullProjection = options.projectionMode === 'full' || coverage;
 	if (fullProjection && options.pathFilter) {
 		throw new Error(`A full Tier 2 projection cannot use pathFilter`);
 	}
@@ -271,7 +287,7 @@ export async function projectFromTier1(
 	const reads = conversionReadRule(conversionState.markers, conversionState.unusable);
 	for (const entry of conversionState.unusable) {
 		const message = unusableMarkerMessage(entry, 'the mappings of {sets} are left out of the query database.');
-		result.errors.push({ vault_path: entry.path, message });
+		result.errors.push({ vault_path: entry.path, message, kind: 'conversion-marker' });
 		result.counts.errors += 1;
 		options.debug?.warn('tier2', 'projection-conversion-marker', message, { path: entry.path });
 	}
@@ -328,7 +344,20 @@ export async function projectFromTier1(
 					(cacheEntry as { frontmatterPosition?: unknown } | null)?.frontmatterPosition,
 				);
 				if (fullProjection && hasUnparsedFrontmatter) {
-					throw new Error(`frontmatter present but unreadable; refusing to prune on an incomplete pass`);
+					if (coverage) {
+						const link = await unreadableLinkFromDisk(app, file, cacheEntry);
+						if (link === 'indexing') {
+							notIndexed += 1;
+							if (notIndexedSamples.length < 5) notIndexedSamples.push(file.path);
+							continue;
+						}
+						if (link) {
+							(result.unreadableLinks ??= []).push(link);
+							result.counts.skipped += 1;
+							continue;
+						}
+					}
+					throw new NotePropertiesError(`frontmatter present but unreadable; refusing to prune on an incomplete pass`);
 				}
 				result.counts.skipped += 1;
 				continue;
@@ -343,6 +372,16 @@ export async function projectFromTier1(
 			const kind = typeof fm.kind === 'string' ? fm.kind : 'concept';
 
 			if (kind === 'junction-note') {
+				if (coverage) {
+					const fields = invalidLinkFields(fm);
+					if (fields.length) {
+						// No seen-mark: a successful full prune removes any previous
+						// approval at this path. A failed prune still blocks the report.
+						(result.unreadableLinks ??= []).push({ vault_path: file.path, subject_curie: extractTier1Curie(fm.subject_curie), fields });
+						result.counts.skipped += 1;
+						continue;
+					}
+				}
 				upsertJunctionNote(writer, file, fm);
 				if (fullProjection) markJunctionNoteSeen(writer, file.path);
 				writer.counted('junction_notes');
@@ -383,7 +422,7 @@ export async function projectFromTier1(
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
-			result.errors.push({ vault_path: file.path, message: msg });
+			result.errors.push({ vault_path: file.path, message: msg, kind: err instanceof NotePropertiesError ? 'properties' : undefined });
 			result.counts.errors += 1;
 			writer.failed(result.errors.length - 1);
 			options.debug?.warn('tier2', 'projection-row-error', `Projection row error at ${file.path}`, { path: file.path, error: msg });
@@ -394,6 +433,7 @@ export async function projectFromTier1(
 
 	if (notIndexed > 0) {
 		result.notIndexed = notIndexed;
+		result.notIndexedPath = notIndexedSamples[0];
 		options.debug?.warn('tier2', 'projection-not-indexed', `${notIndexed} notes were not indexed yet; the pass is incomplete and pruned nothing`, {
 			not_indexed: notIndexed,
 			samples: notIndexedSamples,
@@ -450,7 +490,10 @@ export async function projectFromTier1(
 	// same reason it does not prune: it cannot speak for notes it never read,
 	// and a stamp claiming full coverage is exactly how a stale posture gets
 	// presented as the current one.
+	const at = new Date().toISOString();
+	if (coverage) result.coverageStamp = at;
 	await recordProjectionStamp(db, {
+		at,
 		mode: fullProjection && !result.aborted ? 'full' : 'partial',
 		success: result.success,
 	});
@@ -496,7 +539,7 @@ async function projectMappingTables(
 		tables = await readMappingTables(app);
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
-		result.errors.push({ vault_path: '<mapping-tables>', message: msg });
+		result.errors.push({ vault_path: '<mapping-tables>', message: msg, kind: 'mapping-table' });
 		result.counts.errors += 1;
 		return;
 	}
@@ -515,7 +558,7 @@ async function projectMappingTables(
 		const problems = [...table.errors, ...table.rowErrors];
 		if (problems.length) {
 			for (const message of problems) {
-				result.errors.push({ vault_path: table.path, message });
+				result.errors.push({ vault_path: table.path, message, kind: 'mapping-table' });
 				result.counts.errors += 1;
 			}
 			options.debug?.warn('tier2', 'projection-table-error', `Mapping table unreadable at ${table.path}`, { path: table.path, errors: problems });
@@ -531,7 +574,7 @@ async function projectMappingTables(
 				writer.counted('mappings');
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err);
-				result.errors.push({ vault_path: record.source_path, message: msg });
+				result.errors.push({ vault_path: record.source_path, message: msg, kind: 'mapping-table' });
 				result.counts.errors += 1;
 				writer.failed(result.errors.length - 1);
 			}
@@ -692,7 +735,7 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 	const ontologyId = deriveConceptOntologyId(fm);
 	const curie = String(fm.curie ?? '').trim();
 	if (!curie) {
-		throw new Error(`concept-note frontmatter missing required 'curie' field`);
+		throw new NotePropertiesError(`concept-note frontmatter missing required 'curie' field`);
 	}
 
 	const title = String(fm.title ?? '');
@@ -729,16 +772,50 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 	});
 }
 
+/** Preserve the index's support for an unquoted [[wikilink]] parsed as a nested array. */
+function invalidLinkFields(fm: Record<string, unknown>): string[] {
+	return ['curie', 'subject', 'predicate', 'object'].filter(key => {
+		let value = fm[key];
+		if ((key === 'subject' || key === 'object') && Array.isArray(value) && value.length === 1
+			&& Array.isArray(value[0]) && value[0].length === 1) value = value[0][0];
+		return typeof value !== 'string' || !value.trim();
+	});
+}
+
+/**
+ * Only an explicit, unambiguous link declaration in the properties block
+ * licenses an omission. Never infer a kind from a path, the body, or an old
+ * index row. No recovered text can authorize an approval or a document lookup.
+ */
+async function unreadableLinkFromDisk(app: App, file: TFile, cache: unknown): Promise<UnreadableLink | 'indexing' | null> {
+	const text = await app.vault.read(file);
+	const block = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
+	if (!block) return null;
+	// If the host has not confirmed a parse failure, rule out cache lag first.
+	if (!(cache as { frontmatterParseFailed?: boolean })?.frontmatterParseFailed) {
+		try {
+			if (parseYaml(block) != null) return 'indexing';
+		} catch { /* Confirmed malformed properties. */ }
+	}
+	const lines = block.split(/\r?\n/);
+	const kinds = lines.filter(line => /^(?:kind|"kind"|'kind')\s*:/.test(line));
+	if (kinds.length !== 1 || !/^(?:kind|"kind"|'kind')\s*:\s*(?:junction-note|"junction-note"|'junction-note')\s*(?:#.*)?$/.test(kinds[0])
+		|| !lines.some(line => /^(?:_crosswalker|"_crosswalker"|'_crosswalker')\s*:/.test(line))) return null;
+	const subjects = lines.filter(line => /^subject_curie\s*:/.test(line));
+	const id = subjects.length === 1 ? /^subject_curie\s*:\s*["']?([^\s"']+)["']?\s*(?:#.*)?$/.exec(subjects[0])?.[1] : null;
+	return { vault_path: file.path, subject_curie: extractTier1Curie(id), fields: [] };
+}
+
 function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string, any>): void {
 	const curie = String(fm.curie ?? '').trim();
 	if (!curie) {
-		throw new Error(`junction-note frontmatter missing required 'curie' field`);
+		throw new NotePropertiesError(`junction-note frontmatter missing required 'curie' field`);
 	}
 	const subject = String(fm.subject ?? '');
 	const predicate = String(fm.predicate ?? '');
 	const object = String(fm.object ?? '');
 	if (!subject || !predicate || !object) {
-		throw new Error(`junction-note missing required subject/predicate/object`);
+		throw new NotePropertiesError(`junction-note missing required subject/predicate/object`);
 	}
 	const subjectCurie = extractTier1Curie(fm.subject_curie);
 	const objectCurie = extractTier1Curie(fm.object_curie);
@@ -778,10 +855,11 @@ function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string,
 			$predicate: predicate,
 			$object: object,
 			$object_curie: objectCurie,
-			$coverage: stringOrNull(fm.coverage),
+			// These are text decisions. String(['approved']) would invent an approval.
+			$coverage: typeof fm.coverage === 'string' ? stringOrNull(fm.coverage) : null,
 			$reviewer: stringOrNull(fm.reviewer),
 			$review_date: stringOrNull(fm.review_date),
-			$status: stringOrNull(fm.status),
+			$status: typeof fm.status === 'string' ? stringOrNull(fm.status) : null,
 			$confidence: numberOrNull(fm.confidence),
 			$scope: stringOrNull(fm.scope),
 			$expires_at: stringOrNull(fm.expires_at),
@@ -808,7 +886,7 @@ function upsertMapping(
 	const predicateId = String(fm.predicate_id ?? '').trim();
 	const objectId = String(fm.object_id ?? '').trim();
 	if (!subjectId || !predicateId || !objectId) {
-		throw new Error(`crosswalk-edge missing required subject_id/predicate_id/object_id`);
+		throw new NotePropertiesError(`crosswalk-edge missing required subject_id/predicate_id/object_id`);
 	}
 
 	const sourceHash = hashFrontmatter(fm);
@@ -1091,11 +1169,11 @@ const PROJECTION_STAMP_KEYS = {
  */
 async function recordProjectionStamp(
 	db: Tier2Db,
-	stamp: { mode: 'full' | 'partial'; success: boolean },
+	stamp: { at: string; mode: 'full' | 'partial'; success: boolean },
 ): Promise<void> {
 	try {
 		const rows: Array<[string, string]> = [
-			[PROJECTION_STAMP_KEYS.at, new Date().toISOString()],
+			[PROJECTION_STAMP_KEYS.at, stamp.at],
 			[PROJECTION_STAMP_KEYS.mode, stamp.mode],
 			[PROJECTION_STAMP_KEYS.ok, stamp.success ? 'true' : 'false'],
 		];

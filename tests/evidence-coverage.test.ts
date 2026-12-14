@@ -12,9 +12,11 @@
  *      tell a data problem from a compliance problem.
  */
 
+import { renderEvidenceReport } from '../src/views/evidence-report';
 import { applyMigrations } from '../src/tier2/migrations';
 import {
 	CANONICAL_EVIDENCE_PREDICATE,
+	checkEvidenceDocuments,
 	conceptsWithoutValidEvidence,
 	diagnoseExcludedJunctions,
 	evidenceCoverageByConcept,
@@ -169,6 +171,73 @@ describe('junctions that must not count', () => {
 		const excluded = await diagnoseExcludedJunctions(db);
 		expect(excluded).toHaveLength(1);
 		expect(excluded[0].reason).toBe(reason);
+	});
+
+	it('reconciles every in-scope link once, including nulls, unexpected values and document failures', async () => {
+		const control = `${ONTOLOGY}:AC-1`;
+		const inScope: Array<[string, Record<string, unknown>, string | null]> = [
+			['approved', {}, null],
+			['partial', { coverage: 'partial' }, null],
+			['web', { object: 'https://example.org/policy' }, null],
+			['missing-status', { status: null }, 'no-review-decision'],
+			['blank-status', { status: '  ' }, 'no-review-decision'],
+			['empty-status', { status: '' }, 'no-review-decision'],
+			['proposed', { status: 'proposed' }, 'not-approved'],
+			['review', { status: 'in_review' }, 'not-approved'],
+			['deprecated', { status: 'deprecated' }, 'not-approved'],
+			['typo', { status: 'aproved' }, 'not-approved'],
+			['missing-coverage', { coverage: null }, 'coverage-not-asserted'],
+			['empty-coverage', { coverage: '' }, 'coverage-not-asserted'],
+			['none', { coverage: 'none' }, 'coverage-not-asserted'],
+			['na', { coverage: 'n/a' }, 'coverage-not-asserted'],
+			['unknown', { coverage: 'complete' }, 'coverage-not-asserted'],
+			['both-null', { status: null, coverage: null }, 'no-review-decision'],
+			['wrong', { predicate: 'implements' }, 'predicate-not-canonical'],
+			['expired', { expires_at: '2001-01-01' }, 'expired'],
+			['stale', { review_date: '2001-01-01' }, 'stale'],
+			['changed', {}, 'subject-changed'],
+			['empty-target', { object: '[[#Heading]]' }, 'evidence-missing'],
+			['absent', { object: '[[Gone]]' }, 'evidence-missing'],
+			['unconfirmed', { object: '[[Loading]]' }, 'evidence-unchecked'],
+			['failed-lookup', { object: '[[Error]]' }, 'evidence-unchecked'],
+		];
+		for (const [path, fields] of inScope) addJunction(db, path, fields);
+		db.exec(`UPDATE concepts SET review_cid = 'current';
+			UPDATE junction_notes SET reviewed_against_cid = 'old' WHERE vault_path = 'changed';
+			INSERT INTO mappings (subject_id, predicate_id, object_id, source_path, source_hash)
+			VALUES ('old:id', 'superseded_by', 'new:id', 'lineage.md', 'h')`);
+		addConcept(db, 'other:id', 'Other', 'other');
+		addJunction(db, 'outside', { subject_curie: 'other:id' });
+		addJunction(db, 'unassigned', { subject_curie: null });
+		addJunction(db, 'lost', { subject_curie: 'unknown:id' });
+		addJunction(db, 'replaced', { subject_curie: 'old:id' });
+		const documents = await checkEvidenceDocuments(db, path => {
+			if (path === 'Error') throw new Error('lookup failed');
+			return path === 'Gone' ? 'missing' : path === 'Loading' ? 'unknown' : 'present';
+		}, undefined, ONTOLOGY);
+		const rows = await evidenceCoverageByConcept(db, ONTOLOGY, documents);
+		const excluded = await diagnoseExcludedJunctions(db, documents);
+		const local = excluded.filter(link => link.subject_curie === control);
+		expect(rows[0]).toMatchObject({ valid_count: 3, full_count: 2, partial_count: 1 });
+		const totals = new Map<string, number>();
+		for (const { reason } of local) totals.set(reason, (totals.get(reason) ?? 0) + 1);
+		expect(rows[0].valid_count + [...totals.values()].reduce((sum, count) => sum + count, 0)).toBe(inScope.length);
+		expect(Object.fromEntries(excluded.map(link => [link.vault_path, link.reason]))).toEqual({
+			...Object.fromEntries(inScope.filter(([, , reason]) => reason).map(([path, , reason]) => [path, reason])),
+			unassigned: 'no-subject-identity', lost: 'subject-not-a-known-concept', replaced: 'subject-superseded',
+		});
+		expect((await evidenceCoverageByConcept(db, 'other', documents))[0].valid_count).toBe(1);
+		const summary = await evidenceCoverageSummary(db, ONTOLOGY, documents);
+		expect(summary.excluded_junctions).toBe(excluded.length);
+		const report = renderEvidenceReport({
+			ontologyId: ONTOLOGY, rows, excluded, summary, outsideFramework: documents.outsideFramework, limit: 1, generatedAt: '2026-12-13',
+			status: { lastProjectedAt: '2026-12-13', mode: 'full', succeeded: true },
+		});
+		for (const [reason, total] of totals) expect(report).toContain(`| \`${reason}\` | ${total} |`);
+		expect(report).not.toContain('[[outside]]');
+		expect(report).toContain('1 link counts toward other');
+		expect(report).toContain('Outside this framework');
+		expect(report).toContain('No review decision yet. Open the link and review it.');
 	});
 
 	it('reports the inverted direction as a findable problem, not as zero coverage', async () => {

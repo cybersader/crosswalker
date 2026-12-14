@@ -31,7 +31,7 @@ import type {
 	SupersededSubject,
 	UnbaselinedJunction,
 } from '../tier2/evidence-coverage';
-import type { ProjectionStatus } from '../tier2/projector';
+import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
 
 /** Everything the renderer needs. Assembled by the command; never fetched here. */
 export interface EvidenceReportInput {
@@ -39,6 +39,8 @@ export interface EvidenceReportInput {
 	summary: EvidenceCoverageSummary;
 	rows: EvidenceCoverageRow[];
 	excluded: ExcludedJunction[];
+	outsideFramework?: ReadonlyMap<string, number>;
+	unreadableLinks?: readonly UnreadableLink[];
 	/**
 	 * Valid links with no comparable review baseline, and why (Ch 43 §2.3).
 	 * These COUNT toward the numbers above; they are listed so a reader knows
@@ -56,7 +58,7 @@ export interface EvidenceReportInput {
 	status: ProjectionStatus;
 	/** ISO timestamp for "generated at". Injected so tests are deterministic. */
 	generatedAt: string;
-	/** Cap on listed rows per section; the rest are summarized, never dropped silently. */
+	/** Cap on summary tables and on examples per exclusion reason. */
 	limit?: number;
 }
 
@@ -76,9 +78,10 @@ const REASON_HELP: Record<ExclusionReason, string> = {
 		'The control this link points at is no longer in the index, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
 	'subject-not-a-known-concept':
 		'The link points at something that is not an imported control. A link written the wrong way round lands here.',
-	'not-approved': 'The link is not approved yet.',
+	'no-review-decision': 'No review decision yet. Open the link and review it.',
+	'not-approved': 'The status is not `approved`. Open the link and check the review decision.',
 	'coverage-not-asserted':
-		'The link does not state how much of the control it covers, or states that it covers none.',
+		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
 	expired: 'The evidence is past its expiry date.',
 	'subject-changed':
 		'The control changed after this link was approved. Re-review the evidence against the current control text, then re-approve.',
@@ -153,7 +156,7 @@ function renderStatusLine(status: ProjectionStatus): string {
 
 /** Render the whole report. */
 export function renderEvidenceReport(input: EvidenceReportInput): string {
-	const limit = input.limit ?? DEFAULT_LIMIT;
+	const limit = Math.min(input.limit ?? DEFAULT_LIMIT, DEFAULT_LIMIT);
 	const { summary, rows, excluded } = input;
 	const gaps = rows.filter((r) => r.coverage_state === 'uncovered');
 	const partial = rows.filter((r) => r.coverage_state === 'partial');
@@ -170,7 +173,27 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push(`# Evidence coverage — ${input.ontologyId}`);
 	out.push('');
 
-	// First thing on the page, above even the disposability note: a report with
+	const unreadable = input.unreadableLinks ?? [];
+	if (unreadable.length) {
+		const selected = new Set(rows.map(row => row.curie));
+		const local = new Set<string>();
+		let outside = 0;
+		let unknown = false;
+		for (const { subject_curie: id } of unreadable) {
+			if (!id) unknown = true;
+			else if (selected.has(id)) local.add(id);
+			else outside++;
+		}
+		if (local.size || unknown) {
+			out.push('> [!warning] Incomplete coverage report');
+			if (local.size) out.push(`> Coverage may be understated for: ${[...local].join(', ')}.`);
+			if (unknown) out.push('> Crosswalker could not identify every affected control. Treat the totals as incomplete.');
+			out.push('> Unreadable links did not count. See [[#Links that could not be read]], fix the notes and run the report again.', '');
+		}
+		if (outside) out.push(`${outside} damaged ${outside === 1 ? 'link points' : 'links point'} outside this framework. See [[#Links that could not be read]].`, '');
+	}
+
+	// Above the disposability note: a report with
 	// unconfirmed links undercounts, and a reader who misses that reads the
 	// shortfall as real gaps.
 	const unconfirmed = excluded.filter((item) => item.reason === 'evidence-unchecked').length;
@@ -344,22 +367,65 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push('');
 	}
 
+	if (input.outsideFramework?.size) {
+		out.push('## Outside this framework', '');
+		for (const [id, count] of [...input.outsideFramework].sort(([a], [b]) => a.localeCompare(b))) {
+			out.push(`- ${count} ${count === 1 ? 'link counts' : 'links count'} toward ${cell(id)}.`);
+		}
+		out.push('');
+	}
+
+	if (unreadable.length) {
+		out.push('## Links that could not be read', '', `Total: ${unreadable.length}`, '', '| Link | Control | Cause and repair |', '|---|---|---|');
+		for (const link of unreadable.slice(0, limit)) {
+			const help = link.fields.length
+				? 'Link details are missing or invalid. ' + link.fields.map(field => `Restore the \`${field}\` property.`).join(' ')
+				: 'The properties block could not be read. Fix the formatting at the top of the note.';
+			out.push(`| [[${cell(link.vault_path)}]] | ${cell(link.subject_curie ?? 'Unknown')} | ${help} |`);
+		}
+		if (unreadable.length > limit) out.push('', moreLinks(unreadable.length - limit));
+		out.push('');
+	}
+
 	// ---- Exclusions -------------------------------------------------------
 	out.push('## Links that did not count');
 	out.push('');
 	if (excluded.length === 0) {
-		out.push('Every evidence link in the vault counted toward the numbers above.');
+		out.push(unreadable.length
+			? 'No readable links failed the evidence checks.'
+			: 'Every evidence link in the vault counted toward the numbers above.');
 	} else {
 		out.push(
 			'Each of these exists in the vault but was not counted. The reason names what to change.',
 		);
 		out.push('');
 
-		const changed = excluded.filter((item) => item.subject_baseline === 'changed');
+		// Count first, then budget examples per primary reason across both
+		// changed and ordinary tables. A review backlog cannot hide a missing file.
+		const totals = new Map<ExclusionReason, number>();
+		const examples: ExcludedJunction[] = [];
+		for (const link of excluded) {
+			const n = (totals.get(link.reason) ?? 0) + 1;
+			totals.set(link.reason, n);
+			if (n <= limit) examples.push(link);
+		}
+		const reasons = [...totals].sort(([a], [b]) => priority(a) - priority(b));
+		out.push('| Reason | Links |', '|---|---:|');
+		for (const [reason, count] of reasons) out.push(`| \`${reason}\` | ${count} |`);
+		out.push('');
+		for (const [reason, count] of reasons) {
+			if (count > limit) out.push(`\`${reason}\`: ${moreLinks(count - limit)}`, '');
+		}
+
+		const changed = examples.filter(item => item.subject_baseline === 'changed' && item.reason !== 'not-approved');
+		const pendingChanges = examples.filter(item => item.subject_baseline === 'changed' && item.reason === 'not-approved');
+		const ordinary = examples.filter(item => item.subject_baseline !== 'changed');
+		const early = ordinary.filter(item => priority(item.reason) === 0);
+		if (early.length) renderExcludedTable(out, early);
 		if (changed.length > 0) {
 			out.push(
 				'Changed controls are grouped by the highest-priority recipe-declared source area that moved: '
-				+ 'wording, then scope, then housekeeping. Each link appears in exactly one group.',
+				+ 'wording, then scope, then housekeeping. Each listed link appears in exactly one group.',
 			);
 			out.push('');
 			for (const kind of ['wording', 'scope', 'housekeeping'] as const) {
@@ -379,36 +445,39 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 				if (group.length === 0) {
 					out.push('None.');
 				} else {
-					out.push(...renderChangedJunctionTable(group, limit));
+					renderChangedJunctionTable(out, group);
 				}
 				out.push('');
 			}
 		}
 
-		const other = excluded.filter((item) => item.subject_baseline !== 'changed');
-		if (other.length > 0) {
-			if (changed.length > 0) {
-				out.push(`### Other reasons (${other.length})`);
-				out.push('');
-			}
-			// Preserve the pre-classification rendering for vaults with no changed
-			// baselines: adopting none of this feature changes none of their report.
-			out.push('| Link | Reason | What it means |');
-			out.push('|---|---|---|');
-			for (const item of other.slice(0, limit)) {
-				out.push(
-					`| [[${cell(item.vault_path)}]] | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
-				);
-			}
-			if (other.length > limit) {
-				out.push('');
-				out.push(`_${other.length - limit} more not listed (showing the first ${limit})._`);
-			}
+		const other = ordinary.filter(item => priority(item.reason) !== 0).sort((a, b) => priority(a.reason) - priority(b.reason));
+		if (other.length) {
+			if (changed.length) out.push(`### Other reasons (${other.length})`, '');
+			renderExcludedTable(out, other);
+		}
+		if (pendingChanges.length) {
+			out.push(`### Unapproved links to changed controls (${pendingChanges.length})`, '');
+			renderChangedJunctionTable(out, pendingChanges);
 		}
 	}
-	out.push('');
-
+	if (out[out.length - 1] !== '') out.push('');
 	return out.join('\n');
+}
+
+function priority(reason: ExclusionReason): number {
+	if (reason === 'no-review-decision' || reason === 'evidence-missing' || reason === 'evidence-unchecked') return 0;
+	return reason === 'not-approved' ? 2 : 1;
+}
+
+function moreLinks(count: number): string {
+	return `${count} more not listed. Fix the listed links and run the report again.`;
+}
+
+function renderExcludedTable(out: string[], rows: ExcludedJunction[]): void {
+	out.push('| Link | Reason | What it means |', '|---|---|---|');
+	for (const item of rows) out.push(`| [[${cell(item.vault_path)}]] | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`);
+	out.push('');
 }
 
 const CHANGE_KIND_HELP: Record<ReviewChangeKind, string> = {
@@ -424,22 +493,17 @@ function changeKindHeading(kind: ReviewChangeKind): string {
 }
 
 /** One changed-baseline table. The first cell is intentionally selection-safe. */
-function renderChangedJunctionTable(rows: ExcludedJunction[], limit: number): string[] {
-	const out = [
+function renderChangedJunctionTable(out: string[], rows: ExcludedJunction[]): void {
+	out.push(
 		'| Link | Subject baseline | Change kind | Primary exclusion | What it means |',
 		'|---|---|---|---|---|',
-	];
-	for (const item of rows.slice(0, limit)) {
+	);
+	for (const item of rows) {
 		out.push(
 			`| [[${cell(item.vault_path)}]] | \`${cell(item.subject_baseline)}\` `
 			+ `| \`${cell(item.change_kind ?? 'wording')}\` | \`${cell(item.reason)}\` | ${reasonHelp(item)} |`,
 		);
 	}
-	if (rows.length > limit) {
-		out.push('');
-		out.push(`_${rows.length - limit} more not listed (showing the first ${limit})._`);
-	}
-	return out;
 }
 
 /** A control table, truncated loudly rather than silently. */
