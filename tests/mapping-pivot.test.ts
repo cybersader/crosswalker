@@ -1,3 +1,6 @@
+import { renderFamilyMappings } from '../src/views/mapping-family-table';
+import { familyQuery, familyFilter } from '../src/views/mapping-families';
+import { SHIPPED_RECIPES } from '../src/views/recipe-templates';
 import { load } from 'js-yaml';
 import * as codec from '../src/mappings/mapping-table';
 import { TFile, type App } from 'obsidian';
@@ -22,7 +25,7 @@ const edges = [
 	{ subject_id: 'D', object_id: 'Z', predicate_modifier: 'NOT' },
 ].map(row => ({ ...row, kind: 'crosswalk-edge', predicate_id: 'is_equivalent_to', _crosswalker: provenance }));
 
-function table(rows = edges, set = id): string {
+function table(rows: Record<string, unknown>[] = edges, set = id): string {
 	// A valid empty table still has its column headings. Papa omits them for [].
 	if (!rows.length) return table([edges[0]], set).replace(/^m-[^\n]+\n$/m, '');
 	return serializeMappingTable({
@@ -58,7 +61,7 @@ function element(tag = 'div', options?: { cls?: string; text?: string }): HTMLEl
 	el.textContent = options?.text ?? '';
 	function add(tag: string, opts?: { cls?: string; text?: string }) { return el.appendChild(element(tag, opts)); }
 	return Object.assign(el, {
-		empty: () => el.replaceChildren(), addClass: (cls: string) => el.classList.add(cls), createEl: add,
+		setText: (value: string) => { el.textContent = value; }, empty: () => el.replaceChildren(), addClass: (cls: string) => el.classList.add(cls), createEl: add,
 		createDiv: add.bind(null, 'div'), createSpan: add.bind(null, 'span'),
 	});
 }
@@ -383,5 +386,91 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		expect(density.query.description).toContain('mapping notes');
 		expect(renderRecipeTemplate('crosswalk-density-by-framework', {})).toContain('notes only');
 		expect(MAPPING_TABLE_TRADE_OFF).toContain('native Bases views');
+	});
+});
+
+describe('Mappings to a family', () => {
+	const concepts = [
+		{ curie: 'a:1', title: 'One', family: 'First' },
+		{ curie: 'b:AC', title: 'Access' },
+		{ curie: 'b:1', title: 'Blue', parent_curie: 'b:AC', family: 'Other' },
+		{ curie: 'b:2', title: 'Green', parent_curie: 'b:AC' },
+		{ curie: 'b:3', title: 'Orange', family: 'AU' },
+	];
+	const claims = [
+		{ ...edges[1], subject_id: 'a:missing', object_id: 'b:2', predicate_id: 'is_narrower_than' },
+		{ ...edges[0], subject_id: 'a:1', object_id: 'b:1' },
+		{ ...edges[3], subject_id: 'a:4', object_id: 'b:1' },
+		{ ...edges[2], subject_id: 'a:3', object_id: 'b:3' },
+	];
+	const filter = { set: id, side: 'target' as const, family: 'b:AC' };
+	const query = (app: App, results?: Record<string, unknown>[]) => familyQuery(app, filter, results, () => true);
+	const path = 'x.mapping-table.tsv';
+	it('ships a runnable query with a set, side and family, preserving quoted family identities', () => {
+		const recipe = SHIPPED_RECIPES.find(r => String(r.recipe) === 'mappings-by-family');
+		expect((recipe?.query as { params?: unknown })?.params).toMatchObject({ mapping_set: { kind: 'mapping' }, group_side: { default: 'target' }, family: { default: '' } });
+		const family = 'b:Test "X"';
+		const base = load(renderRecipeTemplate('mappings-by-family', { mapping_set: id, group_side: 'target', family })!) as import('obsidian').BasesConfigFile;
+		expect(familyFilter(base, base.views![0].name)).toEqual({ ...filter, family });
+		base.views![0].filters = 'extra';
+		expect(familyFilter(base, base.views![0].name)).toBeUndefined();
+	});
+	it('does not mistake a nested custom filter for just the selected set', () => {
+		const base = load(renderRecipeTemplate('mappings-by-family', { mapping_set: id, group_side: 'target', family: '' })!) as import('obsidian').BasesConfigFile;
+		base.filters = { and: [{ and: [`note._crosswalker.import_set.id == "${id}"`, 'extra'] }, 'kind == "crosswalk-edge"'] };
+		expect(familyFilter(base, base.views![0].name)).toBeUndefined();
+	});
+	it('counts the whole answer but keeps only one page in the DOM', async () => {
+		const large = Array.from({ length: 10_000 }, (_, i) => ({ ...claims[1], subject_id: `a:${i}` }));
+		const app = vault({}, [...concepts, ...large]);
+		const root = element();
+		renderFamilyMappings(app, root, filter, await query(app, large));
+		expect(root.textContent).toContain('10,000 mappings, 10,000 source controls, 1 target control');
+		expect(root.querySelectorAll('tbody tr')).toHaveLength(100);
+		root.querySelectorAll('button')[1].click();
+		expect(root.querySelectorAll('tbody tr')).toHaveLength(100);
+		expect(root.querySelector('tbody td')?.textContent).toContain('a:100');
+	});
+	it('reports ungrouped targets instead of treating an unresolved note as a negative answer', async () => {
+		const result = await query(vault({}, [...concepts, ...claims, { ...claims[1], object_id: 'b:missing' }]));
+		expect(result.message).toContain('1 mapping without a known target family');
+	});
+	it('returns identical ordered claims, scores, reviews, missing links and explicit negations in both forms', async () => {
+		const notes = await query(vault({}, [...concepts, ...claims]), claims);
+		const rows = await query(vault({ [path]: table(claims) }, concepts), []);
+		expect(rows).toEqual(notes);
+		expect(rows.groups).toEqual([{ id: 'b:AC', label: 'Access (b:AC)' }, { id: 'b:AU', label: 'b:AU' }]);
+		expect(rows.rows).toMatchObject([
+			{ source: { id: 'a:1', path: '0.md' }, relationship: 'is equivalent to', target: { id: 'b:1', title: 'Blue' }, confidence: '0.7', review: 'proposed' },
+			{ source: { id: 'a:missing' }, relationship: 'is narrower than', target: { id: 'b:2' }, review: 'approved' },
+		]);
+		expect(rows.rows[1].source.path).toBeUndefined();
+		expect(rows.negated).toHaveLength(1);
+		const repeated = await query(vault({ [path]: table([...claims, { ...claims[1], predicate_id: 'intersects_with' }]) }, concepts));
+		expect(repeated.rows.map(row => row.relationship)).toEqual(['is equivalent to', 'overlaps', 'is narrower than']);
+	});
+	it('groups by either side without reversing the assertion; flat notes do not invent groups', async () => {
+		const result = await familyQuery(vault({}, [...concepts, ...claims]), { ...filter, side: 'source', family: 'a:First' }, undefined, () => true);
+		expect(result.rows.map(row => row.target.id)).toEqual(['b:1']);
+		const flat = await query(vault({}, [{ curie: 'b:1', title: 'AC family' }, ...claims]));
+		expect(flat.groups).toEqual([]);
+		expect(flat.message).toMatch(/no mappings.*family/i);
+	});
+	it('distinguishes lag, missing sets, empty sets, conflicting forms, conversions and partial tables', async () => {
+		const lag = vault({}, claims);
+		lag.metadataCache.getFileCache = () => null;
+		expect((await query(lag)).message).toMatch(/indexing/i);
+		expect((await query(vault({}, claims), [])).message).toMatch(/indexing/i);
+		expect((await query(vault({}))).message).toMatch(/not found/i);
+		expect((await query(vault({ [path]: table([]) }))).message).toMatch(/empty/i);
+		expect((await query(vault({ [path]: table(claims) }, claims))).message).toMatch(/both notes and a table/i);
+		const marker = { format: 'crosswalker-conversion-v1', import_set: id, from: 'notes', to: 'table', phase: 'writing', target_path: path,
+			source_count: 4, started_at: '2026-01-01T00:00:00Z', plugin_version: '1.0.0' };
+		const converting = await query(vault({ [path]: table([]), [`${id}.converting.json`]: JSON.stringify(marker) }, [...concepts, ...claims]));
+		expect(converting.message).toMatch(/conversion/i);
+		expect(converting.rows).toHaveLength(2);
+		const partial = await query(vault({ [path]: table(claims).replace('\ta:missing\t', '\t\t') }, concepts));
+		expect(partial.message).toMatch(/incomplete/i);
+		expect(partial.rows).toHaveLength(1);
 	});
 });

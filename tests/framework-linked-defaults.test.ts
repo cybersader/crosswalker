@@ -1,3 +1,4 @@
+import { familyIndex } from '../src/views/mapping-families';
 /** Recommended defaults add navigation, never rewrite shipped recipes or saved sets. */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -262,6 +263,14 @@ describe('linked navigation', () => {
 			expect(note.parent).toBe('[[GV.OC]]');
 			expect(note.parent_curie).toBe('nist-csf-2:GV.OC');
 		}
+	});
+
+	it('groups a linked enhancement under the actual top-level family, not its control', async () => {
+		const all = notes(await imported('nist-800-53-linked', source('nist-800-53-linked')));
+		const index = familyIndex([...all].map(([path, fm]) => ({ path, fm })));
+		const root = all.get(`${DEST}/ZZ/ZZ.md`)!;
+		expect(index.get('nist-800-53:ZZ-1(1)')?.family).toBe(root.curie);
+		expect(index.get('nist-800-53:ZZ-1')?.family).toBe(root.curie);
 	});
 
 	it('gives SP 800-53 control notes that host a folder a children property, not only a Contents list', async () => {

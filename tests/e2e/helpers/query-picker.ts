@@ -5,6 +5,7 @@ export const picker = '.crosswalker-recipe-picker-modal';
 const builtIns = [
 	'Controls by family', 'Crosswalk density by framework pair', 'Framework hierarchy',
 	'Mapping coverage matrix', 'Mapping coverage matrix by tactic',
+	'Mappings to a family',
 ];
 
 export async function openPicker() {

@@ -21,8 +21,8 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 
 {/* parity:generated:start */}
 
-57 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 12; map: 6; query: 10; share: 10; maintain: 19. Gaps: CLI 37; UI 2 (source: tools/parity/capabilities.ts).
+58 capabilities (source: tools/parity/capabilities.ts).
+Stages: import: 12; map: 6; query: 11; share: 10; maintain: 19. Gaps: CLI 38; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
@@ -45,6 +45,7 @@ Stages: import: 12; map: 6; query: 10; share: 10; maintain: 19. Gaps: CLI 37; UI
 | map | Review and approve mapping table rows (mapping-approve) | Mapping table review &gt; Status; Command: review-mapping-table | Missing | CLI: No mapping review-status writer. Plan: UI/CLI parity backlog priority 3: approvals (reference/ui-cli-parity). |
 | map | Import a mapping set as one table instead of notes (mapping-new-table) | Mapping import &gt; Storage; Settings &gt; Default mapping storage | Missing | CLI: cw import does not expose the mapping storage choice and uses the default notes form. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | query | Create a saved query in a note (saved-query-create) | Query builder; Command: insert-query-into-note | Missing | CLI: No saved-query generation verb. Plan: UI/CLI parity backlog priority 2: saved queries and graph colors; stack builds can write standalone queries, not embed one in an existing note (reference/ui-cli-parity). |
+| query | List direct mappings by source or target family (mappings-by-family) | Query builder &gt; Mappings to a family | Missing | CLI: Stack builds can write a view, but cw does not execute saved Bases queries or resolve their live family choices. Plan: UI/CLI parity backlog priority 2: reuse family grouping for a mapping report with text and JSON output (reference/ui-cli-parity). |
 | query | Color the graph by framework (graph-colors) | Workspace &gt; Color graph; Command: color-graph-by-framework | cw graph configure --mode colors --apply | Covered |
 | query | Find entries without a crosswalk to another installed framework (unmapped-framework-entries) | Browse queries &gt; Unmapped framework entries; Command: unmapped-framework-entries | cw frameworks --unmapped --framework --json | Covered |
 | query | Summarize installed frameworks: notes, parents, links, crosswalks and properties (framework-summary) | Workspace &gt; Installed frameworks &gt; Copy summary | cw frameworks --framework --json | Covered |

@@ -10,7 +10,7 @@ type MatrixFilter = { set: string } & ({ threshold: number; tactic?: string } | 
 
 /** Only a required equality scopes the whole query to one set. A set named
  * inside an OR or NOT need not own the matching notes. */
-function setClause(clause: BasesConfigFileFilter): string | undefined {
+export function setClause(clause: BasesConfigFileFilter): string | undefined {
 	if (typeof clause !== 'string') return 'and' in clause ? clause.and.map(setClause).find(Boolean) : undefined;
 	const id = /^\s*note\s*\.\s*_crosswalker\s*\.\s*import_set\s*\.\s*id\s*==\s*"([^"]+)"\s*$/.exec(clause)?.[1];
 	return id && IMPORT_SET_ID_PATTERN.test(id) ? id : undefined;
@@ -100,11 +100,15 @@ async function noteState(app: App, set: string, current: () => boolean) {
 
 /** Respect the same conversion boundary as projection and export. A notes
  * set needs only a header conflict check, never a table body parse. */
-export async function mappingPivotSource(app: App, filter: MatrixFilter, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
+export async function mappingPivotSource(app: App, filter: MatrixFilter | { set: string; details: true; expectedNotes: number }, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
 	const files = app.vault.getFiles();
 	const { markers, unusable } = await readConversionReadState(app, undefined, files);
 	const reads = conversionReadRule(markers, unusable);
 	const { set } = filter;
+	// The family table needs every assertion, including explicit denials. The
+	// matrix still takes only the pair after its own confidence and tactic checks.
+	const conversion = 'details' in filter && markers.some(marker => marker.import_set === set)
+		? 'Conversion in progress. Showing the authoritative copy. Finish the conversion before editing mappings.' : undefined;
 	const allowNotes = reads(set, 'notes');
 	const allowTable = reads(set, 'table');
 	if (!allowNotes && !allowTable) return { entries: [], message: 'Cannot verify the mapping conversion. Finish interrupted mapping conversions, then reopen the query.' };
@@ -129,7 +133,8 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter, results
 	const noMatch = 'tactic' in filter && filter.tactic
 		? 'No mappings match this query. Check the confidence threshold, tactic and negated mappings.'
 		: 'No mappings match this query. Check the confidence threshold and negated mappings.';
-	if (state === 'edges') return notes.length ? { entries: notes } : { entries: [], message: noMatch };
+	if ('details' in filter && allowNotes && notes.length !== filter.expectedNotes) return { entries: [], message: indexing };
+	if (state === 'edges') return notes.length ? { entries: notes, message: conversion } : { entries: [], message: 'details' in filter ? indexing : noMatch };
 	if (state === 'release') return { entries: [], message: empty };
 	if (!source) return { entries: [], message: unknownOwner || !allowNotes ? unreadable : 'This mapping set was not found. Check the vault or choose another set.' };
 	if ('custom' in filter) return { entries: [], message: customFilterMessage };
@@ -143,11 +148,15 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter, results
 			await yieldToHost();
 			if (!current()) return { entries: [] };
 		}
+		if ('details' in filter) {
+			entries.push(edge);
+			continue;
+		}
 		if (edge.predicate_modifier === 'NOT' || (filter.tactic && edge.tactic !== filter.tactic)) continue;
 		if (edge.match_confidence != null && Number(edge.match_confidence) < filter.threshold) continue;
 		entries.push({ subject_id: edge.subject_id, object_id: edge.object_id });
 	}
-	const message = table.rowErrors.length ? 'Incomplete matrix. Fix invalid rows in the mapping table and reopen the query.'
-		: entries.length ? undefined : table.rows.length ? noMatch : empty;
+	const message = table.rowErrors.length ? `Incomplete ${'details' in filter ? 'results' : 'matrix'}. Fix invalid rows in the mapping table and reopen the query.`
+		: entries.length ? conversion : table.rows.length ? noMatch : empty;
 	return { entries, message };
 }

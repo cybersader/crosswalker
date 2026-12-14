@@ -25,12 +25,25 @@ Both built-in matrices follow the chosen set when you [convert it](/concepts/map
 
 **Older confidence scores:** Bases treats a note with only `sssom_confidence: "0.5"` and no `match_confidence` as unscored, but conversion stores the numeric score `0.5`, so a threshold above `0.5` excludes that mapping from the table matrix (source: `src/mappings/mapping-table.ts`).
 
+## Find mappings to a family
+
+In the [query picker](#create-a-mapping-matrix), choose **Mappings to a family**. Pick a [mapping set](/concepts/mapping-sets-and-storage/) stored as notes or a table. Leave **Group by** on **Target families** or switch to **Source families**. Choose **Family** and **Apply**. You do not need a filter expression.
+
+For example, select the ISO to NIST set and `nist-800-53:AC`. Read each [relationship](/concepts/relationship-semantics/#read-a-mapping-from-its-subject) from left to right, even when grouping by source: A.5.16 **is narrower than** AC-2. The view lists direct claims, not inferred paths. Each stored claim gets a row. A table can keep multiple claims for one directed pair; the notes importer reports a duplicate identity instead of writing a second note (`tests/sssom-importer-mapping-table.test.ts`). Follow a control link to its note. Confidence is shown when recorded, and a review column appears when a row has a review status. **Show negated mappings** switches to a separate list of denials. They never count toward the totals.
+
+Each control belongs to its top-level parent by identifier (`parent_curie`), or to its recorded `family` if it has no parent. The picker lists the groups in the chosen side’s frameworks by title and identifier when available. With no hierarchy or family values, only **All families** is available. Missing or ambiguous control notes have no link. Use **All families** to include controls that cannot be placed in a group. Titles and paths never determine membership.
+
+Read the totals **inside the view**. The Bases toolbar counts mapping notes before filtering by family, so it can show zero for a table. Rows sort by target, then source. **Previous** and **Next** page through 100 rows at a time; totals cover the whole selection. Invalid table rows are skipped with an incomplete-results warning. Use the picker, not custom Bases filters, for this view. Without Crosswalker the saved files remain but this table does not render.
+
+**Status last verified:** 2026-12-14 for this section against `src/views/mapping-families.ts`, `src/views/mapping-family-table.ts`, `src/views/mapping-pivot.ts` and `tests/e2e/mappings-by-family.spec.ts` in Obsidian 1.15.1.
+
 ## Choose a template
 
 These names come from the [shipped recipes](https://github.com/cybersader/Crosswalker/tree/main/recipes/v0-1) and the [registered view templates](https://github.com/cybersader/Crosswalker/blob/main/src/views/recipe-templates.ts). The [picker catalogue](https://github.com/cybersader/Crosswalker/blob/main/src/views/recipe-loader.ts) and the templates it can apply differ for evidence.
 
 | Template | What you get |
 | --- | --- |
+| **[Mappings to a family](#find-mappings-to-a-family)** | Lists direct relationships in one set by source or target family, for notes or tables. |
 | **Mapping coverage matrix** | Counts mappings in one set by source and target, excluding negated mappings. |
 | **Mapping coverage matrix by tactic** | Adds an optional exact match on the mapping's `tactic` property, not a separate axis. |
 | **Crosswalk density by framework pair** | Lists non-negated mapping notes (not table rows) across sets with a framework-pair label and a count summary, not one ranked row per pair. |

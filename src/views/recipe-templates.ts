@@ -37,9 +37,10 @@ import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
 import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
 import hierarchyView from '../../recipes/v0-1/hierarchy-view.json';
 import listView from '../../recipes/v0-1/list-view.json';
+import mappingsByFamily from '../../recipes/v0-1/mappings-by-family.json';
 import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
 
-export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mitreCoverage] as const;
+export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mappingsByFamily, mitreCoverage] as const;
 
 const TEMPLATES: Record<string, string> = {
 	'nist-csf-coverage-matrix': `filters:
@@ -62,6 +63,16 @@ views:
       cellOp: "count"
       empty: "gap"
       heatmap: true`,
+
+	'mappings-by-family': `filters:
+  and:
+    - 'note._crosswalker.import_set.id == "{{mapping_set}}"'
+    - 'kind == "crosswalk-edge"'
+views:
+  - type: crosswalker-mappings
+    name: "Mappings to a family"
+    side: {{json:group_side}}
+    family: {{json:family}}`,
 
 	'nist-csf-to-mitre-coverage': `filters:
   and:
@@ -255,7 +266,9 @@ function isTruthy(v: unknown): boolean {
 }
 
 function interpolatePlain(s: string, params: Record<string, unknown>): string {
-	return s.replace(/\{\{([\w_]+)\}\}/g, (_match, name) => {
+	// JSON strings are quoted YAML scalars, including family names with quotes or newlines.
+	return s.replace(/\{\{(json:)?([\w_]+)\}\}/g, (_match, json: string | undefined, name: string) => {
+		if (json) return JSON.stringify(params[name] ?? '');
 		const v = params[name];
 		if (v === undefined || v === null) return '';
 		return String(v);
