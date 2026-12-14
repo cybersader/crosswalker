@@ -30,7 +30,7 @@
     "remark-wiki-link": "^2.0.1",
     "sharp": "^0.33.0",
     "starlight-announcement": "^0.1.1",
-    "starlight-blog": "0.30.2",
+    "starlight-blog": "0.31.1",
     "starlight-heading-badges": "^0.7.0",
     "starlight-image-zoom": "^0.14.1",
     "starlight-site-graph": "^0.5.0",
