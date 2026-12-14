@@ -6,13 +6,13 @@ tags: [release, licensing, development]
 
 **Licence notices now travel with the plugin.** The end of `main.js` contains Crosswalker's licence and the licence text and copyright notices for each bundled package. Build provenance identifies the build, not redistribution rights.
 
-**Status last verified:** 2026-12-14 for the local production files, package notices and size against a frozen `bun.lock` installation, esbuild input maps, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). Neither check verifies a published tag, source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
+**Status last verified:** 2026-12-14 for the local production files, package notices and size against a frozen `bun.lock` installation, esbuild input maps, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
 
 ## Open decisions and risks
 
 1. **Review other runtime and schema credits.** [Package notice delivery](#third-party-code) is resolved for each package's own licence file. The [database glue notice](#inlined-database-and-worker) is included. Other compiled libraries and [JSON Schema sources](#embedded-data-and-publisher-terms) still need separate review.
 2. **Resolved on 2026-12-14: samples replaced with invented frameworks.** The [developer command](/reference/commands/#developer-tools-and-troubleshooting) stays available in production like its peers. The [NIST conversion](#mapping-provenance-and-limits) now carries attribution. Check examples in recipe comments separately.
-3. **Check the actual draft.** Repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Decide whether to provide separate checksums and link verification instructions from the installation guide.
+3. **Check the actual draft.** Repeat the inventory for the chosen commit, then verify each downloaded file before publishing. Use the [draft checklist](#before-publishing-a-draft) and [installer instructions](/getting-started/installation/#verify-your-download).
 
 ## What an installer gets
 
@@ -25,7 +25,7 @@ tags: [release, licensing, development]
 | `styles.css` | 138,013 | 22,414 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
 | **Total** | **3,182,347** | **1,178,264** | **21,736 gzip bytes below the 1,200,000-byte check** |
 
-The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
+The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading and `SHA256SUMS` covering those five files. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
 `package.json` and `manifest.json` both say `0.1.6`; `versions.json` maps that version to the manifest minimum, Obsidian `1.10.0`. As the [install guide](/getting-started/installation/) explains, that same version label also identifies an older download. Use the commit and digests, not the displayed version, for this check.
 
@@ -105,13 +105,13 @@ Paths below are relative to [recipes](https://github.com/cybersader/crosswalker/
 
 ## Verify a download
 
-[Setup](/development/setup/#releasing) describes draft creation. The README and install guide do not give a per-file attestation check. The [attest action](https://github.com/actions/attest) signs **build provenance** (the build identity, source and artifact digests) using a short-lived Sigstore identity and records it with GitHub. The non-tag path then creates a lightweight tag at that commit. The workflow checks draft names and prerelease status, not downloaded bytes. It does not separately sign the tag or files, upload a checksum list or produce a software bill of materials.
+[Setup](/development/setup/#releasing) describes draft creation. The [attest action](https://github.com/actions/attest) signs **build provenance** (build identity, source and artifact digests) using a short-lived Sigstore identity. The [workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml) attests the exact files and checksum list, then checks the draft names, prerelease flag and downloaded bytes. This does not sign the tag itself. [Installer instructions](/getting-started/installation/#verify-your-download) cover already downloaded files.
 
-With a recent [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify), get the expected full commit from the reviewed release tag. Set `SHA` to that commit and run this in the download directory. Require success for **every** file and check the reported workflow and source. A missing attestation is not a pass. Older releases may predate this workflow.
+### Before publishing a draft
 
-```sh
-(for f in main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt; do gh attestation verify "$f" --repo cybersader/crosswalker --signer-workflow cybersader/crosswalker/.github/workflows/release.yml --source-digest "${SHA:?set the reviewed commit}" || exit 1; done)
-```
+1. Repeat the inventory for the candidate. Check the release notes, version, prerelease flag and successful workflow run. Get the expected full commit SHA from the **reviewed source**, not from the download. Confirm that this is the intended tag.
+2. From a trusted checkout with Node and a current [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) signed in with draft access, substitute the tag and full commit in `node scripts/verify-release.mjs TAG SHA`. It downloads fresh copies into a temporary directory. For files already downloaded, append their directory as a third argument.
+3. Require exit code zero and **PASS for every file**. The script resolves the tag, requires SHA-256 attestations from this repository's release workflow at that commit, and compares each named file to the attested list. If the network, tooling, release or attestation is unavailable, or any file fails, leave the release in draft. Check access, the tag and the build, then verify again. Repeat after any asset change.
 
 This is unrelated to [signing a user's audit package](/reference/roadmap/milestones/v0-1-8-audit-trail/). `cw package verify` does not verify a plugin download.
 

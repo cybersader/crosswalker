@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Added: verify release downloads before installing (2026-12-14)
+
+New drafts include a signed build record for every download, including a SHA-256 checksum list. The release workflow downloads the draft files and checks them against the build commit. Maintainers and installers can repeat the check with `node scripts/verify-release.mjs TAG SHA` and optionally supply a download directory.
+
 ### Fixed: exported NIST mappings identify their source (2026-12-14)
 
 The bundled CSF 2.0 to SP 800-53 crosswalk now credits NIST, names the archived reference and version, links its terms and records the conversion. The same details travel with mapping set exports. The 740 pairs are unchanged. If an earlier import has an unversioned release record, import the versioned copy as a new set.

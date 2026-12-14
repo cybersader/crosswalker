@@ -118,6 +118,7 @@ This is the complete root script inventory (source: `package.json`), followed by
 | `bun run typecheck` | Strict TypeScript check of the plugin and the command-line tool, no output files |
 | `bun run build` | Type-check the plugin and command-line tool, bundle the plugin with [licence notices](/development/release-inventory/#third-party-code) at the repo root and copy the install files to `test-vault/.obsidian/plugins/crosswalker/`. Missing licence text or a stale inventory stops the build. |
 | `bun run notices:write` | Regenerate `THIRD-PARTY-NOTICES.txt` from the last production input map and locked installation. If the build reports a mismatch it has saved the new map. Run this command, review the diff and rebuild. |
+| `bun run verify:release TAG SHA [directory]` | [Verify a draft or download](/development/release-inventory/#before-publishing-a-draft) with the GitHub CLI, tag and full reviewed commit. Without a directory, downloads temporary copies. |
 | `bun run check:notices` | After `bun run build`, verify that the generated notices match the repository copy and the footer of `main.js` includes them and `LICENSE`. The Quality gate runs this before checking size. |
 | `bun run test` | Jest unit, integration and CLI tests (source: `jest.config.js` `testMatch`) |
 | `bun run test:watch` | The same Jest tests in watch mode |
@@ -222,7 +223,7 @@ Every UI vault action needs a `cw` route or a tracked gap, and every headless ac
 
 1. `bun run version` — bumps `manifest.json` + `versions.json` to the version already set in `package.json`.
 2. Add a `## [x.y.z]` heading to `CHANGELOG.md` with the notes for that version. The release workflow uses that section verbatim and fails if it is missing or empty; there is no fallback body.
-3. Merge the version change to `main`. `.github/workflows/release.yml` builds the plugin, verifies and attests `main.js`, `manifest.json`, `styles.css` and the separate `LICENSE` and `THIRD-PARTY-NOTICES.txt` downloads, creates the tag and opens a **draft** release for maintainer review and publication. A maintainer tag push or manual dispatch can also enter the workflow; preflight still decides whether publication is eligible (source: `.github/workflows/release.yml`).
+3. Merge the version change to `main`. `.github/workflows/release.yml` builds the plugin, verifies and attests `main.js`, `manifest.json`, `styles.css` and the separate `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS` downloads, creates the tag and opens a **draft** release and checks the downloads. Repeat the [draft checklist](/development/release-inventory/#before-publishing-a-draft) before publication. A maintainer tag push or manual dispatch can also enter the workflow; preflight still decides whether publication is eligible (source: `.github/workflows/release.yml`).
 4. `0.x` versions and any version with a suffix publish as prereleases, not as the latest release.
 5. A version whose tag or release already exists is skipped with a notice. The workflow never deletes, moves, or overwrites published state, so republishing means shipping a new version.
 
