@@ -10,16 +10,20 @@ A [saved query](/concepts/terminology/#saved-query) is a question you can reuse.
 
 ## Create a mapping matrix
 
-Enable Obsidian's [Bases](/concepts/terminology/#bases) core plugin. For this example, use a [mapping set](/concepts/terminology/#mapping-set) imported as individual notes. If you have only a framework, try **Controls by family** instead and choose **Framework**.
+Enable Obsidian's [Bases](/concepts/terminology/#bases) core plugin. For this example, use a [mapping set](/concepts/terminology/#mapping-set) stored as individual notes or [one table](/concepts/mapping-sets-and-storage/). If you have only a framework, try **Controls by family** instead and choose **Framework**.
 
 1. Open a Markdown note for editing. Place the cursor where you want the view.
 2. Open the [command palette](/reference/commands/#explore-frameworks-and-saved-queries) and run **Crosswalker: Explore data: create a query in the current note**.
 3. In **Insert query into note**, choose **Configure** beside **Mapping coverage matrix**.
 4. Check **Mapping set** and **Confidence Threshold**. The threshold excludes lower scores, but mappings without a score still qualify. Choose **Apply**.
 
-The note gets an embed, a reference to the saved view. Each cell counts matching mapping notes for a source and target pair. A blank cell means no matching mapping note for that pair. The matrix says nothing about evidence. A control absent from all matching mappings might not even appear on an axis.
+The note gets an embed, a reference to the saved view. Each cell counts matching mappings for a source and target pair. A blank cell means no matching mapping for that pair. The matrix says nothing about evidence. A control absent from all matching mappings might not even appear on an axis.
 
-**Can't find a set?** The picker selects the only eligible set automatically. It omits sets with no notes and [mappings stored in a single table](/concepts/mapping-sets-and-storage/), because Bases needs a note for each entry (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
+**Can't find a set?** The picker selects the only eligible set automatically. The mapping matrices offer sets with mappings, showing a row count for tables and a note count for notes. If every row is invalid, the picker still lists the table and the matrix tells you to fix the rows. An empty release record alone does not qualify (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
+
+Both built-in matrices follow the chosen set when you [convert it](/concepts/mapping-sets-and-storage/#choose-where-to-review). Crosswalker reads the table directly, without rebuilding the index. Use the query settings to filter it. Custom Bases filters and views that target a folder instead of a set work only with notes (source: `src/views/mapping-pivot.ts`).
+
+**Older confidence scores:** Bases treats a note with only `sssom_confidence: "0.5"` and no `match_confidence` as unscored, but conversion stores the numeric score `0.5`, so a threshold above `0.5` excludes that mapping from the table matrix (source: `src/mappings/mapping-table.ts`).
 
 ## Choose a template
 
@@ -27,9 +31,9 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 
 | Template | What you get |
 | --- | --- |
-| **Mapping coverage matrix** | Counts mapping notes in one set by source and target, excluding negated mappings. |
-| **Mapping coverage matrix by tactic** | Adds an optional exact match on the mapping note's `tactic` property, not a separate axis. |
-| **Crosswalk density by framework pair** | Lists non-negated mapping notes across sets with a framework-pair label and a count summary, not one ranked row per pair. |
+| **Mapping coverage matrix** | Counts mappings in one set by source and target, excluding negated mappings. |
+| **Mapping coverage matrix by tactic** | Adds an optional exact match on the mapping's `tactic` property, not a separate axis. |
+| **Crosswalk density by framework pair** | Lists non-negated mapping notes (not table rows) across sets with a framework-pair label and a count summary, not one ranked row per pair. |
 | **Controls by family** | Lists entries from one framework; the optional filter needs an exact `family` property value, so a folder name alone will not match. |
 | **Framework hierarchy** | Shows folder, parent and file name in a table because the tree renderer is reserved. |
 | **Approved evidence links by control** | Lists approved full or partial evidence links, but this registered template has no shipped picker entry and does not check all the conditions of the coverage report. |

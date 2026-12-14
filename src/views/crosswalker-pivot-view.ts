@@ -2,7 +2,7 @@
  * crosswalker-pivot-view.ts — Phase 3 v0.1.6 (per Settled #2 + Ch 30)
  *
  * The single custom Bases view registered in v0.1.6: `crosswalkerPivot`.
- * Renders a pivot grid (rows × cols × cells) from Bases-filtered entries.
+ * Renders a pivot grid from Bases entries or the selected mapping table.
  *
  * Lifecycle (Component):
  *   - constructor: Bases injects controller + containerEl + plugin ref
@@ -12,6 +12,7 @@
  *
  * Data flow:
  *   1. Bases applies its global+view filters → controller.entries (BasesEntry[])
+ *      For the shipped mapping matrices, mapping-pivot.ts also reads table sets.
  *   2. View options provide rows axis, cols axis, cell op, optional heatmap
  *   3. computePivotGrid (pure helper) shapes entries into rows × cols matrix
  *   4. View renders matrix as <table> with optional heatmap CSS variables
@@ -20,7 +21,10 @@
  * lives in pivot-grid.ts (pure function); this file is the DOM renderer.
  */
 
-import { Component, setIcon } from 'obsidian';
+import { Component, setIcon, type App, type BasesConfigFile, type TAbstractFile } from 'obsidian';
+import { CONVERSION_MARKER_SUFFIX } from '../mappings/conversion-marker';
+import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
+import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
 import {
 	computePivotGrid,
 	heatmapIntensity,
@@ -30,13 +34,13 @@ import {
 } from './pivot-grid';
 
 /**
- * Minimal subset of the Bases controller surface we depend on. We don't import
- * Bases types directly because they aren't exported from the public Obsidian
- * `obsidian` package (they live behind `obsidian-typings` or internal paths).
- * Casting through this interface keeps Crosswalker compile-clean even when
- * Obsidian Bases types churn.
+ * Obsidian exports the serialized file types, but QueryController does not
+ * declare these runtime accessors. Keep the host-specific probes here.
  */
 interface MinimalBasesController {
+	/** The live query, including filters from an already saved view. */
+	query?: { getSerializable?(): BasesConfigFile };
+	viewName?: string;
 	/** Filtered entries — Bases applies its global + view filters before passing. */
 	entries?: unknown[];
 	/** Bases view config object (read-only at our layer). */
@@ -59,12 +63,11 @@ interface MinimalBasesEntry {
 /**
  * Factory that returns a CrosswalkerPivotView constructor. Adapter pattern
  * matching TaskNotes v4: Bases calls `factory(controller, containerEl)` to get
- * an instance, but we need access to the plugin handle for queryCrosswalk +
- * settings. Closure captures the plugin ref.
+ * an instance. Capture the plugin handle to read mappings in the same vault.
  */
 export type PivotPluginRef = {
-	queryCrosswalk?: (subjectOntology: string, objectOntology: string, predicateId?: string) => Promise<unknown[]>;
-	debug?: { info?: (category: string, op: string, msg: string, data?: Record<string, unknown>) => void };
+	app: App;
+	debug?: Partial<Record<'info' | 'warn', (category: string, op: string, msg: string, data?: Record<string, unknown>) => void>>;
 };
 
 export function buildCrosswalkerPivotViewFactory(plugin: PivotPluginRef) {
@@ -83,6 +86,8 @@ class CrosswalkerPivotView extends Component {
 	private rootEl: HTMLElement | null = null;
 	/** Debounce re-renders during rapid Bases data updates. */
 	private renderDebounce: number | null = null;
+	private revision = 0;
+	private rendering = false;
 	/** Limits the entry-source diagnostic to the first few renders per instance. */
 	private diagCount = 0;
 	/** Set once we've logged a render that actually produced entries. */
@@ -105,11 +110,17 @@ class CrosswalkerPivotView extends Component {
 	onload(): void {
 		this.containerEl.empty();
 		this.rootEl = this.containerEl.createDiv({ cls: 'crosswalker-pivot-grid' });
-		try {
-			this.render();
-		} catch (err) {
-			this.renderError(err instanceof Error ? err.message : String(err));
-		}
+		// A table or conversion marker can change without any Bases note changing.
+		const relevant = (path: string) => path.endsWith(MAPPING_TABLE_SUFFIX) || path.endsWith(CONVERSION_MARKER_SUFFIX);
+		const changed = (file: TAbstractFile, oldPath?: string) => {
+			if (relevant(file.path) || (oldPath && relevant(oldPath))) this.onDataUpdated();
+		};
+		const vault = this.plugin.app.vault;
+		this.registerEvent(vault.on('create', changed));
+		this.registerEvent(vault.on('modify', changed));
+		this.registerEvent(vault.on('delete', changed));
+		this.registerEvent(vault.on('rename', changed));
+		void this.render();
 	}
 
 	/** No-op focus handler. Obsidian's workspace restore may call focus() on the
@@ -145,6 +156,7 @@ class CrosswalkerPivotView extends Component {
 
 	/** Component lifecycle: clean up on unmount. */
 	onunload(): void {
+		this.revision++;
 		this.plugin.debug?.info?.('view', 'pivot-lifecycle', 'onunload (teardown)');
 		if (this.renderDebounce !== null) {
 			window.clearTimeout(this.renderDebounce);
@@ -160,28 +172,59 @@ class CrosswalkerPivotView extends Component {
 	 */
 	onDataUpdated(): void {
 		if (!this.rootEl?.isConnected) return;
+		this.revision++;
 
 		if (this.renderDebounce !== null) window.clearTimeout(this.renderDebounce);
 		const win = this.containerEl.ownerDocument.defaultView ?? window;
 		this.renderDebounce = win.setTimeout(() => {
 			this.renderDebounce = null;
-			try {
-				this.render();
-			} catch (err) {
-				const msg = err instanceof Error ? err.message : String(err);
-				this.renderError(msg);
-			}
+			void this.render();
 		}, 100);
 	}
 
-	/** Render the pivot grid into rootEl. */
-	private render(): void {
-		if (!this.rootEl) return;
-		this.rootEl.empty();
+	/** Serialize cooperative table reads. A newer update supersedes a pending
+	 * read; never draw its stale answer or start a second large parse alongside it. */
+	private async render(): Promise<void> {
+		if (!this.rootEl || this.rendering) return;
+		this.rendering = true;
+		const revision = this.revision;
+		const current = () => revision === this.revision;
+		try {
+			this.rootEl.empty();
+			const config = this.collectConfig();
+			const entries = this.collectEntries();
+			const { query, viewName } = this.controller;
+			const base = typeof query?.getSerializable === 'function' ? query.getSerializable() : undefined;
+			const matrix = config.rowsBy === 'subject_id' && config.colsBy === 'object_id' && config.cellOp === 'count';
+			const ambiguous = !viewName && (base?.views?.length ?? 0) > 1;
+			if (ambiguous || (matrix && (!base || !viewName))) {
+				this.plugin.debug?.warn?.('view', 'pivot-filter', 'Cannot verify the active Bases filter.', {
+					missing: !base ? 'query.getSerializable' : 'viewName',
+				});
+				// Bases still supplies filtered notes. Never infer a table query from a sibling view.
+				if (ambiguous) this.renderEmpty(customFilterMessage);
+				else if (entries.length) this.draw(entries, config);
+				else this.renderEmpty("This version of Obsidian does not let Crosswalker read this query's filter. Update Obsidian, or convert the set to notes.");
+				return;
+			}
+			const filter = matrix && base ? matrixFilter(base, viewName) : undefined;
+			if (!filter) {
+				this.draw(entries, config);
+				return;
+			}
+			const source = await mappingPivotSource(this.plugin.app, filter, entries, current);
+			if (!current()) return;
+			if (source.message) this.renderEmpty(source.message);
+			if (source.entries.length) this.draw(source.entries, config);
+		} catch {
+			if (current()) this.renderError('Could not read the pivot data. Check the mapping files and query settings, then reopen the view.');
+		} finally {
+			this.rendering = false;
+			if (!current() && this.renderDebounce === null && this.rootEl) void this.render();
+		}
+	}
 
-		const entries = this.collectEntries();
-		const config = this.collectConfig();
-
+	private draw(entries: PivotEntry[], config: ReturnType<CrosswalkerPivotView['collectConfig']>): void {
 		// Empty-state cases — Phase 5: explicit diagnostic, not generic "No entries"
 		if (entries.length === 0) {
 			this.renderDiagnosticEmpty(config);
@@ -445,10 +488,7 @@ class CrosswalkerPivotView extends Component {
 			const byName = viewName
 				? views.find((v) => (v as Record<string, unknown>)?.name === viewName)
 				: undefined;
-			const byType = views.find(
-				(v) => (v as Record<string, unknown>)?.type === 'crosswalker-pivot',
-			);
-			const v = (byName ?? byType ?? views[0]) as Record<string, unknown> | undefined;
+			const v = (byName ?? (views.length === 1 ? views[0] : undefined)) as Record<string, unknown> | undefined;
 			const data = v?.data as Record<string, unknown> | undefined;
 			const nested = data?.config as Record<string, unknown> | undefined;
 			if (data || nested) fromViews = { ...(nested ?? {}), ...(data ?? {}) };

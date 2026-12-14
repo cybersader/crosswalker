@@ -39,7 +39,7 @@
     "version": "1.0.0",
     "id": "crosswalk-density-by-framework",
     "title": "Crosswalk density by framework pair",
-    "description": "Table of every imported crosswalk, counted by source and target framework. Shows which framework pairs are well mapped and which are thin.",
+    "description": "Lists mapping notes by framework pair. Sets stored as tables are not included. Use Mapping coverage matrix for those sets.",
     "shape": "table",
     "primitives": {
       "from": "nist-olir",

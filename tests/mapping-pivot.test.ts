@@ -1,0 +1,265 @@
+import { load } from 'js-yaml';
+import * as codec from '../src/mappings/mapping-table';
+import { TFile, type App } from 'obsidian';
+import { assignMappingRowIds, edgeFrontmatterToTableRow, MAPPING_TABLE_FORMAT, serializeMappingTable } from '../src/mappings/mapping-table';
+import { buildCrosswalkerPivotViewFactory } from '../src/views/crosswalker-pivot-view';
+import { loadImportSetChoices } from '../src/views/import-set-options';
+import { renderRecipeTemplate } from '../src/views/recipe-templates';
+import { MAPPING_TABLE_TRADE_OFF } from '../src/import/mapping-form-copy';
+import density from '../recipes/v0-1/crosswalk-density.json';
+
+jest.mock('obsidian', () => ({
+	...jest.requireActual('./__mocks__/obsidian'), Component: class { registerEvent() {} }, setIcon: jest.fn(),
+}));
+
+const id = 'iset-demo12';
+const recipe = 'nist-csf-coverage-matrix';
+const provenance = { import_set: { id, scheme: 'endpoint-v1' }, spec_version: '1' };
+const edges = [
+	{ subject_id: 'A', object_id: 'X', match_confidence: 0.7, tactic: 'Keep', review_status: 'proposed' },
+	{ subject_id: 'B', object_id: 'Y', tactic: 'Other', review_status: 'approved' },
+	{ subject_id: 'C', object_id: 'Z', match_confidence: 0.69 },
+	{ subject_id: 'D', object_id: 'Z', predicate_modifier: 'NOT' },
+].map(row => ({ ...row, kind: 'crosswalk-edge', predicate_id: 'is_equivalent_to', _crosswalker: provenance }));
+
+function table(rows = edges, set = id): string {
+	// A valid empty table still has its column headings. Papa omits them for [].
+	if (!rows.length) return table([edges[0]], set).replace(/^m-[^\n]+\n$/m, '');
+	return serializeMappingTable({
+		crosswalker_format: MAPPING_TABLE_FORMAT,
+		crosswalker_provenance: { ...provenance, import_set: { ...provenance.import_set, id: set, mapping_form: 'table' } },
+	}, assignMappingRowIds(rows.map(row => edgeFrontmatterToTableRow(row).row!)));
+}
+
+function vault(files: Record<string, string>, notes: unknown[] = []) {
+	const markdown = notes.map((_, i) => new TFile(`${i}.md`));
+	return {
+		vault: {
+			getFiles: () => [...markdown, ...Object.keys(files).map(path => new TFile(path))],
+			getMarkdownFiles: () => markdown,
+			getAbstractFileByPath: (path: string) => new TFile(path),
+			read: jest.fn(async (file: TFile) => files[file.path]), on: jest.fn(),
+		},
+		metadataCache: { getFileCache: (file: TFile) => ({ frontmatter: notes[markdown.indexOf(file)] }) },
+	} as unknown as App;
+}
+
+// Drive the actual view with the serialized filter tree and the nested config Bases exposes.
+function matrix(tactic = '') {
+	const yaml = renderRecipeTemplate(tactic ? 'nist-csf-to-mitre-coverage' : recipe, {
+		mapping_set: id, confidence_threshold: 0.7, tactic_filter: tactic,
+	});
+	return load(yaml!) as { filters: { and: unknown[] }; views: Array<{ name: string; type: string; config: Record<string, unknown>; filters?: unknown }> };
+}
+
+function element(tag = 'div', options?: { cls?: string; text?: string }): HTMLElement {
+	const el = document.createElement(tag);
+	el.className = options?.cls ?? '';
+	el.textContent = options?.text ?? '';
+	function add(tag: string, opts?: { cls?: string; text?: string }) { return el.appendChild(element(tag, opts)); }
+	return Object.assign(el, {
+		empty: () => el.replaceChildren(), addClass: (cls: string) => el.classList.add(cls), createEl: add,
+		createDiv: add.bind(null, 'div'), createSpan: add.bind(null, 'span'),
+	});
+}
+
+function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName') {
+	const root = element();
+	const controller = {
+		query: { getSerializable: missing === 'getSerializable' ? undefined : () => config, views: config.views.map(v => ({ ...v, data: { config: v.config } })) },
+		viewName: missing === 'viewName' ? undefined : config.views[0].name, results: filteredNotes.map(frontmatter => ({ frontmatter })),
+	};
+	const warn = jest.fn();
+	const view = buildCrosswalkerPivotViewFactory({ app, debug: { warn } })(controller, root);
+	view.onload();
+	return { view, root, warn, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
+}
+
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+describe('Saved mapping matrices in the existing Bases pivot', () => {
+	it.each(['', 'Keep'])('shows the same cells for both forms with tactic "%s"', async tactic => {
+		// Bases supplies only the qualifying notes. The last note has no endpoint.
+		const qualifying = tactic ? edges.slice(0, 1) : edges.slice(0, 2);
+		const notes = open(vault({}, edges), matrix(tactic), [...qualifying, { ...edges[0], object_id: '' }]);
+		const rows = open(vault({ 'other.mapping-table.tsv': table([edges[1]], 'iset-demo34'), 'moved.mapping-table.tsv': table() }), matrix(tactic));
+		await tick();
+		expect(notes.grid()).toEqual(tactic ? [['', 'X'], ['A', '1']] : [['', 'X', 'Y'], ['A', '1', '—'], ['B', '—', '1']]);
+		expect(rows.grid()).toEqual(notes.grid());
+	});
+
+	it('omits a missing endpoint and warns about the incomplete table instead of counting a bogus pair', async () => {
+		const partial = table().replace('\tB\tis_equivalent_to\tY\t', '\tB\tis_equivalent_to\t\t');
+		const result = open(vault({ 'set.mapping-table.tsv': partial }));
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+		expect(result.root.textContent).toMatch(/incomplete/i);
+	});
+
+	it.each(['notes', 'table'])('distinguishes an empty %s set from one with no qualifying rows', async form => {
+		const fixture = (rows: typeof edges) => form === 'table' ? vault({ 'set.mapping-table.tsv': table(rows) })
+			: vault({}, [{ kind: 'mapping-set', _crosswalker: provenance }, ...rows]);
+		const empty = open(fixture([]));
+		const excluded = open(fixture(edges.slice(2)));
+		await tick();
+		expect(empty.root.textContent).toMatch(/mapping set is empty/i);
+		expect(excluded.root.textContent).toMatch(/no mappings match/i);
+		expect(excluded.root.textContent).not.toMatch(/tactic/i);
+	});
+
+	it('does not substitute rows for a custom global or per-view filter', async () => {
+		for (const local of [true, false]) {
+			const config = matrix();
+			if (local) config.views[0].filters = 'review_status == "approved"';
+			else config.filters.and.push('review_status == "approved"');
+			const app = vault({ 'set.mapping-table.tsv': table() });
+			const result = open(app, config);
+			await tick();
+			expect(result.grid()).toEqual([]);
+			expect(result.root.textContent).toMatch(/custom filter.*create a query in the current note/i);
+			expect(result.root.textContent).not.toMatch(/no data for this pivot/i);
+		}
+	});
+
+	it.each(['global', 'view'])('recognizes a table target inside a custom %s filter group', async location => {
+		const config = matrix();
+		const extra = 'review_status == "approved"';
+		if (location === 'view') {
+			config.views[0].filters = config.filters;
+			config.filters = { and: [extra] };
+		} else config.filters = { and: [config.filters, extra] };
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), config);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/custom filter/i);
+	});
+
+	it('recognizes reordered, reformatted clauses without changing quoted tactic values', async () => {
+		const config = matrix('Keep  both');
+		config.filters.and = config.filters.and.reverse().map(clause => typeof clause === 'string'
+			? `  ${clause.replace(' == ', '==')}  `
+			: { or: (clause as { or: string[] }).or.reverse().map(expr => expr.replaceAll(' ', '')) });
+		const rows = [{ ...edges[0], tactic: 'Keep  both' }, { ...edges[1], tactic: 'Keep both' }];
+		const result = open(vault({ 'set.mapping-table.tsv': table(rows) }), config);
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+	});
+
+	it.each([true, false])('refuses mixed storage without a marker even when the note matches: %s', async matches => {
+		const note = matches ? edges[0] : edges[2];
+		const result = open(vault({ 'set.mapping-table.tsv': table() }, [note]), matrix(), matches ? [note] : []);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/both notes and a table.*finish or roll back/i);
+	});
+
+	it('parses only the selected body among three tables, and none for excluded notes', async () => {
+		const parse = jest.spyOn(codec, 'parseMappingTableCooperatively');
+		try {
+			const files = { 'a.mapping-table.tsv': table(edges, 'iset-demo34'), 'b.mapping-table.tsv': table(), 'c.mapping-table.tsv': table(edges, 'iset-demo56') };
+			const result = open(vault(files));
+			await tick();
+			expect(result.grid()).toHaveLength(3);
+			expect(parse).toHaveBeenCalledTimes(1);
+			expect(parse).toHaveBeenCalledWith(files['b.mapping-table.tsv']);
+			parse.mockClear();
+			const notes = open(vault({ 'a.mapping-table.tsv': files['a.mapping-table.tsv'] }, [edges[2]]));
+			await tick();
+			expect(notes.root.textContent).toMatch(/no mappings match/i);
+			expect(parse).not.toHaveBeenCalled();
+		} finally { parse.mockRestore(); }
+	});
+
+	it.each(['getSerializable', 'viewName'] as const)('reports missing controller member %s with a debug warning', async missing => {
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), matrix(), [], missing);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/version of Obsidian.*filter.*update Obsidian/i);
+		expect(result.warn).toHaveBeenCalled();
+	});
+
+	it('never chooses the first view when the active view is unknown', async () => {
+		const config = matrix();
+		config.views.push({ ...config.views[0], name: 'Another', filters: 'review_status == "approved"' });
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), config, [], 'viewName');
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/custom filter/i);
+		expect(result.warn).toHaveBeenCalled();
+	});
+
+	it('keeps a table with only invalid rows selectable and labels the problem', async () => {
+		const invalid = table([edges[0]]).replace('\tA\tis_equivalent_to\tX\t', '\tA\tis_equivalent_to\t\t');
+		const app = vault({ 'invalid.mapping-table.tsv': invalid });
+		expect(await loadImportSetChoices(app, 'mapping')).toMatchObject({ options: [{ id, label: expect.stringMatching(/0 valid rows.*invalid/) }] });
+		const result = open(app);
+		await tick();
+		expect(result.root.textContent).toMatch(/incomplete/i);
+	});
+
+	it('uses the table only when authoritative during a conversion', async () => {
+		const marker = { format: 'crosswalker-conversion-v1', import_set: id, from: 'notes', to: 'table', target_path: 'set.mapping-table.tsv',
+			source_count: 4, started_at: '2026-01-01T00:00:00Z', plugin_version: '1.0.0' };
+		for (const phase of ['writing', 'retiring']) {
+			const result = open(vault({ 'set.mapping-table.tsv': table(), [`${id}.converting.json`]: JSON.stringify({ ...marker, phase }) }), matrix(), [edges[0]]);
+			await tick();
+			expect(result.grid()).toHaveLength(phase === 'writing' ? 2 : 3);
+		}
+	});
+
+	it('does not call unreadable data an empty set or show partial conversion results', async () => {
+		const broken = open(vault({ 'set.mapping-table.tsv': 'bad' }));
+		const blocked = open(vault({ 'set.mapping-table.tsv': table(), [`${id}.converting.json`]: 'bad' }), matrix(), [edges[0]]);
+		await tick();
+		expect(broken.root.textContent).toMatch(/check.*mapping table/i);
+		expect(blocked.root.textContent).toMatch(/conversion/i);
+		expect(blocked.grid()).toEqual([]);
+	});
+
+	it('updates repeated pairs on a table edit without waiting for a note to change', async () => {
+		const path = 'set.mapping-table.tsv';
+		const files = { [path]: table([edges[0]]) };
+		const app = vault(files);
+		const { root, grid, view } = open(app);
+		document.body.appendChild(root);
+		try {
+			await tick();
+			expect(grid()[1]).toEqual(['A', '1']);
+			files[path] = table([edges[0], { ...edges[0], predicate_id: 'intersects_with' }]);
+			const modify = (app.vault.on as jest.Mock).mock.calls.find(([event]) => event === 'modify')![1];
+			modify(new TFile(path));
+			await new Promise(resolve => setTimeout(resolve, 120));
+			expect(grid()[1]).toEqual(['A', '2']);
+		} finally {
+			view.onunload();
+			root.remove();
+		}
+	});
+
+	it('ignores late reads after the view is closed', async () => {
+		const app = vault({ 'set.mapping-table.tsv': table() });
+		const { root, view } = open(app);
+		view.onunload();
+		await tick();
+		expect(root.textContent).toBe('');
+	});
+
+	it('still stops before rendering a matrix above the cell ceiling', async () => {
+		const rows = Array.from({ length: 501 }, (_, i) => ({ ...edges[0], subject_id: `s${i}`, object_id: `o${i}` }));
+		const result = open(vault({ 'set.mapping-table.tsv': table(rows) }));
+		for (let i = 0; i < 100 && !result.root.querySelector('.crosswalker-pivot-empty'); i++) await tick();
+		expect(result.root.textContent).toMatch(/too large to render.*501 rows.*501 cols/);
+		expect(result.grid()).toEqual([]);
+	});
+
+	it('offers a standalone table by provenance with a row count, but not an empty one', async () => {
+		const app = vault({ 'moved.mapping-table.tsv': table(), 'empty.mapping-table.tsv': table([], 'iset-demo34') });
+		expect(await loadImportSetChoices(app, 'mapping')).toEqual({ state: 'ready', preselect: id, options: [{ id, label: expect.stringContaining('4 rows') }] });
+	});
+
+	it('identifies which views still need notes at the decision point', () => {
+		expect(density.query.description).toContain('mapping notes');
+		expect(renderRecipeTemplate('crosswalk-density-by-framework', {})).toContain('notes only');
+		expect(MAPPING_TABLE_TRADE_OFF).toContain('native Bases views');
+	});
+});

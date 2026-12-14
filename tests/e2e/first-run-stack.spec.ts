@@ -375,7 +375,7 @@ describe('First run: synthetic framework stack', function () {
 			value: document.querySelector<HTMLSelectElement>('.crosswalker-stack-result[data-mapping] .crosswalker-mapping-form-select')?.value,
 		}));
 		expect(review.value).toBe('table');
-		expect(review.tradeOff).toContain('will not appear in Bases views, graph view or backlinks');
+		expect(review.tradeOff).toContain('will not appear in native Bases views, graph view or backlinks');
 		await browser.executeObsidian(() => document.querySelector('.crosswalker-stack-result[data-mapping] .crosswalker-mapping-form')?.scrollIntoView({ block: 'center' }));
 		for (const mode of ['light', 'dark'] as const) await themeCapture(mode, `visual-stack-07-store-as-table-${mode}.png`);
 		await button('Import stack');

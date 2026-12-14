@@ -8,6 +8,7 @@ import type { App } from 'obsidian';
 import { TFile, TFolder, parseYaml } from 'obsidian';
 import { importSssom, sssomRecipeDigest, buildSyntheticRecipe, LEGACY_SSSOM_FILE_TEMPLATE, READABLE_SSSOM_FILE_TEMPLATE } from '../src/import/sssom-importer';
 import { parseMappingTable, serializeMappingTable } from '../src/mappings/mapping-table';
+import { mappingPivotSource } from '../src/views/mapping-pivot';
 import { discoverImportSets } from '../src/generation/import-set';
 import {
 	CONVERSION_MARKER_FORMAT, conversionReadRule, formToReadFor, parseConversionMarker,
@@ -305,6 +306,43 @@ describe('startConversion notes to table', () => {
 		expect(closure).toHaveBeenCalledWith('demo-a', 'demo-b');
 		expect(projectedPaths(db)).toEqual(table.rows.map((row) => `${TABLE}#${row.row_id}`).sort());
 		db.close();
+	});
+
+	it('applies the matrix threshold to a legacy text score only after conversion normalizes it', async () => {
+		const vault = makeVault();
+		// Use a retained original that actually wrote the legacy field. Merely
+		// editing today's managed key would (correctly) block the conversion.
+		const { normalizeRecipe } = await import('../src/import/recipe-document');
+		const original = normalizeRecipe(buildSyntheticRecipe('demo-a', 'demo-b'));
+		const fields = original.target.also_emit!.frontmatter!.managed!;
+		delete fields.match_confidence;
+		fields.sssom_confidence = '{confidence|optional}';
+		const generate = engine.generateFromRecipe;
+		const spy = jest.spyOn(engine, 'generateFromRecipe').mockImplementation((app, data, _recipe, options, debug) =>
+			generate(app, data, original as never, options, debug));
+		let set: string;
+		try {
+			const result = await importSssom(vault.app, sssom([ROWS[1]]), null, null, { runTier2Projection: false, importSet: 'new-set-qualified' });
+			set = result.generation!.importSetId!;
+		} finally { spy.mockRestore(); }
+		const [path] = vault.notes();
+		vault.written.set(path, vault.written.get(path)!.replace(/^sssom_confidence: .*$/m, 'sssom_confidence: "0.5"'));
+		const legacy = vault.frontmatterOf(path);
+		expect(legacy).toMatchObject({ sssom_confidence: '0.5' });
+		expect(legacy).not.toHaveProperty('match_confidence');
+		// Only the legacy note passes the template's match_confidence.isEmpty() branch.
+		const filter = { set, threshold: 0.95 };
+		expect((await mappingPivotSource(vault.app, filter, [legacy], () => true)).entries).toEqual([legacy]);
+		const conversion = await startConversion(vault.app, {}, set, 'table');
+		expect(conversion.reason).toBeUndefined();
+		expect(conversion.ok).toBe(true);
+		const row = parseMappingTable(vault.written.get(TABLE)!).rows.find(r => r.subject_id === 'demo-a:X-2');
+		expect(row?.confidence).toBe('0.5');
+		expect(row?.extra).toBeUndefined();
+		const result = await mappingPivotSource(vault.app, filter, [], () => true);
+		expect(result.entries).toEqual([]);
+		expect(result.message).toMatch(/no mappings match/i);
+		expect(result.message).not.toMatch(/tactic/i);
 	});
 
 	it('creates a new table without using a replacement rename', async () => {

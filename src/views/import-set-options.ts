@@ -7,12 +7,11 @@
  * answers "which sets can the user pick, and what do we call them?":
  *
  *   - `classifyImportSet` decides framework vs mapping set from identity only:
- *     a producing parent set stamped on the notes, or notes whose `kind` is a
+ *     a table pin, a producing parent set, or notes whose `kind` is a
  *     relationship kind (crosswalk edge, junction, mapping set release record).
  *     The relationship-kind rule is the one the workspace view already uses to
  *     keep relationship notes out of installed frameworks.
- *   - `buildImportSetOptions` is pure: it filters by kind, drops sets Bases
- *     cannot see (a table-form mapping set owns no notes), labels each set in
+ *   - `buildImportSetOptions` is pure: it filters by kind, drops empty sets, labels each set in
  *     plain words, and preselects only when exactly one candidate exists
  *     (chosen, never guessed).
  *   - `loadImportSetChoices` is the vault-facing wrapper. A vault Obsidian has
@@ -23,6 +22,7 @@ import type { App } from 'obsidian';
 import { TFile } from 'obsidian';
 import {
 	discoverImportSets,
+	recordCountOf,
 	settleVaultIndex,
 	VaultStillIndexingError,
 	VAULT_STILL_INDEXING_MESSAGE,
@@ -36,7 +36,7 @@ export type ImportSetKind = 'framework' | 'mapping';
 /** The facts the option builder reads from one discovered set. */
 export type ImportSetFacts = Pick<
 	DiscoveredImportSet,
-	'id' | 'noteCount' | 'mapping_form' | 'root' | 'ontology' | 'ontologyPrefixes' | 'parent_set' | 'parentSets'
+	'id' | 'noteCount' | 'rowCount' | 'hasInvalidRows' | 'setNoteCount' | 'mapping_form' | 'root' | 'ontology' | 'ontologyPrefixes' | 'parent_set' | 'parentSets'
 >;
 
 /** A discovered set plus the distinct `kind` values its notes carry. */
@@ -67,7 +67,7 @@ export type ImportSetChoices =
  * frontmatter `kind` values of the set's notes (concept notes carry none).
  */
 export function classifyImportSet(set: ImportSetFacts, noteKinds: Iterable<string>): ImportSetKind {
-	if (set.parent_set || (set.parentSets && set.parentSets.length > 0)) return 'mapping';
+	if (set.mapping_form === 'table' || set.parent_set || (set.parentSets && set.parentSets.length > 0)) return 'mapping';
 	for (const kind of noteKinds) {
 		if (RELATIONSHIP_NOTE_KINDS.has(kind)) return 'mapping';
 	}
@@ -95,13 +95,13 @@ function baseName(set: ImportSetFacts, kind: ImportSetKind): string {
 
 /**
  * Pure. Candidates of `kind`, labelled, sorted by label, with a preselect only
- * when there is exactly one. Sets Bases cannot query (a table-form mapping set,
- * or any set that owns no notes) are not offered.
+ * when there is exactly one. The mapping matrices can read table rows as well
+ * as notes. A release record alone is not a mapping.
  */
 export function buildImportSetOptions(sets: ClassifiedImportSet[], kind: ImportSetKind): ImportSetOptions {
 	const candidates = sets
 		.filter((c) => c.kind === kind)
-		.filter((c) => c.set.mapping_form !== 'table' && c.set.noteCount > 0)
+		.filter((c) => recordCountOf(c.set) > 0 || c.set.hasInvalidRows)
 		.map((c) => ({ set: c.set, name: baseName(c.set, kind) }));
 
 	// Two sets with the same name (two releases under one folder name) get the
@@ -119,7 +119,11 @@ export function buildImportSetOptions(sets: ClassifiedImportSet[], kind: ImportS
 	const options = labelled
 		.map((c) => {
 			const tail = (fullCounts.get(c.name) ?? 0) > 1 ? `, ${c.set.id}` : '';
-			return { id: c.set.id, label: `${c.name} (${notesPhrase(c.set.noteCount)}${tail})` };
+			const count = c.set.hasInvalidRows ? `${c.set.rowCount.toLocaleString()} valid rows, invalid rows skipped`
+				: c.set.mapping_form === 'table'
+				? `${c.set.rowCount.toLocaleString()} ${c.set.rowCount === 1 ? 'row' : 'rows'}`
+				: notesPhrase(c.set.noteCount);
+			return { id: c.set.id, label: `${c.name} (${count}${tail})` };
 		})
 		.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
 
@@ -129,6 +133,7 @@ export function buildImportSetOptions(sets: ClassifiedImportSet[], kind: ImportS
 /** Distinct frontmatter `kind` values across a set's notes, read from the metadata cache. */
 function noteKindsOf(app: App, set: DiscoveredImportSet): Set<string> {
 	const kinds = new Set<string>();
+	if (set.mapping_form === 'table') return kinds;
 	for (const path of set.paths) {
 		const file = app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) continue;

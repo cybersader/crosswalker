@@ -205,7 +205,7 @@ describe('Mapping set conversion between notes and a table', function () {
 		await rowButton('Convert to table');
 		await $('.crosswalker-conversion-modal').waitForDisplayed();
 		const confirm = await browser.executeObsidian(() => document.querySelector('.crosswalker-conversion-modal')?.textContent ?? '');
-		expect(confirm).toContain('will not appear in Bases views, graph view or backlinks');
+		expect(confirm).toContain('will not appear in native Bases views, graph view or backlinks');
 		// Every note of the set goes, the release record note included, and the
 		// count names mappings the way the result line does.
 		expect(fileCount).toBe(noteCount + 1);

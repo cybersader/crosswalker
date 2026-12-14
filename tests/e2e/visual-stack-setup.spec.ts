@@ -84,7 +84,7 @@ describe('Visual — framework stack setup', function () {
 			await chooseProfile('light');
 			const light = await readProfile();
 			expect(light.value).toBe('light');
-			expect(light.desc).toContain('Top framework levels as notes; mappings as one table each. Fewest files; mappings are not visible to Bases views, graph view or backlinks.');
+			expect(light.desc).toContain('Top framework levels as notes; mappings as one table each. Fewest files; mappings are not visible to native Bases views, graph view or backlinks.');
 			expect(light.detail).toBe('top-levels');
 			await browser.executeObsidian(() => document.querySelector('.crosswalker-stack-modal .crosswalker-stack-profile')?.scrollIntoView({ block: 'center' }));
 			await browser.saveScreenshot(path.join(OUT, `visual-stack-01c-profile-light-${theme}.png`));
@@ -191,7 +191,7 @@ describe('Visual — framework stack setup', function () {
 			expect(planned.rows).toBe(2);
 			expect(planned.total).toContain('new files');
 			expect(planned.form).toBe('table');
-			expect(planned.tradeOff).toBe('One file that opens in a spreadsheet. These mappings will not appear in Bases views, graph view or backlinks.');
+			expect(planned.tradeOff).toBe('One file that opens in a spreadsheet. These mappings will not appear in native Bases views, graph view or backlinks.');
 			expect(planned.mappingCount).toMatch(/^Writes 1 mapping table \(~[\d,]+ rows\) in _crosswalker\/mappings\/nist-csf-2-to-nist-800-53\.$/);
 			// Scroll the mapping row into view so the capture shows the control and its trade-off line.
 			await browser.executeObsidian(() => document.querySelector('.crosswalker-stack-result[data-mapping] .crosswalker-mapping-form')?.scrollIntoView({ block: 'center' }));
