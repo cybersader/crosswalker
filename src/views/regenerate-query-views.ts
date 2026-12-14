@@ -21,6 +21,8 @@
 
 import type { App, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
+import { plural } from '../utils/plural';
+import type { MigrateResult } from './migrate-query-layout';
 import { readQueryFrontmatter } from './query-frontmatter-io';
 import { interpolate, resolveQueryTemplate } from './recipe-templates';
 import { buildBaseFileContent } from './apply-query-to-note';
@@ -35,10 +37,22 @@ export interface RegenerateResult {
 	errors: Array<{ note: string; reason: string }>;
 }
 
+function queryNotice(summary: string, errors: RegenerateResult['errors']): string {
+	const lines = errors.slice(0, 5).map(({ reason }) => reason);
+	const remaining = errors.length - lines.length;
+	if (remaining) lines.push(`and ${remaining.toLocaleString()} more`);
+	return [summary, ...lines].join('\n');
+}
+
 export function refreshNotice(result: RegenerateResult): string {
-	const summary = `Refreshed ${result.regenerated} view${result.regenerated === 1 ? '' : 's'}` +
+	const summary = `Refreshed ${plural(result.regenerated, 'view')}` +
 		(result.skipped > 0 ? `; ${result.skipped} up-to-date` : '');
-	return [summary, ...result.errors.map(e => e.reason)].join('\n');
+	return queryNotice(summary, result.errors);
+}
+
+export function migrationNotice(result: MigrateResult): string {
+	const summary = `Migration scan: scanned ${plural(result.scanned, 'note')}, migrated ${result.migrated}, skipped ${result.skipped}`;
+	return queryNotice(summary, result.errors);
 }
 
 /**
@@ -83,6 +97,7 @@ export async function regenerateAll(app: App, debug?: DebugLog): Promise<Regener
 		}
 	}
 
+	for (const { note, reason } of result.errors) debug?.warn('view', 'refresh-query-failed', reason, { note });
 	debug?.info('view', 'regenerate-all-complete', `Regeneration scan complete`, {
 		scanned: result.scanned,
 		regenerated: result.regenerated,

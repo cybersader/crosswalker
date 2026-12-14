@@ -31,6 +31,16 @@
  * `src/tier2/evidence-coverage.ts`.
  */
 
+// Only Bases recipes ship in the picker. The orphan-controls reference
+// describes an evidence report, not a view (query.output.target = tier2).
+import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
+import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
+import hierarchyView from '../../recipes/v0-1/hierarchy-view.json';
+import listView from '../../recipes/v0-1/list-view.json';
+import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
+
+export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mitreCoverage] as const;
+
 const TEMPLATES: Record<string, string> = {
 	'nist-csf-coverage-matrix': `filters:
   and:
@@ -176,7 +186,12 @@ export function resolveQueryTemplate(request: {
 	if (request.validationError) return { ok: false, message: request.validationError };
 	const name = request.title?.trim() || request.id;
 	if (request.source === 'user') {
-		return { ok: false, message: `“${name}” is a custom query; only built-in queries can be applied for now.` };
+		// Point only to entries the picker offers, not template-only views.
+		const builtIn = SHIPPED_RECIPES.find(recipe => recipe.recipe === request.id);
+		if (builtIn) {
+			return { ok: false, message: `“${name}” reuses a built-in ID. Use the built-in “${builtIn.query.title}” in this list instead; a copy in your vault is not applied.` };
+		}
+		return { ok: false, message: `“${name}” is a custom recipe. The picker can apply only built-in queries.` };
 	}
 	if (request.id === 'orphan-controls-no-evidence') {
 		return { ok: false, message: `“${name}” was withdrawn because a saved view cannot find missing evidence links. Run “Evidence: create coverage report” instead.` };

@@ -16,14 +16,14 @@ import {
 	loadAllRecipes,
 	type LoadedRecipe,
 } from '../src/views/recipe-loader';
-import { initValidator } from '../src/validation/validator';
+import * as validator from '../src/validation/validator';
 import { TFile, TFolder, Vault } from 'obsidian';
 import { getRecipeTemplate } from '../src/views/recipe-templates';
 import { loadAllRecipes as loadFixturesFromDisk, loadRecipe } from './helpers/recipe-fixtures';
 
 // Initialize AJV once for the whole suite
 beforeAll(() => {
-	initValidator();
+	validator.initValidator();
 });
 
 // ---------------------------------------------------------------------------
@@ -182,7 +182,7 @@ describe('getRecipeParams', () => {
 // loadAllRecipes — shipped catalog inventory + validation
 // ---------------------------------------------------------------------------
 
-function loadVaultRecipes(files: Record<string, string | Error>) {
+function loadVaultRecipes(files: Record<string, string | Error>, debug?: Parameters<typeof loadAllRecipes>[2]) {
 	const vault = new Vault();
 	const folder = new TFolder('_crosswalker/recipes');
 	folder.children = Object.keys(files).map(name => Object.assign(new TFile(`${folder.path}/${name}`), { name }));
@@ -192,7 +192,7 @@ function loadVaultRecipes(files: Record<string, string | Error>) {
 		if (content instanceof Error) throw content;
 		return content;
 	});
-	return loadAllRecipes({ vault } as never, 'A');
+	return loadAllRecipes({ vault } as never, 'A', debug);
 }
 
 describe('loadAllRecipes — shipped catalog', () => {
@@ -218,7 +218,29 @@ describe('loadAllRecipes — shipped catalog', () => {
 		expect(result.recipes.filter(r => r.source === 'user')).toEqual([]);
 		expect(result.recipes.filter(r => r.id === json.recipe)).toHaveLength(1);
 		expect(result.errors.map(e => e.originPath)).toEqual(['_crosswalker/recipes/custom.json', '_crosswalker/recipes/collision.json']);
-		for (const e of result.errors) expect(e.error).toMatch(/custom.*built-in/i);
+		expect(result.errors[0].error).toBe('“Mapping coverage matrix” is a custom recipe. The picker can apply only built-in queries.');
+		expect(result.errors[1].error).toBe('“Mapping coverage matrix” reuses a built-in ID. Use the built-in “Mapping coverage matrix” in this list instead; a copy in your vault is not applied.');
+	});
+
+	it('logs read, parse and validation exceptions without showing them in the picker', async () => {
+		const debug = { warn: jest.fn(), info: jest.fn() };
+		const validate = validator.validateRecipe;
+		const spy = jest.spyOn(validator, 'validateRecipe').mockImplementation((json, style) => {
+			if (json === 'fail') throw new Error('check exception');
+			return validate(json, style);
+		});
+		try {
+			const result = await loadVaultRecipes({ 'read.json': new Error('read exception'), 'parse.json': '{', 'check.json': '"fail"' }, debug as never);
+			expect(result.errors.map(e => e.error)).toEqual([expect.stringMatching(/read this file/), expect.stringMatching(/valid JSON/), expect.stringMatching(/check this recipe/)]);
+			expect(JSON.stringify(result.errors)).not.toContain('exception');
+			expect(debug.warn.mock.calls.map(([category, event, , data]) => [category, event, data.originPath, data.error])).toEqual([
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/read.json', 'read exception'],
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/parse.json', expect.stringMatching(/.+/)],
+				['view', 'recipe-parse-failed', '_crosswalker/recipes/check.json', 'check exception'],
+			]);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 
 	it('explains every unreadable, malformed or invalid vault file in plain words', async () => {

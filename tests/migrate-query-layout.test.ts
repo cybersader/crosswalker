@@ -16,7 +16,9 @@ it('leaves a withdrawn legacy query in place and points to the coverage report',
 	const vault = { getMarkdownFiles: () => [new TFile(host)], getAbstractFileByPath: () => null, create: jest.fn() };
 	const query = { ...legacy, recipe: 'orphan-controls-no-evidence' };
 	const metadataCache = { getFileCache: () => ({ frontmatter: { crosswalker_query: query } }) };
-	const result = await migrateQueriesToFolderLayout({ app: { vault, metadataCache } as unknown as App });
+	const debug = { info: jest.fn(), warn: jest.fn() };
+	const result = await migrateQueriesToFolderLayout({ app: { vault, metadataCache } as unknown as App, debug: debug as never });
+	expect(debug.warn).toHaveBeenCalledWith('view', 'migrate-query-failed', result.errors[0].reason, { note: host });
 	expect(result.errors).toEqual([{ note: host, reason: expect.stringMatching(/withdrawn.*Evidence: create coverage report/i) }]);
 	expect(vault.create).not.toHaveBeenCalled();
 });

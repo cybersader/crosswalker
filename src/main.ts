@@ -62,7 +62,7 @@ import { DebugLog, type DebugLevel } from './utils/debug';
 import { DraftStore } from './import/draft-store';
 import { RecipePickerModal } from './views/recipe-picker-modal';
 import { applyQueryToNote } from './views/apply-query-to-note';
-import { regenerateAll, refreshNotice } from './views/regenerate-query-views';
+import { regenerateAll, refreshNotice, migrationNotice } from './views/regenerate-query-views';
 import { readQueryFrontmatter } from './views/query-frontmatter-io';
 import { initValidator, validateRecipe as validateRecipeFn, validateTier1Frontmatter } from './validation/validator';
 import { render } from './render';
@@ -682,11 +682,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						debug: this.debug,
 						recipes: loadResult.recipes,
 					});
-					new Notice(
-						`Migration scan: scanned ${result.scanned}, migrated ${result.migrated}, skipped ${result.skipped}` +
-							result.errors.map(e => `\n${e.note}: ${e.reason}`).join(''),
-						8000,
-					);
+					new Notice(migrationNotice(result), 8000);
 				});
 			},
 		});

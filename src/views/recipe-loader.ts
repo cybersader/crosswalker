@@ -2,17 +2,7 @@
 import { App, TFolder, TFile } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
 import { validateRecipe, type ValidationResult } from '../validation/validator';
-import { resolveQueryTemplate } from './recipe-templates';
-
-// Only Bases recipes ship in the picker. The orphan-controls reference
-// describes an evidence report, not a view (query.output.target = tier2).
-import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
-import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
-import hierarchyView from '../../recipes/v0-1/hierarchy-view.json';
-import listView from '../../recipes/v0-1/list-view.json';
-import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
-
-const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mitreCoverage];
+import { resolveQueryTemplate, SHIPPED_RECIPES } from './recipe-templates';
 
 // User recipes live here. Same gitignored folder as other plugin-emitted
 // files (per Phase 3 design); user-authored .json files are not gitignored
@@ -94,20 +84,19 @@ export async function loadAllRecipes(
 		if (folder instanceof TFolder) {
 			for (const child of folder.children) {
 				if (!(child instanceof TFile) || !child.name.endsWith('.json')) continue;
-				let text: string;
+				let error = 'Could not read this file; check that it is available locally and try again.';
 				try {
-					text = await app.vault.read(child);
-				} catch {
-					errors.push({ source: 'user', originPath: child.path, error: 'Could not read this file; check that it is available locally and try again.' });
-					continue;
-				}
-				try {
-					add(JSON.parse(text), 'user', child.path);
+					const text = await app.vault.read(child);
+					error = 'This file is not valid JSON; check the quotes, commas and brackets.';
+					const json: unknown = JSON.parse(text);
+					error = 'Could not check this recipe; compare it with a built-in recipe and try again.';
+					add(json, 'user', child.path);
 				} catch (err) {
-					const error = err instanceof SyntaxError
-						? 'This file is not valid JSON; check the quotes, commas and brackets.'
-						: 'Could not check this recipe; compare it with a built-in recipe and try again.';
 					errors.push({ source: 'user', originPath: child.path, error });
+					debug?.warn('view', 'recipe-parse-failed', `User recipe ${child.path} failed to load`, {
+						originPath: child.path,
+						error: err instanceof Error ? err.message : String(err),
+					});
 				}
 			}
 		}

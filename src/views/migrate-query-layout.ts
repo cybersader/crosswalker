@@ -101,6 +101,7 @@ export async function migrateQueriesToFolderLayout(options: MigrateOptions): Pro
 		}
 	}
 
+	for (const { note, reason } of result.errors) debug?.warn('view', 'migrate-query-failed', reason, { note });
 	debug?.info('view', 'migrate-complete', `Migration scan complete`, {
 		scanned: result.scanned,
 		migrated: result.migrated,

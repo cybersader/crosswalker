@@ -128,7 +128,7 @@ export class RecipePickerModal extends Modal {
 		if (this.errors.length > 0) {
 			const group = listContainer.createEl('details', { cls: 'crosswalker-recipe-load-errors' });
 			group.open = this.errors.length <= 5;
-			group.createEl('summary', { text: `Recipes that cannot be used yet (${this.errors.length})` });
+			group.createEl('summary', { text: `Recipes that cannot be applied (${this.errors.length})` });
 			const list = group.createEl('ul');
 			for (const e of this.errors) {
 				list.createEl('li', { text: `${e.originPath}: ${e.error}`, cls: 'setting-item-description' });

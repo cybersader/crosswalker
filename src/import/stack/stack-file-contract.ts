@@ -8,7 +8,7 @@
 import Ajv2020 from 'ajv/dist/2020';
 import type { ErrorObject, ValidateFunction } from 'ajv';
 import schema from '../../../spec/stack.schema.json';
-import { getRecipeTemplate } from '../../views/recipe-templates';
+import { resolveQueryTemplate } from '../../views/recipe-templates';
 
 export const RESTRICTED = /(_licensed|\bcri\b|cri-profile|iso[-_ ]?27|\biso\b|soc[-_ ]?2|\bpci\b|\bcis\b|cis-controls|\bscf\b)/i;
 
@@ -582,7 +582,6 @@ export function collectStackInputs(stack: StackFile): StackInputInventory {
 /** Validate a stack file and derive its named-input inventory and ordered build plan. */
 export function planStackBuild(stack: StackFile, options: PlanStackBuildOptions = {}): StackBuildPlan {
 	const validated = validateStackFile(stack);
-	const hasQueryTemplate = options.hasQueryTemplate ?? ((templateId: string) => getRecipeTemplate(templateId) !== null);
 	const inputs = collectStackInputs(validated);
 	const steps: PlannedStackStep[] = [];
 	const units: PlannedBuildUnit[] = [];
@@ -667,9 +666,11 @@ export function planStackBuild(stack: StackFile, options: PlanStackBuildOptions 
 				};
 				break;
 			}
-			case 'query':
-				if (!hasQueryTemplate(step.template)) {
-					throw new StackFileError(`The shipped query template "${step.template}" is missing. Choose a shipped query template and update step "${step.id}".`);
+			case 'query': {
+				const query = resolveQueryTemplate({ id: step.template });
+				if (!(options.hasQueryTemplate?.(step.template) ?? query.ok)) {
+					const reason = query.ok ? 'Choose an available query template.' : query.message;
+					throw new StackFileError(`Query step "${step.id}": ${reason}`);
 				}
 				planned = {
 					kind: 'query',
@@ -679,6 +680,7 @@ export function planStackBuild(stack: StackFile, options: PlanStackBuildOptions 
 					referencedSetIds: extractQuerySetReferences(step.params),
 				};
 				break;
+			}
 			case 'start-here': {
 				const placeholders = START_HERE_PLACEHOLDERS.filter((placeholder) => step.lines.includes(placeholder));
 				planned = { kind: 'start-here', index, id: step.id, step, placeholders };

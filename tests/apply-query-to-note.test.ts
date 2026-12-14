@@ -136,7 +136,7 @@ describe('applyQueryToNote — CREATE flow (Layout B+)', () => {
 		['orphan-controls-no-evidence', 'shipped', /withdrawn.*Evidence: create coverage report/i],
 		['not-installed', 'shipped', /no template.*choose.*built-in/i],
 		['constructor', 'shipped', /no template.*choose.*built-in/i],
-		['nist-csf-coverage-matrix', 'user', /custom.*built-in/i],
+		['nist-csf-coverage-matrix', 'user', /reuses a built-in ID.*Mapping coverage matrix/i],
 	] as const)('refuses %s with the query name, cause and remedy before any writes', async (recipeId, source, message) => {
 		const app = makeApp();
 		const editor = makeMockEditor();
