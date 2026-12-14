@@ -393,6 +393,25 @@ describe('controls covered only by web links', () => {
 		expect(text).not.toContain('evidence-missing');
 	});
 
+	it('preserves a clean two-framework report with web-only coverage and outside counts, not paths', async () => {
+		addConcept(db, 'other:AC-1');
+		db.exec("INSERT INTO ontologies (id, name, base_path, recipe_id, imported_at) VALUES ('other', 'Other', 'Other', 'test', '2026-08-21')");
+		db.exec("UPDATE concepts SET ontology_id = 'other' WHERE curie = 'other:AC-1'");
+		addLink(db, 'Evidence/web.md', AC1, url);
+		addLink(db, 'Evidence/outside-1.md', 'other:AC-1', url);
+		addLink(db, 'Evidence/outside-2.md', 'other:AC-1', url);
+		db.exec(`UPDATE concepts SET review_cid = 'current';
+			UPDATE junction_notes SET reviewed_against_curie = subject_curie, reviewed_against_cid = 'current';
+			INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('last_projection_mode', 'full'),
+			('last_projection_success', 'true'), ('last_projected_at', '2026-12-12T11:59:59.000Z')`);
+		const text = await report(db, vaultWith([]));
+		expect(text).toContain('2 links count toward other');
+		expect(text).not.toContain('outside-1.md');
+		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
+		expect(text).toContain(heading);
+		expect(text).toMatchSnapshot();
+	});
+
 	it('does not include web coverage from another framework in the summary or list', async () => {
 		addConcept(db, 'other:AC-1');
 		db.exec("INSERT INTO ontologies (id, name, base_path, recipe_id, imported_at) VALUES ('other', 'Other', 'Other', 'test', '2026-08-21')");

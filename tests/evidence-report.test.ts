@@ -149,6 +149,40 @@ describe('set-aside links are surfaced, not buried', () => {
 		expect(out).toContain('the wrong way round');
 	});
 
+	it('bounds examples by reason across changed and ordinary rows and puts actionable links first', () => {
+		const backlog = Array.from({length: 502}, (_, i): ExcludedJunction => ({
+			...excluded[0], vault_path: `pending-${i}.md`, reason: 'not-approved',
+			subject_baseline: i < 2 ? 'changed' : 'match', change_kind: i < 2 ? 'scope' : null,
+		}));
+		const md = renderEvidenceReport(input({ excluded: [
+			...backlog,
+			{ ...excluded[0], vault_path: 'missing.md', reason: 'evidence-missing' },
+			{ ...excluded[0], vault_path: 'review.md', reason: 'no-review-decision' },
+			{ ...excluded[0], vault_path: 'changed-review.md', reason: 'no-review-decision', subject_baseline: 'changed', change_kind: 'housekeeping' },
+		] }));
+		expect(md).toContain('| `not-approved` | 502 |');
+		expect(md).toContain('2 more not listed. Fix the listed links and run the report again.');
+		expect(md.match(/pending-\d+\.md/g)).toHaveLength(500);
+		expect(md.indexOf('review.md')).toBeLessThan(md.indexOf('pending-'));
+		expect(md.indexOf('changed-review.md')).toBeLessThan(md.indexOf('pending-'));
+		expect(md.indexOf('missing.md')).toBeLessThan(md.indexOf('pending-'));
+	});
+
+	it('separates local, other and unknown damage, escapes identifiers and bounds unreadable rows', () => {
+		const md = renderEvidenceReport(input({ limit: 2, unreadableLinks: [
+			{ vault_path: 'damaged.md', subject_curie: 'AC-1', fields: ['subject'] },
+			{ vault_path: 'other.md', subject_curie: 'outside|id', fields: [] },
+			{ vault_path: 'unknown.md', subject_curie: null, fields: [] },
+		] }));
+		const top = md.split('## Summary')[0];
+		expect(top).toContain('Coverage may be understated for: AC-1.');
+		expect(top).toContain('1 damaged link points outside this framework.');
+		expect(top).toContain('could not identify every affected control');
+		expect(md).toContain('outside\\|id');
+		expect(md).not.toContain('unknown.md');
+		expect(md).toContain('1 more not listed. Fix the listed links and run the report again.');
+	});
+
 	it('says so explicitly when nothing was set aside', () => {
 		expect(renderEvidenceReport(input())).toContain('Every evidence link in the vault counted');
 	});

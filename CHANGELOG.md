@@ -18,6 +18,14 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 The picker explains why custom or unreadable recipes cannot run instead of offering to apply them. A matching ID no longer runs a built-in query in place of a custom definition. For controls without evidence, the picker and refresh command point to **Evidence: create coverage report**. Refresh leaves withdrawn queries untouched. The picker now directs edits to `index.md`, not the generated `view.base`.
 
+### Fixed: a damaged evidence link no longer blocks every framework report (2026-12-13)
+
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) flags affected controls at the top and lists unreadable link notes separately with their paths and repair steps. Those links never count. If the index refresh itself fails or is interrupted, the previous report stays in place.
+
+### Fixed: evidence links with no review decision appear in the report (2026-12-13)
+
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) counts exclusions by reason, including links missing a status or coverage value. Open a link marked `no-review-decision` to review it. A list such as `[approved]` no longer counts as an approval: status and coverage must each be a single text value.
+
 ### Added: compressed release size gate (2026-12-13)
 
 The Quality gate rejects production builds whose three release files exceed 1,200,000 bytes when separately compressed with GNU gzip. Current total: 1,161,844 bytes (source: `scripts/check-bundle-size.mjs`).

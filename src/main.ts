@@ -389,6 +389,7 @@ export default class CrosswalkerPlugin extends Plugin {
 	 * let go of the database instead of deleting the file out from under it.
 	 */
 	private tier2InFlightProjection: Promise<ProjectionResult> | null = null;
+	private tier2InFlightMode: 'full' | 'coverage' = 'full';
 	/**
 	 * Set while the sidecar is being torn down. Read by the projector at each
 	 * yield point, and checked before a new projection starts.
@@ -417,7 +418,7 @@ export default class CrosswalkerPlugin extends Plugin {
 	private tier2RecoveryPollMs = TIER2_RECOVERY_POLL_MS;
 	private tier2RecoveryRetryBaseMs = TIER2_RECOVERY_RETRY_BASE_MS;
 
-	runProjection = async (): Promise<ProjectionResult> => {
+	runProjection = async (mode: 'full' | 'coverage' = 'full'): Promise<ProjectionResult> => {
 		if (this.tier2TeardownInProgress || this.tier2Unloaded) {
 			// A reset is deleting the database right now. Starting here would do
 			// up to a full yield-interval of work against a file that is about to
@@ -433,17 +434,24 @@ export default class CrosswalkerPlugin extends Plugin {
 		// One full pass owns the projection marks at a time. A second pass would
 		// initialize and prune through the first pass's marks, so overlapping callers
 		// share the already-running result instead of opening another pass.
-		if (this.tier2InFlightProjection) return this.tier2InFlightProjection;
+		if (this.tier2InFlightProjection) {
+			if (this.tier2InFlightMode === mode) return this.tier2InFlightProjection;
+			// A report can disclose damaged links. Ordinary index callers cannot,
+			// so serialize unlike passes rather than sharing their results.
+			await this.tier2InFlightProjection;
+			return this.runProjection(mode);
+		}
 		const run = (async (): Promise<ProjectionResult> => {
 			const handle = await this.openTier2();
 			return projectFromTier1(this.app, handle.db, {
 				debug: this.debug,
-				projectionMode: 'full',
+				projectionMode: mode,
 				shouldAbort: () => this.tier2TeardownInProgress,
 			});
 		})();
 		// Published so the reset can await it. Cleared only if still ours, so a
 		// slower run cannot wipe a newer one out of the slot.
+		this.tier2InFlightMode = mode;
 		this.tier2InFlightProjection = run;
 		try {
 			const result = await run;
@@ -1097,7 +1105,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				await runEvidenceReportCommand({
 					app: this.app,
 					openTier2: this.openTier2,
-					refreshForReport: this.runProjection,
+					refreshForReport: () => this.runProjection('coverage'),
 					// AM-57. Same accessor discipline as the junction folder above.
 					reportFolder: evidenceReportFolder(this.settings),
 				});
