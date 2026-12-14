@@ -3,7 +3,7 @@
   "recipe": "nist-csf-to-mitre-coverage",
   "spec_version": "https://crosswalker.dev/spec/recipe.schema.json",
 
-  "$comment": "v0.1.6 Phase 4a addition (2026-05-15). Reference recipe demonstrating the cross-domain crosswalk capability — NIST CSF (defensive controls) -> MITRE ATT&CK (offensive techniques) coverage matrix. Showcases what Crosswalker can do that other compliance tools can't: bridging defensive + offensive ontology domains within one query. Structurally modeled after the MITRE Mappings Explorer project structure; uses the `nist-csf-to-mitre-attack.sssom.tsv` realistic fixture for test data.",
+  "$comment": "v0.1.6 Phase 4a addition (2026-05-15). Reference recipe demonstrating the cross-domain crosswalk capability — NIST CSF (defensive controls) -> MITRE ATT&CK (offensive techniques) coverage matrix. Showcases what Crosswalker can do that other compliance tools can't: bridging defensive + offensive ontology domains within one query. Structurally modeled after the MITRE Mappings Explorer project structure.",
 
   "source": {
     "ontology": "csf-mitre-mapping",

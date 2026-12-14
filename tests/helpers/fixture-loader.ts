@@ -112,7 +112,7 @@ export const REALISTIC_FIXTURES = {
 	},
 	crosswalks: {
 		csfTo80053: 'csf-to-800-53-crosswalk.csv',
-		iso27001ToSoc2: 'iso27001-to-soc2.sssom.tsv',
-		nistCsfToMitreAttack: 'nist-csf-to-mitre-attack.sssom.tsv',
+		moonwharfToGlowbuoy: 'moonwharf-to-glowbuoy.sssom.tsv',
+		moonwharfToMothwake: 'moonwharf-to-mothwake.sssom.tsv',
 	},
 } as const;

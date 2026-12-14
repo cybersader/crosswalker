@@ -226,6 +226,19 @@ function findCommands(commands: RegisteredCommand[], id: string): RegisteredComm
 	return commands.filter((c) => c.id === id);
 }
 
+it('explains what happens to private keys without naming a host application', async () => {
+	const { plugin } = await bootPlugin({ data: {} });
+	try {
+		const tab = new CrosswalkerSettingTab(plugin.app, plugin);
+		tab['renderAdvanced'](makeMockElement() as unknown as HTMLElement);
+		expect(capturedSettings.find(row => row.name === 'Signing key source')?.desc).toBe(
+			'Private keys are entered for one operation at a time and are never saved in vault files, plugin settings, browser storage or logs.',
+		);
+	} finally {
+		plugin.onunload();
+	}
+});
+
 describe('SSSOM export command gating', () => {
 	beforeEach(() => {
 		mockExportPickerOpen.mockClear();

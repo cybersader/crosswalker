@@ -749,10 +749,7 @@ export default class CrosswalkerPlugin extends Plugin {
 			},
 		});
 
-		// v0.1.6 Phase 6.3: import a bundled realistic crosswalk fixture.
-		// One-click way to populate the vault with junction notes so the pivot
-		// can render with real data. Dev convenience — bundles ~6KB of SSSOM
-		// TSV inside main.js to skip the manual file-copy step.
+		// Like the other developer commands, this is available in production.
 		this.addCommand({
 			id: 'import-bundled-fixture',
 			name: 'Developer tools: import bundled test data',
@@ -770,16 +767,18 @@ export default class CrosswalkerPlugin extends Plugin {
 					// Pick a fixture via a small AskUserQuestion-style modal
 					const picked = await new Promise<string | null>((resolve) => {
 						const modal = new Modal(this.app);
-						modal.contentEl.createEl('h2', { text: 'Import a bundled test fixture' });
+						modal.contentEl.createEl('h2', { text: 'Import bundled test data' });
 						modal.contentEl.createEl('p', {
-							text: 'Populates _crosswalker/mappings/ with junction notes from a realistic SSSOM crosswalk. Useful for end-to-end pivot testing.',
+							text: 'Test a pivot table with invented frameworks. Each import creates a new set under _crosswalker/mappings/.',
 							cls: 'crosswalker-modal-subtitle',
 						});
 						for (const fx of BUNDLED_FIXTURES) {
 							const row = modal.contentEl.createDiv({ cls: 'crosswalker-fixture-row' });
 							row.createEl('div', { text: fx.displayName, cls: 'crosswalker-fixture-title' });
 							row.createEl('div', {
-								text: `${plural(fx.rowCount, 'mapping')} · ${fx.subjectOntology} → ${fx.objectOntology}`,
+								text: fx.mappingForm === 'table'
+									? `1 mapping table with ${plural(fx.rowCount, 'row')}`
+									: plural(fx.rowCount, 'mapping note'),
 								cls: 'crosswalker-fixture-meta',
 							});
 							new ButtonComponent(row).setButtonText('Import').setCta().onClick(() => {
@@ -837,6 +836,7 @@ export default class CrosswalkerPlugin extends Plugin {
 							//
 							// Resolved above, through the one shared qualification rule.
 							importSet,
+							mappingForm: fx.mappingForm,
 							// Nothing exists under a freshly minted set, so this only rules
 							// out rewriting a note the run does not own.
 							overwriteMode: 'skip',
@@ -859,6 +859,9 @@ export default class CrosswalkerPlugin extends Plugin {
 					const errors = result.generation?.errors ?? [];
 					const conflicts = result.generation?.conflicts ?? [];
 					const skipReason = result.skipped ? ` (skipped: ${result.skipped})` : '';
+					const output = result.mappingForm === 'table'
+						? (result.tablePath ? `1 mapping table with ${plural(result.rowsWritten ?? 0, 'row')}` : 'No table written')
+						: plural(createdCount, 'mapping note');
 					const refused = errors.length > 0 ? `, ${plural(errors.length, 'row')} refused` : '';
 					const unchanged = conflicts.length > 0 ? `, ${plural(conflicts.length, 'note')} left unchanged` : '';
 					const detail = errors.length > 0
@@ -866,7 +869,7 @@ export default class CrosswalkerPlugin extends Plugin {
 							+ (errors.length > 3 ? `\nAnd ${errors.length - 3} more.` : '')
 						: '';
 					new Notice(
-						`Imported "${fx.displayName}": ${plural(createdCount, 'junction note')}${refused}${unchanged}${skipReason}.${detail}`,
+						`"${fx.displayName}": ${output}${refused}${unchanged}${skipReason}.${detail}`,
 						errors.length > 0 ? 15000 : 6000,
 					);
 				});

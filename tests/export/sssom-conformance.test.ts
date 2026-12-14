@@ -41,7 +41,7 @@ import { computeMappingSetDigests, type MappingSetRecord } from '../../src/mappi
 import type { CrosswalkEdgeRow } from '../../src/export/vault-reader';
 import { captureIo, tempDir } from '../cli/helpers';
 
-const FIXTURE_PATH = join(__dirname, '..', '..', 'tools', 'fixtures', 'realistic', 'iso27001-to-soc2.sssom.tsv');
+const FIXTURE_PATH = join(__dirname, '..', '..', 'tools', 'fixtures', 'realistic', 'moonwharf-to-glowbuoy.sssom.tsv');
 const SSSOM_SCHEMA_PATH = join(__dirname, '..', 'fixtures', 'sssom-1.0.0', 'sssom_schema.schema.json');
 const SSSOM_SCHEMA_SHA256 = '1034a8c60e3063f8f621b15a3dcea9f8745040a13e32f0fb91c1ee5244512bb8';
 
@@ -327,9 +327,10 @@ describe('SSSOM 1.0 conformance (pinned official schema)', () => {
 		expect(violations.join('\n')).toContain("must have required property 'mapping_justification'");
 	});
 
-	it('preserves curie_map on the imported ISO 27001 -> SOC 2 fixture, flags its prose mapping_provider, and passes schema validation with a URI mappingProvider', async () => {
+	it('preserves curie_map on the imported Moonwharf -> Glowbuoy fixture, flags a prose mapping_provider, and passes schema validation with a URI mappingProvider', async () => {
 		const app = createFsApp(tempDir('sssom-conformance-fixture'));
-		const fixture = readFileSync(FIXTURE_PATH, 'utf8');
+		// Exercise an invalid provider without shipping one in the sample.
+		const fixture = readFileSync(FIXTURE_PATH, 'utf8').replace(/^# mapping_provider: .*$/m, '# mapping_provider: "Sample team"');
 		const imported = await importSssom(app as never, fixture, null, null, {
 			runTier2Projection: false,
 			importSet: 'new-set-qualified',
@@ -341,14 +342,14 @@ describe('SSSOM 1.0 conformance (pinned official schema)', () => {
 		expect(exportedAsIs.release_record).toBe('recorded');
 		expect(exportedAsIs.conformanceWarnings.map((w) => w.code)).toEqual(['invalid_mapping_provider']);
 		expect(parseSssomTsv(exportedAsIs.tsv).header.curie_map).toEqual({
-			iso27001: 'https://www.iso.org/standard/27001/',
+			moonwharf: 'https://example.org/moonwharf/',
 			semapv: 'https://w3id.org/semapv/vocab/',
 			skos: 'http://www.w3.org/2004/02/skos/core#',
-			soc2: 'https://www.aicpa.org/interestareas/frc/assuranceadvisoryservices/sorhome.html',
+			glowbuoy: 'https://example.org/glowbuoy/',
 		});
 
 		const exportedWithUriProvider = await exportFolderAsSssomTsv(app as never, imported.folder!, {
-			mappingProvider: 'https://example.org/crosswalks/iso27001-to-soc2',
+			mappingProvider: 'https://example.org/crosswalks/moonwharf-to-glowbuoy',
 		});
 		expect(exportedWithUriProvider.warnings).toEqual([]);
 		expect(exportedWithUriProvider.conformanceWarnings).toEqual([]);

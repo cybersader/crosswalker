@@ -1,0 +1,27 @@
+# curie_map:
+#   moonwharf: "https://example.org/moonwharf/"
+#   mothwake: "https://example.org/mothwake/"
+#   skos: "http://www.w3.org/2004/02/skos/core#"
+#   semapv: "https://w3id.org/semapv/vocab/"
+# mapping_set_id: "https://example.org/crosswalks/moonwharf-to-mothwake"
+# mapping_set_title: "Moonwharf Rules → Mothwake Checks"
+# mapping_set_description: "The frameworks and labels are invented for testing. This file is dedicated to the public domain (CC0)."
+# mapping_provider: "https://example.org/moonwharf/"
+# mapping_date: "2026-12-14"
+# license: "https://creativecommons.org/publicdomain/zero/1.0/"
+# subject_source: "moonwharf"
+# object_source: "mothwake"
+subject_id	predicate_id	object_id	predicate_modifier	confidence	mapping_justification	subject_label	object_label
+moonwharf:bell	skos:relatedMatch	mothwake:horn		0.82	semapv:ManualMappingCuration	Ring the dusk bell	Verify the dusk horn and bell
+moonwharf:bell	skos:closeMatch	mothwake:horn		0.75	semapv:ManualMappingCuration	Ring the dusk bell	Verify the dusk horn and bell
+moonwharf:charts	skos:exactMatch	mothwake:atlas	NOT	0.80	semapv:ManualMappingCuration	Check all tide charts	Review the tide atlas
+moonwharf:signals	skos:relatedMatch	mothwake:haze		0.78	semapv:ManualMappingCuration	Post the mist signals	Review mist routes and signals
+moonwharf:map	skos:relatedMatch	mothwake:haze		0.62	semapv:ManualMappingCuration	Trace the mist route	Review mist routes and signals
+moonwharf:wings	skos:closeMatch	mothwake:hinge		0.77	semapv:ManualMappingCuration	Fold the ferry wings	Check the wing folds
+moonwharf:sparks	skos:exactMatch	mothwake:embers		1.00	semapv:ManualMappingCuration	Collect the fallen sparks	Gather fallen sparks
+moonwharf:dock	skos:broadMatch	mothwake:brush		0.92	semapv:ManualMappingCuration	Sweep the floating dock	Sweep every dock
+moonwharf:paint	skos:narrowMatch	mothwake:rings		0.89	semapv:ManualMappingCuration	Repaint the landing rings	Paint the west landing ring
+moonwharf:tokens	skos:closeMatch	mothwake:ticket		0.84	semapv:ManualMappingCuration	Stamp the ferry tokens	Stamp tokens for the sky ferry
+moonwharf:crew	skos:exactMatch	mothwake:roll		0.99	semapv:ManualMappingCuration	Count the sky crew	Take a sky crew roll call
+moonwharf:nets	skos:closeMatch	mothwake:mesh		0.90	semapv:ManualMappingCuration	Mend the cloud nets	Repair torn cloud nets
+moonwharf:gates	no_relationship	mothwake:banner		0.97	semapv:ManualMappingCuration	Close the rainbow gates	Stow the fog banners

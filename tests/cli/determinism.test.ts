@@ -11,7 +11,7 @@ installByteFile();
 const STEPS: string[][] = [
 	['--source', path.join(REPO, 'tools/fixtures/synthetic/nist-mini.csv'), '--ontology', 'nist-mini', '--destination', 'Frameworks/NIST-mini'],
 	['--source', path.join(REPO, 'tools/fixtures/realistic/nist-csf-2.0-govern-identify.csv'), '--ontology', 'nist-csf-2', '--destination', 'Frameworks/NIST-CSF-2.0'],
-	['--source', path.join(REPO, 'tools/fixtures/realistic/nist-csf-to-mitre-attack.sssom.tsv'), '--destination', '_crosswalker/mappings/csf-to-mitre'],
+	['--source', path.join(REPO, 'tools/fixtures/realistic/moonwharf-to-glowbuoy.sssom.tsv'), '--destination', '_crosswalker/mappings/moonwharf-to-glowbuoy'],
 	['--source', path.join(REPO, 'tools/fixtures/demo/evidence-links.csv'), '--recipe', 'evidence-junction-notes'],
 ];
 

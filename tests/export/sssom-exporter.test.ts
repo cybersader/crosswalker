@@ -2,7 +2,7 @@
  * sssom-exporter.test.ts — v0.1.7 exporters.
  *
  * The acceptance test IS the round-trip (per the milestone brief): import a
- * real crosswalk-mapping fixture, read the generated notes back via
+ * bundled crosswalk-mapping fixture, read the generated notes back via
  * vault-reader, export them to a fresh SSSOM TSV, re-import THAT into a
  * second empty mock vault, read those notes back too, and assert the two
  * edge sets are equal on every field the existing importer actually persists
@@ -20,7 +20,7 @@ import { crosswalkEdgesToSssomTsv } from '../../src/export/sssom-exporter';
 import { parseSssomTsv } from '../../src/import/sssom-parser';
 import { makeMockApp } from './helpers';
 
-const FIXTURE_PATH = join(__dirname, '..', '..', 'tools', 'fixtures', 'realistic', 'iso27001-to-soc2.sssom.tsv');
+const FIXTURE_PATH = join(__dirname, '..', '..', 'tools', 'fixtures', 'realistic', 'moonwharf-to-glowbuoy.sssom.tsv');
 
 /** Round-trip comparison key: every field the CURRENT sssom-importer synthetic
  *  recipe actually writes to note frontmatter (see sssom-exporter.ts's module
@@ -56,15 +56,15 @@ function sortedTuples(edges: CrosswalkEdgeRow[]): Record<string, unknown>[] {
 }
 
 describe('SSSOM export — round trip (import -> read -> export -> re-import -> read)', () => {
-	it('produces an identical edge set (modulo field ordering) for the ISO 27001 -> SOC 2 fixture', async () => {
+	it('produces an identical edge set (modulo field ordering) for the Moonwharf -> Glowbuoy fixture', async () => {
 		const tsv = readFileSync(FIXTURE_PATH, 'utf-8');
 
-		// Pass 1: import the real fixture.
+		// Pass 1: import the bundled fixture.
 		const app1 = makeMockApp();
 		const result1 = await importSssom(app1.app, tsv, null, null, { runTier2Projection: false });
 		expect(result1.skipped).toBeUndefined();
 		expect(result1.generation?.success).toBe(true);
-		expect(result1.folder).toBe('_crosswalker/mappings/iso27001-to-soc2');
+		expect(result1.folder).toBe('_crosswalker/mappings/moonwharf-to-glowbuoy');
 
 		const tree1 = await readVaultTree(app1.app, result1.folder!);
 		expect(tree1.skipped).toEqual([]);
@@ -74,8 +74,8 @@ describe('SSSOM export — round trip (import -> read -> export -> re-import -> 
 		const exported = crosswalkEdgesToSssomTsv(tree1.crosswalkEdges);
 		expect(exported.rowCount).toBe(10);
 		expect(exported.skipped).toEqual([]);
-		expect(exported.tsv).toContain('# subject_source: "iso27001"');
-		expect(exported.tsv).toContain('# object_source: "soc2"');
+		expect(exported.tsv).toContain('# subject_source: "moonwharf"');
+		expect(exported.tsv).toContain('# object_source: "glowbuoy"');
 
 		// Pass 2: re-import the EXPORTED tsv into a fresh, unrelated mock vault.
 		const app2 = makeMockApp();
@@ -83,8 +83,8 @@ describe('SSSOM export — round trip (import -> read -> export -> re-import -> 
 		expect(result2.skipped).toBeUndefined();
 		expect(result2.generation?.success).toBe(true);
 		// Header-derived source/target round-tripped through the header we wrote.
-		expect(result2.source).toBe('iso27001');
-		expect(result2.target).toBe('soc2');
+		expect(result2.source).toBe('moonwharf');
+		expect(result2.target).toBe('glowbuoy');
 
 		const tree2 = await readVaultTree(app2.app, result2.folder!);
 		expect(tree2.skipped).toEqual([]);

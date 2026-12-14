@@ -56,7 +56,7 @@ describe('filterStream — array/stream parity over realistic data', () => {
 	});
 
 	it('preserves row order when streaming SSSOM crosswalks by confidence threshold', () => {
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 		const arrayResult = filter(mappings, (r) => (r.confidence as number) >= 0.8);
 		const streamResult = consumeAll(filterStream(asGenerator(mappings), (r) => (r.confidence as number) >= 0.8));
 		expect(streamResult.map((r) => r.subject_id)).toEqual(arrayResult.map((r) => r.subject_id));
@@ -168,7 +168,7 @@ describe('innerJoinStream — realistic data parity + bounded memory', () => {
 describe('leftOuterJoinStream — realistic gap-analysis parity', () => {
 	it('preserves all CSF concepts (matched + unmatched) — same as array', () => {
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
 		const cfg = { leftOn: 'curie', rightOn: 'subject_id' };
@@ -185,7 +185,7 @@ describe('leftOuterJoinStream — realistic gap-analysis parity', () => {
 describe('antiJoinStream — realistic "unmapped controls" parity', () => {
 	it('produces same gap rows as antiJoin', () => {
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
 		const cfg = { leftOn: 'curie', rightOn: 'subject_id' };
@@ -213,7 +213,7 @@ describe('executeJoinStream dispatcher', () => {
 
 	it('routes mode=anti to antiJoinStream', () => {
 		const csf = loadConceptFixture(REALISTIC_FIXTURES.concepts.nistCsf);
-		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.nistCsfToMitreAttack);
+		const mappings = loadCrosswalkFixture(REALISTIC_FIXTURES.crosswalks.moonwharfToMothwake);
 		const csfWithCurie = bind(csf, 'curie', (r) => `nist-csf:${r.id}`);
 		const result = consumeAll(executeJoinStream(asGenerator(csfWithCurie), asGenerator(mappings), {
 			leftOn: 'curie',

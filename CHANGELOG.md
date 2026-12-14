@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: signing key settings explain when a key is used (2026-12-14)
+
+**Signing key source** now says that you enter a private key for one operation at a time. It is never saved in vault files, plugin settings, browser storage or logs.
+
+### Changed: built-in test mappings use invented frameworks (2026-12-14)
+
+**Developer tools: import bundled test data** now uses invented frameworks so the samples ship without any publisher's identifiers or labels. Choose Moonwharf Rules to Glowbuoy Practices for 10 mapping notes, or Moonwharf Rules to Mothwake Checks for a 13-row table that preserves two mappings for the same pair.
 ### Fixed: licence notices travel with the installed plugin (2026-12-14)
 
 The end of `main.js` now contains Crosswalker’s licence and the licence text and copyright notices for each bundled package. The same texts are available as separate release downloads. The production build checks the [notices](https://crosswalker.io/development/release-inventory/#third-party-code) against the packages that contributed code, including dependencies used only by the embedded worker.
@@ -452,7 +459,7 @@ A busy or slow machine could fail an import that succeeds elsewhere. The limit n
 - **Workbooks from the command line.** `cw import` takes `--sheet <name>` and `--header-row <n>` (counted from 1). A CSV refuses both flags and a JSON source refuses `--header-row`, each with a plain reason. When a workbook import fails without the right sheet, the error lists the workbook's sheets and the sheet and header row the recipe was written for (`cli/crosswalker.ts`, `tests/cli/workbook-flags.test.ts`).
 - **Fixed: header row default.** Without `--header-row`, a workbook's headers are now read from row 1. Before, the command line read them from row 2.
 - **Demo vault links resolve.** The demo now imports the full NIST CSF 2.0 workbook and the full SP 800-53 r5 catalog instead of small samples, so mapping links land on notes that exist: 729 of 740 CSF to 800-53 links and 12 of 12 CSF to ATT&CK links resolve at both ends (before: 2 and 0). The 11 that stay unresolved name an 800-53 family, a CSF category, or IA-13, which is newer than the catalog; they are gaps in the source mapping, not in the demo. `tests/cli/demo-smoke.test.ts` now asserts this.
-- **CSF to ATT&CK demo mapping.** `tools/fixtures/demo/nist-csf-2-to-mitre-attack.sssom.tsv` is a copy of the realistic fixture with the CSF identifiers carrying the `nist-csf-2` prefix the CSF 2.0 notes use. Identifiers are still matched exactly; no prefix is guessed or aliased. The shared realistic fixture is unchanged.
+- **CSF to ATT&CK demo mapping.** `tools/fixtures/demo/nist-csf-2-to-mitre-attack.sssom.tsv` was copied from the former test fixture with the CSF identifiers carrying the `nist-csf-2` prefix the CSF 2.0 notes use. Identifiers are still matched exactly; no prefix is guessed or aliased.
 
 ### Fixed: mapping confidence reaches queries and the query database (2026-10-28)
 
@@ -508,7 +515,7 @@ A busy or slow machine could fail an import that succeeds elsewhere. The limit n
 
 - **What was wrong.** "Developer tools: import bundled test data" and "Developer tools: delete a test import" loaded their dialog classes with a dynamic `import('obsidian')`. The bundle kept that as a native `import()`, which cannot resolve the `obsidian` module, so both commands threw "Failed to resolve module specifier 'obsidian'" and showed nothing. Found by driving the bundled-fixture command in OpenClast's local browser harness.
 - **Fix.** Both commands use the static `obsidian` import. A new unit test (`tests/no-dynamic-obsidian-import.test.ts`) fails if any source file imports `obsidian` dynamically again.
-- **Verified.** The same harness run now imports the ISO 27001 to SOC 2 fixture (10 junction notes, 10 mappings projected, no page errors) and renders the coverage matrix pivot view.
+- **Verified.** The same harness run imported the then-current sample (10 junction notes, 10 mappings projected, no page errors) and rendered the coverage matrix pivot view.
 
 ### Fixed: the refresh preview no longer promises notes it will not create (2026-10-27)
 
@@ -1475,7 +1482,7 @@ The headless harness (`tools/generate-fixtures.ts`) now reads **nested JSON sour
 Completes the test loop so you can clear ad-hoc imports and re-import fast, without nuking the curated corpus — agent-driven and click-driven halves that agree:
 
 - **`bun run reset`** (`scripts/reset-test-vault.mjs`) — clears Crosswalker-generated notes from `test-vault/` outside a protected list (`Frameworks/_licensed/`, `NIST-mini/`, `_crosswalker/`, `GRC analysis/`, `PROVENANCE.md`); dry-run by default, `-- --yes` to delete, prunes empty folders. Double-click `reset.bat` for a preview-then-confirm one-click.
-- **"Reset imported notes (dev)" command** in Obsidian — scans for generated notes, groups them by output folder, shows the curated corpus as protected (not deletable), and offers per-folder Delete + "Delete all test notes" buttons. Uses `app.fileManager.trashFile` (honors your trash setting). Pairs with the existing "Import bundled test fixture (dev)" command — load a fixture, reset, repeat. (`src/views/reset-imports.ts`, +4 tests.)
+- **"Reset imported notes (dev)" command** in Obsidian — scans for generated notes, groups them by output folder, shows the curated corpus as protected (not deletable), and offers per-folder Delete + "Delete all test notes" buttons. Uses `app.fileManager.trashFile` (honors your trash setting). (`src/views/reset-imports.ts`, +4 tests.)
 
 ### Import wizard: id-driven folder hierarchy + clearer record picker (2026-06-13)
 
@@ -1579,11 +1586,11 @@ User direction (2026-05-19): "keep moving forward to the point where I'll be abl
 
 **New modules:**
 - `src/views/benchmark-primitives.ts` — synthesizes data at varying scales (default 100/1k/10k rows), times every primitive (array + streaming) with `performance.now()`, emits NDJSON `perf` events into the existing debug log. Functions: `runBenchmark(opts) → BenchmarkSummary`, `generateConcepts(n)`, `generateMappings(n, conceptCount)`, `formatBenchmarkSummary(summary)`. Deterministic synthetic data — reproducible numbers across runs.
-- `src/views/bundled-fixtures.ts` — 2 realistic SSSOM crosswalks (ISO 27001→SOC 2 with 10 mappings; NIST CSF→MITRE ATT&CK with 13 mappings) bundled inline as TSV strings (~6KB total). One-click import via the new command below — no manual file copying.
+- `src/views/bundled-fixtures.ts` — Two sample crosswalks bundled with the plugin. The 2026-12-14 entry describes the replacement data. One-click import via the new command below — no manual file copying.
 
 **New commands:**
 - `Crosswalker: Run primitives benchmark (perf)` — calls `runBenchmark()`, logs ~26 per-primitive timing events (category=`perf`, op=`<primitive>-<mode>`), copies formatted summary to clipboard, surfaces a Notice with total duration + result count. Runs in ~1-2s on typical desktop hardware.
-- `Crosswalker: Import bundled test fixture (dev)` — modal lists the 2 bundled SSSOM crosswalks, user picks one, plugin runs `importSssom()` directly → junction notes land in `_crosswalker/mappings/<source>-to-<target>/`. Pivot views can now render with real data.
+- `Crosswalker: Developer tools: import bundled test data` — choose a sample to populate `_crosswalker/mappings/<source>-to-<target>/` and try the pivot view.
 
 **Tests:** 33 suites / 530 tests / all pass (+6 from 524 baseline).
 - `tests/benchmark-primitives.test.ts` (6 tests) — generator determinism, mapping coverage ~70%, benchmark produces results at every scale, array vs stream variants both run for streamable primitives, diff is array-only, formatBenchmarkSummary produces multi-line output.
@@ -1652,14 +1659,14 @@ User audit (2026-05-19): "Did the tests actually use real data, or example files
 - `filter` over CSF function = "GOVERN" + 800-53 top-level controls
 - `bind` derived CURIEs, title-length metrics, confidence-threshold flags over real SSSOM rows
 - `aggregate` group-by-count over CSF concepts + crosswalk predicates
-- `anti-join` "CSF concepts with NO mapping to ATT&CK" + "ISO concepts unmapped to SOC 2"
+- `anti-join` finds concepts without mappings, including a partial match and disjoint sources
 - Join modes — `innerJoin` CSF × 800-53 crosswalk (overlapping fixture data), `leftOuterJoin` preserves all CSF concepts, cross-fixture traversal back to AC controls
 - `set-op` realistic comparisons — CIS ∩ SOC 2 empty (different id naming); CIS ∪ SOC 2 = sum (no key collisions); CSF concepts NOT subjects of CSF→800-53 mappings
 - `diff` synthesized v1→v2 deltas over real concept rows: renamed title detection, audit-timestamp noise ignored via `ignoreFields`, fuzzy `confidence` comparison via custom `equalsFn`
 - Cross-fixture composition — pipeline `filter → bind → executeJoin` for "AC controls referenced by high-strength CSF mappings"; framework-overlap-by-id query
 
 **Realistic-data findings that the tests document via passing assertions**:
-- CSF concepts fixture covers GOVERN+IDENTIFY; CSF→ATT&CK mapping targets PROTECT+DETECT — `inner-join over non-overlapping fixture subsets returns empty (realistic data shape)` test explicitly captures this
+- `inner-join over non-overlapping fixture subsets returns empty (realistic data shape)` verifies that disjoint inputs produce no matches
 - Join field-merging: right-side `id` becomes `r_id` when both sides have `id` (default `rightPrefix='r_'`)
 - Match-type → strength mapping (`exact: 1.0, close: 0.85, broad: 0.7`) used for confidence-style filters when source crosswalks use enum match_type instead of numeric confidence
 
@@ -1894,8 +1901,7 @@ Shipped in 3 sub-phases (4a foundation, 4b UI, 4c wire-up).
 **Framework fixture expansion (Phase 4a, tools/fixtures/realistic/):**
 - `cis-controls-v8-subset.csv` — ~12 rows, Basic safeguards, 2-level hierarchy
 - `soc2-trust-services-subset.csv` — ~10 rows, Common + Availability criteria
-- `nist-csf-to-mitre-attack.sssom.tsv` — ~12 mappings, cross-domain defensive→offensive
-- `iso27001-to-soc2.sssom.tsv` — ~10 mappings, mixed match types
+- Two mapping tables with mixed match types, replaced with invented frameworks on 2026-12-14
 - `README.md` — Updated with lifecycle coverage matrix (which fixture exercises which pipeline stage)
 
 **Testing infrastructure (Phase 4a):**

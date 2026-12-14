@@ -187,7 +187,7 @@ You picked `controls-by-family-list` (a CIS Controls flat-list view, not a join 
 
 **To see the coverage matrix demo:**
 
-1. Run `Crosswalker: Import SSSOM mapping file` → pick `tools/fixtures/realistic/nist-csf-to-mitre-attack.sssom.tsv` (or the CSF→800-53 fixture). This writes junction notes to `_crosswalker/mappings/csf-to-mitre/` (or `csf-to-800-53/`).
+1. Run `Crosswalker: Import SSSOM mapping file` → pick [the historical test file](https://github.com/cybersader/crosswalker/tree/2be48342/tools/fixtures/realistic/) (for current samples see [developer tools](/reference/commands/#developer-tools-and-troubleshooting)) (or the CSF→800-53 fixture). This writes junction notes to `_crosswalker/mappings/csf-to-mitre/` (or `csf-to-800-53/`).
 2. Open any note → `Crosswalker: Insert query into note` → pick **"NIST CSF → 800-53 coverage matrix"** (or the new **"NIST CSF → MITRE ATT&CK coverage"** which uses the mitre fixture).
 3. Bases now has junction notes to filter against. The pivot renders.
 

@@ -8,6 +8,7 @@ module.exports = {
   modulePathIgnorePatterns: ["<rootDir>/.claude/"],
   collectCoverage: false,
   transform: {
+    '^.+\\.tsv$': '<rootDir>/tests/helpers/tsv-transform.cjs',
     '^.+\\.ts$': ['ts-jest', { tsconfig: { target: 'ES2020' } }],
     'node_modules/@noble/ed25519/.+\\.js$': ['ts-jest', { diagnostics: false, tsconfig: { target: 'ES2020' } }],
   },
