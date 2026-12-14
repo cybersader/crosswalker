@@ -8,8 +8,10 @@ import {
 	csv, bridge, trail, exportsAt, variants, inventory, checkReceipts,
 } from '../release-scenario';
 
+// At most 16 processes (14 today, plus two runs show calls if exports gain
+// receipts): 16 x 5 s leaves 10 s of the 90 s setup budget for local checks.
 function cw(args: string[], status = 0) {
-	const result = spawnSync('bun', ['--preload', './cli/preload.ts', 'cli/main.ts', ...args], { encoding: 'utf8', timeout: 15_000 });
+	const result = spawnSync('bun', ['--preload', './cli/preload.ts', 'cli/main.ts', ...args], { encoding: 'utf8', timeout: 5_000, killSignal: 'SIGKILL' });
 	if (result.error) throw result.error;
 	if (result.status !== status) throw Error(`cw ${args.join(' ')} exited ${result.status}: ${result.stderr} ${result.stdout}`);
 	return result.stdout;
@@ -36,6 +38,7 @@ export function runCliScenario() {
 		run.capture(destination);
 		writeFileSync(join(vault, reviewed), annotate(run.stages[1][reviewed]));
 		writeFileSync(source, changed);
+		run.captureBeforeRefresh();
 		cw(replay);
 		run.capture(destination);
 		cw(['import', ...target, '--source', join(vault, bridge)]);

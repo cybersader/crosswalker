@@ -1,6 +1,7 @@
 import { browser } from '@wdio/globals';
 import { obsidianPage } from 'wdio-obsidian-service';
 import { expect } from 'expect';
+import { unzipSync } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { closeImportWizard, requireImportWizard } from './helpers/wizard-modal';
@@ -8,7 +9,7 @@ import { waitForVaultIndexed } from './helpers/vault-readiness';
 import { runCliScenario } from '../cli/release-driver';
 import {
 	Scenario, destination, mappings, reviewed, inputs, original, changed, annotate, hash,
-	csv, bridge, exportsAt, variants, inventory, checkReceipts, checkNotes, checkExports, changedNotes, checkNewRecord, checkMappingRole, comparableNotes, comparableReceipts, comparableInventory, auditEvents,
+	csv, bridge, exportsAt, variants, inventory, checkReceipts, checkNotes, checkExports, packageManifest, checkNewRecord, checkMappingRole, comparableNotes, comparableReceipts, comparableInventory, auditEvents,
 } from '../release-scenario';
 
 const wizard = '.crosswalker-wizard-modal';
@@ -168,8 +169,10 @@ async function createPackage(run: Scenario) {
 	return Uint8Array.from(zip as number[]);
 }
 
-async function inspect(zip: Uint8Array) {
-	for (const [i, bytes] of variants(zip).entries()) {
+async function inspect(run: Scenario, zip: Uint8Array) {
+	const inspections = [];
+	for (const bytes of variants(zip)) {
+		const boundary = auditEvents(run).length;
 		await command('inspect-verify-package');
 		await until('Package file picker', () => browser.execute(data => {
 			const input = document.querySelector<HTMLInputElement>('.crosswalker-audit-dropzone input[type=file]');
@@ -181,11 +184,14 @@ async function inspect(zip: Uint8Array) {
 			return true;
 		}, Array.from(bytes)));
 		await until('Package verdict', () => browser.execute(() => !!document.querySelector('.crosswalker-audit-axes')));
-		expect(await browser.execute(() => Array.from(document.querySelectorAll('.crosswalker-audit-axis-val'), el => el.textContent)))
-			.toEqual([i ? 'No (corrupted)' : 'Yes (intact)', 'No (unsigned)', 'No (not_applicable)']);
-		if (i) expect(await browser.execute(() => document.querySelector('.crosswalker-audit-errors')?.textContent)).toContain(reviewed);
+		const verdict = await browser.execute(() => ({
+			axes: Array.from(document.querySelectorAll('.crosswalker-audit-axis-val'), el => el.textContent),
+			errors: document.querySelector('.crosswalker-audit-errors')?.textContent,
+		}));
 		await closeAudit();
+		inspections.push({ ...verdict, events: auditEvents(run).slice(boundary) });
 	}
+	return inspections;
 }
 
 // Failing release claims, not passing coverage. See QUARANTINE.md.
@@ -196,6 +202,7 @@ describe('Desktop release scenario', function () {
 	let run: Scenario;
 	let exported: string[];
 	let zip: Uint8Array;
+	let inspections: Awaited<ReturnType<typeof inspect>>;
 	before(async () => {
 		run = new Scenario(await obsidianPage.getVaultPath());
 		await browser.executeObsidian(async ({ app }, files) => {
@@ -207,24 +214,40 @@ describe('Desktop release scenario', function () {
 		await browser.executeObsidian(async ({ app }, path, text) => {
 			await app.vault.modify(app.vault.getFileByPath(path)!, text);
 		}, reviewed, annotate(run.stages[1][reviewed]));
+		run.captureBeforeRefresh();
 		await generate(run, changed);
 		exported = await mapAndExport(run);
 		await history(run);
 		zip = await createPackage(run);
+		inspections = await inspect(run, zip);
 	});
-	it('reopens the saved recipe, preserves edits, and validates the mapping release and both exports', () => {
+	it('reopens the saved recipe, changes one control, preserves edits and validates the mapping release and both exports', () => {
 		checkNotes(run.stages);
 		checkExports(exported);
 	});
 	it('checks all six history receipts against the files and audit events', () => checkReceipts(run, 'ui'));
-	it('verifies the downloaded package and rejects changed and missing payloads by name', async () => {
+	it('verifies the downloaded package and rejects changed and missing payloads by name', () => {
 		expect(inventory(run, zip)).toHaveLength(26);
-		await inspect(zip);
+		expect(inspections).toHaveLength(3);
+		for (const [i, { axes, errors }] of inspections.entries()) {
+			expect(axes).toEqual([i ? 'No (corrupted)' : 'Yes (intact)', 'No (unsigned)', 'No (not_applicable)']);
+			if (i) expect(errors).toContain(reviewed);
+		}
 		expect(auditEvents(run).map(e => e.event)).toContain('manifest_published');
 	});
-	strict('changes exactly one managed note after one row edit', () => expect(changedNotes(run.stages)).toEqual([reviewed]));
-	strict('records verification of the downloaded package', () => {
-		expect(auditEvents(run).map(e => e.event)).toContain('package_verified');
+	strict('records a new matching package verdict for each intact, changed and missing payload inspection', () => {
+		const manifest = packageManifest(unzipSync(zip));
+		// audit-events.ts requires an execution_id, but does not select one for
+		// verification. Use the publisher's primary execution convention until
+		// the contract specifies one (package-inspector-modal.ts, QUARANTINE.md).
+		const expected = [true, false, false].map(inventory_intact => [expect.objectContaining({
+			execution_id: manifest.executions[0],
+			details: expect.objectContaining({
+				package_id: manifest.package_id, package_version: manifest.package_version,
+				inventory_intact, signature_valid: false, signer_trusted: false,
+			}),
+		})]);
+		expect(inspections.map(({ events }) => events.filter(e => e.event === 'package_verified'))).toEqual(expected);
 	});
 	strict('records creation of a new mapping release', () => checkNewRecord(run.receipts[3]));
 	strict('classifies the mapping release record as a mapping set in the package', () => checkMappingRole(run.stages[3], inventory(run, zip)));

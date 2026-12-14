@@ -37,6 +37,9 @@ export const changed = original.replace('Confirm measure s.', 'Confirm revised m
 export const annotate = (note: string) => note.replace(/^---\n/, '---\nreview_status: approved\nreviewer: Example\n') + '\nOwner prose.\n';
 export const hash = (data: string | Uint8Array) => `sha256-${createHash('sha256').update(data).digest('hex')}`;
 const recipe = JSON.parse(inputs[recipePath]);
+const recipeDigest = 'sha256-a9651f75883a06bcab2fa51ac45d155ececa07839cd075b0664b734704e345a7';
+const mappingRecipeDigest = 'sha256-b6ff504aeaf011642c692a7eabd271ce920d9820820914f697da6e7610fc8532';
+const pluginVersion = JSON.parse(readFileSync('manifest.json', 'utf8')).version;
 const release = {
 	mapping_set_id: 'urn:example:synthetic', mapping_set_version: '1', id_origin: 'declared', assertion_count: 1,
 	membership_digest: 'sha256-5ef45a3e8b0dcb7b8d07ec200521731b7ec599778e814ee1d41a0e17e26c3108',
@@ -57,15 +60,22 @@ export function notes(vault: string, folder: string): Notes {
 export class Scenario {
 	readonly stages: Notes[] = [];
 	readonly receipts: ExecutionRecord[] = [];
+	beforeRefresh: Notes = {};
 	private readonly previous: Set<string>;
 	constructor(readonly vault: string) {
 		this.previous = new Set(receiptIds(vault));
+		for (const path of [destination, mappings, ...exportsAt]) expect(existsSync(join(vault, path))).toBe(false);
 		expect(hash(original)).toBe('sha256-737c7b1d257ceaf88f95574ec79870bfbb9910dc906c64611d149f1db09bff60');
 		expect(hash(inputs[bridge])).toBe('sha256-16c2000c84cf4a6e911f1ca3d4da0531c8ee7b42c46f89b05b5dd81a8bd5f29b');
 	}
 	get set() { return this.receipts[0].import_set_id!; }
 	get ids() { return this.receipts.map(r => r.execution_id); }
 	get pending() { return receiptIds(this.vault).filter(id => !this.previous.has(id)); }
+	captureBeforeRefresh() {
+		// Actual bytes after the owner's edits, before either surface starts writing.
+		this.beforeRefresh = notes(this.vault, destination);
+		expect(this.beforeRefresh).toEqual({ ...this.stages[1], [reviewed]: annotate(this.stages[1][reviewed]) });
+	}
 	capture(folder?: string) {
 		const ids = this.pending;
 		expect(ids).toHaveLength(1);
@@ -79,28 +89,35 @@ export class Scenario {
 	}
 }
 
-export function changedNotes(stages: Notes[]) {
-	return Object.keys(stages[1]).filter(path => !managedContentEquivalent(stages[1][path], stages[2][path], { parseYaml: yaml }).equal);
-}
-
 export function checkNotes([first, again, refreshed, mapping]: Notes[]) {
 	expect(again).toEqual(first);
 	expect(Object.keys(refreshed)).toEqual(Object.keys(first));
 	const rows = Papa.parse<Record<string, string>>(original, { header: true, skipEmptyLines: true }).data;
 	expect(Object.keys(first)).toHaveLength(20);
+	const changedContent: string[] = [];
 	for (const { id, family, title, description } of rows) {
 		const path = `${destination}/${family}/${id}.md`;
 		expect(front(first[path])).toMatchObject({ curie: `demo-a:${id}`, family, title });
 		expect(first[path]).toContain(description);
 		expect(managedContentEquivalent(first[path], again[path], { parseYaml: yaml }).equal).toBe(true);
-		// The documented file-wide source hash is managed too. Check the
-		// one-control content delta independently of the strict write-set test.
-		if (path !== reviewed) expect(managedContentEquivalent(again[path], refreshed[path], { parseYaml: yaml }).differences)
-			.toEqual(['frontmatter: _crosswalker.source_ref.source_hash']);
+		// Each note records the fingerprint of the entire CSV, not its row.
+		const { differences } = managedContentEquivalent(again[path], refreshed[path], {
+			parseYaml: yaml, userPreserve: path === reviewed ? ['review_status', 'reviewer'] : [],
+		});
+		const sourceHash = 'frontmatter: _crosswalker.source_ref.source_hash';
+		if (differences.some(d => d !== sourceHash)) changedContent.push(path);
+		if (path !== reviewed) expect(differences).toEqual([sourceHash]);
 	}
-	expect(refreshed[reviewed]).toContain('Confirm revised measure s.');
-	expect(refreshed[reviewed]).toContain('Owner prose.');
-	expect(front(refreshed[reviewed])).toMatchObject({ review_status: 'approved', reviewer: 'Example' });
+	expect(changedContent).toEqual([reviewed]);
+	// JSON_SCHEMA rejects duplicate YAML keys. Match the entire body, including
+	// the single user paragraph outside the managed region, without rendering it.
+	expect(front(refreshed[reviewed])).toMatchObject({
+		curie: 'demo-a:s', title: 'Control s', family: 'Coral', review_status: 'approved', reviewer: 'Example',
+	});
+	expect(splitNoteText(refreshed[reviewed]).body).toBe([
+		'<!-- crosswalker:body:start v=1 -->', '# s', '', 'Confirm revised measure s.',
+		'<!-- crosswalker:body:end -->', '', 'Owner prose.', '',
+	].join('\n'));
 	expect(Object.values(mapping).map(front)).toEqual(expect.arrayContaining([
 		expect.objectContaining({ kind: 'mapping-set', ...release }),
 		expect.objectContaining({ kind: 'crosswalk-edge', subject_id: 'demo-a:s', predicate_id: 'is_equivalent_to', object_id: 'demo-b:t', mapping_set_id: release.mapping_set_id }),
@@ -133,17 +150,18 @@ export function checkReceipts(run: Scenario, surface: 'ui' | 'cli') {
 			expect(item).toMatchObject({ sha256: hash(data), byte_length: Buffer.byteLength(data) });
 			if (i < 4) expect(front(data)._crosswalker.execution_id).toBe(r.execution_id);
 			if (i === 2) {
-				const previous = run.stages[1][item.path];
-				expect(item.previous_sha256).toBe(hash(item.path === reviewed ? annotate(previous) : previous));
+				expect(item.action).toBe('updated');
+				expect(item.previous_sha256).toBe(hash(run.beforeRefresh[item.path]));
+			} else {
+				// All non-refresh destinations were absent, including the new
+				// mapping record currently mislabelled as updated.
+				expect(item).not.toHaveProperty('previous_sha256');
 			}
 		}
-		expect(r.producer?.kind).toBe(ui ? 'plugin-engine' : 'cli');
-		if (i >= 4) {
-			expect(r.validation).toEqual({ status: 'not_reached', checked_count: 0, passed_count: 0, failed_count: 0 });
-			expect(r.inputs).toEqual([]);
-			expect(r.recipe).toBeUndefined();
-			continue;
-		}
+		if (i >= 4) continue; // Export input and validation coverage is observed, not required.
+		expect(r.producer).toEqual(ui
+			? { kind: 'plugin-engine', name: 'crosswalker-plugin', version: pluginVersion }
+			: { kind: 'cli', name: 'crosswalker-cli' });
 		const mapping = i === 3;
 		if (mapping || ui) expect(r.trace_id).toBeTruthy();
 		else expect(r.trace_id).toBeUndefined();
@@ -154,7 +172,9 @@ export function checkReceipts(run: Scenario, surface: 'ui' | 'cli') {
 		const source = sources[i];
 		expect(r.inputs).toEqual([expect.objectContaining({ role: i === 3 ? 'mappings' : 'source', label: i === 3 ? bridge : csv, sha256: hash(source), byte_length: Buffer.byteLength(source) })]);
 		const kept = JSON.parse(read(run.vault, `_crosswalker/import-sets/${r.import_set_id}/recipe-${r.recipe!.recipe_document_digest}.json`));
-		expect(r.recipe).toMatchObject({ id: kept.recipe, recipe_document_digest: sha256CanonicalJson(normalizeRecipe(kept)) });
+		const expectedDigest = mapping ? mappingRecipeDigest : recipeDigest;
+		expect(r.recipe).toMatchObject({ id: kept.recipe, recipe_document_digest: expectedDigest });
+		expect(sha256CanonicalJson(normalizeRecipe(kept))).toBe(expectedDigest);
 		if (i < 3) {
 			expect(kept).toEqual(recipe);
 			expect(r.import_set_id).toBe(run.set);
@@ -199,10 +219,15 @@ export function variants(zip: Uint8Array) {
 	return [zip, corrupt, zipSync(files)];
 }
 
+export function packageManifest(files: Record<string, Uint8Array>): PackageManifest {
+	const manifest = JSON.parse(Buffer.from(files['package-manifest.json']).toString());
+	expect(validatePackageManifest(manifest).errors).toEqual([]);
+	return manifest;
+}
+
 export function inventory(run: Scenario, zip: Uint8Array) {
 	const files = unzipSync(zip);
-	const manifest: PackageManifest = JSON.parse(Buffer.from(files['package-manifest.json']).toString());
-	expect(validatePackageManifest(manifest).errors).toEqual([]);
+	const manifest = packageManifest(files);
 	const expected = [...Object.keys(run.stages[2]), ...Object.keys(run.stages[3]), ...run.ids.slice(0, 4).map(id => `${trail}/${id}.json`)].sort();
 	expect(manifest.executions.slice().sort()).toEqual(run.ids.slice(0, 4).sort());
 	expect(manifest.artifacts.map(a => a.path).sort()).toEqual(expected);
@@ -228,19 +253,38 @@ export function checkMappingRole(mapping: Notes, artifacts: PackageArtifact[]) {
 // introduced them, not by folder; execution IDs and timestamps are per write
 // (consistency-models, import-ownership-and-refresh). No YAML reserialization:
 // a new or reordered field or any changed body byte is still a difference.
+function withoutRunStamps(text: string) {
+	const { frontmatterText } = splitNoteText(text);
+	const parsed = front(text);
+	const cw = parsed._crosswalker;
+	// Only mask the scalar bytes read at these three property paths. Reparse
+	// and verify the exact edit: an ambiguous match elsewhere must fail closed.
+	const masked = frontmatterText.replace(cw.produced_at, 'TIME')
+		.replace(cw.execution_id, 'EXECUTION').replace(cw.import_set.id, 'SET');
+	cw.produced_at = 'TIME';
+	cw.execution_id = 'EXECUTION';
+	cw.import_set.id = 'SET';
+	expect(yaml(masked)).toStrictEqual(parsed);
+	return text.replace(frontmatterText, () => masked);
+}
+
 export function comparableNotes(stages: Notes[]) {
-	return stages.map(stage => Object.fromEntries(Object.entries(stage).map(([path, text]) => [path, text
-		.replace(/^  produced_at: .*$/m, '  produced_at: <time>')
-		.replace(/^  execution_id: exec-.*$/m, '  execution_id: <execution>')
-		.replace(/(\n  import_set:\n    id: )iset-[a-z0-9]+/, '$1<set>')])));
+	return stages.map(stage => Object.fromEntries(Object.entries(stage).map(([path, text]) => [path, withoutRunStamps(text)])));
 }
 
 // Digests/lengths are checked against each actual file before comparison.
 // Preserve all other inventory fields, including the execution-to-file links.
 export function comparableInventory(items: PackageArtifact[], receipts: ExecutionRecord[]) {
-	const alias = (s: string) => receipts.reduce((v, r, i) => v.replace(r.execution_id, `run-${i}`), s);
+	const alias = (id: string) => {
+		const index = receipts.slice(0, 4).findIndex(r => r.execution_id === id);
+		expect(index).not.toBe(-1);
+		return `run-${index}`;
+	};
 	return items.map(({ sha256, byte_length, path, identity, execution_id, ...item }) => ({
-		...item, path: alias(path), identity: identity && alias(identity), execution_id: execution_id && alias(execution_id),
+		...item,
+		path: item.role === 'execution-record' && identity && path === `${trail}/${identity}.json` ? `${trail}/${alias(identity)}.json` : path,
+		identity: item.role === 'execution-record' && identity ? alias(identity) : identity,
+		execution_id: execution_id && alias(execution_id),
 	}))
 		.sort((a, b) => a.path.localeCompare(b.path));
 }
@@ -248,17 +292,19 @@ export function comparableInventory(items: PackageArtifact[], receipts: Executio
 // Paths and selectors on source inputs and trace IDs are optional in the
 // execution-record schema. Check their actual presence per surface separately.
 export function comparableReceipts(receipts: ExecutionRecord[]) {
-	return receipts.slice(0, 4).map(({ execution_id, started_at, finished_at, producer, trace_id, import_set_id,
-		inputs, recipe, mapping_set, outputs, write_policy, ...common }) => ({
+	return receipts.slice(0, 4).map(({ execution_id, started_at, finished_at, trace_id, import_set_id, producer,
+		inputs, recipe, mapping_set, outputs, write_policy, ...common }, stage) => ({
 		...common,
+		// checkReceipts checks these three fields exactly against each surface.
+		producer: { ...producer, kind: '<surface>', name: '<surface>', version: '<surface>' },
 		inputs: inputs.map(({ path, selectors, ...bytes }) => bytes),
-		recipe: { id: recipe?.id, digest: recipe?.recipe_document_digest },
+		recipe: { ...recipe, source: '<surface>' },
 		mapping: mapping_set && { ...mapping_set, import_set_id: '<set>' },
 		policy: { ...write_policy, overwrite_mode: '<surface default>' },
-		outputs: outputs.state === 'recorded' && outputs.items.map(({ previous_sha256, ...item }) => {
+		outputs: outputs.state === 'recorded' && outputs.items.map(item => {
 			if (item.action === 'deleted') return item;
 			const { sha256, byte_length, ...facts } = item;
-			return facts;
+			return stage === 2 && facts.previous_sha256 ? { ...facts, previous_sha256: '<verified pre-write bytes>' } : facts;
 		}).sort((a, b) => a.path.localeCompare(b.path)),
 	}));
 }
