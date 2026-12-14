@@ -123,6 +123,11 @@ export function membershipClaim(row: MappingSetAssertionFacts): string {
 	].join('\t');
 }
 
+/** The evidence fields of content_digest, normalized identically for refresh. */
+export function mappingEvidence(row: MappingSetAssertionFacts) {
+	return [factText(row.mapping_justification), confidenceText(row.confidence), factText(row.mapping_provider)] as const;
+}
+
 /**
  * Membership and content digests of a set's rows (M4). Order independent;
  * review columns, labels, notes, extra fields, row ids and ordinals never enter
@@ -134,9 +139,7 @@ export function computeMappingSetDigests(rows: Iterable<MappingSetAssertionFacts
 	for (const row of rows) {
 		const claim = membershipClaim(row);
 		membership.push(claim);
-		content.push([
-			claim, factText(row.mapping_justification), confidenceText(row.confidence), factText(row.mapping_provider),
-		].join('\t'));
+		content.push([claim, ...mappingEvidence(row)].join('\t'));
 	}
 	const digest = (lines: string[]) => `sha256-${sha256Hex([...lines].sort().join('\n'))}`;
 	return {

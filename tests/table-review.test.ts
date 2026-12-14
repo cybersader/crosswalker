@@ -331,6 +331,111 @@ describe('TableReviewStore', () => {
 		expect(store.current()!.rows.find((row) => row.subject_id === 'demo-a:X-3')!.object_label).toBe('Target three renamed');
 	});
 
+	it.each(['reopen', 'in-flight reload'])('shows pending approval on its renumbered claim after %s, then matches disk', async scenario => {
+		const [base] = rows();
+		const next = assignMappingRowIds(['a', 'b', 'c'].map(mapping_justification => ({ ...base, mapping_justification })))
+			.sort((a, b) => a.row_id.localeCompare(b.row_id));
+		const old = assignMappingRowIds(next.slice(1));
+		expect(old[0].row_id).toBe(next[0].row_id);
+		const vault = mockVault({ [PATH]: tsv(old) });
+		const { store, markers } = makeStore(vault);
+		await store.load();
+		const approve = () => store.queueEdit({ row_id: old[0].row_id, review_status: 'approved' });
+		if (scenario === 'reopen') {
+			approve();
+			markers.push(marker());
+			expect((await store.flush()).outcome).toBe('refused');
+			vault.files.set(PATH, tsv(next));
+			await store.load(); // still read-only: the old overlay is not safe to draw
+			expect(store.pendingEdits()).toEqual([]);
+			markers.length = 0;
+			await store.load();
+		} else {
+			vault.files.set(PATH, tsv(next));
+			store.queueEdit({ row_id: old[1].row_id, reviewer: 'Reviewer' });
+			const saving = store.flush();
+			approve();
+			expect(await saving).toMatchObject({ reloaded: true, applied: 1 });
+		}
+		expect(store.pendingEdits()).toEqual([{ row_id: next[1].row_id, review_status: 'approved' }]);
+		const display = () => reviewRowsOf(store.current()!, store.pendingEdits());
+		expect(display().map(row => row.review_status)).toEqual([undefined, 'approved', undefined]);
+		expect(store.current()!.rows[1].review_status).toBeUndefined(); // overlay only
+		expect((await store.flush()).applied).toBe(1);
+		expect(store.pendingEdits()).toEqual([]);
+		expect(display()).toEqual(reviewRowsOf(tableOf(vault.files.get(PATH)!)));
+		expect(display().map(row => row.review_status)).toEqual([undefined, 'approved', undefined]);
+		await store.dispose();
+	});
+
+	it('saves a pending edit on the same claim after a refresh reuses its number', async () => {
+		const [base] = rows();
+		const facts = ['a', 'b', 'c'].map(mapping_justification => ({ ...base, mapping_justification }));
+		const next = assignMappingRowIds(facts).sort((a, b) => a.row_id.localeCompare(b.row_id));
+		const old = assignMappingRowIds(next.slice(1));
+		const vault = mockVault({ [PATH]: tsv(old) });
+		const { store } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: old[0].row_id, review_status: 'approved' });
+		vault.files.set(PATH, tsv(next));
+		expect(await store.flush()).toMatchObject({ applied: 1, dropped: [], reloaded: true });
+		const saved = parseMappingTable(vault.files.get(PATH)!).rows;
+		expect(saved.filter(row => row.review_status)).toEqual([{ ...next[1], review_status: 'approved' }]);
+		await store.dispose();
+	});
+
+	it('remaps edits queued during a save, even after a refused save and reopen', async () => {
+		const [base] = rows();
+		const next = assignMappingRowIds([base, { ...base, mapping_justification: 'Another' }]);
+		const vault = mockVault({ [PATH]: tsv([base]) });
+		const { store, markers } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: base.row_id, review_status: 'approved' });
+		markers.push(marker());
+		expect((await store.flush()).outcome).toBe('refused');
+		markers.length = 0;
+		vault.files.set(PATH, tsv(next));
+		await store.load();
+		vault.files.set(PATH, tsv([base]));
+		const saving = store.flush();
+		store.queueEdit({ row_id: next[0].row_id, reviewer: 'Reviewer' });
+		expect(await saving).toMatchObject({ applied: 1, dropped: [] });
+		expect(await store.dispose()).toMatchObject({ applied: 1, dropped: [] });
+		expect(savedRows(vault).get(base.subject_id)).toMatchObject({ review_status: 'approved', reviewer: 'Reviewer' });
+	});
+
+	it('never applies a pending approval to a changed relationship or ambiguous replacement', async () => {
+		const [base] = rows();
+		const old = assignMappingRowIds([base, { ...base, mapping_justification: 'Another' }]);
+		const vault = mockVault({ [PATH]: tsv(old) });
+		const { store } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: old[0].row_id, review_status: 'approved' });
+		const next = assignMappingRowIds(['new', 'another new'].map(mapping_justification => ({ ...base, mapping_justification })));
+		vault.files.set(PATH, tsv(next));
+		expect(await store.flush()).toMatchObject({ applied: 0, dropped: [old[0].row_id] });
+		vault.files.set(PATH, tsv([base]));
+		await store.load();
+		store.queueEdit({ row_id: base.row_id, review_status: 'approved' });
+		vault.files.set(PATH, tsv(assignMappingRowIds([{ ...base, predicate_modifier: 'NOT' }])));
+		expect(await store.dispose()).toMatchObject({ applied: 0, dropped: [base.row_id] });
+		expect(vault.writes).toEqual([]);
+	});
+
+	it('clears the overlay and explains when a different release discards pending edits', async () => {
+		const notice = jest.spyOn(obsidian, 'Notice').mockImplementation(() => ({}) as never);
+		const vault = mockVault({ [PATH]: tsv() });
+		const { store } = makeStore(vault);
+		await store.load();
+		store.queueEdit({ row_id: idOf('demo-a:X-1'), review_status: 'approved' });
+		vault.files.set(PATH, serializeMappingTable({ ...header, mapping_set: { mapping_set_version: '2' } }, rows()));
+		expect(await store.flush()).toMatchObject({ applied: 0, dropped: [idOf('demo-a:X-1')] });
+		expect(String(notice.mock.calls[0][0])).toMatch(/refreshed to a different release.*discarded.*again/i);
+		expect(store.pendingEdits()).toEqual([]);
+		expect(reviewRowsOf(store.current()!, store.pendingEdits())).toEqual(reviewRowsOf(tableOf(vault.files.get(PATH)!)));
+		await store.dispose();
+	});
+
 	it('drops an edit whose row left the file, with a notice naming the count', async () => {
 		const notice = jest.spyOn(obsidian, 'Notice').mockImplementation(() => ({}) as never);
 		const vault = mockVault({ [PATH]: tsv() });
@@ -343,7 +448,7 @@ describe('TableReviewStore', () => {
 		const result = await store.flush();
 		expect(result).toMatchObject({ outcome: 'saved', applied: 1, dropped: [gone], reloaded: true });
 		expect(notice).toHaveBeenCalledTimes(1);
-		expect(String(notice.mock.calls[0][0])).toMatch(/^Dropped edits for 1 mapping that is no longer in the table\./);
+		expect(String(notice.mock.calls[0][0])).toMatch(/^Dropped edits for 1 mapping that changed or is no longer in the table\./);
 		expect(savedRows(vault).get('demo-a:X-2')!.reviewer).toBe('reviewer-3');
 		expect(savedRows(vault).has('demo-a:X-1')).toBe(false);
 	});

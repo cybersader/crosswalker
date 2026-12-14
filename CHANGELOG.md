@@ -24,6 +24,10 @@ The picker explains why custom or unreadable recipes cannot run instead of offer
 
 The Quality gate rejects production builds whose three release files exceed 1,200,000 bytes when separately compressed with GNU gzip. Current total: 1,161,844 bytes (source: `scripts/check-bundle-size.mjs`).
 
+### Fixed: reviews follow a mapping when table rows are renumbered (2026-12-13)
+
+- [Refreshing a mapping table](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) no longer drops a review or moves it to another claim when the source adds or removes a different match for the same controls. For example, adding a machine match leaves the approval on the manual match. This also applies to edits waiting to be saved.
+
 ### Fixed: a changed mapping needs a fresh review (2026-12-13)
 
 - If an approved mapping changes from equivalent to overlapping, a [refresh](https://crosswalker.io/concepts/mapping-sets-and-storage/#what-survives-a-refresh) now marks it proposed and records the earlier decision in your review notes. The results count these resets and name examples. This also applies when the source negates the relationship. Previously, notes kept the old approval and tables lost the review.
