@@ -19,6 +19,7 @@ import { observedParticipants, readMappingSet, type MappingSetRecord } from '../
 import { parseMappingTable, serializeMappingTable } from '../../src/mappings/mapping-table';
 import { exportFolderAsSssomTsv } from '../../src/export/sssom-exporter';
 import { runFolderTypedTableExport } from '../../src/export/run-folder-typed-table-export';
+import { TIER1_EDGE_PREDICATE_IDS } from '../../src/validation/validator';
 import { readVaultTree } from '../../src/export/vault-reader';
 
 // Drive the registered export commands, not a reconstruction of their notices.
@@ -260,8 +261,6 @@ const losses: Array<{
 		delta: 'neither', notice: /mapping_set_id|row.*(set|release) id/i },
 	{ name: 'original spelling', stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'neither', notice: /predicate|original relationship|demo-a:touches/i },
-	{ name: 'mixed prefixes', patch: { subject_id: 'another:X1', object_id: 'third:Y1' }, viaTyped: S,
-		delta: 'both', notice: /prefix|endpoint|identifier|document (column|pair)|another|third/i },
 ];
 
 describe('source warnings', () => {
@@ -394,7 +393,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 	describe.each(losses)('loss: $name', ({ patch, name, direct, viaTyped, delta, notice, stored }) => {
 		const file = changeFirst(patch);
 		const facts = { subject_id: 'demo-a:X1', object_id: 'demo-b:Y1', ...(stored ?? patch) };
-		const written = checkExports(file, form, direct ? ['strm', 'sssom'] : ['strm'], [[facts, notice]], { companion: name !== 'mixed prefixes' });
+		const written = checkExports(file, form, direct ? ['strm', 'sssom'] : ['strm'], [[facts, notice]]);
 		it('checks both return files, the actual summary, both digests and same-release refresh', async () => {
 			const first = await receive(file, form);
 			written();
@@ -410,10 +409,6 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(out.notice).toMatchObject({ skippedCount: 0, rowCount: 4, release_record: 'recorded' });
 			expect(JSON.parse(out.release)).toMatchObject(first.release);
 			const back = await receive(out, form);
-			if (name === 'mixed prefixes') {
-				expect(observedParticipants(first.rows)).toEqual({ subjectPrefixes: ['another', 'demo-a'], objectPrefixes: ['demo-b', 'third'] });
-				expect(observedParticipants(back.rows)).toEqual({ subjectPrefixes: ['demo-a'], objectPrefixes: ['demo-b'] });
-			}
 			if (delta === 'neither') expect(back.result.summary).not.toContain(changed);
 			else expect(back.result.summary).toContain(changed);
 			compare(first.release, back.release, delta);
@@ -423,6 +418,26 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			const refresh = await receive(final, form, first, first.importSetId);
 			expect(refresh.release).toEqual(back.release);
 		});
+	});
+
+	it('mixed prefixes: refuses a typed export that would contradict the declared release', async () => {
+		const file = changeFirst({ subject_id: 'another:X1', object_id: 'third:Y1' });
+		const first = await receive(file, form);
+		expect(observedParticipants(first.rows)).toEqual({ subjectPrefixes: ['another', 'demo-a'], objectPrefixes: ['demo-b', 'third'] });
+		expect(first.rows[0].frontmatter).toMatchObject({ subject_id: 'another:X1', object_id: 'third:Y1' });
+		const original = await sssom(first);
+		expect(original.tsv).toBe(file.tsv);
+		compare(first.release, (await receive(original, form)).release, 'neither');
+		for (const run of [pluginExport, cliExport]) {
+			const { report, path } = await run(first, 'strm');
+			expect(report).toMatch(/another.*demo-a/);
+			expect(report).toMatch(/third.*demo-b/);
+			expect(report).toMatch(/split the set/i);
+			expect(fs.existsSync(path)).toBe(false);
+			expect(fs.existsSync(releaseFilePathFor(path))).toBe(false);
+		}
+		const refresh = await receive(original, form, first, first.importSetId);
+		expect(refresh.release).toEqual(first.release);
 	});
 
 	describe('typed prefixes', () => {
@@ -446,26 +461,78 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			'demo-a:X1\tskos:exactMatch\tdemo-b:Y1\nother:X2\tskos:broadMatch\tthird:Y2\n' };
 		const pair = { subject_id: 'other:X2', object_id: 'third:Y2' };
 		const warning = /prefix|rewrit|replac|document columns|wrong (subject|object)|other:X2|third:Y2/i;
-		const written = checkExports(file, form, ['strm'], [[pair, /prefix|endpoint|identifier|document (column|pair)|other:X2|third:Y2/i]], { companion: false });
-		it('uses the first pair even without declared sources or a release file on return', async () => {
+		const written = checkExports(file, form, ['strm'], [[pair, /prefix|endpoint|identifier|document (column|pair)|other:X2|third:Y2/i]], { companion: false, fixed: true });
+		it('preserves each pair with or without the release file on return', async () => {
 			const first = await receive(file, form);
 			expect(first.release.subject_source).toBeUndefined();
 			expect(first.release.object_source).toBeUndefined();
 			expect(first.rows).toMatchObject([{ subject_id: 'demo-a:X1', object_id: 'demo-b:Y1' }, pair]);
 			const out = await typed(first);
-			expect(out.tsv).toContain('\ndemo-a\tX2\tdemo-b\tY2\tsubset of\t');
+			expect(out.tsv).toContain('\nother\tX2\tthird\tY2\tsubset of\t');
+			expect(out.notice).toMatchObject({ skippedCount: 0, rowCount: 2, release_record: 'recorded' });
+			expect(JSON.parse(out.release)).toMatchObject(first.release);
+			const recorded = await receive(out, form);
+			expect(recorded.release).toEqual({ ...first.release, id_origin: 'declared' });
+			expect(recorded.rows[1]).toMatchObject(pair);
+			expect(recorded.result.summary.join('\n')).not.toMatch(/differ from|release file says/i);
 			const back = await receive({ tsv: out.tsv, release: undefined }, form);
-			expect(back.rows[1]).toMatchObject({ subject_id: 'demo-a:X2', object_id: 'demo-b:Y2' });
+			expect(back.rows[1]).toMatchObject(pair);
 			for (const state of [first, back]) {
 				expect(state.result.parse.warnings).toEqual([]);
 				expect(state.result.summary.join('\n')).not.toMatch(warning);
 			}
 			expect(back.result.summary.join('\n')).not.toMatch(/differ from|release file says/i);
 			for (const { report, rows } of written()) {
-				expect(rows).toMatchObject([{}, { subject_id: 'demo-a:X2', object_id: 'demo-b:Y2' }]);
+				expect(rows).toMatchObject([{}, pair]);
 				expect(report).not.toMatch(warning);
 			}
 		});
+	});
+
+	// Derive the domain from the schema so a new predicate is automatically tested.
+	// Every subject is unique: an unexpected, duplicated or moved claim must fail too.
+	describe.each(['sssom', 'strm'] as const)('claim invariant: %s', target => {
+		const claims = [...TIER1_EDGE_PREDICATE_IDS].flatMap((predicate_id, i) => [false, true].map(negated => ({
+			subject_id: `${i % 2 ? 'other' : 'demo-a'}:X${i}${Number(negated)}`,
+			object_id: `${i % 2 ? 'third' : 'demo-b'}:Y${i}${Number(negated)}`,
+			predicate_id, predicate_modifier: negated ? 'NOT' : undefined,
+		})));
+		const file = { tsv: ['subject_id\tpredicate_id\tobject_id\tpredicate_modifier', ...claims.map(c =>
+			[c.subject_id, c.predicate_id, c.object_id, c.predicate_modifier].join('\t'))].join('\n') + '\n' };
+		const observations: Observation[] = [];
+		let skipped: Map<string, string>;
+		beforeAll(async () => {
+			const first = await receive(file, form);
+			expect(first.rows).toHaveLength(claims.length);
+			for (const claim of claims) expect(first.rows.find(row => row.subject_id === claim.subject_id)).toMatchObject(claim);
+			const raw = target === 'sssom' ? await sssom(first) : await exportFolderAsStrmTsv(first.app, 'Maps');
+			expect(raw.release_record).toBe('recorded-partial');
+			skipped = new Map(raw.skipped.map(skip => [first.rows.find(row => row.path === skip.path)!.subject_id, skip.reason]));
+			expect(skipped.size).toBe(raw.skipped.length);
+			for (const cli of [false, true]) observations.push(await observeExport(first, form, target, cli));
+		});
+		it('returns no extra, duplicate or skipped claims', () => {
+			const expectedIds = claims.map(c => c.subject_id).filter(id => !skipped.has(id)).sort();
+			for (const { rows } of observations) expect(rows.map(row => row.subject_id).sort()).toEqual(expectedIds);
+		});
+		for (const claim of claims) {
+			// #259: the typed table still changes a positive close match to overlap.
+			const check = target === 'strm' && claim.predicate_id === 'is_approximate_to' && !claim.predicate_modifier ? knownLoss : it;
+			check(`${claim.predicate_modifier ?? 'positive'} ${claim.predicate_id} survives or is skipped with a shown reason`, () => {
+				for (const { rows, report } of observations) {
+					const reason = skipped.get(claim.subject_id);
+					if (!reason) {
+						expect(rows.find(row => row.subject_id === claim.subject_id)).toMatchObject(claim);
+						continue;
+					}
+					const why = target === 'strm' && claim.predicate_modifier ? /negation/i
+						: claim.predicate_id.startsWith('supersed') ? /lineage|replacement/i
+						: claim.predicate_modifier ? /double negative/i : /not related/i;
+					expect(reason).toMatch(why);
+					expect(report).toMatch(why);
+				}
+			});
+		}
 	});
 
 	describe('typed input', () => {

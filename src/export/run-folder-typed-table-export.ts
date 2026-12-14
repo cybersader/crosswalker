@@ -2,6 +2,7 @@ import type { App, TFolder } from 'obsidian';
 import { Modal, Setting, TFile } from 'obsidian';
 import {
 	exportFolderAsStrmTsv,
+	TypedTableSourceConflict,
 	releaseFilePathFor,
 	strmReleaseFileContent,
 	type StrmExportResult,
@@ -208,16 +209,17 @@ export async function runFolderTypedTableExport(
 	let result: StrmExportResult;
 	try {
 		result = await exportFolder(app, target.exporterRootPath);
-	} catch {
-		const message = `Could not read typed mappings under "${target.sourceLabel}". Check that the source notes are readable, then try again.`;
-		recorder?.addError({ code: 'export.read_failed', message, stage: 'read' });
+	} catch (error) {
+		const conflict = error instanceof TypedTableSourceConflict;
+		const message = conflict ? error.message : `Could not read typed mappings under "${target.sourceLabel}". Check that the source notes are readable, then try again.`;
+		recorder?.addError({ code: conflict ? 'export.source_conflict' : 'export.read_failed', message, stage: 'read' });
 		return finalizeOutcome({
 			status: 'failed',
 			destinationPath,
 			rowCount: 0,
 			skippedCount: 0,
 			message,
-		}, 'failed', 'Could not read source notes before write stage.');
+		}, 'failed', conflict ? message : 'Could not read source notes before write stage.');
 	}
 
 	if (recorder) {

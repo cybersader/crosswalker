@@ -99,11 +99,10 @@ export const STRM_COLUMNS = [
 	'Rationale',
 ] as const;
 
+/** Only these expected refusals are safe to show instead of a generic read error. */
+export class TypedTableSourceConflict extends Error {}
+
 export interface StrmExportOptions {
-	/** Override the `Focal Document` column (default: per-row `source_framework` frontmatter, else the subject CURIE prefix). */
-	focalDocument?: string;
-	/** Override the `Reference Document` column (default: per-row `target_framework` frontmatter, else the object CURIE prefix). */
-	referenceDocument?: string;
 	/** The exported set's release record, written as the companion release file (S1). */
 	record?: MappingSetRecord;
 }
@@ -146,10 +145,6 @@ function curiePrefix(curie: string): string {
 	return idx === -1 ? curie : curie.slice(0, idx);
 }
 
-function asString(v: unknown): string | undefined {
-	return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
 /**
  * Convert a 0-1 confidence value to an integer on OLIR's 0-10 strength scale.
  * Finite values outside [0, 1] are clamped to [0, 10] so emitted rows stay
@@ -173,6 +168,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 	const skipped: SkippedNote[] = [];
 	const rows: Record<string, string>[] = [];
 	const exportedFacts: MappingSetAssertionFacts[] = [];
+	const extraSubjects = new Set<string>();
+	const extraObjects = new Set<string>();
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
 	let visited = 0;
@@ -203,16 +200,31 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		const confidence = edgeConfidence(edge);
 		const strength = confidenceToOlirStrength(confidence);
 
+		// Document columns complete the identifiers. Set-level framework labels
+		// (often copied from the first row) are not endpoint identities.
+		const subject = curiePrefix(edge.subject_id);
+		const object = curiePrefix(edge.object_id);
+		if (options.record?.subject_source && subject !== options.record.subject_source) extraSubjects.add(subject);
+		if (options.record?.object_source && object !== options.record.object_source) extraObjects.add(object);
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({
-			'Focal Document': options.focalDocument ?? asString(edge.frontmatter.source_framework) ?? curiePrefix(edge.subject_id),
+			'Focal Document': subject,
 			'Focal Document Element': localOf(edge.subject_id),
-			'Reference Document': options.referenceDocument ?? asString(edge.frontmatter.target_framework) ?? curiePrefix(edge.object_id),
+			'Reference Document': object,
 			'Reference Document Element': localOf(edge.object_id),
 			Relationship: relationship,
 			'Strength of Relationship (Optional)': strength,
 			Rationale: edge.mapping_justification ?? '',
 		});
+	}
+
+	// A release declares at most one source per side. Never invent a declaration
+	// from observed prefixes, or ship a companion that contradicts its own table.
+	if (extraSubjects.size || extraObjects.size) {
+		const conflicts: string[] = [];
+		if (extraSubjects.size) conflicts.push(`Focal document: ${[...extraSubjects].sort().join(', ')} instead of ${options.record?.subject_source}.`);
+		if (extraObjects.size) conflicts.push(`Reference document: ${[...extraObjects].sort().join(', ')} instead of ${options.record?.object_source}.`);
+		throw new TypedTableSourceConflict(`Cannot export this typed mapping table. The rows disagree with the release record. ${conflicts.join(' ')} Split the set by source pair, then export each set separately.`);
 	}
 
 	sortMappingRows(rows, STRM_COLUMNS);

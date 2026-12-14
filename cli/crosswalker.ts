@@ -49,7 +49,7 @@ import { plural } from '../src/utils/plural';
 import { exportFolderAsOscal } from '../src/export/oscal-mapping-collection';
 import { mappingSkipReasons } from '../src/export/mapping-skip-reasons';
 import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
-import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
+import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent, TypedTableSourceConflict } from '../src/export/strm-tsv-exporter';
 import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
 import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
@@ -1166,7 +1166,7 @@ export async function runCli(argv: string[], io: Io = { out: (l) => console.log(
 				throw new CliError(`Unknown command "${command}". Run "bun run cw -- help" for the list.`);
 		}
 	} catch (error) {
-		if (error instanceof CliError || error instanceof CliAuditError) io.err(error.message);
+		if (error instanceof CliError || error instanceof CliAuditError || error instanceof TypedTableSourceConflict) io.err(error.message);
 		else if (error instanceof ConnectionsError) {
 			io.err(error.message);
 			if (error.details) io.err(JSON.stringify({ errorDetails: error.details }));

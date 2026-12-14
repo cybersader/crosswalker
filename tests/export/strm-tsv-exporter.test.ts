@@ -61,13 +61,13 @@ describe('crosswalkEdgesToStrmTsv', () => {
 		expect(cols[3]).toBe('GV.OC-03.01');
 	});
 
-	it('prefers source_framework/target_framework frontmatter over the CURIE prefix when present', () => {
+	it('uses endpoint prefixes even when source_framework/target_framework name different documents', () => {
 		const result = crosswalkEdgesToStrmTsv([
 			edge({ frontmatter: { source_framework: 'nist-800-53-r5', target_framework: 'cri-v2-2' } }),
 		]);
 		const cols = result.tsv.split('\n')[1].split('\t');
-		expect(cols[0]).toBe('nist-800-53-r5');
-		expect(cols[2]).toBe('cri-v2-2');
+		expect(cols[0]).toBe('nist-800-53');
+		expect(cols[2]).toBe('cri-profile');
 	});
 
 	it('converts 0-1 match_confidence to OLIR\'s 0-10 strength scale', () => {
