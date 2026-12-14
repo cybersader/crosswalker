@@ -24,7 +24,7 @@
 import { Component, setIcon, type App, type BasesConfigFile, type TAbstractFile } from 'obsidian';
 import { CONVERSION_MARKER_SUFFIX } from '../mappings/conversion-marker';
 import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
-import { mappingPivotSource, matrixFilter } from './mapping-pivot';
+import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
 import {
 	computePivotGrid,
 	heatmapIntensity,
@@ -67,7 +67,7 @@ interface MinimalBasesEntry {
  */
 export type PivotPluginRef = {
 	app: App;
-	debug?: { info?: (category: string, op: string, msg: string, data?: Record<string, unknown>) => void };
+	debug?: Partial<Record<'info' | 'warn', (category: string, op: string, msg: string, data?: Record<string, unknown>) => void>>;
 };
 
 export function buildCrosswalkerPivotViewFactory(plugin: PivotPluginRef) {
@@ -193,9 +193,21 @@ class CrosswalkerPivotView extends Component {
 			this.rootEl.empty();
 			const config = this.collectConfig();
 			const entries = this.collectEntries();
-			const base = this.controller.query?.getSerializable?.();
-			const filter = base && config.rowsBy === 'subject_id' && config.colsBy === 'object_id' && config.cellOp === 'count'
-				? matrixFilter(base, this.controller.viewName) : undefined;
+			const { query, viewName } = this.controller;
+			const base = typeof query?.getSerializable === 'function' ? query.getSerializable() : undefined;
+			const matrix = config.rowsBy === 'subject_id' && config.colsBy === 'object_id' && config.cellOp === 'count';
+			const ambiguous = !viewName && (base?.views?.length ?? 0) > 1;
+			if (ambiguous || (matrix && (!base || !viewName))) {
+				this.plugin.debug?.warn?.('view', 'pivot-filter', 'Cannot verify the active Bases filter.', {
+					missing: !base ? 'query.getSerializable' : 'viewName',
+				});
+				// Bases still supplies filtered notes. Never infer a table query from a sibling view.
+				if (ambiguous) this.renderEmpty(customFilterMessage);
+				else if (entries.length) this.draw(entries, config);
+				else this.renderEmpty("This version of Obsidian does not let Crosswalker read this query's filter. Update Obsidian, or convert the set to notes.");
+				return;
+			}
+			const filter = matrix && base ? matrixFilter(base, viewName) : undefined;
 			if (!filter) {
 				this.draw(entries, config);
 				return;
@@ -476,10 +488,7 @@ class CrosswalkerPivotView extends Component {
 			const byName = viewName
 				? views.find((v) => (v as Record<string, unknown>)?.name === viewName)
 				: undefined;
-			const byType = views.find(
-				(v) => (v as Record<string, unknown>)?.type === 'crosswalker-pivot',
-			);
-			const v = (byName ?? byType ?? views[0]) as Record<string, unknown> | undefined;
+			const v = (byName ?? (views.length === 1 ? views[0] : undefined)) as Record<string, unknown> | undefined;
 			const data = v?.data as Record<string, unknown> | undefined;
 			const nested = data?.config as Record<string, unknown> | undefined;
 			if (data || nested) fromViews = { ...(nested ?? {}), ...(data ?? {}) };

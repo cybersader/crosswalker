@@ -288,6 +288,11 @@ function parseHeader(tsv: string) {
 	return { header, errors, rowErrors, warnings, provenance, body: tsv.slice(offset) };
 }
 
+/** Inspect ownership without parsing TSV records. Use the same validated header as a full read. */
+export function mappingTableHeader(tsv: string): MappingTableHeader {
+	return parseHeader(tsv).header;
+}
+
 type Cells = Record<string, string>;
 const tsvOptions = { header: true, delimiter: '\t', newline: '\n', skipEmptyLines: true } as const;
 

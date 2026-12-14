@@ -36,7 +36,7 @@ export type ImportSetKind = 'framework' | 'mapping';
 /** The facts the option builder reads from one discovered set. */
 export type ImportSetFacts = Pick<
 	DiscoveredImportSet,
-	'id' | 'noteCount' | 'rowCount' | 'setNoteCount' | 'mapping_form' | 'root' | 'ontology' | 'ontologyPrefixes' | 'parent_set' | 'parentSets'
+	'id' | 'noteCount' | 'rowCount' | 'hasInvalidRows' | 'setNoteCount' | 'mapping_form' | 'root' | 'ontology' | 'ontologyPrefixes' | 'parent_set' | 'parentSets'
 >;
 
 /** A discovered set plus the distinct `kind` values its notes carry. */
@@ -101,7 +101,7 @@ function baseName(set: ImportSetFacts, kind: ImportSetKind): string {
 export function buildImportSetOptions(sets: ClassifiedImportSet[], kind: ImportSetKind): ImportSetOptions {
 	const candidates = sets
 		.filter((c) => c.kind === kind)
-		.filter((c) => recordCountOf(c.set) > 0)
+		.filter((c) => recordCountOf(c.set) > 0 || c.set.hasInvalidRows)
 		.map((c) => ({ set: c.set, name: baseName(c.set, kind) }));
 
 	// Two sets with the same name (two releases under one folder name) get the
@@ -119,7 +119,8 @@ export function buildImportSetOptions(sets: ClassifiedImportSet[], kind: ImportS
 	const options = labelled
 		.map((c) => {
 			const tail = (fullCounts.get(c.name) ?? 0) > 1 ? `, ${c.set.id}` : '';
-			const count = c.set.mapping_form === 'table'
+			const count = c.set.hasInvalidRows ? `${c.set.rowCount.toLocaleString()} valid rows, invalid rows skipped`
+				: c.set.mapping_form === 'table'
 				? `${c.set.rowCount.toLocaleString()} ${c.set.rowCount === 1 ? 'row' : 'rows'}`
 				: notesPhrase(c.set.noteCount);
 			return { id: c.set.id, label: `${c.name} (${count}${tail})` };

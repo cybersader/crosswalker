@@ -1,43 +1,58 @@
 import type { App, BasesConfigFile, BasesConfigFileFilter } from 'obsidian';
 import { IMPORT_SET_ID_PATTERN } from '../generation/import-set-block';
 import { conversionReadRule, importSetIdOf, readConversionReadState } from '../mappings/conversion-marker';
-import { iterateTableEdges, MAPPING_TABLE_SUFFIX, readMappingTableFile } from '../mappings/mapping-table-reader';
+import { inspectMappingTable, iterateTableEdges, MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
 import { yieldToHost } from '../utils/cooperative';
 import type { PivotEntry } from './pivot-grid';
 
-interface MatrixFilter {
-	set: string;
-	threshold: number;
-	tactic?: string;
+type MatrixFilter = { set: string } & ({ threshold: number; tactic?: string } | { custom: true });
+
+/** Only a required equality scopes the whole query to one set. A set named
+ * inside an OR or NOT need not own the matching notes. */
+function setClause(clause: BasesConfigFileFilter): string | undefined {
+	if (typeof clause !== 'string') return 'and' in clause ? clause.and.map(setClause).find(Boolean) : undefined;
+	const id = /^\s*note\s*\.\s*_crosswalker\s*\.\s*import_set\s*\.\s*id\s*==\s*"([^"]+)"\s*$/.exec(clause)?.[1];
+	return id && IMPORT_SET_ID_PATTERN.test(id) ? id : undefined;
 }
 
-function alternatives(filter: BasesConfigFileFilter): BasesConfigFileFilter[] {
-	return typeof filter === 'object' && 'or' in filter ? filter.or : [];
+/** Match an unordered, two-branch OR. Never discard an extra alternative. */
+function alternatives(clause: BasesConfigFileFilter, blank: RegExp, comparison: RegExp): RegExpExecArray | undefined {
+	if (typeof clause === 'string' || !('or' in clause) || clause.or.length !== 2) return;
+	const [a, b] = clause.or;
+	if (typeof a !== 'string' || typeof b !== 'string') return;
+	return (blank.test(a) ? comparison.exec(b) : blank.test(b) ? comparison.exec(a) : null) ?? undefined;
 }
 
-/** Recognize only the two shipped set-targeted filters in recipe-templates.ts.
- * Read the live serialized filter, not a second, potentially stale copy of the
- * parameters. This also works for views saved before a conversion. Never add
- * table rows behind a custom Bases filter that we cannot honor. */
+/** Read the live filter, including queries saved before conversion. Identify
+ * the set separately from recognizing the complete template: a custom clause
+ * can be applied by Bases to notes but must never be ignored for a table. */
 export function matrixFilter(base: BasesConfigFile, viewName?: string): MatrixFilter | undefined {
-	const view = viewName ? base.views?.find(v => v.name === viewName) : base.views?.[0];
-	if (view?.type !== 'crosswalker-pivot' || view.filters || 'limit' in view) return;
+	const view = base.views?.find(v => v.name === viewName);
 	const filters = base.filters;
-	if (!filters || typeof filters !== 'object' || !('and' in filters)) return;
+	const set = (filters && setClause(filters)) || (view?.filters && setClause(view.filters));
+	if (!set) return;
+	const custom = { set, custom: true } as const;
+	if (!viewName || view?.type !== 'crosswalker-pivot' || view.filters || 'limit' in view) return custom;
+	if (!filters || typeof filters === 'string' || !('and' in filters)) return custom;
 	const clauses = filters.and;
-	if (clauses.length !== 4 && clauses.length !== 5) return;
-	if (typeof clauses[0] !== 'string') return;
-	const set = /^note\._crosswalker\.import_set\.id == "([^"]+)"$/.exec(clauses[0])?.[1];
-	if (!set || !IMPORT_SET_ID_PATTERN.test(set) || clauses[1] !== 'kind == "crosswalk-edge"') return;
-	const confidence = alternatives(clauses[2]);
-	const modifier = alternatives(clauses[3]);
-	if (confidence.length !== 2 || confidence[0] !== 'match_confidence.isEmpty()' ||
-		modifier.length !== 2 || modifier[0] !== 'predicate_modifier.isEmpty()' || modifier[1] !== 'predicate_modifier != "NOT"') return;
-	if (typeof confidence[1] !== 'string') return;
-	const threshold = Number(/^match_confidence >= ([-+\d.eE]+)$/.exec(confidence[1])?.[1]);
-	if (!Number.isFinite(threshold)) return;
-	const tactic = typeof clauses[4] === 'string' ? /^tactic == "([^"\\]+)"$/.exec(clauses[4])?.[1] : undefined;
-	if (clauses.length === 5 && !tactic) return;
+	let threshold: number | undefined;
+	let tactic: string | undefined;
+	let hasKind = false, hasModifier = false, hasSet = false;
+	for (const clause of clauses) {
+		if (typeof clause === 'string') {
+			const value = /^\s*tactic\s*==\s*"([^"\\]+)"\s*$/.exec(clause)?.[1];
+			if (!hasSet && setClause(clause) === set) hasSet = true;
+			else if (!hasKind && /^\s*kind\s*==\s*"crosswalk-edge"\s*$/.test(clause)) hasKind = true;
+			else if (!tactic && value) tactic = value;
+			else return custom;
+		} else {
+			const score = alternatives(clause, /^\s*match_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*$/, /^\s*match_confidence\s*>=\s*([-+\d.eE]+)\s*$/);
+			if (threshold === undefined && score) threshold = Number(score[1]);
+			else if (!hasModifier && alternatives(clause, /^\s*predicate_modifier\s*\.\s*isEmpty\s*\(\s*\)\s*$/, /^\s*predicate_modifier\s*!=\s*"NOT"\s*$/)) hasModifier = true;
+			else return custom;
+		}
+	}
+	if (!hasKind || !hasModifier || threshold === undefined || !Number.isFinite(threshold)) return custom;
 	return { set, threshold, tactic };
 }
 
@@ -46,64 +61,74 @@ interface MatrixSource {
 	message?: string;
 }
 
+export const customFilterMessage = 'This query has a custom filter that Crosswalker cannot apply to a mapping table. Run “Crosswalker: Explore data: create a query in the current note” to recreate the matrix, or convert the set to notes.';
 const empty = 'This mapping set is empty. Choose another set or import mappings first.';
-const noMatch = 'No mappings match this query. Check the confidence threshold, tactic and negated mappings.';
 const unreadable = 'Crosswalker could not read this set. Check the mapping table and its header, then reopen the query.';
+const indexing = 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.';
 
-/** Bases already filtered the notes. If none matched, distinguish an empty
- * release from a filter that excluded every edge, without trusting a cold cache. */
-function noNotes(app: App, set: string): string {
+/** Check ownership before filtering. Even a low-confidence note conflicts with
+ * a table when there is no conversion marker to choose the authoritative form. */
+function noteState(app: App, set: string) {
 	let release = false;
-	let indexing = false;
+	let cold = false;
 	for (const file of app.vault.getMarkdownFiles()) {
 		const cache = app.metadataCache.getFileCache(file);
-		if (!cache) { indexing = true; continue; }
+		if (!cache) { cold = true; continue; }
 		const fm = cache.frontmatter;
 		if (!fm || importSetIdOf(fm._crosswalker) !== set) continue;
-		if (fm.kind === 'crosswalk-edge') return noMatch;
+		if (fm.kind === 'crosswalk-edge') return 'edges';
 		if (fm.kind === 'mapping-set') release = true;
 	}
-	if (indexing) return 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.';
-	return release ? empty : 'This mapping set was not found. Check the vault or choose another set.';
+	return cold ? 'indexing' : release ? 'release' : 'missing';
 }
 
-/** Respect the same conversion boundary as projection and export. Read at most
- * one table at a time and retain only the two axes for the shipped count grid. */
+/** Respect the same conversion boundary as projection and export. A notes
+ * set needs only a header conflict check, never a table body parse. */
 export async function mappingPivotSource(app: App, filter: MatrixFilter, notes: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
 	const files = app.vault.getFiles();
 	const { markers, unusable } = await readConversionReadState(app, undefined, files);
 	const reads = conversionReadRule(markers, unusable);
-	const { set, threshold, tactic } = filter;
+	const { set } = filter;
 	const allowNotes = reads(set, 'notes');
 	const allowTable = reads(set, 'table');
 	if (!allowNotes && !allowTable) return { entries: [], message: 'Cannot verify the mapping conversion. Finish interrupted mapping conversions, then reopen the query.' };
-	if (allowNotes && notes.length) return { entries: notes };
-
-	let result: MatrixSource | undefined;
+	const state = !allowNotes ? 'missing' : notes.length ? 'edges' : noteState(app, set);
+	let source: Awaited<ReturnType<typeof inspectMappingTable>>;
 	let unknownOwner = false;
 	if (allowTable) for (const file of files) {
 		if (!current()) return { entries: [] };
 		if (!file.path.endsWith(MAPPING_TABLE_SUFFIX)) continue;
-		const table = await readMappingTableFile(app, file, true);
-		const owner = importSetIdOf(table.header.crosswalker_provenance);
-		if (!owner && table.errors.length) unknownOwner = true;
-		if (owner !== set) continue;
-		if (table.errors.length) return { entries: [], message: unreadable };
-		if (result) return { entries: [], message: 'Several mapping tables claim this set. Keep one copy and reopen the query.' };
-		const entries: PivotEntry[] = [];
-		let visited = 0;
-		for (const { frontmatter: edge } of iterateTableEdges(table)) {
-			if (++visited % 256 === 0) {
-				await yieldToHost();
-				if (!current()) return { entries: [] };
-			}
-			if (edge.predicate_modifier === 'NOT' || (tactic && edge.tactic !== tactic)) continue;
-			if (edge.match_confidence != null && Number(edge.match_confidence) < threshold) continue;
-			entries.push({ subject_id: edge.subject_id, object_id: edge.object_id });
-		}
-		const message = table.rowErrors.length ? 'Incomplete matrix. Fix invalid rows in the mapping table and reopen the query.'
-			: entries.length ? undefined : table.rows.length ? noMatch : empty;
-		result = { entries, message };
+		const candidate = await inspectMappingTable(app, file);
+		const owner = importSetIdOf(candidate?.header.crosswalker_provenance);
+		if (!owner) unknownOwner = true;
+		if (!candidate || owner !== set) continue;
+		if (state === 'edges' || state === 'release') return { entries: [], message: 'This mapping set is recorded as both notes and a table. Finish or roll back its conversion before refreshing.' };
+		if (source) return { entries: [], message: 'Several mapping tables claim this set. Keep one copy and reopen the query.' };
+		source = candidate;
 	}
-	return result ?? { entries: [], message: unknownOwner || !allowNotes ? unreadable : noNotes(app, set) };
+	if (state === 'indexing') return { entries: [], message: indexing };
+	const noMatch = 'tactic' in filter && filter.tactic
+		? 'No mappings match this query. Check the confidence threshold, tactic and negated mappings.'
+		: 'No mappings match this query. Check the confidence threshold and negated mappings.';
+	if (state === 'edges') return notes.length ? { entries: notes } : { entries: [], message: noMatch };
+	if (state === 'release') return { entries: [], message: empty };
+	if (!source) return { entries: [], message: unknownOwner || !allowNotes ? unreadable : 'This mapping set was not found. Check the vault or choose another set.' };
+	if ('custom' in filter) return { entries: [], message: customFilterMessage };
+	if (!current()) return { entries: [] };
+	const table = await source.readRows();
+	if (table.errors.length) return { entries: [], message: unreadable };
+	const entries: PivotEntry[] = [];
+	let visited = 0;
+	for (const { frontmatter: edge } of iterateTableEdges(table)) {
+		if (++visited % 256 === 0) {
+			await yieldToHost();
+			if (!current()) return { entries: [] };
+		}
+		if (edge.predicate_modifier === 'NOT' || (filter.tactic && edge.tactic !== filter.tactic)) continue;
+		if (edge.match_confidence != null && Number(edge.match_confidence) < filter.threshold) continue;
+		entries.push({ subject_id: edge.subject_id, object_id: edge.object_id });
+	}
+	const message = table.rowErrors.length ? 'Incomplete matrix. Fix invalid rows in the mapping table and reopen the query.'
+		: entries.length ? undefined : table.rows.length ? noMatch : empty;
+	return { entries, message };
 }

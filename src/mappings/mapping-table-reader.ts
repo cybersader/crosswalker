@@ -16,6 +16,7 @@ import type { App, TFile } from 'obsidian';
 import { normalizeFolderSetting } from '../settings/folder-settings';
 import {
 	MAPPING_TABLE_FORMAT,
+	mappingTableHeader,
 	parseMappingTable,
 	parseMappingTableCooperatively,
 	tableRowToEdgeFrontmatter,
@@ -89,6 +90,21 @@ export async function readMappingTableFile(app: App, file: TFile, cooperative = 
 		return unreadableMappingTable(file.path);
 	}
 	return cooperative ? checkedTable(file.path, await parseMappingTableCooperatively(content)) : mappingTableFromContent(file.path, content);
+}
+
+/** Vault reads return the whole file. Inspect just its header, then parse rows
+ * lazily from the very same bytes only if the caller needs this set. */
+export async function inspectMappingTable(app: App, file: TFile) {
+	let content: string;
+	try {
+		content = await app.vault.read(file);
+	} catch {
+		return undefined;
+	}
+	return {
+		header: mappingTableHeader(content),
+		readRows: async () => checkedTable(file.path, await parseMappingTableCooperatively(content)),
+	};
 }
 
 /** The record for a table whose bytes could not be read, so nothing about it is known. */

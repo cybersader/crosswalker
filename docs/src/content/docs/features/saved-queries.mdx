@@ -19,9 +19,11 @@ Enable Obsidian's [Bases](/concepts/terminology/#bases) core plugin. For this ex
 
 The note gets an embed, a reference to the saved view. Each cell counts matching mappings for a source and target pair. A blank cell means no matching mapping for that pair. The matrix says nothing about evidence. A control absent from all matching mappings might not even appear on an axis.
 
-**Can't find a set?** The picker selects the only eligible set automatically. The mapping matrices offer sets with mappings, showing a row count for tables and a note count for notes. An empty release record alone does not qualify (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
+**Can't find a set?** The picker selects the only eligible set automatically. The mapping matrices offer sets with mappings, showing a row count for tables and a note count for notes. If every row is invalid, the picker still lists the table and the matrix tells you to fix the rows. An empty release record alone does not qualify (source: `src/views/import-set-options.ts`, `src/views/recipe-parameter-editor.ts`).
 
 Both built-in matrices follow the chosen set when you [convert it](/concepts/mapping-sets-and-storage/#choose-where-to-review). Crosswalker reads the table directly, without rebuilding the index. Use the query settings to filter it. Custom Bases filters and views that target a folder instead of a set work only with notes (source: `src/views/mapping-pivot.ts`).
+
+**Older confidence scores:** Bases treats a note with only `sssom_confidence: "0.5"` and no `match_confidence` as unscored, but conversion stores the numeric score `0.5`, so a threshold above `0.5` excludes that mapping from the table matrix (source: `src/mappings/mapping-table.ts`).
 
 ## Choose a template
 

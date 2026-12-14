@@ -11,6 +11,8 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 ### Fixed: mapping matrices read sets stored as tables (2026-12-13)
 
 - Choose a table or notes in either [mapping matrix](https://crosswalker.io/features/saved-queries/#create-a-mapping-matrix). A saved matrix keeps counting the same set after conversion, including unscored mappings and excluding negated ones. An empty set and a filter that excludes every mapping now give different messages. **Crosswalk density by framework pair** still lists notes only.
+- A matrix now explains when a custom filter cannot run on a table or when notes and a table both claim the same set. The picker flags invalid rows even if none are valid.
+- Bases treats an older note with only `sssom_confidence` as unscored, but conversion stores that value as a numeric score, so the same threshold can exclude the mapping afterward.
 
 ### Fixed: saved query picker offers only usable queries (2026-12-13)
 

@@ -1,4 +1,5 @@
 import { load } from 'js-yaml';
+import * as codec from '../src/mappings/mapping-table';
 import { TFile, type App } from 'obsidian';
 import { assignMappingRowIds, edgeFrontmatterToTableRow, MAPPING_TABLE_FORMAT, serializeMappingTable } from '../src/mappings/mapping-table';
 import { buildCrosswalkerPivotViewFactory } from '../src/views/crosswalker-pivot-view';
@@ -62,15 +63,16 @@ function element(tag = 'div', options?: { cls?: string; text?: string }): HTMLEl
 	});
 }
 
-function open(app: App, config = matrix(), filteredNotes: unknown[] = []) {
+function open(app: App, config = matrix(), filteredNotes: unknown[] = [], missing?: 'getSerializable' | 'viewName') {
 	const root = element();
 	const controller = {
-		query: { getSerializable: () => config, views: config.views.map(v => ({ ...v, data: { config: v.config } })) },
-		viewName: config.views[0].name, results: filteredNotes.map(frontmatter => ({ frontmatter })),
+		query: { getSerializable: missing === 'getSerializable' ? undefined : () => config, views: config.views.map(v => ({ ...v, data: { config: v.config } })) },
+		viewName: missing === 'viewName' ? undefined : config.views[0].name, results: filteredNotes.map(frontmatter => ({ frontmatter })),
 	};
-	const view = buildCrosswalkerPivotViewFactory({ app })(controller, root);
+	const warn = jest.fn();
+	const view = buildCrosswalkerPivotViewFactory({ app, debug: { warn } })(controller, root);
 	view.onload();
-	return { view, root, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
+	return { view, root, warn, grid: () => Array.from(root.querySelectorAll('tr'), row => Array.from(row.children, cell => cell.textContent)) };
 }
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -102,6 +104,7 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		await tick();
 		expect(empty.root.textContent).toMatch(/mapping set is empty/i);
 		expect(excluded.root.textContent).toMatch(/no mappings match/i);
+		expect(excluded.root.textContent).not.toMatch(/tactic/i);
 	});
 
 	it('does not substitute rows for a custom global or per-view filter', async () => {
@@ -113,8 +116,85 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 			const result = open(app, config);
 			await tick();
 			expect(result.grid()).toEqual([]);
-			expect(app.vault.read).not.toHaveBeenCalled();
+			expect(result.root.textContent).toMatch(/custom filter.*create a query in the current note/i);
+			expect(result.root.textContent).not.toMatch(/no data for this pivot/i);
 		}
+	});
+
+	it.each(['global', 'view'])('recognizes a table target inside a custom %s filter group', async location => {
+		const config = matrix();
+		const extra = 'review_status == "approved"';
+		if (location === 'view') {
+			config.views[0].filters = config.filters;
+			config.filters = { and: [extra] };
+		} else config.filters = { and: [config.filters, extra] };
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), config);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/custom filter/i);
+	});
+
+	it('recognizes reordered, reformatted clauses without changing quoted tactic values', async () => {
+		const config = matrix('Keep  both');
+		config.filters.and = config.filters.and.reverse().map(clause => typeof clause === 'string'
+			? `  ${clause.replace(' == ', '==')}  `
+			: { or: (clause as { or: string[] }).or.reverse().map(expr => expr.replaceAll(' ', '')) });
+		const rows = [{ ...edges[0], tactic: 'Keep  both' }, { ...edges[1], tactic: 'Keep both' }];
+		const result = open(vault({ 'set.mapping-table.tsv': table(rows) }), config);
+		await tick();
+		expect(result.grid()).toEqual([['', 'X'], ['A', '1']]);
+	});
+
+	it.each([true, false])('refuses mixed storage without a marker even when the note matches: %s', async matches => {
+		const note = matches ? edges[0] : edges[2];
+		const result = open(vault({ 'set.mapping-table.tsv': table() }, [note]), matrix(), matches ? [note] : []);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/both notes and a table.*finish or roll back/i);
+	});
+
+	it('parses only the selected body among three tables, and none for excluded notes', async () => {
+		const parse = jest.spyOn(codec, 'parseMappingTableCooperatively');
+		try {
+			const files = { 'a.mapping-table.tsv': table(edges, 'iset-demo34'), 'b.mapping-table.tsv': table(), 'c.mapping-table.tsv': table(edges, 'iset-demo56') };
+			const result = open(vault(files));
+			await tick();
+			expect(result.grid()).toHaveLength(3);
+			expect(parse).toHaveBeenCalledTimes(1);
+			expect(parse).toHaveBeenCalledWith(files['b.mapping-table.tsv']);
+			parse.mockClear();
+			const notes = open(vault({ 'a.mapping-table.tsv': files['a.mapping-table.tsv'] }, [edges[2]]));
+			await tick();
+			expect(notes.root.textContent).toMatch(/no mappings match/i);
+			expect(parse).not.toHaveBeenCalled();
+		} finally { parse.mockRestore(); }
+	});
+
+	it.each(['getSerializable', 'viewName'] as const)('reports missing controller member %s with a debug warning', async missing => {
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), matrix(), [], missing);
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/version of Obsidian.*filter.*update Obsidian/i);
+		expect(result.warn).toHaveBeenCalled();
+	});
+
+	it('never chooses the first view when the active view is unknown', async () => {
+		const config = matrix();
+		config.views.push({ ...config.views[0], name: 'Another', filters: 'review_status == "approved"' });
+		const result = open(vault({ 'set.mapping-table.tsv': table() }), config, [], 'viewName');
+		await tick();
+		expect(result.grid()).toEqual([]);
+		expect(result.root.textContent).toMatch(/custom filter/i);
+		expect(result.warn).toHaveBeenCalled();
+	});
+
+	it('keeps a table with only invalid rows selectable and labels the problem', async () => {
+		const invalid = table([edges[0]]).replace('\tA\tis_equivalent_to\tX\t', '\tA\tis_equivalent_to\t\t');
+		const app = vault({ 'invalid.mapping-table.tsv': invalid });
+		expect(await loadImportSetChoices(app, 'mapping')).toMatchObject({ options: [{ id, label: expect.stringMatching(/0 valid rows.*invalid/) }] });
+		const result = open(app);
+		await tick();
+		expect(result.root.textContent).toMatch(/incomplete/i);
 	});
 
 	it('uses the table only when authoritative during a conversion', async () => {

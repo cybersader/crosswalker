@@ -187,6 +187,8 @@ export interface DiscoveredImportSet extends ImportSetReference {
 	mapping_form: MappingForm;
 	/** Mapping rows held in the set's table file; 0 for a notes-form set. */
 	rowCount: number;
+	/** Present when the table reader rejected rows, even if none survived. */
+	hasInvalidRows?: boolean;
 	/**
 	 * Slice 4. Present while a conversion job's marker exists for this set. The
 	 * rest of this record then describes the form readers use right now (the
@@ -255,6 +257,7 @@ interface ImportSetObservation {
 	storage: 'note' | 'table';
 	/** Rows in the table file for a table observation; 0 for a note. */
 	rowCount: number;
+	hasInvalidRows?: boolean;
 	/** True for a note whose `kind` marks it as the set's release record. */
 	setNote: boolean;
 	parentSet: string | null;
@@ -919,7 +922,7 @@ async function collectTableObservations(
 			const curie = readString(record.frontmatter.curie);
 			if (curie !== null) curies.add(curie);
 		}
-		observations.push(observationOf(
+		const observation = observationOf(
 			block,
 			provenance,
 			table.path,
@@ -927,7 +930,9 @@ async function collectTableObservations(
 			'table',
 			table.rows.length,
 			curies,
-		));
+		);
+		if (table.rowErrors.length) observation.hasInvalidRows = true;
+		observations.push(observation);
 	}
 	return observations;
 }
@@ -1036,6 +1041,7 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 			...(setNoteCount > 0 ? { setNoteCount } : {}),
 			mapping_form: pinnedMappingForm ?? 'notes',
 			rowCount: group.reduce((sum, entry) => sum + entry.rowCount, 0),
+			...(group.some(entry => entry.hasInvalidRows) ? { hasInvalidRows: true } : {}),
 			...(markerBySet.has(id) ? { converting: { to: markerBySet.get(id)!.to, phase: markerBySet.get(id)!.phase } } : {}),
 			paths,
 			root: resolveSetRoot(recorded, paths),
