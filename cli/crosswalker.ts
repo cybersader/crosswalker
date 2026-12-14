@@ -47,6 +47,7 @@ import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
 import { plural } from '../src/utils/plural';
 import { exportFolderAsOscal } from '../src/export/oscal-mapping-collection';
+import { mappingSkipReasons } from '../src/export/mapping-skip-reasons';
 import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
 import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
 import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
@@ -758,8 +759,10 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 
 	if (format === 'sssom') {
 		const result = await exportFolderAsSssomTsv(app as never, folder);
+		const reasons = mappingSkipReasons(result.skipped);
+		for (const reason of reasons) io.err(`warning: ${reason}`);
 		if (result.rowCount === 0) {
-			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}. Check the folder holds mappings.`);
+			io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'}`);
 			return 1;
 		}
 		writeCliOutput(outAbs, result.tsv);
@@ -770,8 +773,10 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 	}
 
 	const result = await exportFolderAsStrmTsv(app as never, folder);
+	const reasons = mappingSkipReasons(result.skipped);
+	for (const reason of reasons) io.err(`warning: ${reason}`);
 	if (result.rowCount === 0) {
-		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}. Check the folder holds mappings.`);
+		io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'}`);
 		return 1;
 	}
 	const releaseAbs = releaseFilePathFor(outAbs);

@@ -6,6 +6,7 @@ import {
 	strmReleaseFileContent,
 	type StrmExportResult,
 } from './strm-tsv-exporter';
+import { mappingSkipReasons } from './mapping-skip-reasons';
 import { partialExportLine, type ReleaseRecordState } from './exported-set-record';
 import {
 	exportSiblingPath,
@@ -245,6 +246,7 @@ export async function runFolderTypedTableExport(
 	}
 
 	const skippedCount = result.skipped.length;
+	const reasons = mappingSkipReasons(result.skipped);
 	if (result.rowCount === 0) {
 		recorder?.markOutputsReached();
 		return finalizeOutcome({
@@ -252,7 +254,8 @@ export async function runFolderTypedTableExport(
 			destinationPath,
 			rowCount: 0,
 			skippedCount,
-			message: `No typed mappings found under "${target.sourceLabel}". No export was written.${skippedSuffix(skippedCount)}`,
+			message: reasons.length ? [`No export was written.${skippedSuffix(skippedCount)}`, ...reasons].join('\n')
+				: `No typed mappings found under "${target.sourceLabel}". No export was written.${skippedSuffix(skippedCount)}`,
 		}, 'succeeded');
 	}
 
@@ -329,7 +332,7 @@ export async function runFolderTypedTableExport(
 		}, 'failed', 'Export file write failed.');
 	}
 
-	const exportedLine = `Exported ${result.rowCount} typed mapping${result.rowCount === 1 ? '' : 's'} to ${destinationPath}.${skippedSuffix(skippedCount)}`;
+	const exportedLine = [`Exported ${result.rowCount} typed mapping${result.rowCount === 1 ? '' : 's'} to ${destinationPath}.${skippedSuffix(skippedCount)}`, ...reasons].join('\n');
 	const releaseRecord: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
 	const releasePath = releaseFilePathFor(destinationPath);
 	const staleRelease = app.vault.getAbstractFileByPath(releasePath);

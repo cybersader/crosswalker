@@ -214,7 +214,7 @@ function annotate(first: Awaited<ReturnType<typeof receive>>) {
 // A source is imported once per check, independently of the tests that pin
 // today's successful (but lossy) writes and refresh the original vault.
 function checkExports(file: File, form: Form, formats: readonly Format[], checks: [Record<string, unknown>, RegExp][],
-	options: { annotate?: boolean; companion?: boolean } = {}) {
+	options: { annotate?: boolean; companion?: boolean; fixed?: boolean } = {}) {
 	const reports = new Map<string, Observation>();
 	beforeAll(async () => {
 		const first = await receive(file, form);
@@ -229,7 +229,7 @@ function checkExports(file: File, form: Form, formats: readonly Format[], checks
 	for (const target of formats) {
 		for (const surface of [`plugin ${target}`, `cw ${target}`]) {
 			for (const [facts, pattern] of checks) {
-				knownLoss(`${surface} preserves or explains ${pattern}`, () => preservedOrNamed(reports.get(surface)!, facts, pattern));
+				(options.fixed ? it : knownLoss)(`${surface} preserves or explains ${pattern}`, () => preservedOrNamed(reports.get(surface)!, facts, pattern));
 			}
 		}
 	}
@@ -513,47 +513,48 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 	describe('reason: negation', () => {
 		const written = checkExports(changeFirst({ predicate_modifier: 'Not' }), form, ['strm'], [[
 			{ subject_id: 'demo-a:X1', predicate_id: 'is_equivalent_to', object_id: 'demo-b:Y1', predicate_modifier: 'NOT' }, /negat|denied/i,
-		]]);
-		it('shows only the skipped count and partial release for negation', () => {
+		]], { fixed: true });
+		it('shows the negation reason, skipped count and partial release', () => {
 			for (const { report } of written()) {
 				expect(report).toContain('1 note skipped');
 				expect(report).toContain(partial);
-				expect(report).not.toMatch(/negat|denied/i);
+				expect(report).toMatch(/negat|denied/i);
 			}
 		});
 	});
 	describe('reason: lineage', () => {
 		const written = checkExports(changeFirst({ predicate_id: 'superseded_by' }), form, ['strm', 'sssom'], [[
 			{ subject_id: 'demo-a:X1', predicate_id: 'superseded_by', object_id: 'demo-b:Y1' }, /lineage|supersed|replacement/i,
-		]]);
-		it('shows only the skipped count and partial release, not the recorded reason', () => {
+		]], { fixed: true });
+		it('shows the replacement reason, skipped count and partial release', () => {
 			for (const { report } of written()) {
 				expect(report).toContain('1 note skipped');
 				expect(report).toContain(partial);
-				expect(report).not.toMatch(/lineage|supersed|replacement/i);
+				expect(report).toMatch(/lineage|supersed|replacement/i);
 			}
 		});
 	});
 
 	describe.each(['', 'Not'])('reason: non-overlap from SSSOM, modifier "%s"', modifier => {
 		const file = changeFirst({ predicate_id: 'no_relationship', predicate_modifier: modifier });
-		const warning = /no.relationship|not related|non.overlap|double negative/i;
+		const warning = modifier ? /double negative/i : /cannot state that two concepts are not related/i;
 		const facts = { subject_id: 'demo-a:X1', predicate_id: 'no_relationship', object_id: 'demo-b:Y1',
 			predicate_modifier: modifier ? 'NOT' : undefined };
-		const written = checkExports(file, form, ['sssom'], [[facts, warning]]);
-		it('writes overlap, keeping any negation on the wrong predicate', async () => {
+		const written = checkExports(file, form, ['sssom'], [[facts, warning]], { fixed: true });
+		it('omits the unsupported claim and explains why on each surface', async () => {
 			const first = await receive(file, form);
 			expect(first.rows[0]).toMatchObject(facts);
 			expect(first.rows[0].frontmatter.sssom_predicate).toBeFalsy();
 			const out = await sssom(first);
-			expect(out).toMatchObject({ release_record: 'recorded', skipped: [], warnings: [],
-				tsv: changeFirst({ predicate_id: 'skos:relatedMatch', predicate_modifier: modifier }).tsv });
+			expect(out).toMatchObject({ release_record: 'recorded-partial', skipped: [{ path: first.rows[0].path, reason: expect.stringMatching(warning) }], warnings: [],
+				tsv: S.tsv.replace(/^demo-a:X1\t.*\n/m, '') });
 			const back = await receive(out, form);
-			expect(back.rows[0]).toMatchObject({ ...facts, predicate_id: 'intersects_with' });
-			compare(first.release, back.release, 'both');
+			expect(back.rows.map(row => row.subject_id)).toEqual(['demo-a:X2', 'demo-a:X3', 'demo-a:X4']);
+			compare(first.release, back.release, 'both', true);
 			for (const { report, rows } of written()) {
-				expect(report).not.toMatch(warning);
-				expect(rows[0]).toMatchObject({ ...facts, predicate_id: 'intersects_with' });
+				expect(report).toMatch(warning);
+				expect(report).toContain(partial);
+				expect(rows.map(row => row.subject_id)).toEqual(back.rows.map(row => row.subject_id));
 			}
 			if (!modifier) {
 				const table = await typed(first);
@@ -587,7 +588,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		expect(first.release).toEqual(expected);
 	});
 
-	it('not related: STRM preserves non-overlap but SSSOM silently reverses its meaning', async () => {
+	it('not related: STRM preserves non-overlap and SSSOM skips it', async () => {
 		const tsv = T.tsv.replace('\tequal\t', '\tnot related\t');
 		const bare = await receive({ tsv, release: undefined }, form);
 		expect(bare.rows[0].predicate_id).toBe('no_relationship');
@@ -598,11 +599,21 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		expect(first.rows[0].predicate_id).toBe('no_relationship');
 		expect((await typed(first)).tsv).toBe(tsv);
 		const out = await sssom(first);
-		expect(out).toMatchObject({ release_record: 'recorded', warnings: expect.not.arrayContaining([expect.stringMatching(/no.relationship|not related|non.overlap/i)]) });
-		expect(out.tsv).toContain('demo-a:X1\tskos:relatedMatch\tdemo-b:Y1');
+		expect(out).toMatchObject({ release_record: 'recorded-partial', skipped: [{ reason: expect.stringMatching(/not related/i) }] });
+		expect(out.tsv).not.toContain('demo-a:X1');
 		const back = await receive(out, form);
-		expect(back.rows[0].predicate_id).toBe('intersects_with');
-		expect((await typed(back)).tsv).toBe(tsv.replace('not related', 'intersects with'));
-		compare(first.release, back.release, 'both');
+		expect(back.rows).toHaveLength(3);
+		expect((await typed(back)).tsv).toBe(tsv.replace(/^demo-a\tX1\t.*\n/m, ''));
+		compare(first.release, back.release, 'both', true);
+	});
+
+	it('explains a wholly unrepresentable set without writing an empty mapping file', async () => {
+		const first = await receive({ tsv: 'subject_id\tpredicate_id\tobject_id\ndemo-a:X1\tno_relationship\tdemo-b:Y1\n' }, form);
+		for (const run of [pluginExport, cliExport]) {
+			const { report, path } = await run(first, 'sssom');
+			expect(report).toMatch(/cannot state that two concepts are not related/i);
+			expect(report).toMatch(/typed mapping table/i);
+			expect(fs.existsSync(path)).toBe(false);
+		}
 	});
 });

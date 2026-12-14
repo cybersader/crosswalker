@@ -42,9 +42,8 @@
  *     from-olir.ts write it — the one field name both producers agree on)
  *     to recover the exact original predicate. When a note has no
  *     `sssom_predicate` (e.g. a hand-authored crosswalk-edge note), the STRM
- *     value is reverse-mapped via STRM_TO_SKOS — LOSSY for `is_approximate_to`
- *     and `no_relationship`, which have no exact SKOS/STRM round-trip
- *     partner (see the map's comment).
+ *     value is reverse-mapped via STRM_TO_SKOS when representable.
+ *     `no_relationship` and its negation are omitted with distinct reasons.
  *
  *   - Release lineage (`superseded_by` / `supersedes`) is REFUSED, not
  *     translated. SKOS has no replacement property, and the fallback path here
@@ -94,17 +93,14 @@ import {
 	LINEAGE_NOT_REPRESENTABLE_REASON,
 	isLineagePredicate,
 } from '../tier2/predicate-characteristics';
+import { DOUBLE_NEGATIVE_REASON, NO_RELATIONSHIP_REASON } from './mapping-skip-reasons';
 import { plural } from '../utils/plural';
 
 /**
  * STRM predicate_id → SSSOM/SKOS predicate. Reverse of SKOS_TO_STRM in
  * src/import/sssom-importer.ts. Used only as a fallback when a note has no
  * `sssom_predicate` field to read directly (see module doc comment).
- * `is_approximate_to` has no exact SKOS/STRM round-trip partner (both
- * closeMatch and (rarely) relatedMatch can normalize to it) — closeMatch is
- * the more common source, so that's the fallback choice, documented lossy.
- * `no_relationship` has no SKOS equivalent at all; relatedMatch is the
- * closest "some relationship, unspecified" fallback.
+ * Only SKOS terms that normalize back to the stored predicate belong here.
  */
 const STRM_TO_SKOS: Record<string, string> = {
 	is_equivalent_to: 'skos:exactMatch',
@@ -112,7 +108,6 @@ const STRM_TO_SKOS: Record<string, string> = {
 	is_narrower_than: 'skos:broadMatch',
 	is_broader_than: 'skos:narrowMatch',
 	intersects_with: 'skos:relatedMatch',
-	no_relationship: 'skos:relatedMatch',
 };
 
 export const SSSOM_COLUMNS = [
@@ -366,6 +361,13 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 				path: edge.path,
 				reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier',
 			});
+			continue;
+		}
+		// The typed importer accepts the bare internal verb, but SSSOM TSV requires
+		// a CURIE. Neither relatedMatch nor its negation says “no relationship”.
+		// A stale spelling must not override the stored claim either.
+		if (edge.predicate_id === 'no_relationship') {
+			skipped.push({ path: edge.path, reason: predicateModifier === 'NOT' ? DOUBLE_NEGATIVE_REASON : NO_RELATIONSHIP_REASON });
 			continue;
 		}
 		if (isLineagePredicate(edge.predicate_id)) {

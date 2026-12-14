@@ -50,6 +50,7 @@
  */
 
 import { finish, finishCooperatively } from '../utils/cooperative';
+import { TYPED_NEGATION_REASON } from './mapping-skip-reasons';
 import { ExportSnapshot } from './export-snapshot';
 import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
@@ -184,7 +185,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		if (edge.predicate_modifier === 'NOT') {
 			skipped.push({
 				path: edge.path,
-				reason: 'explicit negation is not representable in OLIR/STRM TSV; use the crosswalk mapping file export',
+				reason: TYPED_NEGATION_REASON,
 			});
 			continue;
 		}
