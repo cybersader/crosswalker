@@ -7,7 +7,10 @@
  */
 
 import type { App } from 'obsidian';
+import type { MappingSetRecord } from '../mappings/mapping-set';
+import type { SkippedNote } from './vault-reader';
 import {
+	isValidSha256Digest,
 	validateSafeRelativePath,
 	type ExecutionMappingSetRef,
 	type ExecutionWritePolicy,
@@ -22,7 +25,41 @@ import {
 import { writeExportFile } from './write-export-file';
 import manifest from '../../manifest.json';
 
+export interface ExportSource {
+	record?: MappingSetRecord;
+	skipped: readonly SkippedNote[];
+	warnings?: readonly string[];
+}
+
+/** Mapping releases have semantic digests, not a single source file. Never
+ * present those digests as raw input bytes or invent an import recipe. */
+export function recordExportSource(recorder: ExecutionRecorder, source: ExportSource): void {
+	const { record } = source;
+	if (record) {
+		const set = /^iset-[a-z0-9]{6}$/.test(record.importSetId) ? record.importSetId as ImportSetId : undefined;
+		recorder.setMappingSet({
+			mapping_set_id: record.mapping_set_id,
+			id_origin: record.id_origin,
+			...(record.mapping_set_version ? { mapping_set_version: record.mapping_set_version } : {}),
+			...(set ? { import_set_id: set } : {}),
+			assertion_count: record.assertion_count,
+			...(isValidSha256Digest(record.membership_digest) ? { membership_digest: record.membership_digest } : {}),
+			...(isValidSha256Digest(record.content_digest) ? { content_digest: record.content_digest } : {}),
+		});
+		if (set) recorder.setImportSetId(set);
+	}
+	for (const { path, reason } of source.skipped) {
+		recorder.addWarning({ code: 'export.note_skipped', message: reason, path, stage: 'read' });
+	}
+	for (const message of source.warnings ?? []) {
+		recorder.addWarning({ code: 'export.sssom.warning', message, stage: 'export' });
+	}
+	// The exporters do not run the output schemas used in conformance tests.
+	recorder.setValidation({ status: 'skipped', checked_count: 0, passed_count: 0, failed_count: 0 });
+}
+
 export interface RecordVaultExportParams {
+	source?: ExportSource;
 	app: App;
 	destinationPath: string;
 	content: string;
@@ -37,36 +74,32 @@ export interface RecordVaultExportParams {
 	targetKind?: ExecutionWritePolicy['target_kind'];
 }
 
+export function createExportRecorder(
+	recording: ExecutionRecordingOptions,
+	destination: string,
+	targetKind: ExecutionWritePolicy['target_kind'] = 'active-vault',
+	overwriteExisting = true,
+): ExecutionRecorder {
+	return new ExecutionRecorder({
+		...recording,
+		operation: 'export',
+		writePolicy: {
+			overwrite_mode: overwriteExisting ? 'replace' : 'error',
+			target_kind: targetKind,
+			receipt_destination: recording.receiptDestination ?? 'vault-executions',
+			source_copy: 'none',
+		},
+		producer: recording.producer ?? { kind: 'plugin-engine', name: 'crosswalker-plugin', version: manifest.version },
+		...(validateSafeRelativePath(destination).valid ? { destination } : {}),
+	});
+}
+
 export async function writeExportFileWithExecutionRecord(
 	params: RecordVaultExportParams,
 ): Promise<FinalizedExecutionResult> {
-	const safeDestination = params.sourceFolder && validateSafeRelativePath(params.sourceFolder).valid
-		? params.sourceFolder
-		: undefined;
-	const recorder = new ExecutionRecorder({
-		operation: 'export',
-		store: params.recording.store,
-		writePolicy: {
-			overwrite_mode: params.overwriteExisting === false ? 'error' : 'replace',
-			target_kind: params.targetKind ?? 'active-vault',
-			receipt_destination: params.recording.receiptDestination ?? 'vault-executions',
-			source_copy: 'none',
-		},
-		...(params.recording.executionId ? { executionId: params.recording.executionId } : {}),
-		...(params.recording.parentExecutionId ? { parentExecutionId: params.recording.parentExecutionId } : {}),
-		...(params.recording.idGenerator ? { idGenerator: params.recording.idGenerator } : {}),
-		...(params.recording.clock ? { clock: params.recording.clock } : {}),
-		producer: params.recording.producer ?? {
-			kind: 'plugin-engine',
-			name: 'crosswalker-plugin',
-			version: manifest.version,
-		},
-		...(safeDestination ? { destination: safeDestination } : {}),
-		...(params.importSetId ? { importSetId: params.importSetId } : {}),
-		...(params.recording.traceId ? { traceId: params.recording.traceId } : {}),
-		...(params.recording.auditEvents ? { auditEvents: params.recording.auditEvents } : {}),
-	});
-
+	const recorder = createExportRecorder(params.recording, params.destinationPath, params.targetKind, params.overwriteExisting);
+	if (params.source) recordExportSource(recorder, params.source);
+	if (params.importSetId) recorder.setImportSetId(params.importSetId);
 	for (const input of params.inputs ?? []) {
 		recorder.addInputBytes(input);
 	}
@@ -88,7 +121,6 @@ export async function writeExportFileWithExecutionRecord(
 			executionRecorder: recorder,
 			outputKind: params.outputKind,
 		});
-		return await recorder.finalize('succeeded');
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		recorder.addError({
@@ -100,4 +132,5 @@ export async function writeExportFileWithExecutionRecord(
 		await recorder.finalize('failed', { notReachedReason: 'Export write failed.' });
 		throw error;
 	}
+	return recorder.finalize('succeeded');
 }

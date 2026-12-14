@@ -8,8 +8,7 @@ import {
 	csv, bridge, trail, exportsAt, variants, inventory, checkReceipts,
 } from '../release-scenario';
 
-// At most 16 processes (14 today, plus two runs show calls if exports gain
-// receipts): 16 x 5 s leaves 10 s of the 90 s setup budget for local checks.
+// 16 processes x 5 s leaves 10 s of the 90 s setup budget for local checks.
 function cw(args: string[], status = 0) {
 	const result = spawnSync('bun', ['--preload', './cli/preload.ts', 'cli/main.ts', ...args], { encoding: 'utf8', timeout: 5_000, killSignal: 'SIGKILL' });
 	if (result.error) throw result.error;
@@ -46,7 +45,7 @@ export function runCliScenario() {
 		const exported = ['sssom', 'oscal'].map((format, i) => {
 			const out = join(vault, exportsAt[i]);
 			cw(['export', ...target, '--folder', mappings, '--format', format, '--out', out, ...(i ? ['--bindings', 'bindings.json'] : [])]);
-			if (run.pending.length) run.capture();
+			run.capture();
 			return readFileSync(out, 'utf8');
 		});
 		for (const id of run.ids) {

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: command-line exports leave run records (2026-12-14)
+
+`cw export` now records each export in the vault, including failed attempts and partial writes. Both the app and command line identify the output format, size and fingerprint, the recorded mapping release when available, and rows left out with their reasons.
+
 ### Fixed: package inventories identify mapping releases (2026-12-14)
 
 The desktop app and command line now read each note’s properties from the packaged bytes. A mapping release is listed as a mapping set, not documentation. Unrecognized note kinds are listed as other. Older packages still verify against their original inventories.

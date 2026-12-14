@@ -17,6 +17,10 @@ When an auditor asks which control notes changed in an import, open the run reco
 
 Crosswalker records runs against your vault by default. Receipts have no automatic expiry and remain when you delete an [import set](/concepts/terminology/#import-set), the notes owned by an import. If you build a **separate** vault from a [stack file](/concepts/terminology/#stack-file), a plan for building a workspace, the browser offers the receipt as a separate download instead of writing to the active vault. Save it before closing the build window.
 
+Desktop and `cw export` receipts identify each output by format, file name, size and fingerprint. For a file outside the vault the receipt uses its name within the chosen output directory, not a machine-specific path. A refused export records a failure. If only part of a multi-file export was written, check the retained files in the partial receipt.
+
+For a recorded [mapping set](/concepts/terminology/#mapping-set), `mapping_set` describes the input release: its ID, version when supplied, and membership and content fingerprints. These describe the recorded set, not necessarily every row exported. Look in `warnings` for skipped rows and reasons. An export does not run the import recipe. It does not claim the release fingerprints are raw file hashes in `inputs`, or that it ran an output schema check (`validation` is `skipped`).
+
 You can browse history, make unsigned packages and verify received packages without changing any settings. For optional actions, open **Settings → Crosswalker → Advanced → [Audit and attestation](/reference/settings/#audit-and-attestation)**.
 
 | Setting | Default | When to change it |

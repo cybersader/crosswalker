@@ -706,6 +706,9 @@ describe('Export execution recording', () => {
 		expect(ok.executionRecord!.outputs.state).toBe('recorded');
 		if (ok.executionRecord!.outputs.state === 'recorded') {
 			expect(ok.executionRecord!.outputs.items).toHaveLength(2);
+			expect(ok.executionRecord!.outputs.items[0].kind).toBe('strm-tsv');
+			expect(ok.executionRecord!.mapping_set?.membership_digest).toBe(sampleRecord.membership_digest);
+			expect(ok.executionRecord!.validation.status).toBe('skipped');
 		}
 
 		// 2. Cancelled when user declines replace confirmation

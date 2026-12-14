@@ -48,14 +48,7 @@ export async function writeExportFile(
 		if (options.overwriteExisting === false) {
 			throw new Error(`Export destination already exists: ${normalized}`);
 		}
-		let previousContent: string | undefined;
-		if (options.executionRecorder) {
-			try {
-				previousContent = await app.vault.read(existing);
-			} catch {
-				previousContent = undefined;
-			}
-		}
+		const previousContent = options.executionRecorder && await app.vault.read(existing);
 		await app.vault.modify(existing, content);
 		options.executionRecorder?.recordWrittenOutput({
 			path: normalized,

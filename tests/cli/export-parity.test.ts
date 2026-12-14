@@ -9,6 +9,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Papa from 'papaparse';
+import { parseExecutionRecord, sha256DigestBytes } from '../../src/audit/contracts';
+
 import { runCli } from '../../cli/crosswalker';
 import { createFsApp } from '../../cli/fs-app';
 import { exportFolderAsCsv } from '../../src/export/csv-exporter';
@@ -22,6 +24,17 @@ import { saveToLibrary } from '../../src/import/recipe-library';
 import { buildNoteContent } from '../../src/generation/generation-engine';
 import type { CrosswalkerImportRecipe } from '../../src/types/generated/recipe';
 import { captureIo, installByteFile, tempDir } from './helpers';
+
+function exportsIn(vault: string) {
+	const dir = path.join(vault, '_crosswalker/executions');
+	return fs.readdirSync(dir).filter(name => name.endsWith('.json'))
+		.map(name => {
+			const parsed = parseExecutionRecord(fs.readFileSync(path.join(dir, name), 'utf8'));
+			if (!parsed.ok) throw Error(parsed.errors.join('; '));
+			return parsed.value;
+		})
+		.filter(record => record.operation === 'export');
+}
 
 installByteFile();
 
@@ -74,6 +87,7 @@ describe('cw export — zero-row handling across all formats', () => {
 			expect(res.err.join('\n')).toContain(`Nothing to export from Empty as ${format}`);
 			expect(fs.existsSync(out)).toBe(false);
 			expect(fs.existsSync(outDir)).toBe(false);
+			expect(exportsIn(vault)).toMatchObject([{ status: 'failed', outputs: { state: 'not_reached' }, errors: [{ code: `export.${format}.failed` }] }]);
 			if (format === 'strm') {
 				expect(fs.existsSync(releaseFilePathFor(out))).toBe(false);
 			}
@@ -142,6 +156,10 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(fs.existsSync(strmCompanion)).toBe(true);
 		expect(JSON.parse(fs.readFileSync(strmCompanion, 'utf8')).mapping_set_id).toBe(SET_ID);
 
+		const receipt = exportsIn(vault).find(r => r.outputs.state === 'recorded' && r.outputs.items[0].kind === 'sssom-tsv');
+		expect(receipt?.mapping_set).toMatchObject({ mapping_set_id: SET_ID, mapping_set_version: '2026.1', membership_digest: expect.any(String), content_digest: expect.any(String) });
+		const previous = sha256DigestBytes(fs.readFileSync(sssomOut));
+
 		// 2. Recorded-partial export: move one mapping note into a subfolder and export only that subfolder
 		const recordedDir = path.join(vault, 'Recorded');
 		const edgeFiles = fs.readdirSync(recordedDir)
@@ -159,6 +177,10 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(await runCli(['export', '--vault', vault, '--folder', 'Recorded/Sub', '--format', 'strm', '--out', strmOut], strmPartial.io)).toBe(0);
 		expect(strmPartial.out.join('\n')).toContain(partialExportLine(1, 3));
 		expect(fs.existsSync(strmCompanion)).toBe(true);
+
+		expect(exportsIn(vault)).toContainEqual(expect.objectContaining({ outputs: { state: 'recorded', items: [expect.objectContaining({
+			kind: 'sssom-tsv', action: 'updated', previous_sha256: previous,
+		})] } }));
 
 		// 3. Derived export (no release record): remove the mapping-set note, then re-export to the SAME strmOut path.
 		// The stale `.mapping-set.json` companion written above must be deleted.
@@ -192,6 +214,14 @@ describe('cw export — release record status and stale companion cleanup', () =
 		expect(await runCli(['export', '--vault', vault, '--folder', 'Maps', '--format', 'strm', '--out', out], res.io)).toBe(0);
 		expect(res.out.join('\n')).toContain('1 note skipped');
 		expect(res.out.join('\n')).toContain(partialExportLine(1, 2));
+		const [receipt] = exportsIn(vault);
+		expect(receipt.mapping_set).toMatchObject({ mapping_set_id: SET_ID, assertion_count: 2 });
+		expect(receipt.warnings).toContainEqual(expect.objectContaining({ code: 'export.note_skipped', path: expect.any(String), message: expect.stringMatching(/negation/i) }));
+		expect(receipt.outputs).toMatchObject({ state: 'recorded', items: [
+			{ path: 'typed.tsv', kind: 'strm-tsv', action: 'created', sha256: sha256DigestBytes(fs.readFileSync(out)), byte_length: fs.statSync(out).size },
+			{ path: path.basename(releaseFilePathFor(out)), kind: 'mapping-set', action: 'created' },
+		] });
+		expect(JSON.stringify(receipt)).not.toContain(path.dirname(out));
 		expect(fs.existsSync(releaseFilePathFor(out))).toBe(true);
 	});
 });
