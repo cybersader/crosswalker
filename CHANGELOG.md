@@ -14,11 +14,11 @@ The picker explains why custom or unreadable recipes cannot run instead of offer
 
 ### Fixed: a damaged evidence link no longer blocks every framework report (2026-12-13)
 
-- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) flags incomplete results at the top and lists unreadable link notes separately with their paths and repair steps. Those links never count. If the index refresh itself fails or is interrupted, the previous report stays in place.
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) flags affected controls at the top and lists unreadable link notes separately with their paths and repair steps. Those links never count. If the index refresh itself fails or is interrupted, the previous report stays in place.
 
 ### Fixed: evidence links with no review decision appear in the report (2026-12-13)
 
-- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) now lists every excluded link, including links missing a status or coverage value. Open a link marked `no-review-decision` to review it. The rules for counting evidence have not changed.
+- The [coverage report](https://crosswalker.io/concepts/evidence-coverage-and-review/) counts exclusions by reason, including links missing a status or coverage value. Open a link marked `no-review-decision` to review it. A list such as `[approved]` no longer counts as an approval: status and coverage must each be a single text value.
 
 ### Added: compressed release size gate (2026-12-13)
 

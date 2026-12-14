@@ -207,7 +207,7 @@ export interface SetAsideEvidenceLink {
  */
 export interface EvidenceDocumentCheck {
 	/** Otherwise qualifying links whose control is only in another framework. */
-	readonly outsideFramework?: readonly string[];
+	readonly outsideFramework?: ReadonlyMap<string, number>;
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
 	/** Web link note to hostname. A null site means the address could not be parsed, not that the link was excluded. */
 	readonly webSites: ReadonlyMap<string, string | null>;
@@ -608,9 +608,10 @@ export async function checkEvidenceDocuments(
 	const rows = await db.exec({
 		sql: `
 			SELECT j.vault_path, j.object,
-				$ontology IS NOT NULL AND NOT EXISTS (
+				CASE WHEN $ontology IS NOT NULL AND NOT EXISTS (
 					SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie AND c.ontology_id = $ontology
-				) AS outside_framework
+				) THEN (SELECT json_group_array(c.ontology_id) FROM concepts c WHERE c.curie = j.subject_curie)
+				END AS outside_frameworks
 			FROM junction_notes_with_freshness j
 			WHERE ${VALID_JUNCTION_CONDITIONS}
 				AND j.subject_curie IS NOT NULL
@@ -625,7 +626,7 @@ export async function checkEvidenceDocuments(
 
 	const setAside = new Map<string, SetAsideEvidenceLink>();
 	const webSites = new Map<string, string | null>();
-	const outsideFramework: string[] = [];
+	const outsideFramework = new Map<string, number>();
 	let lookedUp = 0;
 	for (const r of rows) {
 		const vaultPath = String(r[0]);
@@ -653,7 +654,9 @@ export async function checkEvidenceDocuments(
 		if (verdict.entry) {
 			setAside.set(vaultPath, { vault_path: vaultPath, ...verdict.entry });
 		} else {
-			if (r[2]) outsideFramework.push(vaultPath);
+			if (typeof r[2] === 'string') {
+				for (const id of JSON.parse(r[2]) as string[]) outsideFramework.set(id, (outsideFramework.get(id) ?? 0) + 1);
+			}
 			if (verdict.webSite !== undefined) webSites.set(vaultPath, verdict.webSite);
 		}
 	}

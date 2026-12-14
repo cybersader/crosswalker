@@ -1,5 +1,68 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
+exports[`controls covered only by web links preserves a clean two-framework report with web-only coverage and outside counts, not paths 1`] = `
+"---
+crosswalker_generated: true
+ontology: nist-800-53
+generated_at: 2026-12-12T12:00:00.000Z
+---
+
+# Evidence coverage — nist-800-53
+
+> [!caution] This note is regenerated from scratch every time the report runs. Anything written here will be lost. Record findings in a note of your own.
+
+> [!note] Index freshness
+> Index last rebuilt **2026-12-12T11:59:59.000Z**.
+
+Generated **2026-12-12T12:00:00.000Z**.
+
+## Summary
+
+| | Controls | Share |
+|---|---:|---:|
+| Fully covered | 1 | 100% |
+| Partially covered | 0 | 0% |
+| No valid evidence | 0 | 0% |
+| **Total** | **1** | |
+
+1 control with coverage relies only on web links. Crosswalker cannot check whether a web page still exists or has changed.
+
+## Controls with no valid evidence
+
+Every control has at least one valid evidence link.
+
+## Partially covered
+
+These controls have valid evidence, but none of it claims to cover the control fully.
+
+None.
+
+## Controls covered only by web links
+
+This list includes both full and partial coverage. Open an evidence link note to see the full address. To let Crosswalker check that a document is present, save a copy in the vault and link to that copy.
+
+| Control | Evidence links | Site |
+|---|---|---|
+| [[Frameworks/nist-800-53/nist-800-53:AC-1.md\\|nist-800-53:AC-1]] | [[Evidence/web.md]] | \`intranet.example\` |
+
+## Links with no review baseline
+
+Every counted link records the control state it was approved against.
+
+## Links whose control was superseded
+
+No links point at a control that a later release says was replaced.
+
+## Outside this framework
+
+- 2 links count toward other.
+
+## Links that did not count
+
+Every evidence link in the vault counted toward the numbers above.
+"
+`;
+
 exports[`every way the evidence end of a link can be written or broken preserves the entire report for a vault with no web evidence 1`] = `
 "---
 crosswalker_generated: true
@@ -56,6 +119,10 @@ No links point at a control that a later release says was replaced.
 ## Links that did not count
 
 Each of these exists in the vault but was not counted. The reason names what to change.
+
+| Reason | Links |
+|---|---:|
+| \`evidence-missing\` | 1 |
 
 | Link | Reason | What it means |
 |---|---|---|

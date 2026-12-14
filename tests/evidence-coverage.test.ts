@@ -219,7 +219,9 @@ describe('junctions that must not count', () => {
 		const excluded = await diagnoseExcludedJunctions(db, documents);
 		const local = excluded.filter(link => link.subject_curie === control);
 		expect(rows[0]).toMatchObject({ valid_count: 3, full_count: 2, partial_count: 1 });
-		expect(rows[0].valid_count + local.length).toBe(inScope.length);
+		const totals = new Map<string, number>();
+		for (const { reason } of local) totals.set(reason, (totals.get(reason) ?? 0) + 1);
+		expect(rows[0].valid_count + [...totals.values()].reduce((sum, count) => sum + count, 0)).toBe(inScope.length);
 		expect(Object.fromEntries(excluded.map(link => [link.vault_path, link.reason]))).toEqual({
 			...Object.fromEntries(inScope.filter(([, , reason]) => reason).map(([path, , reason]) => [path, reason])),
 			unassigned: 'no-subject-identity', lost: 'subject-not-a-known-concept', replaced: 'subject-superseded',
@@ -231,8 +233,9 @@ describe('junctions that must not count', () => {
 			ontologyId: ONTOLOGY, rows, excluded, summary, outsideFramework: documents.outsideFramework, limit: 1, generatedAt: '2026-12-13',
 			status: { lastProjectedAt: '2026-12-13', mode: 'full', succeeded: true },
 		});
-		for (const link of excluded) expect(report.split(`[[${link.vault_path}]]`)).toHaveLength(2);
-		expect(report).toContain('[[outside]]');
+		for (const [reason, total] of totals) expect(report).toContain(`| \`${reason}\` | ${total} |`);
+		expect(report).not.toContain('[[outside]]');
+		expect(report).toContain('1 link counts toward other');
 		expect(report).toContain('Outside this framework');
 		expect(report).toContain('No review decision yet. Open the link and review it.');
 	});

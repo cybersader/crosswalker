@@ -17,6 +17,14 @@ import {
 	writeEvidenceReport,
 } from '../src/views/evidence-report-command';
 
+let mockChooser: { onChooseItem: (item: { id: string }) => void };
+jest.mock('obsidian', () => {
+	const actual = jest.requireActual('obsidian');
+	return { ...actual, FuzzySuggestModal: class extends actual.FuzzySuggestModal {
+		open = () => { mockChooser = this as any; };
+	} };
+});
+
 const { DatabaseSync } = require('node:sqlite');
 
 interface ExecOptions {
@@ -271,6 +279,73 @@ describe('writing the report', () => {
 		const app = mockApp();
 		const path = await writeEvidenceReport(deps(app), 'nist-800-53');
 		expect(app.files.get(path)).toContain('freshness unknown');
+	});
+
+	it('removes an old approval when Obsidian reports a malformed properties block', async () => {
+		const app = mockApp();
+		const files = ['control.md', 'link.md'].map(path => ({ path, stat: { mtime: 1 } }));
+		const control = { curie: 'nist:AC-1', _crosswalker: {} };
+		const link = { kind: 'junction-note', curie: 'cwk:test', subject: 'AC-1', subject_curie: 'nist:AC-1',
+			predicate: 'has_evidence', object: 'https://example.org/doc', status: 'approved', coverage: 'full', _crosswalker: {} };
+		let damaged = false;
+		const host = {
+			...app, vault: { ...app.vault, getMarkdownFiles: () => files },
+			metadataCache: { getFileCache: (file: { path: string }) => {
+				if (file.path === 'control.md') return { frontmatter: control };
+				return damaged ? { frontmatterPosition: {} } : { frontmatter: link };
+			} },
+		};
+		const indexed = () => db.exec({ sql: 'SELECT status FROM junction_notes', rowMode: 'array', returnValue: 'resultRows' });
+		await projectFromTier1(host as any, db, { projectionMode: 'full' });
+		expect(indexed()).toEqual([['approved']]);
+		damaged = true;
+		app.files.set('link.md', '---\nkind: junction-note\nsubject_curie: nist:AC-1\nobject: [broken\n_crosswalker: {}\n---\n');
+		// Obsidian rejects malformed YAML; the default mock only parses simple generated properties.
+		const parse = jest.spyOn(require('obsidian'), 'parseYaml').mockImplementation(require('js-yaml').load);
+		try {
+			await runEvidenceReportCommand({ ...deps(host), refreshForReport: () => projectFromTier1(host as any, db, { projectionMode: 'coverage' }) });
+			const text = app.files.get(app.opened[0])!;
+			expect(text).toContain('| No valid evidence | 1 | 100% |');
+			expect(text.split('## Links that could not be read')[1]).toContain('[[link.md]]');
+			expect(indexed()).toEqual([]);
+		} finally { parse.mockRestore(); }
+	});
+
+	it('names indexing lag, not broken properties, when the uncached block parses on disk', async () => {
+		const app = mockApp();
+		app.files.set('slow.md', '---\nkind: junction-note\ncurie: cwk:good\n_crosswalker: {}\n---\n');
+		const host = {
+			...app, vault: { ...app.vault, getMarkdownFiles: () => [{ path: 'slow.md', stat: { mtime: 1 } }] },
+			metadataCache: { getFileCache: () => ({ frontmatterPosition: {} }) },
+		};
+		await expect(writeEvidenceReport({
+			...deps(host), refreshForReport: () => projectFromTier1(host as any, db, { projectionMode: 'coverage' }),
+		}, 'nist')).rejects.toThrow(/indexing.*slow.md/i);
+	});
+
+	it('refreshes again after an unrelated save while the chooser is open', async () => {
+		const app = mockApp();
+		seedOntology(db, 'nist', ['nist:AC-1']);
+		seedOntology(db, 'other', ['other:1']);
+		const refreshForReport = jest.fn(async () => {
+			db.exec(`INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('last_projection_mode', 'full'), ('last_projection_success', 'true'), ('last_projected_at', 'new')`);
+			return { success: true, coverageStamp: 'new' };
+		});
+		await runEvidenceReportCommand({ ...deps(app), refreshForReport });
+		db.exec("UPDATE schema_meta SET value = 'partial' WHERE key = 'last_projection_mode'");
+		mockChooser.onChooseItem({ id: 'nist' });
+		await new Promise(resolve => setTimeout(resolve, 0));
+		expect(refreshForReport).toHaveBeenCalledTimes(2);
+		expect(app.opened).toEqual(['Reports/Evidence coverage - nist.md']);
+	});
+
+	it.each([
+		[{ notIndexed: 1, notIndexedPath: 'slow.md' }, /indexing.*slow.md/i],
+		[{ errors: [{ vault_path: 'rows.tsv', kind: 'mapping-table' }] }, /mapping table.*rows.tsv/i],
+		[{ errors: [{ vault_path: 'state.json', kind: 'conversion-marker' }] }, /conversion.*state.json/i],
+		[{ errors: [{ vault_path: 'unknown.md' }] }, /unknown.md.*cause.*wait for indexing to finish and run the report again/i],
+	])('names the refresh cause without blaming unrelated note properties: %j', async (details, message) => {
+		await expect(writeEvidenceReport({ ...deps(mockApp()), refreshForReport: async () => ({ success: false, ...details }) }, 'nist')).rejects.toThrow(message);
 	});
 
 	it('opens a report with the damaged link named, but refuses to proceed during cache lag', async () => {

@@ -221,18 +221,44 @@ _crosswalker: {}
 		const other = await report('cis');
 		expect(other).toContain('| Fully covered | 1 | 100% |');
 		expect(other).toContain('1 control with coverage relies only on web links.');
-		expect(other.split('## Summary')[0]).toContain('nist:AC-1');
+		expect(other.split('## Summary')[0]).not.toMatch(/Incomplete coverage|nist:AC-1/);
+		expect(other.split('## Summary')[0]).toContain('1 damaged link points outside this framework.');
 		put('link.md', link);
 		const fixed = await report();
 		expect(fixed).toContain('| Fully covered | 1 | 100% |');
 		expect(fixed).not.toMatch(/Incomplete coverage|Links that could not be read/);
 	});
 
-	it('does not turn a list of values into approval or coverage by string coercion', async () => {
+	it('treats a leading horizontal rule as ordinary Markdown, but still reports a closed malformed block', async () => {
+		put('hr.md', '---\nAn ordinary note with no closing fence.');
+		expect(await report()).toContain('| Fully covered | 1 | 100% |');
+		put('link.md', link.replace('"[[Policy]]"', '[broken'));
+		expect(await report()).toMatch(/\[\[link.md\]\].*properties.*Fix/);
+	});
+
+	it.each(['full', 'coverage'])('never coerces a list to approval or coverage, starting with a %s pass', async first => {
 		put('link.md', link.replace('approved', '[approved]').replace('full', '[full]'));
-		const text = await report();
-		expect(text).toContain('| No valid evidence | 1 | 100% |');
-		expect(text).toMatch(/\[\[link.md\]\].*`status`.*`coverage`/);
+		const indexed = () => db.exec({ sql: "SELECT status, coverage FROM junction_notes WHERE vault_path = 'link.md'", rowMode: 'array', returnValue: 'resultRows' });
+		let lastReport: string | undefined;
+		for (const mode of [first, first === 'full' ? 'coverage' : 'full', 'partial', 'coverage']) {
+			if (mode === 'coverage') {
+				const text = await report();
+				expect(text).toContain('| No valid evidence | 1 | 100% |');
+				expect(text).toMatch(/\[\[link.md\]\].*`no-review-decision`/);
+				const body = text.slice(text.indexOf('## Summary'));
+				if (lastReport) expect(body).toBe(lastReport);
+				lastReport = body;
+			} else {
+				const result = await projectFromTier1(createFsApp(root) as any, db as any, { projectionMode: mode as 'full' | 'partial' });
+				expect(result.success).toBe(true);
+			}
+			expect(indexed()).toEqual([[null, null]]);
+		}
+	});
+
+	it('still stops coverage for a mapping note missing its object identifier', async () => {
+		put('mapping.md', '---\nkind: crosswalk-edge\nsubject_id: nist:AC-1\npredicate_id: exact_match\n_crosswalker: {}\n---\n');
+		await expect(report()).rejects.toThrow(/Could not refresh.*mapping.md.*properties/);
 	});
 
 	it('reports a malformed properties block, without guessing a control from the path', async () => {

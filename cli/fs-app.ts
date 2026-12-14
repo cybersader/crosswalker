@@ -96,7 +96,7 @@ function vaultKey(input: string): string {
 function frontmatterOf(text: string): Record<string, unknown> | null | undefined {
 	const normalized = text.replace(/\r\n/g, '\n');
 	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
-	if (!match) return normalized.startsWith('---\n') ? null : undefined;
+	if (!match) return undefined;
 	try {
 		const parsed = yaml.load(match[1]);
 		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)

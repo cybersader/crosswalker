@@ -59,7 +59,7 @@ export interface ProjectionResult {
 		skipped: number;
 		errors: number;
 	};
-	errors: Array<{ vault_path: string; message: string }>;
+	errors: Array<{ vault_path: string; message: string; kind?: 'properties' | 'mapping-table' | 'conversion-marker' }>;
 	durationMs: number;
 	/**
 	 * True when the run stopped early because `shouldAbort` asked it to.
@@ -78,6 +78,7 @@ export interface ProjectionResult {
 	 * caller should run the pass again once indexing finishes.
 	 */
 	notIndexed?: number;
+	notIndexedPath?: string;
 }
 
 export interface ProjectionOptions {
@@ -108,6 +109,8 @@ export interface ProjectionOptions {
 	 */
 	shouldAbort?: () => boolean;
 }
+
+class NotePropertiesError extends Error {}
 
 /** Where per-row statements go. The projection writer is the only sink. */
 interface StatementSink {
@@ -284,7 +287,7 @@ export async function projectFromTier1(
 	const reads = conversionReadRule(conversionState.markers, conversionState.unusable);
 	for (const entry of conversionState.unusable) {
 		const message = unusableMarkerMessage(entry, 'the mappings of {sets} are left out of the query database.');
-		result.errors.push({ vault_path: entry.path, message });
+		result.errors.push({ vault_path: entry.path, message, kind: 'conversion-marker' });
 		result.counts.errors += 1;
 		options.debug?.warn('tier2', 'projection-conversion-marker', message, { path: entry.path });
 	}
@@ -343,13 +346,18 @@ export async function projectFromTier1(
 				if (fullProjection && hasUnparsedFrontmatter) {
 					if (coverage) {
 						const link = await unreadableLinkFromDisk(app, file, cacheEntry);
+						if (link === 'indexing') {
+							notIndexed += 1;
+							if (notIndexedSamples.length < 5) notIndexedSamples.push(file.path);
+							continue;
+						}
 						if (link) {
 							(result.unreadableLinks ??= []).push(link);
 							result.counts.skipped += 1;
 							continue;
 						}
 					}
-					throw new Error(`frontmatter present but unreadable; refusing to prune on an incomplete pass`);
+					throw new NotePropertiesError(`frontmatter present but unreadable; refusing to prune on an incomplete pass`);
 				}
 				result.counts.skipped += 1;
 				continue;
@@ -414,7 +422,7 @@ export async function projectFromTier1(
 			}
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
-			result.errors.push({ vault_path: file.path, message: msg });
+			result.errors.push({ vault_path: file.path, message: msg, kind: err instanceof NotePropertiesError ? 'properties' : undefined });
 			result.counts.errors += 1;
 			writer.failed(result.errors.length - 1);
 			options.debug?.warn('tier2', 'projection-row-error', `Projection row error at ${file.path}`, { path: file.path, error: msg });
@@ -425,6 +433,7 @@ export async function projectFromTier1(
 
 	if (notIndexed > 0) {
 		result.notIndexed = notIndexed;
+		result.notIndexedPath = notIndexedSamples[0];
 		options.debug?.warn('tier2', 'projection-not-indexed', `${notIndexed} notes were not indexed yet; the pass is incomplete and pruned nothing`, {
 			not_indexed: notIndexed,
 			samples: notIndexedSamples,
@@ -530,7 +539,7 @@ async function projectMappingTables(
 		tables = await readMappingTables(app);
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
-		result.errors.push({ vault_path: '<mapping-tables>', message: msg });
+		result.errors.push({ vault_path: '<mapping-tables>', message: msg, kind: 'mapping-table' });
 		result.counts.errors += 1;
 		return;
 	}
@@ -549,7 +558,7 @@ async function projectMappingTables(
 		const problems = [...table.errors, ...table.rowErrors];
 		if (problems.length) {
 			for (const message of problems) {
-				result.errors.push({ vault_path: table.path, message });
+				result.errors.push({ vault_path: table.path, message, kind: 'mapping-table' });
 				result.counts.errors += 1;
 			}
 			options.debug?.warn('tier2', 'projection-table-error', `Mapping table unreadable at ${table.path}`, { path: table.path, errors: problems });
@@ -565,7 +574,7 @@ async function projectMappingTables(
 				writer.counted('mappings');
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err);
-				result.errors.push({ vault_path: record.source_path, message: msg });
+				result.errors.push({ vault_path: record.source_path, message: msg, kind: 'mapping-table' });
 				result.counts.errors += 1;
 				writer.failed(result.errors.length - 1);
 			}
@@ -726,7 +735,7 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 	const ontologyId = deriveConceptOntologyId(fm);
 	const curie = String(fm.curie ?? '').trim();
 	if (!curie) {
-		throw new Error(`concept-note frontmatter missing required 'curie' field`);
+		throw new NotePropertiesError(`concept-note frontmatter missing required 'curie' field`);
 	}
 
 	const title = String(fm.title ?? '');
@@ -765,15 +774,12 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 
 /** Preserve the index's support for an unquoted [[wikilink]] parsed as a nested array. */
 function invalidLinkFields(fm: Record<string, unknown>): string[] {
-	const required = ['curie', 'subject', 'predicate', 'object'].filter(key => {
+	return ['curie', 'subject', 'predicate', 'object'].filter(key => {
 		let value = fm[key];
 		if ((key === 'subject' || key === 'object') && Array.isArray(value) && value.length === 1
 			&& Array.isArray(value[0]) && value[0].length === 1) value = value[0][0];
 		return typeof value !== 'string' || !value.trim();
 	});
-	// Missing status and coverage are valid inputs to the exclusion query.
-	// A list or map, however, must not become an approval via String(value).
-	return required.concat(['status', 'coverage'].filter(key => fm[key] != null && typeof fm[key] !== 'string'));
 }
 
 /**
@@ -781,14 +787,14 @@ function invalidLinkFields(fm: Record<string, unknown>): string[] {
  * licenses an omission. Never infer a kind from a path, the body, or an old
  * index row. No recovered text can authorize an approval or a document lookup.
  */
-async function unreadableLinkFromDisk(app: App, file: TFile, cache: unknown): Promise<UnreadableLink | null> {
+async function unreadableLinkFromDisk(app: App, file: TFile, cache: unknown): Promise<UnreadableLink | 'indexing' | null> {
 	const text = await app.vault.read(file);
 	const block = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
 	if (!block) return null;
 	// If the host has not confirmed a parse failure, rule out cache lag first.
 	if (!(cache as { frontmatterParseFailed?: boolean })?.frontmatterParseFailed) {
 		try {
-			if (parseYaml(block) != null) return null;
+			if (parseYaml(block) != null) return 'indexing';
 		} catch { /* Confirmed malformed properties. */ }
 	}
 	const lines = block.split(/\r?\n/);
@@ -803,13 +809,13 @@ async function unreadableLinkFromDisk(app: App, file: TFile, cache: unknown): Pr
 function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string, any>): void {
 	const curie = String(fm.curie ?? '').trim();
 	if (!curie) {
-		throw new Error(`junction-note frontmatter missing required 'curie' field`);
+		throw new NotePropertiesError(`junction-note frontmatter missing required 'curie' field`);
 	}
 	const subject = String(fm.subject ?? '');
 	const predicate = String(fm.predicate ?? '');
 	const object = String(fm.object ?? '');
 	if (!subject || !predicate || !object) {
-		throw new Error(`junction-note missing required subject/predicate/object`);
+		throw new NotePropertiesError(`junction-note missing required subject/predicate/object`);
 	}
 	const subjectCurie = extractTier1Curie(fm.subject_curie);
 	const objectCurie = extractTier1Curie(fm.object_curie);
@@ -849,10 +855,11 @@ function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string,
 			$predicate: predicate,
 			$object: object,
 			$object_curie: objectCurie,
-			$coverage: stringOrNull(fm.coverage),
+			// These are text decisions. String(['approved']) would invent an approval.
+			$coverage: typeof fm.coverage === 'string' ? stringOrNull(fm.coverage) : null,
 			$reviewer: stringOrNull(fm.reviewer),
 			$review_date: stringOrNull(fm.review_date),
-			$status: stringOrNull(fm.status),
+			$status: typeof fm.status === 'string' ? stringOrNull(fm.status) : null,
 			$confidence: numberOrNull(fm.confidence),
 			$scope: stringOrNull(fm.scope),
 			$expires_at: stringOrNull(fm.expires_at),
@@ -879,7 +886,7 @@ function upsertMapping(
 	const predicateId = String(fm.predicate_id ?? '').trim();
 	const objectId = String(fm.object_id ?? '').trim();
 	if (!subjectId || !predicateId || !objectId) {
-		throw new Error(`crosswalk-edge missing required subject_id/predicate_id/object_id`);
+		throw new NotePropertiesError(`crosswalk-edge missing required subject_id/predicate_id/object_id`);
 	}
 
 	const sourceHash = hashFrontmatter(fm);

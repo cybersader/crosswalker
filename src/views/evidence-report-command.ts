@@ -104,8 +104,8 @@ class OntologyPickerModal extends FuzzySuggestModal<OntologyChoice> {
 	}
 }
 
-type ReportRefresh = Pick<ProjectionResult, 'success' | 'aborted' | 'notIndexed' | 'unreadableLinks' | 'coverageStamp'>
-	& { errors?: { vault_path: string }[] };
+type ReportRefresh = Pick<ProjectionResult, 'success' | 'aborted' | 'notIndexed' | 'notIndexedPath' | 'unreadableLinks' | 'coverageStamp'>
+	& { errors?: Omit<ProjectionResult['errors'][number], 'message'>[] };
 
 /** Everything the runner needs from the plugin, narrowed for testability. */
 export interface EvidenceReportDeps {
@@ -123,6 +123,22 @@ export interface EvidenceReportDeps {
 
 const REFRESH_FAILED = 'Could not refresh the coverage data. Wait for indexing to finish, then try again. If this continues, reset the search data and retry.';
 
+function refreshFailure(result: ReportRefresh): string {
+	const lead = 'Could not refresh the coverage data.';
+	if (result.notIndexed) {
+		return `${lead} Indexing is not finished${result.notIndexedPath ? ` for ${result.notIndexedPath}` : ''}. Wait for indexing to finish and run the report again.`;
+	}
+	if (result.aborted) return `${lead} The refresh was interrupted. Run the report again.`;
+	const error = result.errors?.[0];
+	const path = error && !error.vault_path.startsWith('<') ? error.vault_path : '';
+	switch (error?.kind) {
+		case 'properties': return `${lead} Check ${path} for missing or unreadable properties and run the report again.`;
+		case 'mapping-table': return `${lead} Could not read the mapping table${path ? ` at ${path}` : ''}. Check the file and run the report again.`;
+		case 'conversion-marker': return `${lead} Could not read the conversion record at ${path}. Resolve the unfinished conversion and run the report again.`;
+		default: return `${lead}${path ? ` The refresh stopped at ${path}.` : ''} The cause is unknown. Wait for indexing to finish and run the report again.`;
+	}
+}
+
 /** Never use old rows after a failed, interrupted or incomplete pass. */
 async function refreshCoverage(deps: EvidenceReportDeps): Promise<ReportRefresh | undefined> {
 	if (!deps.refreshForReport) return undefined;
@@ -130,14 +146,10 @@ async function refreshCoverage(deps: EvidenceReportDeps): Promise<ReportRefresh 
 	try {
 		result = await deps.refreshForReport();
 	} catch {
-		throw new Error(REFRESH_FAILED);
+		throw new Error(refreshFailure({ success: false }));
 	}
 	if (!result.success || result.aborted || result.notIndexed || result.errors?.length) {
-		const path = result.errors?.[0]?.vault_path;
-		if (path && !path.startsWith('<')) {
-			throw new Error(`Could not refresh the coverage data at ${path}. Check the note's properties and try again.`);
-		}
-		throw new Error(REFRESH_FAILED);
+		throw new Error(refreshFailure(result));
 	}
 	return result;
 }
@@ -293,6 +305,14 @@ export async function runEvidenceReportCommand(deps: EvidenceReportDeps): Promis
 
 	const generate = async (choice: OntologyChoice): Promise<void> => {
 		try {
+			// A save while the chooser was open may have replaced the index. Only
+			// refresh again if necessary, and still verify the final stamp before writing.
+			if (choices.length > 1 && refresh?.coverageStamp) {
+				const status = await readProjectionStatus(db);
+				if (status.lastProjectedAt !== refresh.coverageStamp || status.mode !== 'full' || !status.succeeded) {
+					refresh = await refreshCoverage(deps);
+				}
+			}
 			const path = await writeRefreshedReport(deps, choice.id, refresh);
 			const file = deps.app.vault.getAbstractFileByPath(path);
 			if (file instanceof TFile) await deps.app.workspace.getLeaf(true).openFile(file);

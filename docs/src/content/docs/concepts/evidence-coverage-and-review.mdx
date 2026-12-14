@@ -21,7 +21,7 @@ Choose the framework if prompted. The report starts with **every indexed [concep
 | Partially covered | Only `partial` links qualify. They never add up to full coverage. |
 | No valid evidence | No link qualifies. There may still be proposed, expired or otherwise excluded links. |
 
-The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. **Outside this framework** lists links that pass the checks but only match controls elsewhere. Link diagnostics, including exclusions and missing review baselines, span the **whole index**, not just the selected framework (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
+The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. **Outside this framework** shows how many links pass the checks but match only controls elsewhere, one count per other framework. Link diagnostics, including exclusions and missing review baselines, span the **whole index**, not just the selected framework (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
 
 When a covered control rests only on web links, the report adds a line and a list headed **Controls covered only by web links**, showing the control, its evidence link notes and the site name only. Crosswalker cannot check whether a web page still exists or has changed (source: `src/views/evidence-report.ts`).
 
@@ -51,19 +51,19 @@ _crosswalker:
 ---
 ```
 
-A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. If Crosswalker can identify a damaged junction note, it leaves that link out and marks the report **Incomplete** above the summary. The warning names the affected control IDs when known. If an ID cannot be read, treat the whole report as incomplete. Under **Links that could not be read**, open the named note and fix its properties, such as a missing `curie` or an empty `subject`, `predicate` or `object`. Run the report again. A previous approval at the same path cannot fill the gap (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`, `src/views/evidence-report.ts`).
+A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily a qualifying link. The index skips notes without `_crosswalker`. Crosswalker leaves damaged links out. An **Incomplete coverage report** warning above the summary names affected controls in the selected framework. Links known to point elsewhere get a separate count instead. If a control ID cannot be read, treat the whole report as incomplete. Under **Links that could not be read**, open the named note and fix its properties, such as a missing `curie` or an empty `subject`, `predicate` or `object`. Run the report again. A previous approval at the same path cannot fill the gap (source: `spec/tier1.schema.json`, `src/tier2/projector.ts`, `src/views/evidence-report.ts`).
 
 | Check | What must be true for the link to count |
 | --- | --- |
 | Relationship | `predicate` is exactly `has_evidence`. |
 | Identity | `subject_curie` matches the control's [CURIE](/concepts/terminology/#curie), its stable identifier. Matching the note name or link text is not enough. |
-| Approval | `status` is `approved`. The report does not require a named reviewer. |
-| Extent | `coverage` is `full` or `partial`. Neither `none` nor `n/a` counts. |
+| Approval | `status` is the text `approved`, not a list such as `[approved]`. The report does not require a named reviewer. |
+| Extent | `coverage` is the text `full` or `partial`. Lists, `none` and `n/a` do not count. |
 | Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. |
 | Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Links with no review baseline**. |
 | Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address still counts without a lookup. |
 
-With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. Every excluded link has a reason there, even in a long report. `no-review-decision` means the status is blank or missing: open the link and review it. `coverage-not-asserted` means the link does not claim full or partial coverage (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
+With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. The report gives the total for each exclusion reason and lists up to 500 examples per reason, including changed links in the same limit. The separate unreadable list also shows a total and up to 500 examples (source: `src/views/evidence-report.ts`). If more remain, fix the listed links and run the report again. `no-review-decision` means the status is blank or missing: open the link and review it. `coverage-not-asserted` means the link does not claim full or partial coverage (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
 
 ## Check the evidence document
 
@@ -120,9 +120,9 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 
 ## Check the index and report date
 
-The command refreshes the [query index](/concepts/terminology/#tiers) first. **Could not refresh the coverage data** means no new report was written. A failed or interrupted refresh, unfinished indexing or unreadable properties that cannot be identified as a link still stop the report. Check the properties of any note named in the message, wait for indexing to finish and try again. An older report may still be open.
+The command refreshes the [query index](/concepts/terminology/#tiers) first. **Could not refresh the coverage data** means no new report was written. A failed or interrupted refresh, unfinished indexing or unreadable properties that cannot be identified as a link still stop the report. Follow the message to check the named note, mapping table or conversion record, or wait for indexing to finish and try again. An older report may still be open.
 
-After a rebuild, check **Generated** and **Index last rebuilt**. **Index freshness unknown** means there is no rebuild timestamp. **Index may be incomplete** flags a partial pass, unknown coverage or reported errors. Resolve the warning and regenerate before relying on the totals. Each successful run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
+After a rebuild, check **Generated** and **Index last rebuilt**. The command refuses to write a report after a partial or failed refresh. If an older report says **Index freshness unknown** or **Index may be incomplete**, run the command again before relying on its totals. Each successful run replaces the [snapshot](/concepts/terminology/#materialized-snapshot), saved by default as `Reports/Evidence coverage - <framework ID>.md`. Keep findings elsewhere (source: `src/main.ts`, `src/tier2/projector.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-report.ts`, `src/settings/settings-data.ts`).
 
 ## What this does not tell you
 
