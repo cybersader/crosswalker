@@ -5,7 +5,7 @@
 #   semapv: "https://w3id.org/semapv/vocab/"
 # mapping_set_id: "https://example.org/crosswalks/nist-csf-2-to-mitre-attack/demo"
 # mapping_set_title: "NIST CSF 2.0 → MITRE ATT&CK Enterprise — defensive coverage mapping (synthetic test fixture; NOT authoritative)"
-# mapping_set_description: "Defensive-controls-side CSF subcategory → MITRE ATT&CK technique covered. Structurally modeled after the MITRE Mappings Explorer project (https://center-for-threat-informed-defense.github.io/mappings-explorer/); fixture data is synthetic-but-shape-correct. Demo copy of tools/fixtures/realistic/nist-csf-to-mitre-attack.sssom.tsv with the CSF prefix set to nist-csf-2, the prefix the CSF 2.0 notes carry. Identifiers are matched exactly, never aliased."
+# mapping_set_description: "Defensive-controls-side CSF subcategory → MITRE ATT&CK technique covered. Structurally modeled after the MITRE Mappings Explorer project (https://center-for-threat-informed-defense.github.io/mappings-explorer/); fixture data is synthetic-but-shape-correct. Derived from an earlier test fixture that has since been removed, with the CSF prefix set to nist-csf-2, the prefix the CSF 2.0 notes carry. Identifiers are matched exactly, never aliased."
 # mapping_provider: "MITRE Mappings Explorer (structural model only)"
 # mapping_date: "2026-05-15"
 # license: "https://creativecommons.org/publicdomain/zero/1.0/"
