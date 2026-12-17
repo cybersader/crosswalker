@@ -712,6 +712,7 @@ export async function generateNotes(
 		// One pass over the vault's markdown list, reading Obsidian's existing metadata
 		// cache. Lets every row below find its note by identity instead of by address.
 		const identityIndex = await buildIdentityIndex(app);
+		const ambiguousCuries = new Set(identityIndex.collisions.map((collision) => collision.curie));
 		if (identityIndex.collisions.length > 0) {
 			// Two notes claiming one concept is ambiguous. Choosing a winner silently is
 			// how a duplicate becomes permanent, so report and let the caller decide.
@@ -910,6 +911,8 @@ export async function generateNotes(
 							return;
 						}
 						legacyAdoption = match.adoption;
+						// A unique endpoint pair need not have a unique identity. Collisions are reported above.
+						if (ambiguousCuries.has(noteData.curie) || (legacyAdoption && ambiguousCuries.has(legacyAdoption.curie))) return;
 						if (legacyAdoption) {
 							renderReport.notes.length = 0;
 							noteData = buildNoteDataViaRender(

@@ -228,6 +228,19 @@ describe('generateFromRecipe identity reconciliation', () => {
 		expect(result.errors).toContainEqual({ row: 1, message: expect.stringContaining(OLD_PATH) });
 	});
 
+	it('refuses a wizard refresh when a different pair also claims the owned legacy identifier', async () => {
+		const { app, files, renameFile } = makeApp([]);
+		files.set('Other.md', generatedCrosswalkContent('', 'iset-fedcba').replace(ROW.subject_id, 'ex-a:other'));
+		files.set(OLD_PATH, generatedCrosswalkContent(''));
+		const before = [...files];
+		const result = await generateNotes(app, parsed(), WIZARD_CONFIG, { ...OPTIONS, recipeOverride: RECIPE });
+		expect(result.errors).toContainEqual({ row: 0, message: expect.stringContaining(`Ambiguous identity ${CURIE}`) });
+		expect([...files]).toEqual(before);
+		expect(renameFile).not.toHaveBeenCalled();
+		expect(result.updated).toEqual([]);
+		expect(result.created).toEqual([]);
+	});
+
 	it('recognizes the same legacy pair on the wizard path and keeps its address and curie', async () => {
 		const { app, files, renameFile } = makeApp([OLD_PATH], '');
 		const result = await generateNotes(app, parsed(), WIZARD_CONFIG, {
