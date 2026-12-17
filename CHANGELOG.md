@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: new mapping imports leave older notes unclaimed (2026-12-16)
+
+When an older mapping note links the same two controls but has no recorded import set, Crosswalker now names the note and skips that row instead of taking ownership, even with **Replace existing**. Refreshing the note's recorded set still updates it in place.
+
 ### Added: see which evidence counts for one control (2026-12-14)
 
 Choose **Evidence for a control** when creating a saved query. Search by identifier or title across imported frameworks. The embedded view lists each document and review decision, puts qualifying links first and explains exclusions using the coverage report's checks. It shows when it last checked, flags missing approval baselines and rechecks when a document disappears or a review expires. A native Bases table keeps the recorded fields readable without Crosswalker, but does not judge coverage.

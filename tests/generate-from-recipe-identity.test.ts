@@ -51,7 +51,7 @@ function parsed(): ParsedData {
 
 function generatedCrosswalkContent(
 	body: string = `# ${CURIE}\n`,
-	importSetId: string = 'iset-abc123',
+	importSetId: string | null = 'iset-abc123',
 ): string {
 	return buildNoteContent({
 		curie: CURIE,
@@ -63,7 +63,7 @@ function generatedCrosswalkContent(
 			spec_version: 'https://crosswalker.dev/spec/tier1.schema.json',
 			source_ref: { curie: 'unknown:_' },
 			produced_at: '2026-08-21T00:00:00.000Z',
-			import_set: { id: importSetId, scheme: 'endpoint-v1' },
+			...(importSetId ? { import_set: { id: importSetId, scheme: 'endpoint-v1' } } : {}),
 			recipe: { id: RECIPE.recipe },
 		},
 	}, body);
@@ -191,6 +191,43 @@ describe('generateFromRecipe identity reconciliation', () => {
 		expect(frontmatter._crosswalker.import_set.ontology).toBe('sssom');
 	});
 
+	it.each([
+		['recipe', 'new'],
+		['recipe', 'new-set-qualified'],
+		['wizard', 'new'],
+		['wizard', OPTIONS.importSet],
+	] as const)('leaves an unowned legacy pair untouched through %s with set %p', async (entry, importSet) => {
+		const { app, files, renameFile } = makeApp([]);
+		const original = generatedCrosswalkContent(entry === 'wizard' ? '' : undefined, null);
+		files.set(OLD_PATH, original);
+		const options = { ...OPTIONS, importSet };
+		const result = entry === 'wizard'
+			? await generateNotes(app, parsed(), WIZARD_CONFIG, { ...options, recipeOverride: RECIPE })
+			: await generateFromRecipe(app, parsed(), RECIPE, options);
+
+		expect([...files]).toEqual([[OLD_PATH, original]]);
+		expect(renameFile).not.toHaveBeenCalled();
+		expect(result.created).toEqual([]);
+		expect(result.updated).toEqual([]);
+		expect(result.errors).toEqual([{
+			row: 1,
+			message: expect.stringContaining(`${ROW.subject_id} -> ${ROW.object_id}`),
+		}]);
+		expect(result.errors[0].message).toContain(OLD_PATH);
+		expect(result.errors[0].message).toMatch(/no import set/i);
+		expect(result.errors[0].message).toMatch(/omit this pair/i);
+	});
+
+	it('does not borrow ownership from another note with the same legacy identifier on a wizard refresh', async () => {
+		const { app, files } = makeApp([]);
+		files.set('Other.md', generatedCrosswalkContent().replace(ROW.subject_id, 'ex-a:other'));
+		files.set(OLD_PATH, generatedCrosswalkContent('', null));
+		const before = [...files];
+		const result = await generateNotes(app, parsed(), WIZARD_CONFIG, { ...OPTIONS, recipeOverride: RECIPE });
+		expect([...files]).toEqual(before);
+		expect(result.errors).toContainEqual({ row: 1, message: expect.stringContaining(OLD_PATH) });
+	});
+
 	it('recognizes the same legacy pair on the wizard path and keeps its address and curie', async () => {
 		const { app, files, renameFile } = makeApp([OLD_PATH], '');
 		const result = await generateNotes(app, parsed(), WIZARD_CONFIG, {
@@ -247,9 +284,11 @@ describe('generateFromRecipe identity reconciliation', () => {
 	it('refuses to annex a same-pair legacy edge owned by another import set', async () => {
 		const foreignSetId = 'iset-fedcba';
 		const { app, files, renameFile } = makeApp([OLD_PATH], undefined, foreignSetId);
+		const before = [...files];
 
 		const result = await generateFromRecipe(app, parsed(), RECIPE, OPTIONS);
 
+		expect([...files]).toEqual(before);
 		expect(result.success).toBe(false);
 		expect(result.errors).toEqual([{
 			row: 1,
@@ -262,12 +301,28 @@ describe('generateFromRecipe identity reconciliation', () => {
 		expect(files.size).toBe(1);
 	});
 
+	it('reports both unowned matches even when their legacy identifiers differ', async () => {
+		const { app, files } = makeApp([]);
+		const original = generatedCrosswalkContent(undefined, null);
+		files.set(OLD_PATH, original);
+		files.set('Archive/other.md', original.replaceAll(CURIE, 'xwalk:other'));
+		const before = [...files];
+		const result = await generateFromRecipe(app, parsed(), RECIPE, { ...OPTIONS, importSet: 'new' });
+		expect([...files]).toEqual(before);
+		expect(result.errors).toEqual([{
+			row: 1,
+			message: expect.stringContaining(`Archive/other.md, ${OLD_PATH}`),
+		}]);
+	});
+
 	it('reports ambiguous identity and does not pick a note to move', async () => {
 		const otherPath = 'Mappings/duplicate/edge-1.md';
 		const { app, files, renameFile } = makeApp([OLD_PATH, otherPath]);
+		const before = [...files];
 
 		const result = await generateFromRecipe(app, parsed(), RECIPE, OPTIONS);
 
+		expect([...files]).toEqual(before);
 		expect(result.success).toBe(false);
 		expect(result.errors).toEqual([
 			{
