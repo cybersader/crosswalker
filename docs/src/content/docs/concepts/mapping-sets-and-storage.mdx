@@ -120,7 +120,8 @@ For a single recorded set, both exporters compare the membership of the **select
 | Original predicate spelling (`normalization`, `loss: original spelling`) | Original term if it still means the stored relationship; stored verbs become SKOS when available | Standard SKOS regenerated, other spelling lost silently | Lowercase table wording (`Equal` becomes `equal`), silent | Same normalization except `not related` is omitted with a reason |
 | Old spelling after editing a supported relationship (`stale spelling`) | Standard term for the edited relationship, with warning | Typed export uses the edited relationship, not the old spelling | Typed export uses the edited relationship | Standard term for the edited relationship, with warning on S export |
 | Subject and object labels (`loss: labels`, `normalization`) | Same, blanks become IDs | Replaced by IDs, silent | — | — |
-| Row provider or source set ID overrides (`attribution: row provider`, `attribution: row set id`) | Preserved in `mapping_provider` and `mapping_source` | Typed export refused before writing | — | — |
+| Row provider overrides (`attribution: row provider`) | All known providers written in `mapping_provider` | Typed export refused before writing | — | — |
+| Conflicting row mapping set IDs (`attribution: sssom`, `attribution: strm`) | Export refused before writing | Export refused before writing | — | — |
 | Row creator, date, match type, comment, review status, reviewer, review date and notes, custom fields (`local fields`, `typed input`) | Lost silently | Lost silently | Extra columns lost silently | Extra columns lost silently |
 | Local import set ID and assertion [CURIE](/concepts/terminology/#curie) on fresh import (`common`, `identity`) | Regenerated | Regenerated | Regenerated | Regenerated |
 

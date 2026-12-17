@@ -18,7 +18,7 @@ When an older mapping note links the same two controls but has no recorded impor
 
 ### Fixed: mapping exports keep each row's source (2026-12-16)
 
-Crosswalk mapping files now preserve a row's own provider and source set ID on re-import. Typed mapping tables cannot carry those differences, so the plugin and `cw` stop before writing either file and explain which field conflicts. Re-export older files from the original vault to recover the attribution.
+Crosswalk mapping files now include each row's provider when providers differ. Typed mapping tables cannot carry different providers, and neither format can carry conflicting mapping set IDs. The plugin and `cw` explain the conflict and stop before writing any export files. Re-export from the original vault if an older file lost attribution.
 
 ### Added: see which evidence counts for one control (2026-12-14)
 

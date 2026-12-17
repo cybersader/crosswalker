@@ -49,9 +49,9 @@
  *     would have labelled a withdrawal record `skos:relatedMatch`. Those rows
  *     are excluded and counted in `skipped`.
  *
- *   - Attribution: SSSOM 1.0 calls a row's source set `mapping_source`,
- *     not `mapping_set_id` (the release header). Emit that column and
- *     `mapping_provider` only for overrides of the header defaults.
+ *   - Attribution: `mapping_set_id` belongs to the release, not a row.
+ *     Refuse conflicting ids rather than reinterpreting them as entity
+ *     references. Mixed providers travel in a populated row column.
  *
  *   - Release record (v0.1.7 Track 3, 2026-10-03). When the exported import
  *     set holds a release record (src/mappings/mapping-set.ts), the header is
@@ -85,6 +85,7 @@ import {
 	readImportSetId,
 	recordOfExportedSet,
 	releaseRecordBatches,
+	rowSetIdConflict,
 	type ReleaseRecordState,
 } from './exported-set-record';
 import {
@@ -110,7 +111,7 @@ export interface SssomExportOptions {
 	curieMap?: Record<string, string>;
 	/** Override the header's `mapping_provider` (default: mode across exported rows). */
 	mappingProvider?: string;
-	/** Override the header's `mapping_set_id` (default: mode across exported rows). */
+	/** Supply a header `mapping_set_id` consistent with the exported rows. */
 	mappingSetId?: string;
 	/** Override the header's `license` URI (omitted unless present on the release record or supplied here — never fabricated). */
 	license?: string;
@@ -319,7 +320,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 	let staleSpellings = 0;
 	const rows: Record<string, string>[] = [];
 	const providerCounts = new Map<string, number>();
-	const setIdCounts = new Map<string, number>();
+	const setIds = new Set<string>();
 	/** Distinct import sets seen across the exported rows; >1 means coexisting releases. */
 	const importSetCounts = new Map<string, number>();
 	const subjectSourceCounts = new Map<string, number>();
@@ -376,10 +377,9 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 
 		// SSSOM 1.0 PredicateModifierEnum uses PascalCase "Not" (internal Tier 1 storage uses "NOT").
 		const sssomPredicateModifier = predicateModifier === 'NOT' ? 'Not' : '';
-		const { provider, source } = edgeAttribution(edge);
+		const { provider, setId } = edgeAttribution(edge);
 		rows.push({
 			mapping_provider: provider,
-			mapping_source: source,
 			subject_id: edge.subject_id,
 			predicate_id: sssomPredicate,
 			object_id: edge.object_id,
@@ -392,7 +392,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 
 		exportedFacts.push(edgeMembershipFacts(edge, predicateModifier));
 		tally(providerCounts, provider);
-		tally(setIdCounts, source);
+		if (setId) setIds.add(setId);
 		tally(importSetCounts, readImportSetId(fm));
 		tally(subjectSourceCounts, asOptionalString(fm.source_framework) ?? curiePrefix(edge.subject_id));
 		tally(objectSourceCounts, asOptionalString(fm.target_framework) ?? curiePrefix(edge.object_id));
@@ -404,9 +404,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 	// producing an artifact that misrepresents its own contents while looking correct.
 	// The header would silently take whichever release contributed more rows.
 	//
-	// Keyed on the import set, not mapping_set_id: mapping_set_id describes the source
-	// labelling and one release can legitimately span several, so guarding on it would
-	// refuse valid exports. Two import sets are two releases by definition.
+	// Check local ownership separately: even agreeing mapping_set_id values
+	// cannot authorize merging two import sets.
 	const distinctImportSets = [...importSetCounts.keys()].sort();
 	if (distinctImportSets.length > 1) {
 		throw new Error(
@@ -438,7 +437,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		const objectSource = options.objectSource ?? mode(objectSourceCounts);
 		const mappingProvider = options.mappingProvider ?? mode(providerCounts);
 		effectiveMappingSetId = options.mappingSetId === undefined
-			? mode(setIdCounts)
+			? [...setIds][0]
 			: normalizeMappingSetId(options.mappingSetId) || undefined;
 		effectiveLicense = asOptionalString(options.license?.trim());
 		effectiveMappingProvider = asOptionalString(mappingProvider?.trim());
@@ -521,18 +520,17 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		}
 	}
 
-	// Compare against the actual header, including derived and caller-supplied
-	// defaults. Blank cells inherit it; unchanged releases keep the same bytes.
+	const conflict = rowSetIdConflict(setIds, effectiveMappingSetId ?? '');
+	if (conflict) throw new Error(conflict);
+
+	// SSSOM TSV does not propagate the header to blank cells in a populated
+	// column. Write every known provider when any row differs from the header.
 	const columns: string[] = [...SSSOM_COLUMNS];
-	for (const [column, counts, defaultValue] of [
-		['mapping_provider', providerCounts, effectiveMappingProvider],
-		['mapping_source', setIdCounts, effectiveMappingSetId],
-	] as const) {
-		if (!counts.size || (counts.size === 1 && counts.has(defaultValue ?? ''))) continue;
-		columns.push(column);
+	if (providerCounts.size > 1 || (providerCounts.size && !providerCounts.has(effectiveMappingProvider ?? ''))) {
+		columns.push('mapping_provider');
 		for (const row of rows) {
 			if (++visited % 128 === 0) yield;
-			if (row[column] === defaultValue) row[column] = '';
+			row.mapping_provider ||= effectiveMappingProvider ?? '';
 		}
 	}
 	sortMappingRows(rows, columns);

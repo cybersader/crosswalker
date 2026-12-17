@@ -38,7 +38,7 @@ describe('crosswalkEdgesToStrmTsv', () => {
 
 	it.each(['mapping_provider', 'mapping_set_id'])('refuses mixed %s even without a release record', key => {
 		const rows = [edge({ [key]: 'urn:example:first' }), edge({ [key]: 'urn:example:second' })];
-		expect(() => crosswalkEdgesToStrmTsv(rows)).toThrow(/crosswalk mapping file/i);
+		expect(() => crosswalkEdgesToStrmTsv(rows)).toThrow(key === 'mapping_provider' ? /crosswalk mapping file/i : /row.*set id.*separately/i);
 	});
 
 	it('warns when a recordless table omits agreed attribution, ignoring skipped rows', () => {
