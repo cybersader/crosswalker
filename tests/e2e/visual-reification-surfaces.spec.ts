@@ -892,12 +892,13 @@ describe('Visual reification surfaces', function () {
 			for (const width of ['normal', '640px'] as const) {
 				const observation = await captureLaunchpad(theme, width);
 				// Exact actions catch both missing and unexpectedly added controls by name.
-				// Stack setup/import and draft resume are documented in CHANGELOG.md.
 				expect((observation.buttons as Array<{ label: string }>).map((button) => button.label)).toEqual([
 					'Import structured data',
 					'Set up a framework stack',
 					'Import a stack',
 					'Find sources in this vault',
+					'Explore framework connections',
+					'Color the graph by framework',
 					'Manage saved configs',
 					'Resume a draft',
 				]);
