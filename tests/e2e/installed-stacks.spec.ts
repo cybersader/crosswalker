@@ -3,12 +3,10 @@ import { expect } from 'expect';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import * as XLSX from 'xlsx';
-import { toDefinition } from '../../src/import/stack/stack-persistence';
 import { RECIPE_REGISTRY } from '../../src/import/recipe-registry';
 
 const OUT = path.resolve('test-screenshots');
 const HEADERS = ['Control Identifier', 'Control (or Enhancement) Name', 'Control Text', 'Discussion', 'Related Controls'];
-const select = { chosen: ['nist-800-53', 'cis-v8', 'scf'], optionalMappings: [], connectorExcluded: false, detail: 'max' as const };
 /** The review screen's import button label once counting settles ("Import stack (~N files)" or "Nothing to write"). */
 async function settledImportLabel(): Promise<string> {
 	let label = '';
@@ -36,17 +34,27 @@ async function click(text: string): Promise<void> {
 	await browser.executeObsidian(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.crosswalker-stack-confirm button'))
 		.find((candidate) => candidate.textContent?.trim() === 'Import')?.click());
 }
+async function reviewAgain(...ontologies: string[]): Promise<void> {
+	// Run again allows review without any files, even while folder scanning is in progress.
+	await click('Choose folder');
+	await browser.waitUntil(async () => browser.executeObsidian((_obs, ids) => ids.every((id) =>
+		document.querySelector(`.crosswalker-stack-result[data-slot="${id}"]`)?.textContent?.includes('Recognized')), ontologies),
+	{ timeout: 20_000, timeoutMsg: `Did not recognize ${ontologies.join(', ')} on revisit` });
+	await click('Next: review');
+	await settledImportLabel();
+}
 async function home(): Promise<void> {
 	await browser.executeObsidian(async ({ app }) => {
-		for (const leaf of app.workspace.getLeavesOfType('crosswalker-workspace')) leaf.detach();
+		// Create the replacement before detaching the last tab in its group.
 		const leaf = app.workspace.getLeaf(true);
+		for (const previous of app.workspace.getLeavesOfType('crosswalker-workspace')) previous.detach();
 		await leaf.setViewState({ type: 'crosswalker-workspace', active: true });
 		await app.workspace.revealLeaf(leaf);
 	});
 	await browser.waitUntil(async () => browser.executeObsidian(({ app }) => {
 		// @ts-expect-error Obsidian plugin manager internal
 		const count = app.plugins.plugins['crosswalker']?.settings?.stacks?.length ?? -1;
-		return count > 0 && !!document.querySelector('.crosswalker-workspace-view .crosswalker-installed-stacks');
+		return count > 0 && !!document.querySelector('.crosswalker-workspace-view .crosswalker-installed-stacks .crosswalker-stack-result');
 	}), { timeout: 15_000, timeoutMsg: 'Installed stacks panel not visible after opening workspace' });
 }
 
@@ -84,20 +92,32 @@ describe('Installed stacks and revisit on synthetic data', function () {
 			document.querySelector('.crosswalker-stack-modal h2')?.textContent === 'Framework stack imported'),
 		{ timeout: 60_000, timeoutMsg: 'Synthetic framework did not import' });
 		await click('Done');
-		const saved = await browser.executeObsidian(async ({ app }, definition) => {
+		const saved = await browser.executeObsidian(async ({ app }) => {
 			// @ts-expect-error Obsidian plugin manager internal
 			const plugin = app.plugins.plugins['crosswalker'];
-			const old = plugin.settings.stacks[plugin.settings.stacks.length - 1];
-			const next = { ...definition, id: old.id, createdAt: old.createdAt };
-			const run = plugin.settings.stackRuns.find((item: { stackId: string }) => item.stackId === old.id);
-			const cis = next.slots.find((item: { presetId: string }) => item.presetId.includes('cis-controls'));
-			if (!run || !cis) throw new Error('Imported set or synthetic missing-slot fixture absent');
+			// Keep the definition written by the real import. Only the missing and
+			// never-imported slots are synthetic. Stack persistence needs Obsidian,
+			// so it must not be imported into the Node test runner.
+			const stack = plugin.settings.stacks.at(-1);
+			if (stack?.slots.length !== 1) throw new Error('Expected one imported framework');
+			const run = plugin.settings.stackRuns.find((item: { stackId: string }) => item.stackId === stack.id);
+			const fact = run?.slotSets[stack.slots[0].presetId];
+			if (!fact?.importSetId) throw new Error('Imported framework did not record its set');
+			// The fixture saves settings below. Check the import's own write first.
+			const persisted = await plugin.loadData();
+			const storedRun = persisted?.stackRuns?.find((item: { stackId: string }) => item.stackId === stack.id);
+			if (!persisted?.stacks?.some((item: { id: string }) => item.id === stack.id)
+				|| storedRun?.slotSets?.[stack.slots[0].presetId]?.importSetId !== fact.importSetId) {
+				throw new Error('Import did not persist the stack and its matching import set');
+			}
+			stack.label = 'Invented installed stack';
+			const cis = { presetId: 'cis-controls-v8-controls', role: 'chosen' };
+			stack.slots.push(cis, { presetId: 'scf-2026-flat', role: 'chosen' });
 			run.slotSets[cis.presetId] = { importSetId: 'iset-missing-synthetic', sourceDigest: 'synthetic',
 				recipeDigest: 'synthetic', sourceName: 'invented-missing.xlsx' };
-			plugin.settings.stacks = [next];
 			await plugin.saveSettings();
-			return { stackId: next.id, factId: Object.values(run.slotSets)[0].importSetId };
-		}, toDefinition(select, 'stack-xxxxxx', 'Invented installed stack'));
+			return { stackId: stack.id, factId: fact.importSetId };
+		});
 		await home();
 		await browser.waitUntil(async () => browser.executeObsidian(() => {
 			const text = document.querySelector('.crosswalker-installed-stacks')?.textContent ?? '';
@@ -137,7 +157,7 @@ describe('Installed stacks and revisit on synthetic data', function () {
 			const input = document.querySelector<HTMLInputElement>('.crosswalker-stack-modal input[placeholder="Sources"]');
 			if (input) { input.value = 'Sources'; input.dispatchEvent(new Event('input', { bubbles: true })); }
 		});
-		await click('Choose folder'); await click('Next: review');
+		await reviewAgain('nist-800-53');
 		const options = await browser.executeObsidian(() => {
 			const row = document.querySelector('.crosswalker-stack-modal .crosswalker-stack-result[data-slot="nist-800-53"]');
 			return { selected: row?.querySelector('select')?.selectedOptions[0]?.textContent,
@@ -177,7 +197,7 @@ describe('Installed stacks and revisit on synthetic data', function () {
 			const input = document.querySelector<HTMLInputElement>('.crosswalker-stack-modal input[placeholder="Sources"]');
 			if (input) { input.value = 'Sources'; input.dispatchEvent(new Event('input', { bubbles: true })); }
 		});
-		await click('Choose folder'); await click('Next: review');
+		await reviewAgain('nist-800-53');
 		const changedChoice = await browser.executeObsidian(() => {
 			const dropdown = document.querySelector<HTMLSelectElement>('.crosswalker-stack-modal [data-slot="nist-800-53"] select');
 			return { selected: dropdown?.value, options: Array.from(dropdown?.options ?? []).map((item) => item.textContent) };
@@ -351,7 +371,7 @@ describe('Installed stacks and revisit on synthetic data', function () {
 			const input = document.querySelector<HTMLInputElement>('.crosswalker-stack-modal input[placeholder="Sources"]');
 			if (input) { input.value = 'Sources'; input.dispatchEvent(new Event('input', { bubbles: true })); }
 		});
-		await click('Choose folder'); await click('Next: review');
+		await reviewAgain('cri-profile', 'nist-csf-2');
 		const choices = await browser.executeObsidian(() => {
 			const row = document.querySelector('.crosswalker-stack-result[data-slot="cri-profile"]');
 			return Array.from(row?.querySelectorAll('select option') ?? []).map((option) => option.textContent);

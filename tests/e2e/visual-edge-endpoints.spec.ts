@@ -37,14 +37,23 @@ describe('Visual — graph-linked synthetic mapping', function () {
 				errors: mapping.generation?.errors, summary: mapping.summary };
 		}, { root: ROOT, tsv: TSV });
 		expect(created).toEqual({ source: true, target: true, mapping: true, errors: [], summary: [] });
-		await requireFrontmatterIndexed({ pathPrefixes: ROOT, expectedCount: 3, requireKeys: ['_crosswalker'] });
-		const links = await browser.executeObsidian(({ app }, root) => {
-			const files = app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(`${root}/edges/`));
-			const edge = files[0];
-			return { edge: edge?.path ?? null, links: edge ? app.metadataCache.resolvedLinks[edge.path] ?? {} : {} };
-		}, ROOT);
-		expect(links.edge).toBeTruthy();
-		expect(Object.keys(links.links)).toEqual(expect.arrayContaining([`${ROOT}/source/Alpha.md`, `${ROOT}/target/Beta.md`]));
+		// The two concepts and one mapping also have a mapping-set release record.
+		// File order is not a contract: prove both roles before checking the graph.
+		await requireFrontmatterIndexed({ pathPrefixes: ROOT, expectedCount: 4, requireKeys: ['_crosswalker'] });
+		const records = await browser.executeObsidian(({ app }, root) =>
+			app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(`${root}/edges/`)).map((file) => {
+				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+				return { path: file.path, kind: fm?.kind, subject: fm?.subject_id, object: fm?.object_id };
+			}), ROOT);
+		expect(records.map((record) => record.kind).sort()).toEqual(['crosswalk-edge', 'mapping-set']);
+		const edge = records.find((record) => record.kind === 'crosswalk-edge')!;
+		expect(edge).toMatchObject({ subject: 'p2ga:Alpha', object: 'p2gb:Beta' });
+		// Obsidian resolves links separately from parsing frontmatter.
+		await browser.waitUntil(async () => browser.executeObsidian(({ app }, file, endpoints) => {
+			const links = app.metadataCache.resolvedLinks[file] ?? {};
+			return endpoints.every((endpoint) => links[endpoint] > 0);
+		}, edge.path, [`${ROOT}/source/Alpha.md`, `${ROOT}/target/Beta.md`]),
+		{ timeout: 20_000, timeoutMsg: `Both graph endpoints did not resolve for ${edge.path}` });
 		const graph = await browser.executeObsidian(async ({ app }, root) => {
 			// @ts-expect-error - Obsidian command registry
 			app.commands.executeCommandById('graph:open');

@@ -48,12 +48,17 @@ async function setTheme(theme: Theme): Promise<void> {
 
 describe('Visual: demo vault global graph', function () {
 	this.timeout(600_000);
-	let vault = '';
+	let graph: { search: string; colorGroups: unknown[] };
+	const overview = {
+		showTags: false, showArrow: false, lineSizeMultiplier: 1.3,
+		hideUnresolved: true, showOrphans: false, showAttachments: false,
+	};
 
 	before(async () => {
 		mkdirSync(OUT, { recursive: true });
 		mkdirSync(path.resolve('test-results'), { recursive: true });
-		vault = buildDemo();
+		const vault = buildDemo();
+		graph = JSON.parse(readFileSync(path.join(vault, '.obsidian/graph.json'), 'utf8'));
 		await browser.reloadObsidian({ vault });
 		await browser.waitUntil(
 			async () => browser.executeObsidian(({ app }) => (app.workspace as unknown as { layoutReady: boolean }).layoutReady === true),
@@ -70,9 +75,8 @@ describe('Visual: demo vault global graph', function () {
 	});
 
 	it('ships the graph settings the builder wrote', () => {
-		const graph = JSON.parse(readFileSync(path.join(vault, '.obsidian/graph.json'), 'utf8'));
-		expect(graph).toMatchObject({ showTags: true, showArrow: true, hideUnresolved: true, showOrphans: false, showAttachments: false });
-		expect(graph.colorGroups.length).toBeGreaterThanOrEqual(5);
+		expect(graph).toMatchObject(overview);
+		expect(graph.colorGroups.length).toBeGreaterThanOrEqual(7);
 	});
 
 	it('screenshots the global graph in light and dark', async () => {
@@ -100,7 +104,7 @@ describe('Visual: demo vault global graph', function () {
 			type Renderer = { nodes: Node[]; width: number; height: number; setScale(s: number): void; setPan(x: number, y: number): void; targetScale: number; scale: number; changed(): void };
 			const leaf = app.workspace.getLeavesOfType('graph')[0];
 			const r = (leaf?.view as unknown as { renderer?: Renderer })?.renderer;
-			if (!r || r.nodes.length === 0) return 'no nodes';
+			if (!r || r.nodes.length === 0) throw new Error('The demo graph rendered no nodes');
 			const xs = r.nodes.map((n) => n.x).sort((p, q) => p - q);
 			const ys = r.nodes.map((n) => n.y).sort((p, q) => p - q);
 			// Trim the outermost 1% so a few flung-out nodes do not shrink the picture.
@@ -120,11 +124,11 @@ describe('Visual: demo vault global graph', function () {
 			await browser.pause(3_000);
 			await browser.saveScreenshot(path.join(OUT, `${SHOT}-${theme}.png`));
 		}
-		const groups = await browser.executeObsidian(({ app }) => {
+		const rendered = await browser.executeObsidian(({ app }) => {
 			const leaf = app.workspace.getLeavesOfType('graph')[0];
-			const view = leaf?.view as unknown as { dataEngine?: { colorGroupOptions?: { groups?: unknown[] } } };
-			return view?.dataEngine?.colorGroupOptions?.groups?.length ?? -1;
+			const view = leaf.view as unknown as { dataEngine: { getOptions(): Record<string, unknown> } };
+			return view.dataEngine.getOptions();
 		});
-		console.log(`[demo-graph] color groups loaded by the graph view: ${groups}`);
+		expect(rendered).toMatchObject({ ...overview, search: graph.search, colorGroups: graph.colorGroups });
 	});
 });

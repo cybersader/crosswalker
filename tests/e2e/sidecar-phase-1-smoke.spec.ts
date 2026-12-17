@@ -47,6 +47,29 @@ describe('Crosswalker plugin — v0.1.5 Phase 1 substrate scaffolding (smoke)', 
 	});
 
 	it('automatic startup projection completes and yields the exact seeded SQLite query result', async () => {
+		// Only this worker's throwaway vault gets these notes. Restart the whole app
+		// on that same vault so the event and handle below belong to a fresh startup,
+		// not to the initial empty launch or an explicit projection after a write.
+		await browser.executeObsidian(async ({ app, obsidian }) => {
+			const populations = {
+				'nist-mini': ['AC-1', 'AC-2', 'AC-2(1)', 'AC-2(2)', 'AC-3', 'AU-1', 'AU-2', 'AU-3'],
+				'e2e-seed-secondary': ['CONTROL-1'],
+			};
+			for (const [ontology, ids] of Object.entries(populations)) {
+				for (const id of ids) {
+					const yaml = obsidian.stringifyYaml({
+						kind: 'concept', curie: `${ontology}:${id}`, title: id,
+						_crosswalker: {
+							spec_version: 'https://crosswalker.dev/spec/tier1.schema.json',
+							source_ref: { curie: `${ontology}:_` },
+							produced_at: '2026-05-04T00:00:00.000Z',
+						},
+					});
+					await app.vault.create(`${id}.md`, `---\n${yaml}\n---\nSynthetic startup fixture.\n`);
+				}
+			}
+		});
+		await browser.reloadObsidian();
 		const startup = await browser.executeObsidian(async ({ app }) => {
 			// @ts-expect-error - internal plugin lookup
 			const plugin = app.plugins.plugins['crosswalker'];
@@ -99,7 +122,7 @@ describe('Crosswalker plugin — v0.1.5 Phase 1 substrate scaffolding (smoke)', 
 		expect(startup.terminal?.aborted).toBe(false);
 		expect(startup.terminal?.readiness?.pending).toBe(0);
 		expect(startup.terminal?.readiness?.timedOut).toBe(false);
-		expect(startup.terminal?.counts?.concepts).toBe(9);
+		expect(startup.terminal?.counts).toMatchObject({ concepts: 9, ontologies: 2, errors: 0 });
 		expect(startup.handlePresent).toBe(true);
 		expect(startup.status.last_projection_mode).toBe('full');
 		expect(startup.status.last_projection_success).toBe('true');
