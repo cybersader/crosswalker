@@ -193,6 +193,7 @@ describe('crosswalkEdgesToSssomTsv — unit behavior', () => {
 		const result = crosswalkEdgesToSssomTsv(edges);
 		expect(result.tsv).toContain('# mapping_provider: "NIST OLIR"');
 		expect(result.tsv).toContain('# mapping_set_id: "set-1"');
+		expect(result.tsv).toMatch(/^nist:AC-4\t.*\tSomeone Else\tset-2$/m);
 	});
 
 	it('is deterministic regardless of input row order', () => {

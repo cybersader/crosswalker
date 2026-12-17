@@ -61,6 +61,7 @@ import {
 } from '../tier2/predicate-characteristics';
 import { storedMappingSet, type MappingSetAssertionFacts, type MappingSetRecord } from '../mappings/mapping-set';
 import {
+	edgeAttribution,
 	edgeConfidence,
 	edgeMembershipFacts,
 	edgeModifier,
@@ -173,6 +174,8 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 	const exportedFacts: MappingSetAssertionFacts[] = [];
 	const subjects = new Set<string>();
 	const objects = new Set<string>();
+	const providers = new Set<string>();
+	const sources = new Set<string>();
 
 	const sorted = [...edges].sort((a, b) => a.path.localeCompare(b.path));
 	let visited = 0;
@@ -208,6 +211,9 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		const object = curiePrefix(edge.object_id);
 		if (options.record?.subject_source) subjects.add(subject);
 		if (options.record?.object_source) objects.add(object);
+		const { provider, source } = edgeAttribution(edge);
+		if (provider) providers.add(provider);
+		if (source) sources.add(source);
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({
 			'Focal Document': subject,
@@ -229,13 +235,28 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		throw new TypedTableSourceConflict(`Cannot export this typed mapping table. The rows disagree with the release record. ${conflicts.join(' ')} Split the set by source pair, then export each set separately.`);
 	}
 
+	// The seven template columns have no row attribution. A companion can
+	// supply one default per field, never override a different row value.
+	const disagrees = (values: Set<string>, declared?: string) => values.size > 1
+		|| (options.record !== undefined && values.size > 0 && !values.has(declared?.trim() ?? ''));
+	const fields: string[] = [];
+	if (disagrees(providers, options.record?.mapping_provider)) fields.push('provider');
+	if (disagrees(sources, options.record?.mapping_set_id)) fields.push('mapping set ID');
+	if (fields.length) {
+		throw new TypedTableSourceConflict(`A typed mapping table cannot keep a different row ${fields.join(' and ')}. Export each source set separately or use the crosswalk mapping file export for supported relationships.`);
+	}
+	const skipReasons = omissions.messages();
+	if (!options.record && (providers.size || sources.size)) {
+		skipReasons.push('Without a release record, this table omits provider and mapping set ID information. Use the crosswalk mapping file export to keep it.');
+	}
+
 	sortMappingRows(rows, STRM_COLUMNS);
 	const body = yield* unparseBatches(rows, [...STRM_COLUMNS], '\t');
 	return {
 		tsv: `${body}\n`,
 		rowCount: rows.length,
 		skipped,
-		skipReasons: omissions.messages(),
+		skipReasons,
 		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { record: options.record } : {}),
 	};

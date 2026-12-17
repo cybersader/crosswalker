@@ -23,7 +23,7 @@
  *   - subject_label, object_label
  *   - mapping_justification (semapv: vocab; e.g. ManualMappingCuration, LexicalMatching)
  *   - confidence (numeric 0-1)
- *   - mapping_set_id, mapping_provider, mapping_date
+ *   - mapping_source (legacy mapping_set_id), mapping_provider, mapping_date
  *   - subject_source, object_source
  *   - match_type, match_confidence (legacy column names; aliased to predicate_id/confidence)
  *
@@ -45,6 +45,8 @@ export interface SssomRow {
 	object_label?: string;
 	mapping_justification?: string;
 	confidence?: number;
+	mapping_source?: string;
+	/** Legacy spelling for a row's source set. */
 	mapping_set_id?: string;
 	predicate_modifier?: 'NOT';
 	mapping_provider?: string;

@@ -49,14 +49,9 @@
  *     would have labelled a withdrawal record `skos:relatedMatch`. Those rows
  *     are excluded and counted in `skipped`.
  *
- *   - `mapping_provider` / `mapping_set_id`: these ARE written per-row (the
- *     synthetic recipe's `also_emit.frontmatter.managed` includes both), but
- *     SSSOM models them as mapping-SET-level metadata (header lines, not
- *     columns). This exporter promotes the most common (mode) value across
- *     the exported rows into the header. A folder that mixes multiple
- *     providers/set-ids on individual edges loses that per-edge variation —
- *     acceptable for the common case (one crosswalk file per folder) but
- *     worth knowing if you've hand-edited individual edges.
+ *   - Attribution: SSSOM 1.0 calls a row's source set `mapping_source`,
+ *     not `mapping_set_id` (the release header). Emit that column and
+ *     `mapping_provider` only for overrides of the header defaults.
  *
  *   - Release record (v0.1.7 Track 3, 2026-10-03). When the exported import
  *     set holds a release record (src/mappings/mapping-set.ts), the header is
@@ -82,6 +77,7 @@ import type { CrosswalkPredicate } from '../import/mapping/types';
 import { normalizeMappingSetId } from '../utils/mapping-provenance';
 import { normalizeCurieMap, type MappingSetAssertionFacts, type MappingSetRecord } from '../mappings/mapping-set';
 import {
+	edgeAttribution,
 	edgeConfidence,
 	edgeMembershipFacts,
 	edgeModifier,
@@ -380,7 +376,10 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 
 		// SSSOM 1.0 PredicateModifierEnum uses PascalCase "Not" (internal Tier 1 storage uses "NOT").
 		const sssomPredicateModifier = predicateModifier === 'NOT' ? 'Not' : '';
+		const { provider, source } = edgeAttribution(edge);
 		rows.push({
+			mapping_provider: provider,
+			mapping_source: source,
 			subject_id: edge.subject_id,
 			predicate_id: sssomPredicate,
 			object_id: edge.object_id,
@@ -392,10 +391,9 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		});
 
 		exportedFacts.push(edgeMembershipFacts(edge, predicateModifier));
-		tally(providerCounts, edge.mapping_provider);
+		tally(providerCounts, provider);
+		tally(setIdCounts, source);
 		tally(importSetCounts, readImportSetId(fm));
-		const mappingSetId = normalizeMappingSetId(edge.mapping_set_id ?? fm.mapping_set_id);
-		tally(setIdCounts, mappingSetId || undefined);
 		tally(subjectSourceCounts, asOptionalString(fm.source_framework) ?? curiePrefix(edge.subject_id));
 		tally(objectSourceCounts, asOptionalString(fm.target_framework) ?? curiePrefix(edge.object_id));
 	}
@@ -523,8 +521,22 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		}
 	}
 
-	sortMappingRows(rows, SSSOM_COLUMNS);
-	const body = yield* unparseBatches(rows, [...SSSOM_COLUMNS], '\t');
+	// Compare against the actual header, including derived and caller-supplied
+	// defaults. Blank cells inherit it; unchanged releases keep the same bytes.
+	const columns: string[] = [...SSSOM_COLUMNS];
+	for (const [column, counts, defaultValue] of [
+		['mapping_provider', providerCounts, effectiveMappingProvider],
+		['mapping_source', setIdCounts, effectiveMappingSetId],
+	] as const) {
+		if (!counts.size || (counts.size === 1 && counts.has(defaultValue ?? ''))) continue;
+		columns.push(column);
+		for (const row of rows) {
+			if (++visited % 128 === 0) yield;
+			if (row[column] === defaultValue) row[column] = '';
+		}
+	}
+	sortMappingRows(rows, columns);
+	const body = yield* unparseBatches(rows, columns, '\t');
 	const tsv = headerLines.length > 0 ? `${headerLines.join('\n')}\n${body}\n` : `${body}\n`;
 
 	const warnings = conformanceWarnings.map((warning) => warning.message);
