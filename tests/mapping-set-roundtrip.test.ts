@@ -211,7 +211,7 @@ describe('exporter: recorded or derived', () => {
 		expect(header.mapping_set_version).toBeUndefined();
 	});
 
-	it('rows with no set export derived; a passed record wins over row values', () => {
+	it('rows with no set export derived; a conflicting release id is refused, not overwritten', () => {
 		const edge = {
 			kind: 'crosswalk-edge' as const, path: 'a.md', curie: 'x:1', subject_id: 'demo-a:X-1', predicate_id: 'is_equivalent_to',
 			object_id: 'demo-b:Y-1', mapping_set_id: 'row-level-id', mapping_provider: 'Row provider', tags: [], frontmatter: {},
@@ -222,7 +222,9 @@ describe('exporter: recorded or derived', () => {
 			mapping_set_id: SET_ID, id_origin: 'declared', mapping_set_version: '2026.1', importSetId: 'iset',
 			...computeMappingSetDigests([{ subject_id: edge.subject_id, predicate_id: edge.predicate_id, object_id: edge.object_id }]),
 		};
-		const recorded = crosswalkEdgesToSssomTsv([edge], { record });
+		expect(() => crosswalkEdgesToSssomTsv([edge], { record })).toThrow(/row.*set id.*separately/i);
+		const recorded = crosswalkEdgesToSssomTsv([{ ...edge, mapping_set_id: SET_ID }], { record });
+		expect(parseSssomTsv(recorded.tsv).rows[0].mapping_provider).toBe('Row provider');
 		expect(recorded.release_record).toBe('recorded');
 		expect(parseSssomTsv(recorded.tsv).header).toEqual({ mapping_set_id: SET_ID, mapping_set_version: '2026.1' });
 	});

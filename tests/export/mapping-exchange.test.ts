@@ -404,40 +404,45 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		compare(first.release, back.release, 'both', true);
 	});
 
-	describe.each([
-		{ name: 'row provider', key: 'mapping_provider', column: 'mapping_provider', value: 'https://example.test/other', reason: /row.*provider/i },
-		{ name: 'row set id', key: 'mapping_set_id', column: 'mapping_source', value: 'urn:example:other', reason: /row.*set id/i },
-	])('attribution: $name', ({ key, column, value, reason }) => {
-		it('preserves the override in a standard column through both exports, re-import and refresh', async () => {
-			const first = await receive(changeFirst({ [key]: value }), form);
-			const ids = [value, expected[key], expected[key], expected[key]];
-			expect(first.rows.map(row => row.frontmatter[key])).toEqual(ids);
-			for (const run of [pluginExport, cliExport]) {
-				const { path } = await run(first, 'sssom');
-				const file = { tsv: read(path) };
-				expect(file.tsv).toBe(changeFirst({ [column]: value }).tsv);
-				const back = await receive(file, form);
-				expect(back.importSetId).not.toBe(first.importSetId);
-				const refreshed = await receive(file, form, first, first.importSetId);
-				for (const state of [back, refreshed]) {
-					expect(state.release).toEqual(first.release);
-					expect(state.rows.map(row => row.frontmatter[key])).toEqual(ids);
-				}
+	it('attribution: row provider survives both crosswalk exports, re-import and refresh', async () => {
+		const other = 'https://example.test/other';
+		const first = await receive(changeFirst({ mapping_provider: other }), form);
+		const providers = [other, expected.mapping_provider, expected.mapping_provider, expected.mapping_provider];
+		for (const run of [pluginExport, cliExport]) {
+			const { path } = await run(first, 'sssom');
+			const file = { tsv: read(path) };
+			// Inspect the actual cells, not our importer's fallback to the header.
+			const [columns, ...rows] = file.tsv.trimEnd().split('\n').filter(line => !line.startsWith('#'));
+			const index = columns.split('\t').indexOf('mapping_provider');
+			expect(rows.map(row => row.split('\t')[index])).toEqual(providers);
+			const back = await receive(file, form);
+			expect(back.importSetId).not.toBe(first.importSetId);
+			const refreshed = await receive(file, form, first, first.importSetId);
+			for (const state of [back, refreshed]) {
+				expect(state.release).toEqual(first.release);
+				expect(state.rows.map(row => row.mapping_provider)).toEqual(providers);
 			}
-		});
+		}
+	});
 
-		it('refuses both typed exports before writing a table or companion', async () => {
-			const first = await receive(changeFirst({ [key]: value }), form);
-			for (const run of [pluginExport, cliExport]) {
-				const result = await run(first, 'strm');
-				if ('status' in result) expect(result.status).toBe(1);
-				expect(result.report).toMatch(reason);
-				expect(result.report).toMatch(/crosswalk mapping file/i);
-				expect(result.report).toContain(noWrites);
-				expect(fs.existsSync(result.path)).toBe(false);
-				expect(fs.existsSync(releaseFilePathFor(result.path))).toBe(false);
-			}
-		});
+	it.each([
+		{ format: 'strm', key: 'mapping_provider', value: 'https://example.test/other' },
+		{ format: 'strm', key: 'mapping_set_id', value: 'urn:example:other' },
+		{ format: 'sssom', key: 'mapping_set_id', value: 'urn:example:other' },
+	] as const)('attribution: $format refuses conflicting $key before writing', async ({ format, key, value }) => {
+		const first = await receive(changeFirst({ [key]: value }), form);
+		expect(first.rows[0].frontmatter[key]).toBe(value);
+		for (const run of [pluginExport, cliExport]) {
+			const result = await run(first, format);
+			if ('status' in result) expect(result.status).toBe(1);
+			if (key === 'mapping_set_id') {
+				expect(result.report).toMatch(/row.*set id.*separately/i);
+				expect(result.report).not.toMatch(/use the crosswalk mapping file/i);
+			} else expect(result.report).toMatch(/row.*provider.*crosswalk mapping file/i);
+			expect(result.report).toContain(noWrites);
+			expect(fs.existsSync(result.path)).toBe(false);
+			expect(fs.existsSync(releaseFilePathFor(result.path))).toBe(false);
+		}
 	});
 
 	describe.each(losses)('loss: $name', ({ patch, name, viaTyped, delta, notice, stored }) => {
@@ -824,6 +829,17 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(fs.existsSync(path)).toBe(false);
 		}
 	});
+});
+
+it('refreshing a legacy table ignores mapping_source for identity and keeps local review work', async () => {
+	// Older imports ignored mapping_source, so their stored rows match S exactly.
+	const legacy = await receive(S, 'table');
+	annotate(legacy);
+	const file = changeFirst({ mapping_source: 'demo-a:original' });
+	const refreshed = await receive(file, 'table', legacy, legacy.importSetId);
+	expect(refreshed.result).toMatchObject({ rowsDropped: 0, reviewsDropped: 0, reviewCarried: 1 });
+	expect(refreshed.rows[0].frontmatter).toMatchObject({ ...review, ...local, mapping_set_id: expected.mapping_set_id });
+	expect((await sssom(refreshed)).tsv).toBe(S.tsv);
 });
 
 it('carries the bundled NIST conversion credit into both export formats', async () => {
