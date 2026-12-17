@@ -7,9 +7,9 @@ sidebar:
 tags: [milestone, v0-1, release, bundle, community-plugins]
 ---
 
-**Status: In progress since 2026-12-11.** The [production size check](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) passed on the tested build. The combined workflow still has gaps. Desktop spreadsheet and mobile checks, a parity review and a version decision remain open. Store submission is optional and on hold.
+**Status: In progress since 2026-12-11.** The [production size check](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#changed-smaller-release-download-2026-12-11) passed on the tested build. The combined workflow still has gaps. Desktop spreadsheet and mobile checks and a parity review remain open. Store submission is optional and on hold.
 
-**Status last verified:** 2026-12-14 for the release scenario and [bundled notices](/development/release-inventory/#third-party-code) in a local production build. Other checks: 2026-12-13 — verified against `manifest.json`, `package.json`, `esbuild.config.mjs`, `scripts/sqlite-inline-build.mjs`, `cli/crosswalker.ts`, `tools/parity/capabilities.ts`, the tests below, `README.md`, the changelog, tags and merged PRs through #184.
+**Status last verified:** 2026-12-16 for the tester version against `package.json`, `manifest.json`, `versions.json`, `CHANGELOG.md` and `scripts/release-preflight.mjs`. 2026-12-14 for the release scenario and [bundled notices](/development/release-inventory/#third-party-code) in a local production build. Other checks: 2026-12-13 — verified against `manifest.json`, `package.json`, `esbuild.config.mjs`, `scripts/sqlite-inline-build.mjs`, `cli/crosswalker.ts`, `tools/parity/capabilities.ts`, the tests below, `README.md`, the changelog, tags and merged PRs through #184.
 
 ## Success criteria
 
@@ -50,7 +50,7 @@ tags: [milestone, v0-1, release, bundle, community-plugins]
 ## Open questions
 
 - [ ] Changing one source cell rewrites every note in the set, because each note records a fingerprint of the whole source file. Decide whether the release criterion means one note's content (met) or one file rewritten (would need a per-row fingerprint or a separate place for the file fingerprint).
-- [ ] Which version follows the `0.1.6` prerelease: `0.1.7`, `0.1.8` or `0.2.0`? Milestone numbers do not choose the tag.
+- [x] 2026-12-16: `0.1.7` is the [tester prerelease candidate](/development/release-inventory/#what-an-installer-gets) following `0.1.6`. This version choice does not close the exporter milestone or authorize publication.
 - [x] 2026-12-11: Community directory submission is optional and on hold, not a launch blocker. If resumed, submit through `obsidianmd/obsidian-releases`.
 
 ## Related

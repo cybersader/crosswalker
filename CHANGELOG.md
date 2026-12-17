@@ -2353,6 +2353,22 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
+## [0.1.7] - 2026-12-16
+
+Desktop tester prerelease. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+
+### What changed since 0.1.6 (2026-12-16)
+
+- **Check a control’s evidence.** In saved queries, choose **Evidence for a control** to see which links count today and why others do not. Without an approval baseline, Crosswalker cannot tell whether the control changed after review.
+- **Find mappings by family.** Choose **Mappings to a family** and select a mapping set and a source or target family. The view works with notes and tables and keeps negated mappings out of the totals.
+- **Repeat an import and check the result.** Save an import recipe, use **Run again**, then inspect the run history. You can also export an audit package and verify that its files have not changed.
+- **Protect mapping records.** New imports skip older notes with no recorded owner. Empty mapping tables keep their headings. Exports preserve each row’s provider where supported and stop if the format cannot represent conflicting providers or set IDs. These fixes do not repair earlier files.
+
+### Requirements and installation (2026-12-16)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
 ## [0.1.6] - 2026-10-02
 
 Seventh public prerelease. Still intended for early testing in backup or test vaults, not production-critical use.

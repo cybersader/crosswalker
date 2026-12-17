@@ -6,7 +6,7 @@ tags: [release, licensing, development]
 
 **Licence notices now travel with the plugin.** The end of `main.js` contains Crosswalker's licence and the licence text and copyright notices for each bundled package. Build provenance identifies the build, not redistribution rights.
 
-**Status last verified:** 2026-12-14 for the local production files, package notices and size against a frozen `bun.lock` installation, esbuild input maps, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
+**Status last verified:** 2026-12-16 for the local `0.1.7` candidate against `bun run check:versions`, `bun run build`, the inline SQLite verifier, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
 
 ## Open decisions and risks
 
@@ -16,18 +16,18 @@ tags: [release, licensing, development]
 
 ## What an installer gets
 
-[Obsidian downloads the plugin files by name](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin). Local production measurements on 2026-12-14 use `gzip -9c` per named install file, as in `scripts/check-bundle-size.mjs`:
+[Obsidian downloads the plugin files by name](https://docs.obsidian.md/Plugins/Releasing/Submit+your+plugin). Local production measurements for the `0.1.7` tester candidate on 2026-12-16 use `gzip -9c` per named install file, as in `scripts/check-bundle-size.mjs`:
 
 | File | Bytes | Gzip bytes | Source |
 | --- | ---: | ---: | --- |
-| `main.js` | 3,044,652 | 1,155,813 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/main/esbuild.config.mjs), including the assets below |
+| `main.js` | 3,070,493 | 1,163,935 | `src/main.ts` bundled by [esbuild.config.mjs](https://github.com/cybersader/crosswalker/blob/main/esbuild.config.mjs), including the assets below |
 | `manifest.json` | 364 | 262 | Tracked metadata, also imported into the script |
-| `styles.css` | 138,013 | 22,414 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
-| **Total** | **3,183,029** | **1,178,489** | **21,511 gzip bytes below the 1,200,000-byte check** |
+| `styles.css` | 140,344 | 22,780 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
+| **Total** | **3,211,201** | **1,186,977** | **13,023 gzip bytes below the 1,200,000-byte check** |
 
 The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading and `SHA256SUMS` covering those five files. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
-`package.json` and `manifest.json` both say `0.1.6`; `versions.json` maps that version to the manifest minimum, Obsidian `1.10.0`. As the [install guide](/getting-started/installation/) explains, that same version label also identifies an older download. Use the commit and digests, not the displayed version, for this check.
+`package.json` and `manifest.json` both say `0.1.7`; `versions.json` maps that version to the unchanged manifest minimum, Obsidian `1.10.0`. These are local build measurements, not proof of publication. [Verify the downloaded files](/getting-started/installation/#verify-your-download) against the reviewed commit and digests.
 
 ## Third-party code
 
