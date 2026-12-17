@@ -2353,9 +2353,9 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
-## [0.1.7] - 2026-12-16
+## [0.1.7] (draft)
 
-Desktop tester prerelease. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
 
 ### What changed since 0.1.6 (2026-12-16)
 
