@@ -103,6 +103,13 @@ describe('Installed stacks and revisit on synthetic data', function () {
 			const run = plugin.settings.stackRuns.find((item: { stackId: string }) => item.stackId === stack.id);
 			const fact = run?.slotSets[stack.slots[0].presetId];
 			if (!fact?.importSetId) throw new Error('Imported framework did not record its set');
+			// The fixture saves settings below. Check the import's own write first.
+			const persisted = await plugin.loadData();
+			const storedRun = persisted?.stackRuns?.find((item: { stackId: string }) => item.stackId === stack.id);
+			if (!persisted?.stacks?.some((item: { id: string }) => item.id === stack.id)
+				|| storedRun?.slotSets?.[stack.slots[0].presetId]?.importSetId !== fact.importSetId) {
+				throw new Error('Import did not persist the stack and its matching import set');
+			}
 			stack.label = 'Invented installed stack';
 			const cis = { presetId: 'cis-controls-v8-controls', role: 'chosen' };
 			stack.slots.push(cis, { presetId: 'scf-2026-flat', role: 'chosen' });
