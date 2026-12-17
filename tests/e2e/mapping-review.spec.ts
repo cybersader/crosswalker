@@ -98,6 +98,25 @@ async function fileRows(tablePath: string): Promise<Map<string, string[]>> {
 	return rows;
 }
 
+async function setStatusFilter(status: 'unset' | 'in_review' | 'any'): Promise<void> {
+	await browser.executeObsidian((_obs, value) => {
+		const filter = document.querySelector<HTMLSelectElement>('.crosswalker-mapping-review .crosswalker-mr-filter')!;
+		filter.value = value;
+		filter.dispatchEvent(new Event('change', { bubbles: true }));
+	}, status);
+}
+
+async function selectionState() {
+	return browser.executeObsidian(() => {
+		const view = document.querySelector('.crosswalker-mapping-review')!;
+		return {
+			count: view.querySelector('.crosswalker-mr-count')?.textContent,
+			selection: view.querySelector('.crosswalker-mr-selection')?.textContent,
+			checked: view.querySelectorAll('input[data-field="selected"]:checked').length,
+		};
+	});
+}
+
 async function setSearch(text: string): Promise<void> {
 	await browser.executeObsidian((_obs, value) => {
 		const input = document.querySelector<HTMLInputElement>('.crosswalker-mapping-review .crosswalker-mr-search');
@@ -314,26 +333,20 @@ describe('Mapping review view for a table-form set', function () {
 	it('bulk-sets a status for every mapping matching a filter and saves it', async () => {
 		expect(editedRowId).not.toBe('');
 		await setSearch('');
-		await browser.executeObsidian(() => {
-			const filter = document.querySelector<HTMLSelectElement>('.crosswalker-mapping-review .crosswalker-mr-filter');
-			if (filter) { filter.value = 'unset'; filter.dispatchEvent(new Event('change', { bubbles: true })); }
-		});
-		await browser.pause(200);
-		const unset = await browser.executeObsidian(() => {
-			const text = document.querySelector('.crosswalker-mapping-review .crosswalker-mr-count')?.textContent ?? '';
-			return Number(/Showing ([\d,]+) of/.exec(text)?.[1]?.replace(/,/g, '') ?? '0');
-		});
+		await setStatusFilter('unset');
 		const before = await fileRows(tablePath);
 		const unsetIds = [...before.values()].filter((cells) => !cells[COL.review_status]).map((cells) => cells[COL.row_id]);
-		expect(unset).toBe(unsetIds.length);
+		const unset = unsetIds.length;
 		expect(unset).toBeGreaterThan(0);
+		const total = `${totalRows.toLocaleString()} mappings`;
+		expect((await selectionState()).count).toBe(`Showing ${unset.toLocaleString()} of ${total}`);
+		await browser.executeObsidian(() => document.querySelector<HTMLButtonElement>('.crosswalker-mapping-review .crosswalker-mr-select-all')!.click());
+		expect((await selectionState()).selection).toBe(`${unset.toLocaleString()} selected`);
 		await browser.executeObsidian(() => {
-			document.querySelector<HTMLButtonElement>('.crosswalker-mapping-review .crosswalker-mr-select-all')?.click();
-			const bulk = document.querySelector<HTMLSelectElement>('.crosswalker-mapping-review .crosswalker-mr-bulk-status');
-			if (bulk) { bulk.value = 'in_review'; bulk.dispatchEvent(new Event('change', { bubbles: true })); }
+			const bulk = document.querySelector<HTMLSelectElement>('.crosswalker-mapping-review .crosswalker-mr-bulk-status')!;
+			bulk.value = 'in_review';
+			bulk.dispatchEvent(new Event('change', { bubbles: true }));
 		});
-		const selection = await browser.executeObsidian(() => document.querySelector('.crosswalker-mapping-review .crosswalker-mr-selection')?.textContent ?? '');
-		expect(selection).toBe(`${unset.toLocaleString()} selected`);
 		await waitSaved(60_000);
 		const afterBulk = await fileRows(tablePath);
 		expect(afterBulk.size).toBe(totalRows);
@@ -347,46 +360,46 @@ describe('Mapping review view for a table-form set', function () {
 		const pill = await browser.executeObsidian(() =>
 			document.querySelector('.crosswalker-mapping-review .crosswalker-mr-pill[data-status="in_review"] .crosswalker-mr-pill-count')?.textContent ?? '');
 		expect(Number(pill.replace(/,/g, ''))).toBe(inReviewBefore + unset);
-		await browser.executeObsidian(() => {
-			const filter = document.querySelector<HTMLSelectElement>('.crosswalker-mapping-review .crosswalker-mr-filter');
-			if (filter) { filter.value = 'any'; filter.dispatchEvent(new Event('change', { bubbles: true })); }
-		});
-		await browser.pause(200);
+		// Saving moved the rows out of Unset. Showing them again must not
+		// silently restore a selection that could receive another bulk edit.
+		expect(await selectionState()).toEqual({ count: `Showing 0 of ${total}`, selection: 'None selected', checked: 0 });
+		await setStatusFilter('any');
+		expect(await selectionState()).toEqual({ count: `Showing all ${total}`, selection: 'None selected', checked: 0 });
 		await capture('light', 'visual-mapping-review-03-after-bulk.png');
 		await capture('dark', 'visual-mapping-review-03-after-bulk-dark.png');
 
-		// Selection follows the filter: narrowing the search drops hidden rows
-		// from the selection, and a following Set reviewer touches only the rows
-		// still shown.
-		const widened = await browser.executeObsidian(() => document.querySelector('.crosswalker-mapping-review .crosswalker-mr-selection')?.textContent ?? '');
-		expect(widened).toBe(`${unset.toLocaleString()} selected`);
-		const narrowTo = before.get(unsetIds[0])?.[COL.subject_id] ?? '';
+		// Select the same cohort explicitly. Widening keeps visible selections
+		// without adding the approved row; narrowing drops hidden rows.
+		expect(inReviewBefore).toBe(0);
+		await setStatusFilter('in_review');
+		await browser.executeObsidian(() => document.querySelector<HTMLButtonElement>('.crosswalker-mapping-review .crosswalker-mr-select-all')!.click());
+		await setStatusFilter('any');
+		const widened = await selectionState();
+		expect(widened.count).toBe(`Showing all ${total}`);
+		expect(widened.selection).toBe(`${unset.toLocaleString()} selected`);
+		expect(widened.checked).toBeGreaterThan(0);
+		// Search the approved row's CSF category so a visible but unselected
+		// mapping and hidden mappings both have to keep their reviewers.
+		const narrowTo = before.get(editedRowId)![COL.subject_id].replace(/-\d+$/, '');
 		expect(narrowTo).not.toBe('');
+		const matches = unsetIds.filter((id) => before.get(id)![COL.subject_id].includes(narrowTo));
+		expect(matches.length).toBeGreaterThan(0);
+		expect(matches.length).toBeLessThan(unset);
 		await setSearch(narrowTo);
-		const narrowed = await browser.executeObsidian(() => {
-			const text = document.querySelector('.crosswalker-mapping-review .crosswalker-mr-selection')?.textContent ?? '';
-			return Number(/^([\d,]+) selected$/.exec(text)?.[1]?.replace(/,/g, '') ?? '0');
-		});
-		expect(narrowed).toBeGreaterThan(0);
-		expect(narrowed).toBeLessThan(unset);
+		const narrowed = await selectionState();
+		expect(narrowed.count).toBe(`Showing ${(matches.length + 1).toLocaleString()} of ${total}`);
+		expect(narrowed.selection).toBe(`${matches.length.toLocaleString()} selected`);
 		await browser.executeObsidian(() => {
 			const input = document.querySelector<HTMLInputElement>('.crosswalker-mapping-review .crosswalker-mr-bulk-reviewer');
 			if (input) input.value = 'Filtered reviewer';
 			document.querySelector<HTMLButtonElement>('.crosswalker-mapping-review .crosswalker-mr-set-reviewer')?.click();
 		});
-		let reviewed: string[] = [];
-		await browser.waitUntil(async () => {
-			reviewed = [...(await fileRows(tablePath)).values()].filter((cells) => cells[COL.reviewer] === 'Filtered reviewer').map((cells) => cells[COL.row_id]);
-			return reviewed.length === narrowed;
-		}, { timeout: 30_000, interval: 500, timeoutMsg: 'Set reviewer did not reach exactly the visible selected rows' });
-		await waitSaved();
+		await waitSaved(30_000);
 		const afterReviewer = await fileRows(tablePath);
 		expect(afterReviewer.size).toBe(totalRows);
-		const needle = narrowTo.toLowerCase();
-		for (const rowId of reviewed) {
-			// Each edited row was selected (unset before the bulk step) and matches the search.
-			expect(unsetIds.includes(rowId)).toBe(true);
-			expect(afterReviewer.get(rowId)?.join('\t').toLowerCase()).toContain(needle);
+		for (const [rowId, cells] of afterBulk) {
+			const expected = matches.includes(rowId) ? 'Filtered reviewer' : cells[COL.reviewer];
+			expect([rowId, afterReviewer.get(rowId)?.[COL.reviewer]]).toEqual([rowId, expected]);
 		}
 		await setSearch('');
 	});

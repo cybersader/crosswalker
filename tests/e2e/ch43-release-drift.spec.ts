@@ -46,6 +46,7 @@ const RECIPE = JSON.parse(
 const DESTINATION = 'Frameworks/ch43-attack';
 const JUNCTIONS = 'Evidence/ch43';
 const MODAL_FOLDER = 'Evidence/ch43-modal';
+const EVIDENCE_PATH = 'Evidence/EDR-Runbook';
 
 /**
  * The scenario set. Every classification here was MEASURED from the two
@@ -98,7 +99,7 @@ const JUNCTION_RECIPE = {
 					subject: '[[{subject_path}]]',
 					subject_curie: '{subject_curie}',
 					predicate: 'has_evidence',
-					object: '[[Evidence/EDR-Runbook]]',
+					object: `[[${EVIDENCE_PATH}]]`,
 					coverage: 'full',
 					reviewer: 'control-owner',
 					review_date: '2026-08-01T00:00:00Z',
@@ -365,6 +366,13 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 			return folders.every((f) => !app.vault.getAbstractFileByPath(f));
 		}, [DESTINATION, JUNCTIONS, MODAL_FOLDER]);
 		expect(cleaned).toBe(true);
+
+		// Both authoring paths need a real local target. Otherwise even the
+		// pre-feature link is excluded as missing before it can count with a warning.
+		await browser.executeObsidian(async ({ app }, target) => {
+			if (!app.vault.getAbstractFileByPath('Evidence')) await app.vault.createFolder('Evidence');
+			await app.vault.create(`${target}.md`, '# Synthetic evidence runbook\n');
+		}, EVIDENCE_PATH);
 	});
 
 	it('imports the 15.1 rows and proves the engine stamped a review fingerprint on every note', async () => {
@@ -425,7 +433,7 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		const note = buildEvidenceLink({
 			folder: MODAL_FOLDER,
 			controlPath: `${DESTINATION}/${SCENARIOS[0].id}`,
-			evidencePath: 'Evidence/EDR-Runbook',
+			evidencePath: EVIDENCE_PATH,
 			coverage: 'full',
 			status: 'approved',
 			reviewer: 'control-owner',
@@ -699,14 +707,19 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		expect(wordingAt).toBeGreaterThan(-1);
 		expect(scopeAt).toBeGreaterThan(wordingAt);
 		expect(housekeepingAt).toBeGreaterThan(scopeAt);
-		// Every invalidated link is named, with a reason a reader can act on.
+		// Four unchanged controls plus T1496 through its pre-feature link.
+		expect(written.text).toContain('| Fully covered | 5 | 50% |');
+		expect(written.text).not.toContain('evidence-missing');
+		const [counted, excluded] = written.text.split('## Links that did not count');
 		for (const scenario of SCENARIOS.filter((s) => s.expectFlag)) {
-			expect(written.text).toContain(`jn-${scenario.id}.md`);
+			expect(excluded).toContain(`[[${JUNCTIONS}/jn-${scenario.id}.md]] | \`changed\` | \`${scenario.changeKind}\` | \`subject-changed\``);
 		}
-		expect(written.text).toContain('subject-changed');
-		// And the pre-feature link is reported as un-judgeable, never as fine.
-		expect(written.text).toContain(`jn-${NO_BASELINE_ID}-pre-feature.md`);
-		expect(written.text.toLowerCase()).toContain('cannot tell');
+		// The pre-feature link counts with a warning, not as a verified match.
+		const legacy = `[[${JUNCTIONS}/jn-${NO_BASELINE_ID}-pre-feature.md]]`;
+		expect(counted).toContain('1 of the links counted above has no recorded review baseline');
+		expect(counted.toLowerCase()).toContain('cannot tell');
+		expect(counted).toContain(`${legacy} | ${stamped[NO_BASELINE_ID].curie} | \`unrecorded\``);
+		expect(excluded).not.toContain(legacy);
 	});
 
 	it('re-baselines exactly one selected real housekeeping row without changing review facts', async () => {
