@@ -24,7 +24,7 @@ async function press(label: string): Promise<void> {
 	}, label);
 	expect(found).toBe(true);
 }
-async function importOne(ontology: string): Promise<void> {
+async function importOne(ontology: string, notes: number, folders: number): Promise<void> {
 	await browser.executeObsidian(({ app }) => {
 		// @ts-expect-error -- Obsidian internal command registry
 		app.commands.executeCommandById('crosswalker:set-up-framework-stack');
@@ -48,7 +48,14 @@ async function importOne(ontology: string): Promise<void> {
 		Array.from(document.querySelectorAll('.crosswalker-stack-result[data-slot]')).some((row) => row.textContent?.includes('Recognized'))),
 	{ timeout: 20_000, timeoutMsg: 'Synthetic stack source was not recognized' });
 	await press('Next: review');
-	await press('Import stack');
+	// Counting replaces the review controls. Wait for the planned slot, then use the live CTA.
+	const slot = await $(`.crosswalker-stack-modal [data-slot="${ontology}"][data-planned-notes]`);
+	await slot.waitForDisplayed({ timeout: 20_000 });
+	expect(await slot.getAttribute('data-planned-notes')).toBe(String(notes));
+	const button = await $('.crosswalker-stack-modal .crosswalker-stack-footer button.mod-cta');
+	await button.waitForClickable({ timeout: 20_000 });
+	expect(await button.getText()).toBe(`Import stack (~${notes + folders} files)`);
+	await button.click();
 	await browser.waitUntil(async () => await browser.executeObsidian(() =>
 		(document.querySelector('.crosswalker-stack-modal h2')?.textContent ?? '') === 'Framework stack imported'),
 	{ timeout: 60_000, timeoutMsg: 'Synthetic stack import did not finish' });
@@ -82,17 +89,24 @@ describe('Visual — nested stack imports on invented source rows', function () 
 			if (!app.vault.getAbstractFileByPath('Sources')) await app.vault.createFolder('Sources');
 			await app.vault.createBinary('Sources/invented-nist.xlsx', new Uint8Array(bytes).buffer);
 		}, workbook('Controls', ['Control Identifier', 'Control (or Enhancement) Name', 'Control Text', 'Discussion', 'Related Controls'], records));
-		await importOne('nist-800-53');
+		const families = ['ZZ', 'YY', 'XX'];
+		// The review estimates a folder for the destination, each family and each control.
+		await importOne('nist-800-53', records.length + families.length, 1 + families.length + 4);
 		const paths = await browser.executeObsidian(({ app }) => app.vault.getMarkdownFiles()
 			.filter((file) => file.path.startsWith('Frameworks/NIST 800-53/')).map((file) => file.path).sort());
-		expect(paths).toHaveLength(9);
-		for (const family of ['ZZ', 'YY', 'XX']) {
-			const file = `Frameworks/NIST 800-53/${family}/${family}.md`;
+		// The linked recipe adds a root index beyond the source rows and implied families.
+		expect(paths).toHaveLength(records.length + families.length + 1);
+		const readNote = async (file: string) => {
 			expect(paths).toContain(file);
-			const frontmatter = await browser.executeObsidian(async ({ app }, notePath) => {
+			return browser.executeObsidian(async ({ app }, notePath) => {
 				const note = app.vault.getAbstractFileByPath(notePath);
 				return note && 'extension' in note ? await app.vault.read(note) : '';
 			}, file);
+		};
+		const index = await readNote('Frameworks/NIST 800-53/NIST 800-53.md');
+		expect(index).toMatch(/^curie: ["']?nist-800-53:hub\/_root["']?$/m);
+		for (const family of families) {
+			const frontmatter = await readNote(`Frameworks/NIST 800-53/${family}/${family}.md`);
 			expect(frontmatter).toMatch(new RegExp(`^curie: ["']?nist-800-53:${family}["']?$`, 'm'));
 			expect(frontmatter).toContain('implied_level: family');
 		}
@@ -117,7 +131,8 @@ describe('Visual — nested stack imports on invented source rows', function () 
 		await browser.executeObsidian(async ({ app }, bytes) => {
 			await app.vault.createBinary('Sources/invented-cri.xlsx', new Uint8Array(bytes).buffer);
 		}, workbook('CRI Profile v2.2 Structure', cri.signatureColumns, records, 2));
-		await importOne('cri-profile');
+		// Destination, function, category and subcategory folders.
+		await importOne('cri-profile', records.length, 4);
 		const paths = await browser.executeObsidian(({ app }) => app.vault.getMarkdownFiles()
 			.filter((file) => file.path.startsWith('Frameworks/CRI Profile/')).map((file) => file.path).sort());
 		expect(paths).toHaveLength(5);
