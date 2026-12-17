@@ -183,7 +183,11 @@ export function serializeMappingTable(header: MappingTableHeader, rows: MappingT
 				? '' : typeof value === 'object' ? JSON.stringify(value) : value];
 		})),
 	);
-	return `${lines.join('\n')}\n${Papa.unparse(records, { columns: [...COLUMNS], delimiter: '\t', newline: '\n' })}\n`;
+	// Papa omits headings for an empty array, even when columns are specified.
+	const body = records.length
+		? Papa.unparse(records, { columns: [...COLUMNS], delimiter: '\t', newline: '\n' })
+		: COLUMNS.join('\t');
+	return `${lines.join('\n')}\n${body}\n`;
 }
 
 const NOT_TABLE_FORM = "This mapping table's import set is not pinned to table form. Convert the set instead of editing the file.";

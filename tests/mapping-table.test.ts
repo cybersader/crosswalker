@@ -53,6 +53,24 @@ describe('Crosswalker mapping-table ledger', () => {
 			errors: [], rowErrors: [], warnings: [], provenance: 'absent',
 		});
 	});
+	it('writes canonical column headings even with no rows', () => {
+		const encoded = serializeMappingTable(header, []);
+		expect(encoded.split('\n').filter(line => !line.startsWith('# '))).toEqual([
+			'row_id\tsubject_id\tpredicate_id\tobject_id\tsssom_predicate\tpredicate_modifier\tmapping_justification\tconfidence\tsubject_label\tobject_label\tsubject_note\tobject_note\tmapping_provider\tmapping_set_id\treview_status\treviewer\tcrosswalker_notes\tcrosswalker_extra',
+			'',
+		]);
+		expect(parseMappingTable(encoded)).toEqual({
+			header, rows: [], errors: [], rowErrors: [], warnings: [], provenance: 'absent',
+		});
+	});
+	it('keeps the existing bytes for a non-empty table', () => {
+		const encoded = serializeMappingTable(header, [second]);
+		expect(encoded.slice(encoded.indexOf('\nrow_id\t') + 1)).toBe([
+			'row_id\tsubject_id\tpredicate_id\tobject_id\tsssom_predicate\tpredicate_modifier\tmapping_justification\tconfidence\tsubject_label\tobject_label\tsubject_note\tobject_note\tmapping_provider\tmapping_set_id\treview_status\treviewer\tcrosswalker_notes\tcrosswalker_extra',
+			[second.row_id, second.subject_id, second.predicate_id, second.object_id, ...Array<string>(14).fill('')].join('\t'),
+			'',
+		].join('\n'));
+	});
 	it('sorts records for byte-deterministic output', () => {
 		expect(serializeMappingTable(header, [first, second])).toBe(serializeMappingTable(header, [second, first]));
 	});
@@ -211,6 +229,21 @@ describe('Mapping table slice 2: provenance header, occurrence ids, curie, reade
 		crosswalker_provenance: importSet === undefined
 			? { spec_version: provenance.spec_version }
 			: { ...provenance, import_set: importSet },
+	});
+
+	it('round-trips an empty set with its ownership and release metadata intact', () => {
+		const emptyHeader: MappingTableHeader = {
+			...tableHeader,
+			mapping_set: { kind: 'mapping-set', mapping_set_id: 'demo-map', assertion_count: 0 },
+		};
+		const encoded = serializeMappingTable(emptyHeader, []);
+		expect(parseMappingTable(encoded)).toEqual({
+			header: emptyHeader, rows: [], errors: [], rowErrors: [], warnings: [], provenance: 'valid',
+		});
+		expect(serializeMappingTable(parseMappingTable(encoded).header, [])).toBe(encoded);
+		// Empty data does not excuse missing required column headings.
+		expect(parseMappingTable(encoded.replace('row_id\t', 'other_id\t')).errors)
+			.toContain('Missing required mapping table column: row_id.');
 	});
 
 	it('round-trips the provenance block as one JSON-in-string header line after tags', () => {

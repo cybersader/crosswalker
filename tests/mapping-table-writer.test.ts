@@ -6,7 +6,7 @@
 import type { App } from 'obsidian';
 import { TFile, TFolder } from 'obsidian';
 import {
-	MAPPING_TABLE_FORMAT, assignMappingRowIds, serializeMappingTable,
+	MAPPING_TABLE_FORMAT, assignMappingRowIds, parseMappingTable, serializeMappingTable,
 	type MappingTableHeader, type MappingTableRow,
 } from '../src/mappings/mapping-table';
 import { mappingTablePath, mergeReviewColumns, writeMappingTable } from '../src/mappings/mapping-table-writer';
@@ -228,6 +228,19 @@ describe('writeMappingTable', () => {
 		const expected = serializeMappingTable(header, rows());
 		expect(vault.files.get(path)).toBe(expected);
 		expect(outcome.bytes).toBe(Buffer.byteLength(expected, 'utf8'));
+	});
+
+	it('keeps an existing table readable when the writer replaces every row with none', async () => {
+		const vault = mockVault({ seed: { [path]: serializeMappingTable(header, rows()) } });
+		vault.folders.add('Maps').add('Maps/pair');
+		const merged = mergeReviewColumns([], rows(), Date.now(), header.mapping_set_id);
+		expect(merged).toMatchObject({ rows: [], carried: 0, dropped: 2, reviewsDropped: 0 });
+		const outcome = await writeMappingTable(vault.app, { path, header, rows: merged.rows });
+		expect(outcome.created).toBe(false);
+		expect(vault.calls).toEqual([`modify ${path}`]);
+		expect(parseMappingTable(vault.files.get(path)!)).toEqual({
+			header, rows: [], errors: [], rowErrors: [], warnings: [], provenance: 'valid',
+		});
 	});
 
 	it('modifies an existing file in place', async () => {
