@@ -38,7 +38,7 @@
         "tslib": "2.9.1",
         "typescript": "5.2.2",
         "typescript-eslint": "^8.72.2",
-        "wdio-obsidian-reporter": "^3.0.2",
+        "wdio-obsidian-reporter": "^3.5.0",
         "wdio-obsidian-service": "^3.0.2",
       },
     },
@@ -1670,7 +1670,7 @@
 
     "wcwidth": ["wcwidth@1.0.1", "", { "dependencies": { "defaults": "^1.0.3" } }, "sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg=="],
 
-    "wdio-obsidian-reporter": ["wdio-obsidian-reporter@3.1.1", "", { "dependencies": { "@wdio/reporter": "^9.18.0", "@wdio/spec-reporter": "^9.18.0" } }, "sha512-4tlKJn+A/bN5j3Pu9kCServXzhL2Qj72F+iYBZrmyzc2TQ6+tcaUu7L3wIUER35DUK0gxArHK9f4qeEVnQIX/A=="],
+    "wdio-obsidian-reporter": ["wdio-obsidian-reporter@3.5.0", "", { "dependencies": { "@wdio/reporter": ">=9.18.0", "@wdio/spec-reporter": ">=9.18.0" } }, "sha512-Ji6pIgYcVvbOi+gNYx4L5RxBj7t6PiNi9qpV140Y9ffolfu755wsvDLoaUNvzSqQVwXmrESFp0506ZvdARu3Dg=="],
 
     "wdio-obsidian-service": ["wdio-obsidian-service@3.1.1", "", { "dependencies": { "lodash": "^4.17.21", "obsidian-launcher": "3.1.1", "semver": "^7.7.3", "tar": "^7.5.3" }, "peerDependencies": { "appium": ">=2.19.0", "appium-uiautomator2-driver": ">=4.2.7", "obsidian": ">=1.1.1", "webdriverio": "^9.18.1" }, "optionalPeers": ["appium", "appium-uiautomator2-driver"] }, "sha512-10edVK10znmrkMqKaa7TNUf7XT2+JsbdW5zbUwThwvLhFT/+r7Lu/EIAvpzlQie87W44PIemK+vA0OJJCI/+CQ=="],
 
