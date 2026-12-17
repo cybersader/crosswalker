@@ -378,7 +378,10 @@ async function runImportSssom(
 		// S7: a row already stating a Crosswalker predicate has no original SKOS
 		// predicate to preserve, so its sssom_predicate stays empty.
 		const sssomPred = passthrough ? '' : rawPredicate;
-		const mappingSetId = normalizeMappingSetId(record.mapping_set_id) || setMappingSetId;
+		// Keep the legacy row column, then the standard source set. Neither
+		// changes the release identity declared in the header or local ownership.
+		const mappingSetId = normalizeMappingSetId(record.mapping_set_id)
+			|| normalizeMappingSetId(record.mapping_source) || setMappingSetId;
 		const predicateModifier = normalizePredicateModifierInput(record.predicate_modifier);
 		const baseKey = assertionBaseKey({
 			subject_id: String(record.subject_id),

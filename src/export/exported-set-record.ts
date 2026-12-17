@@ -18,7 +18,7 @@
 
 import { ExportSnapshot } from './export-snapshot';
 import type { App } from 'obsidian';
-import { readStoredPredicateModifier } from '../utils/mapping-provenance';
+import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
 import type { CrosswalkEdgeRow, SkippedNote } from './vault-reader';
 import { discoverImportSet } from '../generation/import-set';
 import {
@@ -41,6 +41,15 @@ export function edgeModifier(edge: CrosswalkEdgeRow, skipped: SkippedNote[]): ''
 		skipped.push({ path: edge.path, reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier' });
 		return null;
 	}
+}
+
+/** Row attribution is independent of the local import set and of the release defaults. */
+export function edgeAttribution(edge: CrosswalkEdgeRow): { provider: string; source: string } {
+	const provider = edge.mapping_provider ?? edge.frontmatter.mapping_provider;
+	return {
+		provider: typeof provider === 'string' ? provider.trim() : '',
+		source: normalizeMappingSetId(edge.mapping_set_id ?? edge.frontmatter.mapping_set_id),
+	};
 }
 
 /** Where an export's release metadata came from (M5, S6). */
