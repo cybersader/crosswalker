@@ -184,15 +184,17 @@ describe('crosswalkEdgesToSssomTsv — unit behavior', () => {
 		expect(result.tsv).toContain('# mapping_set_id: "Set-A"');
 	});
 
-	it('promotes the MODE of mapping_provider/mapping_set_id across rows into the header', () => {
+	it('refuses mixed set ids rather than promoting the most frequent id into a derived header', () => {
 		const edges = [
 			baseEdge({ path: 'a.md', mapping_provider: 'NIST OLIR', frontmatter: { mapping_set_id: 'set-1' } }),
 			baseEdge({ path: 'b.md', subject_id: 'nist:AC-3', mapping_provider: 'NIST OLIR', frontmatter: { mapping_set_id: 'set-1' } }),
 			baseEdge({ path: 'c.md', subject_id: 'nist:AC-4', mapping_provider: 'Someone Else', frontmatter: { mapping_set_id: 'set-2' } }),
 		];
-		const result = crosswalkEdgesToSssomTsv(edges);
+		expect(() => crosswalkEdgesToSssomTsv(edges)).toThrow(/row.*set id.*separately/i);
+		const result = crosswalkEdgesToSssomTsv(edges.map(edge => ({ ...edge, mapping_set_id: 'set-1' })));
 		expect(result.tsv).toContain('# mapping_provider: "NIST OLIR"');
 		expect(result.tsv).toContain('# mapping_set_id: "set-1"');
+		expect(result.tsv).toMatch(/^nist:AC-4\t.*\tSomeone Else$/m);
 	});
 
 	it('is deterministic regardless of input row order', () => {

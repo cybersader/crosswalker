@@ -172,6 +172,19 @@ describe('review follows the claim, not its occurrence number', () => {
 });
 
 describe('importSssom with mappingForm table', () => {
+	it('refuses a zero-row refresh before writing and leaves the existing set intact', async () => {
+		const { app, written } = makeVault();
+		const options = { runTier2Projection: false, mappingForm: 'table' as const };
+		const first = await importSssom(app, sssom([ROW_1]), null, null, { ...options, importSet: 'new-set-qualified' });
+		expect(first.generation?.errors).toEqual([]);
+		const before = new Map(written);
+		const result = await importSssom(app, sssom([]), null, null, {
+			...options, importSet: { id: first.generation!.importSetId! },
+		});
+		expect(result.skipped).toBe('no-rows');
+		expect(written).toEqual(before);
+	});
+
 	it.each([
 		['owner', 'Publisher'],
 		['crosswalker_extra', '"{""owner"":""Publisher""}"'],

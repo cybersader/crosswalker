@@ -246,7 +246,7 @@ function checkExports(file: File, form: Form, formats: readonly Format[], checks
 }
 
 const losses: Array<{
-	name: string; patch: Record<string, string>; direct?: File; viaTyped: File;
+	name: string; patch: Record<string, string>; viaTyped: File;
 	delta: 'both' | 'content' | 'neither'; notice: RegExp; stored?: Record<string, unknown>;
 }> = [
 	{ name: 'approximate', stored: { predicate_id: 'is_approximate_to' }, patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
@@ -255,10 +255,6 @@ const losses: Array<{
 		delta: 'content', notice: /round|precision|tenths/i },
 	{ name: 'labels', patch: { subject_label: 'Source', object_label: 'Target' }, viaTyped: S,
 		delta: 'neither', notice: /labels?/i },
-	{ name: 'row provider', patch: { mapping_provider: 'https://example.test/other' }, direct: S, viaTyped: S,
-		delta: 'content', notice: /provider/i },
-	{ name: 'row set id', patch: { mapping_set_id: 'urn:example:other' }, direct: S, viaTyped: S,
-		delta: 'neither', notice: /mapping_set_id|row.*(set|release) id/i },
 	{ name: 'original spelling', stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'neither', notice: /predicate|original relationship|demo-a:touches/i },
 ];
@@ -408,10 +404,51 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		compare(first.release, back.release, 'both', true);
 	});
 
-	describe.each(losses)('loss: $name', ({ patch, name, direct, viaTyped, delta, notice, stored }) => {
+	it('attribution: row provider survives both crosswalk exports, re-import and refresh', async () => {
+		const other = 'https://example.test/other';
+		const first = await receive(changeFirst({ mapping_provider: other }), form);
+		const providers = [other, expected.mapping_provider, expected.mapping_provider, expected.mapping_provider];
+		for (const run of [pluginExport, cliExport]) {
+			const { path } = await run(first, 'sssom');
+			const file = { tsv: read(path) };
+			// Inspect the actual cells, not our importer's fallback to the header.
+			const [columns, ...rows] = file.tsv.trimEnd().split('\n').filter(line => !line.startsWith('#'));
+			const index = columns.split('\t').indexOf('mapping_provider');
+			expect(rows.map(row => row.split('\t')[index])).toEqual(providers);
+			const back = await receive(file, form);
+			expect(back.importSetId).not.toBe(first.importSetId);
+			const refreshed = await receive(file, form, first, first.importSetId);
+			for (const state of [back, refreshed]) {
+				expect(state.release).toEqual(first.release);
+				expect(state.rows.map(row => row.mapping_provider)).toEqual(providers);
+			}
+		}
+	});
+
+	it.each([
+		{ format: 'strm', key: 'mapping_provider', value: 'https://example.test/other' },
+		{ format: 'strm', key: 'mapping_set_id', value: 'urn:example:other' },
+		{ format: 'sssom', key: 'mapping_set_id', value: 'urn:example:other' },
+	] as const)('attribution: $format refuses conflicting $key before writing', async ({ format, key, value }) => {
+		const first = await receive(changeFirst({ [key]: value }), form);
+		expect(first.rows[0].frontmatter[key]).toBe(value);
+		for (const run of [pluginExport, cliExport]) {
+			const result = await run(first, format);
+			if ('status' in result) expect(result.status).toBe(1);
+			if (key === 'mapping_set_id') {
+				expect(result.report).toMatch(/row.*set id.*separately/i);
+				expect(result.report).not.toMatch(/use the crosswalk mapping file/i);
+			} else expect(result.report).toMatch(/row.*provider.*crosswalk mapping file/i);
+			expect(result.report).toContain(noWrites);
+			expect(fs.existsSync(result.path)).toBe(false);
+			expect(fs.existsSync(releaseFilePathFor(result.path))).toBe(false);
+		}
+	});
+
+	describe.each(losses)('loss: $name', ({ patch, name, viaTyped, delta, notice, stored }) => {
 		const file = changeFirst(patch);
 		const facts = { subject_id: 'demo-a:X1', object_id: 'demo-b:Y1', ...(stored ?? patch) };
-		const written = checkExports(file, form, direct ? ['strm', 'sssom'] : ['strm'], [[facts, notice]]);
+		const written = checkExports(file, form, ['strm'], [[facts, notice]]);
 		it('checks both return files, the actual summary, both digests and same-release refresh', async () => {
 			const first = await receive(file, form);
 			written();
@@ -422,8 +459,8 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 				expect(first.rows[0].frontmatter).toMatchObject({ predicate_id: 'intersects_with', sssom_predicate: 'demo-a:touches' });
 				expect(first.result.parse.warnings).toContain('Unknown SSSOM predicate "demo-a:touches"; normalized to STRM "intersects_with". Add a SKOS→STRM mapping if this is wrong.');
 			}
-			expect(original.tsv).toBe((direct ?? changeFirst(patch)).tsv);
-			compare(first.release, (await receive(original, form)).release, direct ? delta : 'neither');
+			expect(original.tsv).toBe(file.tsv);
+			compare(first.release, (await receive(original, form)).release, 'neither');
 			expect(out.notice).toMatchObject({ skippedCount: 0, rowCount: 4, release_record: 'recorded' });
 			expect(JSON.parse(out.release)).toMatchObject(first.release);
 			const back = await receive(out, form);
@@ -792,6 +829,17 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(fs.existsSync(path)).toBe(false);
 		}
 	});
+});
+
+it('refreshing a legacy table ignores mapping_source for identity and keeps local review work', async () => {
+	// Older imports ignored mapping_source, so their stored rows match S exactly.
+	const legacy = await receive(S, 'table');
+	annotate(legacy);
+	const file = changeFirst({ mapping_source: 'demo-a:original' });
+	const refreshed = await receive(file, 'table', legacy, legacy.importSetId);
+	expect(refreshed.result).toMatchObject({ rowsDropped: 0, reviewsDropped: 0, reviewCarried: 1 });
+	expect(refreshed.rows[0].frontmatter).toMatchObject({ ...review, ...local, mapping_set_id: expected.mapping_set_id });
+	expect((await sssom(refreshed)).tsv).toBe(S.tsv);
 });
 
 it('carries the bundled NIST conversion credit into both export formats', async () => {

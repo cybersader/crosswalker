@@ -208,6 +208,31 @@ nist:AC-2\tAccounts\tskos:narrowMatch\tiso:A.2\tIdentity\tsemapv:ManualMappingCu
 });
 
 describe('importSssom — error paths', () => {
+	it('refuses a matching unowned note on a default import even before indexing finishes', async () => {
+		const { app, written } = makeMockApp();
+		const path = 'Archive/old link.md';
+		const original = `---
+kind: crosswalk-edge
+curie: xwalk:old
+subject_id: foo:A
+object_id: bar:B
+predicate_id: is_equivalent_to
+_crosswalker:
+  recipe:
+    id: old-recipe
+---
+My review notes.\n`;
+		written.set(path, original);
+		jest.spyOn(app.metadataCache, 'getFileCache').mockReturnValue(null);
+		const result = await importSssom(app,
+			'subject_id\tpredicate_id\tobject_id\tmapping_justification\nfoo:A\tskos:exactMatch\tbar:B\tsynthetic',
+			null, null, { runTier2Projection: false });
+
+		expect(result.generation?.errors).toEqual([{ row: 1, message: expect.stringContaining(path) }]);
+		expect(result.generation?.success).toBe(false);
+		expect([...written]).toEqual([[path, original]]);
+	});
+
 	it('returns parse-error skip when TSV is missing required column', async () => {
 		const { app } = makeMockApp();
 		const result = await importSssom(app, 'subject_id\tobject_id\nfoo:1\tbar:1', null, null, {

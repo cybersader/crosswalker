@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **SSSOM** (*Simple Standard for Sharing Ontological Mappings*) is a tabular exchange format for [crosswalks](/concepts/terminology/#crosswalk), the assertions connecting concepts in different ontologies. Crosswalker imports SSSOM TSV and exports a supported SSSOM 1.0 subset today; it is not a candidate awaiting adoption.
 
-**Status last verified:** 2026-12-14 — product behavior checked against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. The predicate and TSV identifier rules below were checked against the publisher’s specification.
+**Status last verified:** 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/sssom-conformance.test.ts`. Other product behavior checked 2026-12-14 against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. The predicate and TSV identifier rules below were checked against the publisher’s specification.
 
 ## Import a mapping file
 
@@ -52,7 +52,7 @@ The exporter writes the supported SSSOM 1.0 columns and standard release-header 
 
 **“Not related” is not a related match.** The importer accepts the bare stored verb `no_relationship` for compatibility with the [typed table adapter](/reference/registry/strm/). But SSSOM's [`predicate_id`](https://mapping-commons.github.io/sssom/dev/predicate_id/) is an entity reference, and [TSV identifiers must be CURIEs](https://mapping-commons.github.io/sssom/dev/spec-formats-tsv/#identifiers). The bare verb is not one. No predicate identifier the importer recognizes expresses that claim. `Not skos:relatedMatch` denies a specific match, not every relationship. Export skips both `no_relationship` and its double negative with distinct explanations, even if the row has an old predicate spelling. Use a typed mapping table for positive “not related” claims and keep double negatives in the vault.
 
-Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) before sending a release. A recorded release can still lose per-row attribution without an export warning.
+**Row attribution.** If a row names a different provider, export writes every known provider in the `mapping_provider` column. A populated column cannot rely on the header to fill blank cells. The header's `mapping_set_id` identifies the whole release, not local [import ownership](/concepts/terminology/#import-set). If row set IDs disagree with one another or the release, both export formats stop before writing. Check the IDs and export each set separately. Crosswalker does not reinterpret `mapping_source` as a set ID on import or refresh. Check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) before sharing.
 
 ## Evidence links are a separate shipped model
 

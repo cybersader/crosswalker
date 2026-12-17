@@ -18,7 +18,7 @@
 
 import { ExportSnapshot } from './export-snapshot';
 import type { App } from 'obsidian';
-import { readStoredPredicateModifier } from '../utils/mapping-provenance';
+import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
 import type { CrosswalkEdgeRow, SkippedNote } from './vault-reader';
 import { discoverImportSet } from '../generation/import-set';
 import {
@@ -40,6 +40,22 @@ export function edgeModifier(edge: CrosswalkEdgeRow, skipped: SkippedNote[]): ''
 	} catch (error) {
 		skipped.push({ path: edge.path, reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier' });
 		return null;
+	}
+}
+
+/** Row attribution is independent of the local import set and of the release defaults. */
+export function edgeAttribution(edge: CrosswalkEdgeRow): { provider: string; setId: string } {
+	const provider = edge.mapping_provider ?? edge.frontmatter.mapping_provider;
+	return {
+		provider: typeof provider === 'string' ? provider.trim() : '',
+		setId: normalizeMappingSetId(edge.mapping_set_id ?? edge.frontmatter.mapping_set_id),
+	};
+}
+
+/** Neither exchange format has a row mapping_set_id. Only check rows actually exported. */
+export function rowSetIdConflict(ids: Set<string>, declared?: string): string | undefined {
+	if (ids.size > 1 || (ids.size && declared !== undefined && !ids.has(declared.trim()))) {
+		return 'The rows have conflicting mapping set IDs or disagree with the release record. Check the IDs and export each set separately.';
 	}
 }
 

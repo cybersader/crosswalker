@@ -712,6 +712,7 @@ export async function generateNotes(
 		// One pass over the vault's markdown list, reading Obsidian's existing metadata
 		// cache. Lets every row below find its note by identity instead of by address.
 		const identityIndex = await buildIdentityIndex(app);
+		const ambiguousCuries = new Set(identityIndex.collisions.map((collision) => collision.curie));
 		if (identityIndex.collisions.length > 0) {
 			// Two notes claiming one concept is ambiguous. Choosing a winner silently is
 			// how a duplicate becomes permanent, so report and let the caller decide.
@@ -904,12 +905,14 @@ export async function generateNotes(
 					);
 					let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 					if (recipeNoteKind === 'crosswalk-edge') {
-						const match = legacyCrosswalkAdoption(identityIndex, row, importSet.id, noteData.curie);
+						const match = legacyCrosswalkAdoption(identityIndex, row, options.importSet, noteData.curie);
 						if (match.error) {
 							result.errors.push({ row: rowNum, message: match.error });
 							return;
 						}
 						legacyAdoption = match.adoption;
+						// A unique endpoint pair need not have a unique identity. Collisions are reported above.
+						if (ambiguousCuries.has(noteData.curie) || (legacyAdoption && ambiguousCuries.has(legacyAdoption.curie))) return;
 						if (legacyAdoption) {
 							renderReport.notes.length = 0;
 							noteData = buildNoteDataViaRender(
@@ -1613,13 +1616,13 @@ interface LegacyCrosswalkAdoption {
 
 /**
  * A legacy xwalk edge is named by the endpoint pair it records, not by
- * recomputing its superseded local-part. One match is adoptable when it is
- * unstamped or already belongs to this set; more than one is ambiguous.
+ * recomputing its superseded local-part. A unique match identifies the note,
+ * not its owner. Only a refresh of its recorded set can reuse it in place.
  */
 function legacyCrosswalkAdoption(
 	index: IdentityIndex,
 	row: Record<string, unknown>,
-	importSetId: string,
+	selection: ImportSetOption | undefined,
 	mintedCurie: string,
 ): { adoption: LegacyCrosswalkAdoption | null; error: string | null } {
 	const subjectId = typeof row.subject_id === 'string' ? row.subject_id.trim() : '';
@@ -1644,14 +1647,24 @@ function legacyCrosswalkAdoption(
 				+ 'Fix the duplicate crosswalk edge, then import again.',
 		};
 	}
-	const owner = index.owner(adoption.curie);
-	if (owner && owner !== importSetId) {
+	// Check the matched note's own stamp. owner(curie) reports the first claimant,
+	// which can be a different note with different endpoints and the same curie.
+	const selectedId = typeof selection === 'object' ? selection.id : null;
+	const refusal = addressRefusal(index, adoption.file.path, selectedId);
+	if (!refusal) return { adoption, error: null };
+	if (refusal.reason === 'unstamped') {
 		return {
 			adoption: null,
-			error: crossSetCollisionMessage(adoption.curie, { path: adoption.file.path, setId: owner }),
+			error: `${refusal.path} already records ${subjectId} -> ${objectId} but has no import set. `
+				+ 'The note was left unchanged. Omit this pair from the import or archive the note outside the vault, then try again.',
 		};
 	}
-	return { adoption, error: null };
+	return {
+		adoption: null,
+		error: refusal.reason === 'foreign-set'
+			? crossSetCollisionMessage(adoption.curie, refusal)
+			: crossSetAddressMessage(refusal),
+	};
 }
 
 /**
@@ -3754,7 +3767,7 @@ export async function generateFromRecipe(
 			);
 			let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 			if (recipeNoteKind === 'crosswalk-edge') {
-				const match = legacyCrosswalkAdoption(identityIndex, sourceScope, importSet.id, mintedCurie);
+				const match = legacyCrosswalkAdoption(identityIndex, sourceScope, options.importSet, mintedCurie);
 				if (match.error) {
 					result.errors.push({ row: rowNum, message: match.error });
 					return;

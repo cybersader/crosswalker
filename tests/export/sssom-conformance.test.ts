@@ -244,6 +244,15 @@ describe('SSSOM 1.0 conformance (pinned official schema)', () => {
 		expect(result.tsv).not.toContain('\tNOT\t');
 	});
 
+	it('fills the provider column even for rows that take their value from the record', () => {
+		const other = 'https://example.test/other';
+		const edges = [edge(), edge({ subject_id: 'demo-a:C-2', mapping_provider: other })];
+		const record = recordFor(edges);
+		const { tsv } = crosswalkEdgesToSssomTsv(edges, { record });
+		expect(validateSssom10Tsv(tsv)).toEqual([]);
+		expect(parseTsvToMappingSetDocument(tsv).mappings.map(row => row.mapping_provider)).toEqual([record.mapping_provider, other]);
+	});
+
 	it('validates emitted cw export --format sssom CLI bytes for complete recorded inputs and preserves curie_map and Not negation', async () => {
 		const vault = tempDir('sssom-cli-complete');
 		const srcDir = tempDir('sssom-cli-src');

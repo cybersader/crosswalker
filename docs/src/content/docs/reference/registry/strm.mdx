@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **STRM** (*Set Theory Relationship Mapping*) describes how concepts in different frameworks relate. Crosswalker stores [crosswalk assertions](/concepts/terminology/#crosswalk) using a vocabulary based on these set-theory relations and imports and exports spreadsheet-friendly typed mapping tables today.
 
-**Status last verified:** 2026-12-14 — product behavior checked against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
+**Status last verified:** 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/strm-tsv-exporter.test.ts`. Other product behavior checked 2026-12-14 against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
 
 ## Standard relations and stored predicates
 
@@ -50,7 +50,8 @@ On import, a declaration that is a valid prefix can fill a blank document, never
 - **Approximate match:** `is_approximate_to` exports as `intersects with` and imports as `intersects_with`.
 - **Negation and lineage:** explicit `predicate_modifier: NOT` and release-lineage rows are skipped and counted, not coerced into positive set-theory claims. The release state reports a partial export when rows are omitted.
 - **Confidence precision:** confidence is multiplied by ten and rounded to an integer strength; import divides by ten. Values not already on a tenth boundary lose precision.
-- **Per-row metadata:** labels, review columns and per-row providers are outside the table's column set. `Rationale` carries `mapping_justification`, not a full provenance envelope.
+- **Row attribution:** if a row's provider or mapping set ID differs from the release record, export stops before writing either file. Without a record, conflicting values still stop export; agreed values are omitted with a warning. Use the [crosswalk mapping file](/reference/registry/sssom/#export-a-mapping-folder) for supported claims with different providers. Neither format can carry conflicting set IDs. Check the IDs and export each set separately.
+- **Other metadata:** labels and review columns are outside the table's column set. `Rationale` carries `mapping_justification`, not a full provenance envelope.
 
 Sources: the importer's “What the table cannot carry” contract in `src/import/strm-importer.ts` and serialization in `src/export/strm-tsv-exporter.ts`. Use [SSSOM export](/reference/registry/sssom/) when its richer supported fields fit the exchange, but check that format's own limits too.
 

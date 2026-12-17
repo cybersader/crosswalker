@@ -36,6 +36,20 @@ describe('crosswalkEdgesToStrmTsv', () => {
 		]);
 	});
 
+	it.each(['mapping_provider', 'mapping_set_id'])('refuses mixed %s even without a release record', key => {
+		const rows = [edge({ [key]: 'urn:example:first' }), edge({ [key]: 'urn:example:second' })];
+		expect(() => crosswalkEdgesToStrmTsv(rows)).toThrow(key === 'mapping_provider' ? /crosswalk mapping file/i : /row.*set id.*separately/i);
+	});
+
+	it('warns when a recordless table omits agreed attribution, ignoring skipped rows', () => {
+		const result = crosswalkEdgesToStrmTsv([
+			edge({ mapping_provider: 'https://example.test/team', mapping_set_id: 'urn:example:first' }),
+			edge({ mapping_set_id: 'urn:example:other', predicate_modifier: 'NOT' }),
+		]);
+		expect(result.rowCount).toBe(1);
+		expect(result.skipReasons).toContainEqual(expect.stringMatching(/provider.*set id.*crosswalk mapping file/i));
+	});
+
 	it('reverse-maps every STRM predicate to its OLIR relationship label', () => {
 		const cases: [string, string][] = [
 			['is_equivalent_to', 'equal'],
