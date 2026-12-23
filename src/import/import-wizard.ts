@@ -28,8 +28,10 @@ import {
 	resolveRunOntology,
 	generateNotes,
 	buildConfigFromWizardState,
+	resolveWizardPropertyKeys,
 	deriveIdSplitTemplates,
 	estimateOutput,
+	formatYamlKey,
 	formatYamlValue,
 	slugifyForCurie,
 	GenerationOptions
@@ -43,6 +45,7 @@ import {
 	resolveDraftSource,
 	type WizardDraft,
 } from './draft-store';
+import { defaultPropertyKey } from './property-key';
 import { MappingWorkbench, renderProvenanceBadge, type ColumnDest } from './workbench';
 import type { ImportMapping, Enrichment } from './mapping/types';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
@@ -2163,7 +2166,17 @@ export class ImportFlow {
 				case 'link': return `[[${v}]]`;
 				case 'body': return '¶ note body';
 				case 'skip': return 'Not imported';
-				default: return `${cfg.outputKey || 'key'}: ${v}`;
+				default: {
+					// Show the key generation will write: an empty key is filled in
+					// and a key another column already uses is renamed.
+					const resolved = this.parsedData
+						? resolveWizardPropertyKeys(this.columnConfigs, this.parsedData.columns).get(columnName)
+						: undefined;
+					const key = resolved?.key ?? (cfg.outputKey || 'key');
+					if (resolved?.adjusted === 'duplicate') return `${key}: ${v} (${resolved.requested} is already used)`;
+					if (resolved?.adjusted === 'empty') return `${key}: ${v} (default key)`;
+					return `${key}: ${v}`;
+				}
 			}
 		};
 
@@ -3602,11 +3615,9 @@ export class ImportFlow {
 	}
 
 	normalizeKey(name: string): string {
-		// Convert to snake_case by default
-		return name
-			.toLowerCase()
-			.replace(/[^a-z0-9]+/g, '_')
-			.replace(/^_+|_+$/g, '');
+		// snake_case by default; a header with no ASCII letters or digits keeps
+		// its own (see defaultPropertyKey).
+		return defaultPropertyKey(name);
 	}
 
 	// =========================================================================
@@ -4088,7 +4099,7 @@ export class ImportFlow {
 			for (const fm of config.mapping.frontmatter) {
 				const value = row[fm.column];
 				if (value !== undefined && value !== null && value !== '') {
-					lines.push(`${fm.key}: ${formatYamlValue(value)}`);
+					lines.push(`${formatYamlKey(fm.key)}: ${formatYamlValue(value)}`);
 				}
 			}
 		}
@@ -4099,7 +4110,7 @@ export class ImportFlow {
 				const value = row[link.column];
 				if (value && (link.location === 'frontmatter' || link.location === 'both')) {
 					const key = link.frontmatterKey || link.column;
-					lines.push(`${key}: ${formatYamlValue(`[[${String(value)}]]`)}`);
+					lines.push(`${formatYamlKey(key)}: ${formatYamlValue(`[[${String(value)}]]`)}`);
 				}
 			}
 		}

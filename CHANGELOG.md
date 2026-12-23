@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: unusual text and column names survive in note properties (2026-12-23)
+
+Imported values such as `?`, `~`, `.5`, `+1`, blank text and trailing spaces now read back exactly as they were in the source. A lone `?` used to make every property in the note unreadable. Property names that need quotes, such as `Status: Final` or `012`, are now quoted, and a refresh recognizes them.
+
+Columns whose names would produce the same property, such as `Title` and `TITLE`, each keep their own (`title` and `title_2`) in the wizard, the workbench and `cw`. Before, one of them was dropped without a message. Refreshing an older saved setup leaves each existing property with the value it already had and adds the missing one. Headers written entirely in another script, such as Japanese or Cyrillic, now keep their own letters instead of becoming an empty name. If an older `cw` or workbench import stored such a column as `value`, a refresh adds the new name and leaves the old `value` property for you to remove.
+
+`cw` refreshes also keep dates you add to a note as you typed them. Before, an unquoted date came back blank.
+
 ### Fixed: vault scan actions fit in narrow dialogs (2026-12-18)
 
 At 640 pixels wide, **Sources found in this vault** now shows the full **Open in wizard** button for each result without horizontal scrolling. File paths and long import statuses wrap within their columns.

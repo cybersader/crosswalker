@@ -59,7 +59,8 @@ import type {
 } from './mapping/types';
 import { CROSSWALK_PREDICATES, CROSSWALK_PREDICATE_LABELS, toSourceRefs, isConstantRef } from './mapping/types';
 import { deriveFacetMemberships } from './mapping/facets';
-import { formatYamlValue } from '../generation/generation-engine';
+import { formatYamlKey, formatYamlValue } from '../generation/generation-engine';
+import { defaultPropertyKey, resolveUniquePropertyKeys, type PropertyKeyRequest } from './property-key';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
 import { isTier1CuriePrefix } from '../validation/validator';
 import { entriesByOntology, RECIPE_REGISTRY } from './recipe-registry';
@@ -517,6 +518,19 @@ export class MappingWorkbench {
 		}
 		let primaryBodyUsed = body.some((entry) => entry.position !== 'section' && entry.level === undefined);
 
+		// Columns can share a default key (`Title` and `TITLE`), or ask for one the
+		// shape already fills from another column. Each keeps its own property. A
+		// column the shape already writes under its key is not written twice.
+		const keyRequests: PropertyKeyRequest[] = [];
+		for (const [col, dest] of this.columnDests) {
+			if (dest !== 'property' && dest !== 'link') continue;
+			const key = this.keyOf(col);
+			const existing = managed[key];
+			if (existing !== undefined && [`{${col}}`, `{${col}|`, `['${col}']`].some((ref) => existing.includes(ref))) continue;
+			keyRequests.push({ column: col, key });
+		}
+		const columnKeys = resolveUniquePropertyKeys(keyRequests, Object.keys(managed));
+
 		for (const [col, dest] of this.columnDests) {
 			if (dest === 'skip') continue;
 			if (dest === 'body') {
@@ -535,10 +549,10 @@ export class MappingWorkbench {
 				}
 				continue;
 			}
-			const key = this.keyOf(col);
+			const key = columnKeys.get(col)?.key;
 			switch (dest) {
 				case 'property':
-					if (!(key in managed)) managed[key] = `{${col}}`;
+					if (key !== undefined) managed[key] = `{${col}}`;
 					break;
 				case 'tag':
 					tags.push(`${this.slug(col)}/{${col}|tagsafe}`);
@@ -547,7 +561,7 @@ export class MappingWorkbench {
 					aliases.push(`{${col}}`);
 					break;
 				case 'link':
-					if (!(key in managed)) managed[key] = `[[{${col}}]]`;
+					if (key !== undefined) managed[key] = `[[{${col}}]]`;
 					break;
 				case 'title': {
 					// The column becomes the note file name — replace the leaf file entry.
@@ -3666,9 +3680,9 @@ export class MappingWorkbench {
 		for (const [k, v] of Object.entries(a.frontmatter)) {
 			if (k === 'curie') continue;
 			if (Array.isArray(v)) {
-				lines.push(`${k}: [${v.map((item) => formatYamlValue(item)).join(', ')}]`);
+				lines.push(`${formatYamlKey(k)}: [${v.map((item) => formatYamlValue(item)).join(', ')}]`);
 			} else {
-				lines.push(`${k}: ${formatYamlValue(v)}`);
+				lines.push(`${formatYamlKey(k)}: ${formatYamlValue(v)}`);
 			}
 		}
 		if (a.tags.length) lines.push(`tags: [${a.tags.map((t) => formatYamlValue(t)).join(', ')}]`);
@@ -3717,7 +3731,7 @@ export class MappingWorkbench {
 	}
 
 	private keyOf(column: string): string {
-		return column.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'value';
+		return defaultPropertyKey(column.trim()) || 'value';
 	}
 
 	private slug(column: string): string {

@@ -39,6 +39,7 @@ import type {
 } from './types';
 import { destinationRank, toSourceRefs, isConstantRef, DEFAULT_MISSING } from './types';
 import { normalizeFolderSetting } from '../../settings/folder-settings';
+import { defaultPropertyKey } from '../property-key';
 import type { NestedRecordLevel } from '../../types/generated/recipe';
 
 // ============================================================================
@@ -1028,7 +1029,7 @@ function firstColumn(source: LevelSource): string {
 /** A frontmatter-safe property key from a column, falling back to the level id. */
 function propertyKey(column: string, levelId: string): string {
 	const base = column || levelId;
-	return base.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || levelId;
+	return defaultPropertyKey(base.trim()) || levelId;
 }
 
 /** Slug a column into a tag namespace (mirrors serialize.slug). */

@@ -6,6 +6,8 @@
 import { TFile, TFolder, parseYaml } from 'obsidian';
 import {
 	buildNoteContent,
+	formatYamlKey,
+	frontmatterLineKey,
 	formatYamlValue,
 	generateNotes,
 	type GenerationOptions,
@@ -283,5 +285,151 @@ describe('re-import replay idempotency with multiline frontmatter', () => {
 		expect(second.upToDate).toEqual(['Frameworks/CTL-1.md']);
 		expect(modifyCalls).toEqual([]);
 		expect(files.get(notePath)).toBe(writtenFirst);
+	});
+});
+
+describe('buildNoteContent round-trips every value and key', () => {
+	const roundTrip = (fm: Record<string, unknown>): Record<string, unknown> =>
+		parseNoteAsConsumer(buildNoteContent(fm, '')).frontmatter;
+
+	// Before 2026-12-18: `?` and `? TBD` made the whole block unparseable, `~` and
+	// `''` read back as null, `.5`, `.inf`, `.nan`, `+1` as numbers, and trailing
+	// blanks were dropped.
+	const COERCED_STRINGS = ['?', '? TBD', '~', '.5', '.inf', '.nan', '+1', '+.5', '', 'x  ', 'x\t', 'Null', 'TRUE'];
+
+	it.each(COERCED_STRINGS)('keeps %j a string at the top level, in lists and in nested mappings', (value) => {
+		const fm = {
+			value,
+			list: [value, 'plain'],
+			nested: { value },
+			items: [{ value }],
+			deep: [[value]],
+		};
+		expect(roundTrip(fm)).toEqual(fm);
+	});
+
+	it('quotes only the newly unsafe plain forms', () => {
+		expect(formatYamlValue('?')).toBe('"?"');
+		expect(formatYamlValue('? TBD')).toBe('"? TBD"');
+		expect(formatYamlValue('~')).toBe('"~"');
+		expect(formatYamlValue('.5')).toBe('".5"');
+		expect(formatYamlValue('+1')).toBe('"+1"');
+		expect(formatYamlValue('')).toBe('""');
+		expect(formatYamlValue('x  ')).toBe('"x  "');
+		// Plain strings that already read back as themselves stay bare.
+		expect(formatYamlValue('?x')).toBe('?x');
+		expect(formatYamlValue('What? Yes')).toBe('What? Yes');
+		expect(formatYamlValue('~x')).toBe('~x');
+		expect(formatYamlValue('.')).toBe('.');
+		expect(formatYamlValue('+x')).toBe('+x');
+	});
+
+	it('keeps intentional native types', () => {
+		const fm = {
+			count: 42,
+			ratio: 0.5,
+			negative: -1,
+			yes: true,
+			no: false,
+			nothing: null,
+			nan: NaN,
+			inf: Infinity,
+			ninf: -Infinity,
+			emptyList: [],
+			emptyMap: {},
+			list: [1, true, null, 'x'],
+			nestedLists: [['a', 'b'], [], {}],
+			mixed: [{ a: [], b: {}, c: [1, [2]] }],
+		};
+		expect(roundTrip(fm)).toEqual(fm);
+	});
+
+	const UNSAFE_KEYS = [
+		'Status: Final', '', 'a #b', '- x', '? y', '~', 'Null', 'True', 'true', '2024', '1.0', '012', '<<',
+		' padded ', 'tab\tkey', 'line\nbreak', '#hash', '[x]', '2024-01-05', 'ends with colon:',
+	];
+
+	it.each(UNSAFE_KEYS)('round-trips the key %j at the top level, nested and in list items', (key) => {
+		const fm = {
+			[key]: 'v',
+			nested: { [key]: 'v' },
+			items: [{ [key]: 'v' }],
+		};
+		expect(roundTrip(fm)).toEqual(fm);
+	});
+
+	it('finds the key on the line it was written on', () => {
+		for (const key of [...UNSAFE_KEYS, 'title', 'a:b', 'say "hi": now']) {
+			const line = buildNoteContent({ [key]: 'v' }, '').split('\n')[1];
+			expect(frontmatterLineKey(line)).toBe(key);
+		}
+		expect(frontmatterLineKey("'it''s: here': v")).toBe("it's: here");
+		expect(frontmatterLineKey('children:')).toBe('children');
+	});
+
+	it('leaves ordinary keys bare', () => {
+		const managedKey = '\u7BA1\u7406\u7B56'; // a CJK header key
+		for (const key of ['title', '_crosswalker', 'import_set', 'cis-control', 'nist.id', '800_53', 'a#b', 'x y', 'v1.2', 'yes', 'no', 'true', '2024', managedKey]) {
+			expect(formatYamlKey(key)).toBe(key);
+		}
+		expect(formatYamlKey('Status: Final')).toBe('"Status: Final"');
+		expect(formatYamlKey('')).toBe('""');
+		// Keys are new to quoting, so any leading indicator is quoted outright.
+		expect(formatYamlKey('?x')).toBe('"?x"');
+	});
+
+	it('writes ordinary notes byte-for-byte as before', () => {
+		const managedKey = '\u7BA1\u7406\u7B56'; // a CJK header key
+		const managedValue = '\u7BA1\u7406\u7B56\u306E\u8AAC\u660E';
+		const fm = {
+			title: 'Account Management',
+			id: 'AC-2',
+			'800_53': 'AC-2',
+			[managedKey]: managedValue,
+			parent: '[[AC]]',
+			created: '2024-01-05',
+			note: 'What? Yes',
+			count: 3,
+			ratio: 0.5,
+			flag: false,
+			empty_val: null,
+			tags: ['a/b', 'c'],
+			links: [],
+			_crosswalker: {
+				import_set: { id: 'iset-abc123', scheme: 'curie' },
+				produced_at: '2026-12-18T00:00:00.000Z',
+			},
+			children: [{ path: 'x', n: 1 }],
+		};
+		expect(buildNoteContent(fm, '')).toBe([
+			'---',
+			'title: Account Management',
+			'id: AC-2',
+			'800_53: AC-2',
+			`${managedKey}: ${managedValue}`,
+			'parent: "[[AC]]"',
+			'created: "2024-01-05"',
+			'note: What? Yes',
+			'count: 3',
+			'ratio: 0.5',
+			'flag: false',
+			'empty_val:',
+			'tags:',
+			'  - a/b',
+			'  - c',
+			'links: []',
+			'_crosswalker:',
+			'  import_set:',
+			'    id: iset-abc123',
+			'    scheme: curie',
+			'  produced_at: "2026-12-18T00:00:00.000Z"',
+			'children:',
+			'  -',
+			'    path: x',
+			'    n: 1',
+			'---',
+			'',
+		].join('\n'));
+		expect(roundTrip(fm)).toEqual(fm);
 	});
 });

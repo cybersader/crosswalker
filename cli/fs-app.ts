@@ -43,7 +43,7 @@
 import * as fs from 'node:fs';
 import * as nodePath from 'node:path';
 import { verifyCliOutput } from '../tools/lib/cli-output';
-import { TFile, TFolder, normalizePath } from 'obsidian';
+import { parseYaml, TFile, TFolder, normalizePath } from 'obsidian';
 
 /**
  * The CLI runs on the test stand-in for obsidian (cli/preload.ts), whose
@@ -52,10 +52,6 @@ import { TFile, TFolder, normalizePath } from 'obsidian';
 export const StandInTFile = TFile as unknown as new (path: string) => TFile;
 /** See {@link StandInTFile}. */
 export const StandInTFolder = TFolder as unknown as new (path: string) => TFolder;
-// js-yaml is what the in-memory test harnesses parse frontmatter with; Obsidian
-// itself parses full YAML, which the mock's limited `parseYaml` does not.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const yaml = require('js-yaml') as { load: (s: string) => unknown };
 
 type AnyFile = TFile | TFolder;
 
@@ -98,7 +94,8 @@ function frontmatterOf(text: string): Record<string, unknown> | null | undefined
 	const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(normalized);
 	if (!match) return undefined;
 	try {
-		const parsed = yaml.load(match[1]);
+		// The same reader the engine uses, so a bare date stays the text the user typed.
+		const parsed = parseYaml(match[1]);
 		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
 			? parsed as Record<string, unknown>
 			: undefined;
