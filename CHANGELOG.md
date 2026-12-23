@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: vault scan actions fit in narrow dialogs (2026-12-18)
+
+At 640 pixels wide, **Sources found in this vault** now shows the full **Open in wizard** button for each result without horizontal scrolling. File paths and long import statuses wrap within their columns.
+
 ### Fixed: empty mapping tables keep their column headings (2026-12-16)
 
 Writing a mapping table with no rows now keeps its column headings, ownership and release metadata, so Crosswalker can read it back as an empty set. Non-empty tables keep the same output. Importing a zero-row source still leaves the existing set untouched.
