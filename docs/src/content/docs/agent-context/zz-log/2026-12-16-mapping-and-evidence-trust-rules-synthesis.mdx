@@ -1,0 +1,51 @@
+---
+title: "Three trust rules for mappings and evidence"
+description: "New imports leave older mapping notes alone, exports stop when sources conflict, and approvals with no baseline count with a visible warning."
+tags: [decision, synthesis, mappings, evidence, imports, exports]
+date: 2026-12-16
+sidebar:
+  label: "12-16 · Mapping and evidence trust rules"
+  order: -20261216
+---
+
+:::tip[Three choices from the December 14 to 16 fixes]
+This entry was written on 2026-12-23 to record the reasoning behind changes merged in [#276](https://github.com/cybersader/crosswalker/pull/276) and [#289](https://github.com/cybersader/crosswalker/pull/289). The owner chose which problems to fix. The rules below were settled during implementation and independent review.
+:::
+
+## The verdict
+
+In each case Crosswalker lacked a fact it needed. It now leaves the data alone or says what is missing, and does not fill the gap with a guess.
+
+| Situation | Decision | Rejected alternative |
+|---|---|---|
+| A new import finds an older [mapping note](/concepts/terminology/#crosswalk) for the same two controls, but the note has no recorded [import set](/concepts/import-ownership-and-refresh/). | Name the note, skip that row and leave the note unchanged, even with **Replace existing**. | Take ownership because both ends match. |
+| Rows in one [mapping set](/concepts/mapping-sets-and-storage/) name different providers or conflicting mapping set IDs. | Write each provider in the crosswalk mapping file. Stop before writing if the format cannot carry the difference. | Apply the set's provider or ID to every row. |
+| An approved [evidence link](/concepts/terminology/#evidence-link) has no [approval baseline](/concepts/terminology/#approval-baseline). | Keep counting it if the other checks pass, and show the missing baseline beside the link and in the summary. | Stop counting it, or show an unqualified **Yes**. |
+
+## Why these choices
+
+**Matching controls do not prove ownership.** Suppose you reviewed a mapping from `AC-2` to `PR.AA-01` last year, then import another publisher's file containing the same pair. Taking over your note would attach your review to a different source. This extends the rule that [an import set is recorded, never inferred](/agent-context/zz-log/2026-08-21-import-set-ownership/). If two notes claim the same identifier, a refresh also refuses to update either one.
+
+**A changed credit is hard to notice later.** An exported row credited to the wrong provider still looks valid to the person who receives it. A refused export is inconvenient, but the message says which facts disagree and the vault keeps the original. When providers differ, the file fills in every known provider because other tools may not apply a header default to a blank cell.
+
+**A missing baseline is not evidence of a change.** The [coverage rules](/concepts/evidence-coverage-and-review/#follow-a-policy-through-review) already counted these links. Excluding them would lower totals without showing that any control changed. Readers still need the warning, because Crosswalker cannot tell whether the control changed after approval. The [single-control view](/features/saved-queries/#check-evidence-for-one-control) and the coverage report use the same checks, so they give the same answer.
+
+## A change we backed out
+
+An early version of the export fix gave the importer a new meaning for the `mapping_source` column. Review found that refreshing an unchanged older table could then match different records and lose local reviews and custom fields. The importer was restored, and exports now refuse conflicting mapping set IDs.
+
+## What this does not settle
+
+- There is no guided way to assign older unowned mapping notes to an import set.
+- A set whose rows carry several mapping set IDs still cannot be exported as one file. Export each source set separately.
+- Older exports that lost attribution are not repaired. Export again from the original vault.
+- The owner has not decided whether approvals with no baseline should ever stop counting.
+
+The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
+
+## Related
+
+- [When a write is refused](/concepts/import-ownership-and-refresh/#when-a-write-is-refused) and [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip)
+- [Mapping release records](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) and [typed tables](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
+- [How coverage is computed](/agent-context/zz-log/2026-08-21-evidence-closeout/) and [approval is not confirmation](/agent-context/zz-log/2026-12-13-evidence-beyond-vault-files-synthesis/)
+- [What makes Crosswalker unique](/concepts/what-makes-crosswalker-unique/) and [the product vision](/agent-context/vision/)

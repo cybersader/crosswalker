@@ -32,11 +32,13 @@ Use the first link in each entry for current behavior and the remaining links fo
 - Store a [mapping set](/concepts/mapping-sets-and-storage/) as individual notes or one table. Keep that choice on refresh. [Storage decision](/agent-context/zz-log/2026-09-30-mapping-storage-dual-form-synthesis/)
 - A [release record](/concepts/terminology/#release-record) identifies the mapping release independently of the import that owns it. Do not refresh a set with a different release identity. [Release decision](/agent-context/zz-log/2026-10-03-mapping-set-release-record-synthesis/) and [typed tables and recipe columns](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
 - Reuse a [crosswalk column's mapping set](/concepts/mapping-sets-and-storage/#other-ways-mappings-arrive) by recorded producer and column recipe, not folder name. [Producer decision](/agent-context/zz-log/2026-09-24-edge-set-producer-and-detail-refresh/)
+- Leave [older unowned mapping notes](/concepts/import-ownership-and-refresh/#when-a-write-is-refused) unchanged during a new import, and stop an export that cannot carry conflicting sources. [Trust rules](/agent-context/zz-log/2026-12-16-mapping-and-evidence-trust-rules-synthesis/)
 
 ## Evidence and coverage
 
 - Use a [junction note](/concepts/relationship-semantics/) for the claim that evidence supports a control. A crosswalk does not transfer that approval. [Evidence model](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [coverage rules](/agent-context/zz-log/2026-08-21-evidence-closeout/)
 - [Review changed requirements](/concepts/evidence-coverage-and-review/#when-a-framework-changes) rather than carrying approval to a successor automatically. [Release change decision](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
+- Count an approval with no [baseline](/concepts/terminology/#approval-baseline) if the other checks pass, and show the warning. [Trust rules](/agent-context/zz-log/2026-12-16-mapping-and-evidence-trust-rules-synthesis/)
 
 ## Evidence beyond the vault
 
