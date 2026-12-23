@@ -17,6 +17,7 @@ import { announceInterruptedConversions, finishInterruptedConversions } from './
 import { countUnindexedMarkdownFiles, settleVaultIndex, waitForVaultIndexed } from './generation/import-set';
 import { normalizeStacks, normalizeStackRuns } from './import/stack/stack-persistence';
 import { normalizeRecipeRuns } from './import/recipe-runs';
+import { carrySettings, emptySettingsCarry, withCarriedSettings, type SettingsCarry } from './settings/settings-carry';
 import { MAPPING_FORMS } from './generation/import-set-block';
 import { VaultSourceScanModal } from './import/vault-source-scan-modal';
 import {
@@ -160,6 +161,12 @@ const TIER2_RECOVERY_RETRY_BASE_MS = 30_000;
 export default class CrosswalkerPlugin extends Plugin {
 	// Assigned in onload(), before anything reads them.
 	settings!: CrosswalkerSettings;
+	/**
+	 * List entries this build cannot read, and the stored form of those it can,
+	 * held out of `settings` so runtime never sees them and every save writes
+	 * them back (settings-carry.ts).
+	 */
+	private settingsCarry: SettingsCarry = emptySettingsCarry();
 	debug!: DebugLog;
 	draftStore!: DraftStore;
 	/**
@@ -2170,6 +2177,8 @@ export default class CrosswalkerPlugin extends Plugin {
 		this.settings.stacks = normalizeStacks(this.settings.stacks);
 		this.settings.stackRuns = normalizeStackRuns(this.settings.stackRuns, this.settings.stacks);
 		this.settings.recipeRuns = normalizeRecipeRuns(this.settings.recipeRuns);
+		// Entries a newer build wrote stay on disk across this build's saves.
+		this.settingsCarry = carrySettings(loaded, this.settings);
 		// A hand-edited or future value must not reach an import as an unknown form.
 		if (!(MAPPING_FORMS as readonly string[]).includes(this.settings.defaultMappingForm)) this.settings.defaultMappingForm = 'notes';
 		// Keep SSSOM export strictly opt-in even if data.json has a non-boolean value.
@@ -2195,6 +2204,10 @@ export default class CrosswalkerPlugin extends Plugin {
 	async saveSettings() {
 		// Turning automatic indexing off ends any armed recovery right away.
 		if (!this.settings.enableTier2Projection) this.disarmTier2ProjectionRecovery();
-		await this.saveData(this.settings);
+		const data = withCarriedSettings(this.settings, this.settingsCarry);
+		// Snapshot before awaiting I/O. Later saves must not restore superseded records.
+		const nextCarry = carrySettings(data, this.settings);
+		await this.saveData(data);
+		this.settingsCarry = nextCarry;
 	}
 }

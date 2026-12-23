@@ -5,7 +5,7 @@
 import { Notice, type App } from 'obsidian';
 import { discoverInstalledFrameworks, type InstalledFrameworksResult } from '../discovery/installed-frameworks';
 import { settleVaultIndex, VAULT_STILL_INDEXING_MESSAGE } from '../generation/import-set';
-import { graphColorGroups, sameGraphValue, type GraphConfigurationMode, type GraphMergeResult } from './graph-colors';
+import { GRAPH_COLOR_OWNERSHIP_KEY, graphColorGroups, sameGraphValue, type GraphConfigurationMode, type GraphMergeResult } from './graph-colors';
 import { applyGraphConfiguration, planGraphConfiguration, type GraphConfigurationPlan } from './graph-configuration';
 
 /** Legacy setting retained for backward readability, never ownership proof. */
@@ -73,7 +73,10 @@ export async function applyFrameworkGraph(app: App, host: GraphColorHost, previe
 	try {
 		const result = await applyGraphConfiguration(app.vault.adapter, plan, async (data) => {
 			const previous = host.settings;
-			host.settings = { ...previous, ...data };
+			// Take only the ownership this apply produced. The rest of `data` is the
+			// file as stored, which can hold entries this build set aside and must
+			// never load into runtime; the host's own save writes those back.
+			host.settings = { ...previous, [GRAPH_COLOR_OWNERSHIP_KEY]: data[GRAPH_COLOR_OWNERSHIP_KEY] };
 			try { await host.saveSettings(); }
 			catch (error) { host.settings = previous; throw error; }
 		});

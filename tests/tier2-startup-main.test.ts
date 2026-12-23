@@ -92,7 +92,7 @@ function makeDebug() {
 function makePlugin(): CrosswalkerPlugin & Record<string, any> {
 	const plugin = new CrosswalkerPlugin() as CrosswalkerPlugin & Record<string, any>;
 	plugin.app = { vault: {}, metadataCache: {} } as any;
-	plugin.settings = { enableTier2Projection: true } as any;
+	plugin.settings = { enableTier2Projection: true, stacks: [], stackRuns: [], recipeRuns: [] } as any;
 	plugin.debug = makeDebug() as any;
 	plugin.tier2TeardownInProgress = false;
 	plugin.tier2Unloaded = false;

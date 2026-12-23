@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: opening a vault in an older version keeps newer stacks and run history (2026-12-23)
+
+If a newer version of Crosswalker saved framework stacks, stack runs or recipe runs that this version cannot read, they now stay in the settings file untouched. Before, opening the vault in the older version deleted them, including on a second device that had not updated yet. Anything you delete or run again here is still replaced as usual. Version 0.1.7 and earlier do not have this protection.
+
 ### Fixed: unusual text and column names survive in note properties (2026-12-23)
 
 Imported values such as `?`, `~`, `.5`, `+1`, blank text and trailing spaces now read back exactly as they were in the source. A lone `?` used to make every property in the note unreadable. Property names that need quotes, such as `Status: Final` or `012`, are now quoted, and a refresh recognizes them.
