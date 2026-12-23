@@ -62,6 +62,13 @@ describe('graph commands and explicit preview', () => {
 		expect(s.localEngine.setOptions).not.toHaveBeenCalled();
 		expect(result.message).toContain('Reopen the global graph');
 	});
+	it('takes only ownership from the stored settings, never entries the plugin held out of runtime', async () => {
+		const futureStack = { id: 'stack-zzz999', slots: [{ presetId: 'future-preset-v2' }] };
+		const s = setup({ data: { stacks: [futureStack], recipeRuns: [{ overwriteMode: 'merge' }] } });
+		s.host.settings = { stacks: [], recipeRuns: [] };
+		expect((await colorGraphByFramework(s.app, s.host)).status).toBe('applied');
+		expect(s.host.settings).toEqual({ stacks: [], recipeRuns: [], [GRAPH_COLOR_OWNERSHIP_KEY]: expect.objectContaining({ version: 1 }) });
+	});
 	it('is idempotent with persisted exact snapshots', async () => {
 		const s = setup();
 		await colorGraphByFramework(s.app, s.host);
