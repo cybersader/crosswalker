@@ -628,7 +628,7 @@ async function runImport(
 			},
 		} : {}),
 	});
-	for (const warning of outcome.warnings) io.err(`warning: ${warning}`);
+	for (const warning of [...outcome.warnings, ...(outcome.conflicts ?? [])]) io.err(`warning: ${warning}`);
 	if (!outcome.ok) {
 		for (const error of outcome.errors) io.err(error);
 		if (outcome.errors.length === 0) io.err(`Import of ${source.name} did not finish. Run "bun run cw -- validate --vault <dir>" to see what is wrong.`);

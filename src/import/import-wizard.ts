@@ -1,7 +1,7 @@
 import { plural } from '../utils/plural';
 import { App, Modal, Scope, Setting, Notice, normalizePath, setIcon, TFile, TFolder } from 'obsidian';
 import CrosswalkerPlugin from '../main';
-import { ParsedData, ImportRecipe, ColumnInfo, SavedConfig, HierarchyMapping, isEagerRows } from '../types/config';
+import { ParsedData, ImportRecipe, ColumnInfo, SavedConfig, HierarchyMapping, isEagerRows, type GenerationConflict } from '../types/config';
 import { parseCSVFile, analyzeColumns, shouldUseStreaming, ParseProgress } from './parsers/csv-parser';
 import { parseXLSXFile, listXLSXSheets, peekXLSXBytes } from './parsers/xlsx-parser';
 import { parseJSONFile, suggestIterators, JsonStructure } from './parsers/json-parser';
@@ -15,7 +15,7 @@ import {
 	type Recipe,
 } from '../render';
 import { legacyConfigToRecipe, IDENTITY_SENTINELS, LEGACY_ONTOLOGY_SENTINEL } from '../generation/legacy-recipe-shim';
-import { describeConflict } from '../generation/managed-body';
+import { capConflictLines, conflictCountText, conflictLine } from '../generation/managed-body';
 import { shorthandToSourceExpression } from '../source';
 import { findMatchingConfigs, ConfigMatch } from '../config/config-manager';
 import { ConfigBrowserModal } from '../config/config-browser-modal';
@@ -5060,7 +5060,7 @@ export class ImportFlow {
 					: (orphanCount === 0 ? 'No orphans.' : `${plural(orphanCount, 'orphan')}.`);
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
-				const needsResults = movedCount > 0 || orphanCount > 0 || !orphansChecked;
+				const needsResults = movedCount > 0 || orphanCount > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0;
 				const counts = `${movedText} ${orphanText}${needsResults ? ' See results.' : ''}`;
 				const message = `✅ Created or updated ${plural(result.created.length + result.updated.length, 'note')}; ${plural((result.upToDate?.length ?? 0), 'note')} already up to date` +
 					(result.skipped.length > 0 ? `, skipped ${result.skipped.length} existing` : '') +
@@ -5076,8 +5076,7 @@ export class ImportFlow {
 					new Notice(`Import finished with ${result.errors.length} errors. See results.`, 10000);
 				}
 				if (result.conflicts && result.conflicts.length > 0) {
-					const n = result.conflicts.length;
-					new Notice(`⚠️ ${n} ${n === 1 ? 'note was' : 'notes were'} left unchanged because Crosswalker could not safely update ${n === 1 ? 'it' : 'them'}. See the results screen.`, 10000);
+					new Notice(`⚠️ ${conflictCountText(result.conflicts)} See the results screen.`, 10000);
 				}
 				if (result.created.length === 0 && result.updated.length === 0 && (result.upToDate?.length ?? 0) === 0 && result.skipped.length === 0 && result.errors.length === 0) {
 					new Notice('⚠️ Nothing was generated. Check that the Note title column actually has values (Step 2 "In the vault" preview shows the filename each row would get).', 10000);
@@ -5179,7 +5178,7 @@ export class ImportFlow {
 		upToDate?: string[];
 		skipped: string[];
 		errors: { row: number; message: string }[];
-		conflicts?: Array<{ path: string; code: string; detail: string }>;
+		conflicts?: GenerationConflict[];
 		filteredOut?: number;
 		crosswalkEdges?: { created: number; updated?: number; upToDate?: number; sets: string[]; summary?: string[]; orphans?: Array<{ curie: string; path: string }> };
 		/** Notes the run relocated by identity. Empty unless a root actually moved. */
@@ -5273,7 +5272,7 @@ export class ImportFlow {
 		const conflicts = result.conflicts ?? [];
 		if (conflicts.length > 0) {
 			summary.createEl('p', {
-				text: `⚠️ ${conflicts.length} ${conflicts.length === 1 ? 'note was' : 'notes were'} left unchanged because Crosswalker could not safely update ${conflicts.length === 1 ? 'it' : 'them'}.`,
+				text: `⚠️ ${conflictCountText(conflicts)}`,
 			});
 		}
 
@@ -5298,21 +5297,14 @@ export class ImportFlow {
 		}
 
 		// Conflict details
-		if (conflicts.length > 0) {
-			contentEl.createEl('h4', { text: 'Notes left unchanged' });
+		for (const [heading, group] of [
+			['Notes left unchanged', conflicts.filter((conflict) => !conflict.imported)],
+			['Notes without updated links and lists', conflicts.filter((conflict) => conflict.imported)],
+		] as const) {
+			if (group.length === 0) continue;
+			contentEl.createEl('h4', { text: heading });
 			const list = contentEl.createEl('div', { cls: 'crosswalker-error-list' });
-			for (const conflict of conflicts.slice(0, 20)) {
-				list.createEl('p', {
-					text: `${conflict.path}: ${describeConflict(conflict.code, conflict.detail)}`,
-					cls: 'crosswalker-error-item',
-				});
-			}
-			if (conflicts.length > 20) {
-				list.createEl('p', {
-					text: `... and ${conflicts.length - 20} more`,
-					cls: 'setting-item-description',
-				});
-			}
+			for (const text of capConflictLines(group.map(conflictLine))) list.createEl('p', { text, cls: 'crosswalker-error-item' });
 		}
 
 		// Moved details

@@ -573,14 +573,40 @@ export function replayHubMerge(existingBody: string, freshBody: string): string 
 export function describeConflict(code: string, detail: string): string {
 	switch (code) {
 		case 'legacy-body-differs':
-			return `This note was not written with Crosswalker's body markers, and its body is not what this import would generate. ${detail}`;
+			return `This note was not written with Crosswalker's body markers, and its body is not what this import would generate. ${detail} Copy your text and properties somewhere safe, delete the note, then import again.`;
 		case 'future-region-version':
 			return 'This note was written by a newer version of Crosswalker. Update the plugin to re-import it.';
 		case 'frontmatter-unreadable':
-			return `Crosswalker could not read this note's properties. ${detail}`;
+			return `Crosswalker could not read this note's properties. ${detail} Check the note's properties, then import again.`;
 		case 'frontmatter-merge-failed':
-			return `Crosswalker could not merge this note's properties without risking the ones you edited. ${detail}`;
+			return `Crosswalker could not merge this note's properties without risking the ones you edited. ${detail} Check the note's properties, then import again.`;
+		case 'changed-during-import':
+			return `This note changed while the import was running, for example an edit or a sync. ${detail}`;
+		case 'removed-during-import':
+			return `This note was moved, renamed or deleted while the import was running. ${detail}`;
 		default:
-			return `Crosswalker could not read this note's body markers. ${detail}`;
+			return `Crosswalker could not read this note's body markers. ${detail} Restore the Crosswalker marker lines in the note, then import again.`;
 	}
+}
+
+/** One refused note, named, with its reason and next step. */
+export function conflictLine(conflict: { path: string; code: string; detail: string }): string {
+	return `${conflict.path}: ${describeConflict(conflict.code, conflict.detail)}`;
+}
+
+/** How many notes were left alone, and how many landed without their links. Never both for one note. */
+export function conflictCountText(conflicts: ReadonlyArray<{ imported?: true }>): string {
+	const partial = conflicts.filter((conflict) => conflict.imported).length;
+	const left = conflicts.length - partial;
+	return [
+		...(left > 0 ? [`${left} ${left === 1 ? 'note was' : 'notes were'} left unchanged because Crosswalker could not safely update ${left === 1 ? 'it' : 'them'}.`] : []),
+		...(partial > 0 ? [`${partial} ${partial === 1 ? 'note was imported, but its' : 'notes were imported, but their'} links and lists were not updated.`] : []),
+	].join(' ');
+}
+
+/** The first `limit` refused notes for a screen, then how many more there are. */
+export function capConflictLines(lines: readonly string[], limit = 20): string[] {
+	const more = lines.length - limit;
+	if (more <= 0) return [...lines];
+	return [...lines.slice(0, limit), `${more} more ${more === 1 ? 'note was' : 'notes were'} not fully updated. Import again to update ${more === 1 ? 'it' : 'them'}.`];
 }

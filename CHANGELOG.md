@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: edits made while an import runs are kept (2026-12-23)
+
+When you or a sync edit a note while Crosswalker is importing, your edit now stays and the import is merged into it. This covers **Replace existing**, parent and child links, folder index notes and shared-value hubs, in the plugin and `cw`. Properties are always read from the note itself, so an edit Obsidian has not indexed yet is no longer lost.
+
+If the note changes a second time, or cannot be merged safely, Crosswalker leaves it alone and says so. The wizard, multi-framework imports, mapping imports and `cw` now name each of these notes with the reason and what to do next, and the run record lists them as warnings. A refused note still appears in its parent's list, contents and hubs. If a note was imported but its links could not be added, the message says exactly that.
+
 ### Changed: a smaller plugin download that starts faster (2026-12-23)
 
 The three install files together are about 3% smaller, with every feature kept. The production build now compresses the stylesheet and leaves notes meant for developers out of the bundled validation rules. Crosswalker also prepares those rules the first time it needs them, instead of each time Obsidian starts. If you build from source, copy the files from the new `dist/` folder.

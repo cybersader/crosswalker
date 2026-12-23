@@ -30,6 +30,7 @@
 import type { App } from 'obsidian';
 import type { ParsedData, GenerationResult } from '../types/config';
 import { generateFromRecipe } from '../generation/generation-engine';
+import { capConflictLines, conflictLine } from '../generation/managed-body';
 import { edgeEndpointIndex, resolveEdgeEndpoints, summarizeUnresolvedEndpoints, type UnresolvedEndpoint } from '../generation/edge-endpoints';
 import type { Recipe } from '../render';
 import type { CrosswalkPredicate } from './mapping/types';
@@ -574,6 +575,7 @@ async function runImportSssom(
 	);
 	result.generation = gen;
 	result.summary.unshift(...reviewResetSummary(gen.mappingReviewResets));
+	result.summary.push(...capConflictLines((gen.conflicts ?? []).map(conflictLine)));
 
 	if (!gen.success) {
 		debug?.error('sssom-import', 'generation-failed', 'SSSOM import: generation failed', {

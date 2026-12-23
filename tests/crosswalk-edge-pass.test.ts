@@ -317,6 +317,23 @@ describe('crosswalk edge pass and generation hook', () => {
 		expect([...files.keys()].filter((path) => path.startsWith('_crosswalker/mappings/'))).toHaveLength(3);
 	});
 
+	it('reports a link note it refused to the import that asked for the links', async () => {
+		const { app, files } = makeApp();
+		const data = { columns: Object.keys(ROWS[0]), rows: [ROWS[0]], rowCount: 1 };
+		await generateNotes(app, data, CONFIG, conceptOptions(conceptRecipe()), debug);
+		const setId = frontmatter([...files.entries()].find(([path]) => path.startsWith('Frameworks/'))![1])._crosswalker.import_set.id;
+		const [link, text] = [...files.entries()].find(([, note]) => frontmatter(note).kind === 'crosswalk-edge')!;
+		const corrupt = `${text}${text.split('\n---\n')[1]}`;
+		files.set(link, corrupt);
+
+		const refreshed = await generateNotes(app, data, CONFIG,
+			{ ...conceptOptions(conceptRecipe()), importSet: { id: setId }, overwriteMode: 'replace' }, debug);
+
+		expect(files.get(link)).toBe(corrupt);
+		expect(refreshed.errors).toEqual([]);
+		expect(refreshed.conflicts).toEqual([expect.objectContaining({ path: link, code: 'duplicate-region' })]);
+	});
+
 	it('marks projection stale and skips closure when Tier 2 projection throws', async () => {
 		const harness = makeApp();
 		const closure = jest.fn(async () => 3);

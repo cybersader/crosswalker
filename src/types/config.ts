@@ -524,8 +524,12 @@ export interface GenerationResult {
 	 * Distinct from `errors` (the row failed to produce a note) and from
 	 * `warnings` (the note was written with a deviation). A conflict means a good
 	 * note was produced and DELIBERATELY not written.
+	 *
+	 * `imported` marks the one partial case: the note itself landed and is counted
+	 * in `created`, `updated` or `upToDate`, but the second pass that adds its links
+	 * and lists was refused. A surface must not also say it was left unchanged.
 	 */
-	conflicts?: Array<{ path: string; curie?: string; code: string; detail: string }>;
+	conflicts?: GenerationConflict[];
 	/**
 	 * Source rows the declared `source.where` predicate excluded (Ch 46 source
 	 * contract; 2026-08-27 contract §11.4). Surfaced so "200 rows in, 40 notes
@@ -551,6 +555,14 @@ export interface GenerationResult {
 	 */
 	unbaselinedJunctions?: number;
 	duration: number;
+}
+
+export interface GenerationConflict {
+	path: string;
+	curie?: string;
+	code: string;
+	detail: string;
+	imported?: true;
 }
 
 export interface GenerationError {

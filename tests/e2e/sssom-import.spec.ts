@@ -313,7 +313,8 @@ describe('Crosswalker plugin — v0.1.6 Phase 2 SSSOM import (E2E)', function ()
 		expect(first.success).toBe(true);
 		expect(first.created).toHaveLength(1);
 		expect(first.summary.join(' ')).toMatch(/Import p2sdst concepts/);
-		const edge = await readFrontmatterMatching(pair, '.md');
+		// The folder also holds the set's own record, named from a random id. Open the link note itself.
+		const edge = await readFrontmatterMatching(pair, first.created[0].split('/').pop()!);
 		expect(edge.path).toBeTruthy();
 		expect(edge.frontmatter?.subject_note).toBe('[[P2-sssom/source/Deep/Alpha|Alpha]]');
 		expect(edge.frontmatter?.object_note).toBeUndefined();

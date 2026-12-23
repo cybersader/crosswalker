@@ -18,6 +18,7 @@ import { plural } from '../utils/plural';
 import { App, ButtonComponent, Modal, Notice, Setting, TFile, type EventRef } from 'obsidian';
 import type CrosswalkerPlugin from '../main';
 import { detectOntologyPair, parseSssomTsv } from './sssom-parser';
+import { capConflictLines, conflictLine } from '../generation/managed-body';
 import { importSssom, SSSOM_CURIE_PREFIX, type SssomImportResult } from './sssom-importer';
 import { runImportStrm, strmToSssomDocument, type StrmReleaseFile } from './strm-importer';
 import { releaseFilePathFor } from '../export/strm-tsv-exporter';
@@ -715,13 +716,13 @@ export class SssomImportModal extends Modal {
 			const gen = result.generation;
 			if (!gen?.success) {
 				new Notice(`${label} failed: ${this.say(formatGenerationErrors(gen?.errors))}`, 10000);
-				if (gen) this.renderImportErrors(gen, result.folder);
+				if (gen) this.renderImportErrors(gen, result.folder, capConflictLines((gen.conflicts ?? []).map(conflictLine)));
 				return;
 			}
 
 			if (gen.errors.length > 0) {
 				new Notice(`${label} finished with ${gen.errors.length} errors. See results.`, 10000);
-				this.renderImportErrors(gen, result.folder);
+				this.renderImportErrors(gen, result.folder, capConflictLines((gen.conflicts ?? []).map(conflictLine)));
 				return;
 			}
 
