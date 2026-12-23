@@ -109,6 +109,7 @@ import { recordReviewReset } from '../mappings/mapping-review-refresh';
 // so it asks that reader rather than carrying a second copy of the fence rule.
 import { mergeExistingNote, readExistingNote, splitNoteText, ExistingNoteReadError } from './existing-note';
 import { deriveRecipeFacetMemberships, type FacetMembership } from '../import/mapping/facets';
+import { resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
 import type { CrosswalkColumnEntry, NestedRecordLevel } from '../types/generated/recipe';
 import { normalizeMappingSetId, normalizePredicateModifierInput } from '../utils/mapping-provenance';
 import {
@@ -2863,38 +2864,92 @@ export function buildNoteContent(frontmatter: Record<string, any>, body: string)
  */
 function formatYamlLine(key: string, value: any, indent: number): string {
 	const prefix = '  '.repeat(indent);
+	const yamlKey = formatYamlKey(key);
 
 	if (value === null || value === undefined) {
-		return `${prefix}${key}:`;
+		return `${prefix}${yamlKey}:`;
 	}
 
-	if (typeof value === 'object' && !Array.isArray(value)) {
-		const lines = [`${prefix}${key}:`];
-		for (const [k, v] of Object.entries(value)) {
+	if (Array.isArray(value)) {
+		if (value.length === 0) {
+			return `${prefix}${yamlKey}: []`;
+		}
+		return [`${prefix}${yamlKey}:`, ...formatYamlSequence(value, indent + 1)].join('\n');
+	}
+
+	if (typeof value === 'object' && !(value instanceof Date)) {
+		const entries = Object.entries(value);
+		// A bare `key:` reads back as null, not as an empty mapping.
+		if (entries.length === 0) return `${prefix}${yamlKey}: {}`;
+		const lines = [`${prefix}${yamlKey}:`];
+		for (const [k, v] of entries) {
 			lines.push(formatYamlLine(k, v, indent + 1));
 		}
 		return lines.join('\n');
 	}
 
-	if (Array.isArray(value)) {
-		if (value.length === 0) {
-			return `${prefix}${key}: []`;
-		}
-		const lines = [`${prefix}${key}:`];
-		for (const item of value) {
-			if (typeof item === 'object') {
-				lines.push(`${prefix}  -`);
-				for (const [k, v] of Object.entries(item)) {
-					lines.push(formatYamlLine(k, v, indent + 2));
-				}
-			} else {
-				lines.push(`${prefix}  - ${formatYamlValue(item)}`);
-			}
-		}
-		return lines.join('\n');
-	}
+	return `${prefix}${yamlKey}: ${formatYamlValue(value)}`;
+}
 
-	return `${prefix}${key}: ${formatYamlValue(value)}`;
+/**
+ * Block-sequence items with the dash at `indent`. Output for flat lists and
+ * lists of mappings is unchanged; a null item no longer throws, and a nested
+ * list or an empty mapping/list keeps its type instead of becoming a mapping
+ * of indexes or null.
+ */
+function formatYamlSequence(items: readonly unknown[], indent: number): string[] {
+	const dash = `${'  '.repeat(indent)}-`;
+	const lines: string[] = [];
+	for (const item of items) {
+		if (Array.isArray(item)) {
+			if (item.length === 0) lines.push(`${dash} []`);
+			else lines.push(dash, ...formatYamlSequence(item, indent + 1));
+		} else if (item !== null && typeof item === 'object' && !(item instanceof Date)) {
+			const entries = Object.entries(item);
+			if (entries.length === 0) {
+				lines.push(`${dash} {}`);
+				continue;
+			}
+			lines.push(dash);
+			for (const [k, v] of entries) {
+				lines.push(formatYamlLine(k, v, indent + 1));
+			}
+		} else {
+			lines.push(`${dash} ${formatYamlValue(item)}`);
+		}
+	}
+	return lines;
+}
+
+// YAML 1.2 core-schema scalars a plain (unquoted) string would be read back as
+// a number, null, boolean or date instead of the string itself. Patterns follow
+// js-yaml's resolvers, the parser the escaping tests use.
+const YAML_PLAIN_NUMBER_RE = /^(?:[-+]?(?:0b[01]+|0o[0-7]+|0x[0-9a-fA-F]+|[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?|\.[0-9]+(?:[eE][-+]?[0-9]+)?|\.(?:inf|Inf|INF))|\.(?:nan|NaN|NAN))$/;
+const YAML_PLAIN_DATE_RE = /^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt \t]|$)/;
+const YAML_PLAIN_KEYWORD_RE = /^(?:~|null|true|false)$/i;
+
+/**
+ * Format a mapping key. Keys that read back as themselves stay bare, so every
+ * key this engine has written before is byte-identical; anything a parser would
+ * reject, split, comment out, merge or change (`Status: Final`, `a #b`, `- x`,
+ * `? y`, `''`, `~`, `1.0`, `<<`) is double-quoted. A key becomes text again after
+ * parsing, so `2024` and `true` survive bare but `012` and `True` do not.
+ */
+export function formatYamlKey(key: string): string {
+	return yamlPlainKeyIsSafe(key) ? key : quoteYamlDoubleQuoted(key);
+}
+
+function yamlPlainKeyIsSafe(key: string): boolean {
+	return key !== ''
+		&& key !== '<<'
+		&& !/^[ \t]|[ \t]$/.test(key)
+		&& !hasYamlControlOrLineBreak(key)
+		&& !/^[-?:,[\]{}#&*!|>'"%@`]/.test(key)
+		&& !/:(?:[ \t]|$)/.test(key)
+		&& !/[ \t]#/.test(key)
+		&& !(YAML_PLAIN_KEYWORD_RE.test(key) && !['null', 'true', 'false'].includes(key))
+		&& !(YAML_PLAIN_NUMBER_RE.test(key) && String(Number(key)) !== key)
+		&& !YAML_PLAIN_DATE_RE.test(key);
 }
 
 function hasYamlControlOrLineBreak(value: string): boolean {
@@ -2935,11 +2990,25 @@ export function formatYamlValue(value: any): string {
 			value.includes('\\') ||
 			hasYamlControlOrLineBreak(value) ||
 			value.match(/^[0-9]/) ||
-			['true', 'false', 'yes', 'no', 'null'].includes(value.toLowerCase())
+			['true', 'false', 'yes', 'no', 'null'].includes(value.toLowerCase()) ||
+			// Plain forms that do not read back as the same string (2026-12-18):
+			// empty and `~` read as null, trailing blanks are dropped, `?` opens
+			// a mapping key (the whole block then fails to parse), and `+1`,
+			// `.5`, `.inf`, `.nan` read as numbers.
+			value === '' ||
+			value === '~' ||
+			/[ \t]$/.test(value) ||
+			/^\?(?: |$)/.test(value) ||
+			/^\+[0-9.]/.test(value) ||
+			/^\.(?:[0-9]|(?:inf|Inf|INF|nan|NaN|NAN)$)/.test(value)
 		) {
 			return quoteYamlDoubleQuoted(value);
 		}
 		return value;
+	}
+
+	if (value === null || value === undefined) {
+		return 'null';
 	}
 
 	if (typeof value === 'boolean') {
@@ -2947,10 +3016,14 @@ export function formatYamlValue(value: any): string {
 	}
 
 	if (typeof value === 'number') {
+		if (Number.isNaN(value)) return '.nan';
+		if (value === Infinity) return '.inf';
+		if (value === -Infinity) return '-.inf';
 		return String(value);
 	}
 
-	return String(value);
+	// Any other scalar is written as its text, under the string quoting rules.
+	return formatYamlValue(String(value));
 }
 
 /**
@@ -3074,6 +3147,29 @@ export function deriveIdSplitTemplates(column: string, values: string[]): string
 	return ordered.map((d) => `{${column}|split(${d},0)}`);
 }
 
+/**
+ * The property key each property or link column of the classic wizard writes,
+ * after filling empty keys and renaming duplicates. Shared by config building
+ * and the wizard preview, so the preview shows the key generation will use.
+ *
+ * When columns share a key, the one whose value reached the note before keys
+ * were made unique keeps it: the last property column, or the last link when no
+ * property asks. Refreshing an older set must not swap the value under a key.
+ */
+export function resolveWizardPropertyKeys(
+	columnConfigs: Map<string, { useAs: string; outputKey: string }>,
+	parsedColumns: string[],
+): Map<string, ResolvedPropertyKey> {
+	const requests: PropertyKeyRequest[] = [];
+	parsedColumns.forEach((column, index) => {
+		const config = columnConfigs.get(column);
+		if (config?.useAs !== 'frontmatter' && config?.useAs !== 'link') return;
+		const priority = config.useAs === 'frontmatter' ? parsedColumns.length + index : index;
+		requests.push({ column, key: config.outputKey, priority });
+	});
+	return resolveUniquePropertyKeys(requests);
+}
+
 export function buildConfigFromWizardState(
 	columnConfigs: Map<string, { useAs: string; outputKey: string; folderTemplates?: string[] }>,
 	parsedColumns: string[],
@@ -3085,6 +3181,10 @@ export function buildConfigFromWizardState(
 	const body: BodyMapping[] = [];
 
 	let hierarchyLevel = 1;
+	// Property and link columns share one properties block: no empty key, and
+	// no two columns writing the same key (the later one used to replace the
+	// earlier value).
+	const propertyKeys = resolveWizardPropertyKeys(columnConfigs, parsedColumns);
 
 	for (const col of parsedColumns) {
 		const config = columnConfigs.get(col);
@@ -3109,7 +3209,7 @@ export function buildConfigFromWizardState(
 			case 'frontmatter':
 				frontmatter.push({
 					column: col,
-					key: config.outputKey
+					key: propertyKeys.get(col)?.key ?? config.outputKey
 				});
 				break;
 
@@ -3118,7 +3218,7 @@ export function buildConfigFromWizardState(
 					column: col,
 					type: 'wikilink',
 					location: 'frontmatter',
-					frontmatterKey: config.outputKey
+					frontmatterKey: propertyKeys.get(col)?.key ?? config.outputKey
 				});
 				break;
 
@@ -4937,6 +5037,19 @@ async function writeMergedNote(
  */
 interface FrontmatterKeyBlock { key: string; lines: string[] }
 
+/** The key a top-level property line names. A quoted or bare key may itself contain a colon. */
+export function frontmatterLineKey(line: string): string {
+	const double = /^("(?:[^"\\]|\\.)*")\s*:/.exec(line);
+	if (double) {
+		try { return JSON.parse(double[1]) as string; }
+		catch { return double[1].slice(1, -1); }
+	}
+	const single = /^'((?:[^']|'')*)'\s*:/.exec(line);
+	if (single) return single[1].replace(/''/g, "'");
+	const end = line.search(/:(?:\s|$)/);
+	return line.slice(0, end === -1 ? line.indexOf(':') : end).trim();
+}
+
 /**
  * AM-75 (2026-09-04). Split a raw properties block into its top-level keys,
  * keeping every line as it is written.
@@ -4964,7 +5077,7 @@ function frontmatterKeyBlocks(lines: readonly string[]): FrontmatterKeyBlock[] {
 			&& !bare.trimStart().startsWith('#')
 			&& bare.includes(':');
 		if (startsTopLevel) {
-			current = { key: bare.slice(0, bare.indexOf(':')).trim().replace(/^["']|["']$/g, ''), lines: [line] };
+			current = { key: frontmatterLineKey(bare), lines: [line] };
 			out.push(current);
 		} else if (current) {
 			current.lines.push(line);
