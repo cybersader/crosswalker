@@ -65,7 +65,7 @@ import { RecipePickerModal } from './views/recipe-picker-modal';
 import { applyQueryToNote } from './views/apply-query-to-note';
 import { regenerateAll, refreshNotice, migrationNotice } from './views/regenerate-query-views';
 import { readQueryFrontmatter } from './views/query-frontmatter-io';
-import { initValidator, validateRecipe as validateRecipeFn, validateTier1Frontmatter } from './validation/validator';
+import { validateRecipe as validateRecipeFn, validateTier1Frontmatter } from './validation/validator';
 import { render } from './render';
 import { legacyConfigToRecipe } from './generation/legacy-recipe-shim';
 import { mergeFrontmatter, computeManagedKeys } from './generation/frontmatter-merge';
@@ -531,9 +531,8 @@ export default class CrosswalkerPlugin extends Plugin {
 			maxDrafts: this.settings.maxDrafts,
 		});
 
-		// Compile spec schemas (spec/tier1.schema.json + spec/recipe.schema.json)
-		// at startup. Throws fast if schema files are malformed.
-		initValidator();
+		// Spec validators compile on first use (src/validation/validator.ts), not here,
+		// so loading the plugin does not pay for schemas no command has needed yet.
 
 		// Register the main import command
 		this.addCommand({

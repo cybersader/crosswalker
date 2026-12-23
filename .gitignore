@@ -1,5 +1,7 @@
 # Build output (root level)
 /main.js
+# Staged install files from the production build (minified styles.css)
+/dist/
 # Legacy loose SQLite artifacts are no longer emitted, but remain ignored so
 # pre-existing local copies cannot be committed accidentally.
 /sqlite3.wasm
