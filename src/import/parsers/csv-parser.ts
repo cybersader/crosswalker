@@ -219,6 +219,9 @@ export async function parseCSVFile(
 	});
 }
 
+/** Non-empty values `analyzeColumns` keeps per column. Detection depends on it. */
+export const COLUMN_SAMPLE_VALUES = 5;
+
 /**
  * Analyze columns to detect types and gather info.
  * Only meaningful for eager-array ParsedData. Streaming sources need a
@@ -243,7 +246,7 @@ export function analyzeColumns(data: ParsedData): ColumnInfo[] {
 
 		return {
 			name: colName,
-			sampleValues: nonEmptyValues.slice(0, 5),
+			sampleValues: nonEmptyValues.slice(0, COLUMN_SAMPLE_VALUES),
 			detectedType: detectColumnType(nonEmptyValues),
 			hasEmptyValues: nonEmptyValues.length < values.length,
 			uniqueCount: new Set(nonEmptyValues).size

@@ -46,6 +46,7 @@ import {
 	type WizardDraft,
 } from './draft-store';
 import { defaultPropertyKey } from './property-key';
+import { columnDisplay, columnSamples } from './column-display';
 import { MappingWorkbench, renderProvenanceBadge, type ColumnDest } from './workbench';
 import type { ImportMapping, Enrichment } from './mapping/types';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
@@ -1739,7 +1740,8 @@ export class ImportFlow {
 			this.parsedData,
 			this.sourceType,
 			this.plugin.settings.savedConfigs,
-			this.sourceFile?.name
+			this.sourceFile?.name,
+			{ comparePatterns: this.plugin.settings.enablePatternDetection !== false }
 		);
 
 		// Filter by threshold
@@ -2107,12 +2109,18 @@ export class ImportFlow {
 		// Build column mapping lookup from applied config
 		const configMapping = this.buildColumnMappingLookup();
 
+		// Import behavior settings. Samples are read once per render, so filtering
+		// a wide source does not walk its rows on every keystroke.
+		const display = columnDisplay(this.plugin.settings);
+		const samplesByColumn = new Map(this.columnInfos.map((ci) =>
+			[ci.name, columnSamples(ci, this.parsedData?.rows ?? [], display.samples)]));
+
 		// Search/filter — essential on wide sources (SCF: 369 columns)
 		const filterBar = container.createEl('div', { cls: 'crosswalker-column-filter' });
 		const filterInput = filterBar.createEl('input', {
 			type: 'search',
 			value: this.columnFilter,
-			attr: { placeholder: 'Filter columns by name, key, or sample value…' }
+			attr: { placeholder: display.samples > 0 ? 'Filter columns by name, key, or sample value…' : 'Filter columns by name or key…' }
 		});
 		filterInput.addEventListener('input', () => {
 			this.columnFilter = filterInput.value;
@@ -2126,11 +2134,12 @@ export class ImportFlow {
 		const thead = table.createEl('thead');
 		const headerRow = thead.createEl('tr');
 		headerRow.createEl('th', { text: 'Column' });
-		headerRow.createEl('th', { text: 'Detected type' });
-		headerRow.createEl('th', { text: 'Sample values' });
+		if (display.statistics) headerRow.createEl('th', { text: 'Detected type' });
+		if (display.samples > 0) headerRow.createEl('th', { text: 'Sample values' });
 		headerRow.createEl('th', { text: 'Use as' });
 		headerRow.createEl('th', { text: 'Output key' });
 		headerRow.createEl('th', { text: 'In the vault' });
+		const colspan = String(headerRow.childElementCount);
 
 		const tbody = table.createEl('tbody');
 
@@ -2194,7 +2203,7 @@ export class ImportFlow {
 					const cfg = this.columnConfigs.get(ci.name);
 					return ci.name.toLowerCase().includes(filter)
 						|| (cfg?.outputKey ?? '').toLowerCase().includes(filter)
-						|| ci.sampleValues.slice(0, 3).some((sv) => String(sv).toLowerCase().includes(filter));
+						|| (samplesByColumn.get(ci.name) ?? []).some((sv) => String(sv).toLowerCase().includes(filter));
 				});
 			}
 			const isSpecial = (ci: typeof infos[number]) =>
@@ -2215,7 +2224,7 @@ export class ImportFlow {
 
 			if (hidden > 0) {
 				const moreRow = tbody.createEl('tr');
-				const moreCell = moreRow.createEl('td', { attr: { colspan: '6' } });
+				const moreCell = moreRow.createEl('td', { attr: { colspan } });
 				const moreBtn = moreCell.createEl('button', {
 					text: `Show all columns (${hidden} more, all imported as frontmatter)`,
 					cls: 'crosswalker-show-all-btn'
@@ -2227,7 +2236,7 @@ export class ImportFlow {
 			}
 			if (filter && shown.length === 0) {
 				const emptyRow = tbody.createEl('tr');
-				emptyRow.createEl('td', { text: 'No columns match the filter.', attr: { colspan: '6' } });
+				emptyRow.createEl('td', { text: 'No columns match the filter.', attr: { colspan } });
 			}
 		};
 
@@ -2251,20 +2260,24 @@ export class ImportFlow {
 			}
 
 			// Detected type
-			const typeCell = row.createEl('td');
-			const typeIcon = this.getTypeIcon(colInfo.detectedType);
-			typeCell.createEl('span', { text: `${typeIcon} ${colInfo.detectedType}` });
-			if (colInfo.hasEmptyValues) {
-				typeCell.createEl('span', { text: ' (has blanks)', cls: 'crosswalker-warning' });
+			if (display.statistics) {
+				const typeCell = row.createEl('td');
+				const typeIcon = this.getTypeIcon(colInfo.detectedType);
+				typeCell.createEl('span', { text: `${typeIcon} ${colInfo.detectedType}` });
+				if (colInfo.hasEmptyValues) {
+					typeCell.createEl('span', { text: ' (has blanks)', cls: 'crosswalker-warning' });
+				}
 			}
 
-			// Sample values (first 3)
-			const sampleCell = row.createEl('td', { cls: 'crosswalker-samples' });
-			const samples = colInfo.sampleValues.slice(0, 3);
-			sampleCell.createEl('span', {
-				text: samples.map(s => this.truncate(String(s), 20)).join(', '),
-				cls: 'setting-item-description'
-			});
+			// Sample values
+			if (display.samples > 0) {
+				const sampleCell = row.createEl('td', { cls: 'crosswalker-samples' });
+				const samples = samplesByColumn.get(colInfo.name) ?? [];
+				sampleCell.createEl('span', {
+					text: samples.map(s => this.truncate(String(s), 20)).join(', '),
+					cls: 'setting-item-description'
+				});
+			}
 
 			// Use as dropdown - pre-fill from config or existing state
 			const useAsCell = row.createEl('td');
@@ -2317,6 +2330,7 @@ export class ImportFlow {
 		};
 
 		renderRows();
+		if (!display.statistics) return;
 
 		// Unique values summary — stat-card grid (one card per column)
 		const statsHeading = container.createEl('h4', { text: 'Column statistics' });
@@ -2447,6 +2461,7 @@ export class ImportFlow {
 			// the workbench whenever `initialMapping` is set (recognized recipe /
 			// draft resume both outrank vault defaults in the precedence chain).
 			vaultDefaults: this.plugin.settings.defaultEnrichment,
+			columnDisplay: () => columnDisplay(this.plugin.settings),
 			onChange: () => {
 				if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
 					this.plugin.debug.trace('wizard', 'workbench-change', 'Workbench model changed');
@@ -4712,6 +4727,14 @@ export class ImportFlow {
 		return this.plugin.debug.withTrace(traceId, () => this.doParseSourceFile());
 	}
 
+	/**
+	 * A message about reading the file, which Settings can turn off. Errors,
+	 * refusals and import results use `Notice` directly and are always shown.
+	 */
+	private fileReadNotice(message: string): void {
+		if (this.plugin.settings.showProgressNotices !== false) new Notice(message);
+	}
+
 	private async doParseSourceFile(): Promise<boolean> {
 		if (!this.sourceFile) return false;
 
@@ -4731,7 +4754,7 @@ export class ImportFlow {
 				this.plugin.debug.info('csv-parser', 'config', `CSV parser config (streaming=${useStreaming})`, { useStreaming });
 
 				if (useStreaming) {
-					new Notice(`Large file detected (${(this.sourceFile.size / 1024 / 1024).toFixed(1)}MB). Using streaming parser...`);
+					this.fileReadNotice(`Large file detected (${(this.sourceFile.size / 1024 / 1024).toFixed(1)}MB). Using streaming parser...`);
 				}
 
 				this.parsedData = await parseCSVFile(this.sourceFile, {
@@ -4754,7 +4777,7 @@ export class ImportFlow {
 					columns: this.parsedData.columns
 				});
 
-				new Notice(`Parsed ${this.parsedData.rowCount} rows with ${this.parsedData.columns.length} columns.`);
+				this.fileReadNotice(`Parsed ${this.parsedData.rowCount} rows with ${this.parsedData.columns.length} columns.`);
 			} else if (this.sourceType === 'xlsx') {
 				this.parsedData = await parseXLSXFile(this.sourceFile, {
 					sheet: this.selectedSheet ?? 0,
@@ -4769,7 +4792,7 @@ export class ImportFlow {
 					headerRow: this.xlsxHeaderRow
 				});
 
-				new Notice(`Parsed ${this.parsedData.rowCount} rows with ${this.parsedData.columns.length} columns from sheet "${this.parsedData.sheetName}".`);
+				this.fileReadNotice(`Parsed ${this.parsedData.rowCount} rows with ${this.parsedData.columns.length} columns from sheet "${this.parsedData.sheetName}".`);
 			} else if (this.sourceType === 'json') {
 				// No `where` here any more: the row filter is `source.where` now, and
 				// it runs at generation under G1/G2/G3 (2026-08-27 contract §11). The
@@ -4793,9 +4816,9 @@ export class ImportFlow {
 				const root = this.jsonStructure?.candidates.find((candidate) => candidate.iterator === this.jsonNest);
 				const chain = root?.nested ?? [];
 				if (root) {
-					new Notice(`Parsed ${root.count + chain.reduce((count, entry) => count + entry.count, 0)} records across ${chain.length + 1} levels: ${root.name} (${root.count}), ${chain.map((entry) => `${entry.field} (${entry.count})`).join(', ')}.`);
+					this.fileReadNotice(`Parsed ${root.count + chain.reduce((count, entry) => count + entry.count, 0)} records across ${chain.length + 1} levels: ${root.name} (${root.count}), ${chain.map((entry) => `${entry.field} (${entry.count})`).join(', ')}.`);
 				} else {
-					new Notice(`Parsed ${jsonResult.rowCount} rows with ${jsonResult.columns.length} columns.`);
+					this.fileReadNotice(`Parsed ${jsonResult.rowCount} rows with ${jsonResult.columns.length} columns.`);
 				}
 			}
 
@@ -5080,13 +5103,6 @@ export class ImportFlow {
 				}
 				if (result.created.length === 0 && result.updated.length === 0 && (result.upToDate?.length ?? 0) === 0 && result.skipped.length === 0 && result.errors.length === 0) {
 					new Notice('⚠️ Nothing was generated. Check that the Note title column actually has values (Step 2 "In the vault" preview shows the filename each row would get).', 10000);
-				}
-
-				// Ask to save config if enabled and not using existing config
-				if (this.plugin.settings.promptToSaveConfig && !this.appliedConfig) {
-					if (typeof __DEBUG__ !== 'undefined' ? __DEBUG__ : true) {
-						this.plugin.debug.trace('wizard', 'config-save-prompt-deferred', 'Consider saving config for future use');
-					}
 				}
 
 				// Delete the in-progress draft — generation succeeded, user is

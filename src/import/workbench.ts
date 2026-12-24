@@ -60,6 +60,7 @@ import type {
 import { CROSSWALK_PREDICATES, CROSSWALK_PREDICATE_LABELS, toSourceRefs, isConstantRef } from './mapping/types';
 import { deriveFacetMemberships } from './mapping/facets';
 import { formatYamlKey, formatYamlValue } from '../generation/generation-engine';
+import { columnSamples, DEFAULT_COLUMN_DISPLAY, type ColumnDisplay } from './column-display';
 import { defaultPropertyKey, resolveUniquePropertyKeys, type PropertyKeyRequest } from './property-key';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
 import { isTier1CuriePrefix } from '../validation/validator';
@@ -294,6 +295,8 @@ export interface WorkbenchOptions {
 	 * `defaultParentNote` detection (below).
 	 */
 	vaultDefaults?: Enrichment;
+	/** What the column chooser shows per column (settings § Import behavior). Display only. */
+	columnDisplay?: () => ColumnDisplay;
 	/** Notified after any model change (for draft save / state mirroring). */
 	onChange: () => void;
 }
@@ -1356,7 +1359,7 @@ export class MappingWorkbench {
 		const head = chooser.createDiv({ cls: 'crosswalker-wb-chooser-head' });
 		const heading = head.createDiv();
 		heading.createDiv({ cls: 'crosswalker-wb-chooser-title', text: 'Choose a source column' });
-		heading.createDiv({ cls: 'crosswalker-wb-chooser-hint', text: 'Search names or example values.' });
+		heading.createDiv({ cls: 'crosswalker-wb-chooser-hint', text: this.columnDisplay.samples > 0 ? 'Search names or example values.' : 'Search column names.' });
 		const close = head.createEl('button', {
 			cls: 'crosswalker-wb-chooser-close',
 			attr: { title: 'Close column chooser', 'aria-label': 'Close column chooser' },
@@ -1372,7 +1375,7 @@ export class MappingWorkbench {
 		const search = chooser.createEl('input', {
 			cls: 'crosswalker-wb-chooser-search',
 			type: 'search',
-			placeholder: 'Search column names or sample values',
+			placeholder: this.columnDisplay.samples > 0 ? 'Search column names or sample values' : 'Search column names',
 			attr: { 'aria-label': 'Search source columns' },
 		});
 		search.value = this.mappingChooserQuery;
@@ -1390,10 +1393,13 @@ export class MappingWorkbench {
 					attr: { 'data-column': info.name },
 				});
 				option.createDiv({ cls: 'crosswalker-wb-chooser-column mono', text: info.name });
+				const display = this.columnDisplay;
 				const metadata = option.createDiv({ cls: 'crosswalker-wb-column-meta' });
-				metadata.createSpan({ text: `Type: ${info.detectedType}` });
-				metadata.createSpan({ text: `${info.uniqueCount.toLocaleString()} unique` });
-				metadata.createSpan({ text: info.hasEmptyValues ? 'Contains empty values' : 'No empty values' });
+				if (display.statistics) {
+					metadata.createSpan({ text: `Type: ${info.detectedType}` });
+					metadata.createSpan({ text: `${info.uniqueCount.toLocaleString()} unique` });
+					metadata.createSpan({ text: info.hasEmptyValues ? 'Contains empty values' : 'No empty values' });
+				}
 				// Tell the user, before they click, that this column brings its own
 				// levels (folders) rather than a single flat value.
 				const structural = this.structuralDetectionForColumn(info.name);
@@ -1402,20 +1408,22 @@ export class MappingWorkbench {
 				} else if (structural?.kind === 'level-column-chain') {
 					metadata.createSpan({ text: `Chain of ${structural.columns.length} columns` });
 				}
-				const sampleValues = info.sampleValues
-					.filter((value) => value !== null && value !== undefined && String(value).length > 0)
-					.map((value) => String(value));
-				const needle = this.mappingChooserQuery.trim().toLocaleLowerCase();
-				const samples = needle
-					? [
-						...sampleValues.filter((value) => value.toLocaleLowerCase().includes(needle)),
-						...sampleValues.filter((value) => !value.toLocaleLowerCase().includes(needle)),
-					].slice(0, 3)
-					: sampleValues.slice(0, 3);
-				option.createDiv({
-					cls: 'crosswalker-wb-column-samples',
-					text: samples.length > 0 ? `Examples: ${samples.join(' · ')}` : 'Examples: none available',
-				});
+				if (display.samples > 0) {
+					const sampleValues = this.chooserSamples(info)
+						.filter((value) => value !== null && value !== undefined && String(value).length > 0)
+						.map((value) => String(value));
+					const needle = this.mappingChooserQuery.trim().toLocaleLowerCase();
+					const samples = needle
+						? [
+							...sampleValues.filter((value) => value.toLocaleLowerCase().includes(needle)),
+							...sampleValues.filter((value) => !value.toLocaleLowerCase().includes(needle)),
+						].slice(0, display.samples)
+						: sampleValues.slice(0, display.samples);
+					option.createDiv({
+						cls: 'crosswalker-wb-column-samples',
+						text: samples.length > 0 ? `Examples: ${samples.join(' · ')}` : 'Examples: none available',
+					});
+				}
 				option.addEventListener('click', () => {
 					const newIndex = this.mapping.mappings.length;
 					this.mappingChooserOpen = false;
@@ -1432,6 +1440,17 @@ export class MappingWorkbench {
 		renderResults();
 	}
 
+	private get columnDisplay(): ColumnDisplay {
+		return this.opts.columnDisplay?.() ?? DEFAULT_COLUMN_DISPLAY;
+	}
+
+	/** Values the chooser may show and search. None when sample values are hidden. */
+	private chooserSamples(info: ColumnInfo): unknown[] {
+		const { samples } = this.columnDisplay;
+		if (samples === 0) return [];
+		return columnSamples(info, this.opts.parsedData.rows, Math.max(samples, info.sampleValues.length));
+	}
+
 	/** Source-order, case-insensitive matches, capped so a wide source stays usable. */
 	private mappingChooserMatches(query: string): ColumnInfo[] {
 		const infoByName = new Map(this.opts.columnInfos.map((info) => [info.name, info]));
@@ -1442,7 +1461,7 @@ export class MappingWorkbench {
 			.filter((info) => {
 				if (!needle) return true;
 				if (info.name.toLocaleLowerCase().includes(needle)) return true;
-				return info.sampleValues.some((value) => String(value ?? '').toLocaleLowerCase().includes(needle));
+				return this.chooserSamples(info).some((value) => String(value ?? '').toLocaleLowerCase().includes(needle));
 			})
 			.slice(0, 50);
 	}
