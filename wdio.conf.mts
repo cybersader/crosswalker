@@ -14,11 +14,12 @@ import { killOrphanedTestProcesses } from './tests/e2e/helpers/process-hygiene';
  *
  * Workflow:
  *   1. `onPrepare` kills orphaned obsidian/chromedriver/esbuild processes left
- *      by a prior crashed run, then builds the root plugin distribution with
+ *      by a prior crashed run, then builds the plugin distribution with
  *      one retry for the esbuild-service `goroutine`/deadlock flake.
  *   2. wdio-obsidian-service copies the immutable seed into a temporary sandbox,
  *      then installs the complete three-file plugin distribution (`main.js`,
- *      `manifest.json`, and `styles.css`) from `plugins: ['.']` into that copy.
+ *      `manifest.json`, and the minified `styles.css`) exactly as released,
+ *      from the staged `dist/` directory (`plugins: [PLUGIN_DIR]`), into that copy.
  *   3. Each spec runs against the isolated sandbox; the tracked seed is never
  *      mutated by a test run.
  *
@@ -28,7 +29,9 @@ import { killOrphanedTestProcesses } from './tests/e2e/helpers/process-hygiene';
  */
 
 const REPO_ROOT = path.resolve('.');
-const BUNDLE = path.join(REPO_ROOT, 'main.js');
+// The staged install directory the production build writes (scripts/production-assets.mjs RELEASE_DIR).
+const PLUGIN_DIR = path.join(REPO_ROOT, 'dist');
+const BUNDLE = path.join(PLUGIN_DIR, 'main.js');
 const digest = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
 // WDIO logs worker `before` errors and continues. Re-throw in Mocha itself
@@ -71,7 +74,7 @@ async function buildPluginWithRetry(): Promise<void> {
 		}
 	};
 
-	console.log('Building root plugin distribution for the isolated E2E vault…');
+	console.log('Building the staged plugin distribution for the isolated E2E vault…');
 	let result = attempt();
 	if (!result.ok && /goroutine|deadlock/i.test(result.output)) {
 		console.warn('[wdio.onPrepare] detected esbuild-service deadlock signature in build output — killing orphaned esbuild processes and retrying build once');
@@ -108,9 +111,9 @@ export const config: Options.Testrunner = {
     'wdio:obsidianOptions': {
       installerVersion: 'earliest', // matches manifest.json minAppVersion
       vault: E2E_SEED_VAULT,
-      // obsidian-launcher copies the seed first, then installs the production
-      // build from the repo root into the sandbox's plugin directory.
-      plugins: ['.'],
+      // obsidian-launcher copies the seed first, then installs the staged
+      // production files (the released bytes) into the sandbox's plugin directory.
+      plugins: [PLUGIN_DIR],
     },
   }],
 

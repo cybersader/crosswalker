@@ -1,9 +1,15 @@
 import esbuild from "esbuild";
 import process from "process";
 import builtins from "builtin-modules";
-import { copyFileSync, mkdirSync, existsSync, watch, writeFileSync } from "fs";
-import { resolve } from "path";
+import { copyFileSync, mkdirSync, existsSync, readFileSync, watch, writeFileSync } from "fs";
+import { join, resolve } from "path";
 import { checkedFooter, metafilePath } from "./scripts/third-party-notices.mjs";
+import {
+	RELEASE_DIR,
+	RELEASE_FILES,
+	createSchemaAnnotationStripPlugin,
+	minifyStylesheet,
+} from "./scripts/production-assets.mjs";
 import {
 	createInlineSqliteAssetsPlugin,
 	resolveSqlitePackageAssets,
@@ -102,6 +108,8 @@ const context = await esbuild.context({
 	metafile: true,
 	write: !prod,
 	plugins: [
+		// Release builds drop schema annotations no validator reads (spec/ is unchanged).
+		...(prod ? [createSchemaAnnotationStripPlugin()] : []),
 		createInlineSqliteAssetsPlugin(sqliteAssets, {
 			minifyWorker: prod,
 			onWorkerMetafile: meta => { workerMetafile = meta; },
@@ -112,13 +120,21 @@ const context = await esbuild.context({
 
 if (prod) {
 	await context.rebuild();
-	// The release bundle stays at the repo root (release and e2e workflows read
-	// it there); mirror it into the test vault so `bun run build` never leaves a
-	// stale plugin behind for manual testing or a workspace push.
+	// The bundle also stays at the repo root for the SQLite and notice checks.
+	// The install files are staged in RELEASE_DIR so the minified stylesheet
+	// never overwrites the authored root styles.css. Size, E2E and release
+	// steps read the staged copies; the test vault gets them too, so
+	// `bun run build` never leaves a stale plugin behind for manual testing.
+	const releaseStyles = await minifyStylesheet(readFileSync("styles.css", "utf8"));
+	mkdirSync(RELEASE_DIR, { recursive: true });
+	copyFileSync("main.js", join(RELEASE_DIR, "main.js"));
+	copyFileSync("manifest.json", join(RELEASE_DIR, "manifest.json"));
+	writeFileSync(join(RELEASE_DIR, "styles.css"), releaseStyles);
+	console.log(`[crosswalker] staged ${RELEASE_FILES.join(", ")} in ${RELEASE_DIR}/`);
 	const testVaultPlugin = "test-vault/.obsidian/plugins/crosswalker/";
 	mkdirSync(testVaultPlugin, { recursive: true });
-	for (const asset of ["main.js", "manifest.json", "styles.css"]) {
-		copyFileSync(asset, testVaultPlugin + asset);
+	for (const asset of RELEASE_FILES) {
+		copyFileSync(join(RELEASE_DIR, asset), testVaultPlugin + asset);
 	}
 	console.log(`[crosswalker] copied release bundle to ${testVaultPlugin}`);
 	process.exit(0);

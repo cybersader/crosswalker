@@ -70,7 +70,7 @@ WebdriverIO and [`wdio-obsidian-service`](https://github.com/jesse-r-s-hines/wdi
 | `bun run e2e:first-run` | Empty-vault suite on an available graphical display |
 | `bun run e2e:first-run:xvfb` | Empty-vault suite on a private Xvfb display |
 
-The seeded config builds the plugin before testing, then installs the root distribution (`main.js`, `manifest.json`, `styles.css`) into a temporary copy of `tests/e2e/seed-vault/`. It discovers `tests/e2e/**/*.spec.ts`, excluding the first-run specs, and allows **1 Obsidian instance (source: `wdio.conf.mts`)**. The tracked seed is not the test output vault.
+The seeded config builds the plugin before testing, then installs the staged release files from `dist/` (`main.js`, `manifest.json` and the minified `styles.css`) into a temporary copy of `tests/e2e/seed-vault/`. It discovers `tests/e2e/**/*.spec.ts`, excluding the first-run specs, and allows **1 Obsidian instance (source: `wdio.conf.mts`)**. The tracked seed is not the test output vault.
 
 For a focused capture, use `bun run e2e:xvfb -- --spec tests/e2e/visual-settings.spec.ts`. Visual specs write to `test-screenshots/`; failed tests also capture `test-results/failure-<timestamp>.png`. Inspect the screenshots yourself before asking someone else to assess rendering. For UI changes, verify both themes.
 

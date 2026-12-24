@@ -76,8 +76,12 @@ it.each([
 
 it('attests and uploads the checksum list for both draft types and checks the download', () => {
 	const workflow = readFileSync('.github/workflows/release.yml', 'utf8');
-	expect(workflow).toContain(`sha256sum ${files.join(' ')} > SHA256SUMS`);
-	expect(workflow).toContain('            THIRD-PARTY-NOTICES.txt\n            SHA256SUMS');
-	expect(workflow.match(/gh release create .*THIRD-PARTY-NOTICES.txt SHA256SUMS/g)).toHaveLength(2);
+	// The install files come from the staged dist/ directory (minified styles.css),
+	// and the checksum list names them without a directory.
+	expect(workflow).toContain(`cd dist\n          sha256sum ${files.join(' ')} > SHA256SUMS`);
+	const staged = [...files, 'SHA256SUMS'].map((file) => `dist/${file}`);
+	expect(workflow).toContain(staged.map((file) => `            ${file}`).join('\n'));
+	expect(workflow.split(`--title "$VERSION" --notes-file "$NOTES"`).slice(1)
+		.map((rest) => rest.split('\n')[0].trim().split(' ').filter((arg) => !arg.startsWith('--')))).toEqual([staged, staged]);
 	expect(workflow).toContain('node scripts/verify-release.mjs "$VERSION" "$GITHUB_SHA"');
 });

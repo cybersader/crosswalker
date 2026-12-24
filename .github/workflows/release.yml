@@ -163,18 +163,23 @@ jobs:
             --metafile node_modules/.cache/crosswalker/sqlite-build-metafile.json
           test ! -e sqlite3.wasm
           test ! -e sqlite3.mjs
+          # The install files are staged in dist/ (minified styles.css).
+          cmp main.js dist/main.js
+          cmp manifest.json dist/manifest.json
           echo "=== Build outputs ==="
-          ls -la main.js styles.css manifest.json
-          echo "main.js: $(wc -c < main.js) bytes"
-          echo "styles.css: $(wc -c < styles.css) bytes"
+          ls -la dist/main.js dist/styles.css dist/manifest.json
+          echo "main.js: $(wc -c < dist/main.js) bytes"
+          echo "styles.css: $(wc -c < dist/styles.css) bytes"
 
       - name: Verify release assets
         if: steps.preflight.outputs.action == 'publish'
         run: |
-          test -f main.js
-          test -f manifest.json
-          test -f styles.css
+          test -f dist/main.js
+          test -f dist/manifest.json
+          test -f dist/styles.css
           bun run check:notices
+          cp LICENSE THIRD-PARTY-NOTICES.txt dist/
+          cd dist
           sha256sum main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt > SHA256SUMS
           node -e "const m = JSON.parse(require('fs').readFileSync('manifest.json', 'utf8')); if (m.version !== process.env.VERSION) { console.error('manifest.json version ' + m.version + ' does not match release version ' + process.env.VERSION); process.exit(1); } console.log('manifest.json version matches ' + m.version);"
 
@@ -185,12 +190,12 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            main.js
-            manifest.json
-            styles.css
-            LICENSE
-            THIRD-PARTY-NOTICES.txt
-            SHA256SUMS
+            dist/main.js
+            dist/manifest.json
+            dist/styles.css
+            dist/LICENSE
+            dist/THIRD-PARTY-NOTICES.txt
+            dist/SHA256SUMS
 
       - name: Create and push tag
         if: steps.preflight.outputs.action == 'publish' && github.ref_type != 'tag'
@@ -207,9 +212,9 @@ jobs:
           PRERELEASE: ${{ steps.preflight.outputs.prerelease }}
         run: |
           if [ "$PRERELEASE" = "true" ]; then
-            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --prerelease --latest=false main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt SHA256SUMS
+            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --prerelease --latest=false dist/main.js dist/manifest.json dist/styles.css dist/LICENSE dist/THIRD-PARTY-NOTICES.txt dist/SHA256SUMS
           else
-            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --latest=true main.js manifest.json styles.css LICENSE THIRD-PARTY-NOTICES.txt SHA256SUMS
+            gh release create "$VERSION" --verify-tag --draft --title "$VERSION" --notes-file "$NOTES" --latest=true dist/main.js dist/manifest.json dist/styles.css dist/LICENSE dist/THIRD-PARTY-NOTICES.txt dist/SHA256SUMS
           fi
 
       - name: Verify draft release
