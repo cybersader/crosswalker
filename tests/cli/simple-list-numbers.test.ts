@@ -114,6 +114,31 @@ describe('cw import of a control list with a column of plain numbers', () => {
 		expect(files.filter((file) => file.includes('mappings/'))).toEqual([]);
 	}, 60000);
 
+	it('names links an earlier version invented, and changes none of them, when the list is refreshed', async () => {
+		const vault = tempDir('invented-links');
+		const source = path.join(tempDir('invented-links-source'), 'invented.csv');
+		const list = (header: string): void => fs.writeFileSync(source, [`id,${header},Title`,
+			'LAB-1,3,Keep a written list of every invented badge',
+			'LAB-2,4,Return every invented badge at the end of the day',
+			'LAB-3,4,Report an invented badge that has gone missing'].join('\n') + '\n');
+		const args = ['import', '--vault', vault, '--source', source, '--ontology', 'invented', '--destination', 'F', '--deterministic'];
+		// A column headed for CIS makes the same links 0.1.8 made from a rank.
+		list('CIS Controls');
+		const first = captureIo();
+		expect(await runCli(args, first.io)).toBe(0);
+		expect(first.err).toEqual([]);
+		const setId = /Set id: (iset-[a-z0-9]+)\./.exec(first.out.join('\n'))![1];
+		const links = (): string[] => [...readTree(vault)].filter(([file]) => file.includes('mappings/')).map(([file, bytes]) => `${file}\n${bytes}`);
+		const before = links();
+		expect(before.length).toBeGreaterThan(0);
+
+		list('Rank');
+		const again = captureIo();
+		expect(await runCli([...args, '--set', setId], again.io)).toBe(0);
+		expect(again.err.filter((line) => line.includes('Mapping links from an earlier import were left as they are'))).toHaveLength(1);
+		expect(links()).toEqual(before);
+	}, 60000);
+
 	it('two number columns do not link to each other', async () => {
 		const { concepts } = await importTwice(['id,Order,Level,Title', 'LAB-1,1,1,Sample', 'LAB-2,2,2,Other', 'LAB-3,3,2,Third', 'LAB-4,4,1,Fourth']);
 		for (const note of rowsOf(concepts, ['LAB-1', 'LAB-2', 'LAB-3', 'LAB-4'])) expect(note).not.toHaveProperty('parent');

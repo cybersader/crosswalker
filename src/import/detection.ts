@@ -1493,6 +1493,9 @@ function headerNamesReference(header: string): boolean {
 		|| /(?:^| )(?:(?:subject|object|source|target)(?: (?:id|identifier|ref|reference|code))|subject|object|mappings?|crosswalks?|(?:maps?|mapped) to)$/.test(headerWords(header));
 }
 
+/** The header names the thing a control list is made of, whose values are often `5.1`. */
+const CONCEPT_HEADER_RE = /(?:^| )(?:control|clause|safeguard|requirement|section|article|subcategory|criterion)(?: (?:no|number|ref|reference|code))?$/;
+
 /** Fraction of values shaped like identifiers. */
 function idLikeRate(values: string[]): number {
 	return values.length === 0 ? 0 : values.reduce((n, v) => (isIdLikeValue(v) ? n + 1 : n), 0) / values.length;
@@ -1506,26 +1509,32 @@ function isIdLikeValue(value: string): boolean {
 
 /**
  * Orders near-unique columns so the most identifier-shaped comes first: values
- * without whitespace, then codes ahead of plain numbers, then values matching the
- * id pattern, then a number column whose header says it is an id. Source order
- * breaks ties. Column position alone says nothing about which column is the identity.
+ * without whitespace, then codes ahead of measurements, then values matching the
+ * id pattern. Source order breaks ties.
+ *
+ * The first column names the notes and their identities, so a change here renames
+ * notes when an older set is refreshed. A dotted number (`5.1`) therefore keeps its
+ * place beside a code column such as `GRC-101`. It gives way only to a column headed
+ * exactly `id`, and never when its own header names a control or clause.
  */
 function rankIdColumns(columns: string[], valuesByColumn: Map<string, string[]>): string[] {
 	const rate = (values: string[], test: (value: string) => boolean): number =>
 		values.length === 0 ? 0 : values.reduce((n, v) => (test(v) ? n + 1 : n), 0) / values.length;
+	const exactId = columns.find((c) => /^(?:id|identifier)$/.test(headerWords(c)) && idLikeRate(valuesByColumn.get(c) ?? []) >= EDGE_ID_PATTERN_MIN);
+	const measures = (column: string, values: string[]): boolean => {
+		if (!isQuantityColumn(values) || headerNamesId(column) || CONCEPT_HEADER_RE.test(headerWords(column))) return false;
+		return !values.every((v) => /^\d+\.\d+$/.test(v)) || (exactId !== undefined && exactId !== column);
+	};
 	const scored = columns.map((column, index) => {
 		const values = valuesByColumn.get(column) ?? [];
 		const idShape = idLikeRate(values);
-		const quantity = isQuantityColumn(values);
 		return {
 			column, index, idShape,
 			token: rate(values, (v) => !/\s/.test(v)),
-			codeShape: quantity ? 0 : idShape,
-			numberedId: quantity && headerNamesId(column) ? 1 : 0,
+			codeShape: measures(column, values) ? 0 : idShape,
 		};
 	});
-	scored.sort((a, b) => b.token - a.token || b.codeShape - a.codeShape || b.idShape - a.idShape
-		|| b.numberedId - a.numberedId || a.index - b.index);
+	scored.sort((a, b) => b.token - a.token || b.codeShape - a.codeShape || b.idShape - a.idShape || a.index - b.index);
 	return scored.map((s) => s.column);
 }
 

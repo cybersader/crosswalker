@@ -71,7 +71,7 @@ import { computeRecipeDocumentDigest } from './hash';
 import { normalizeRecipe } from '../import/recipe-document';
 import { IMPORT_SET_RECIPES_FOLDER, keepImportSetRecipe, keepImportSetSourceColumns, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
-import { derivationOf, resolveImportSet, type ImportSetDerivation, type ImportSetOption, type ImportSetReference } from './import-set';
+import { discoverImportSets, derivationOf, resolveImportSet, type ImportSetDerivation, type ImportSetOption, type ImportSetReference } from './import-set';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
 	computeConceptCid,
@@ -344,6 +344,26 @@ function declaredCrosswalks(recipe: Recipe): CrosswalkColumnEntry[] {
 	return (recipe.target as Recipe['target'] & { crosswalks?: CrosswalkColumnEntry[] }).crosswalks ?? [];
 }
 
+/**
+ * Name the link sets an earlier import made from this set that this run no longer
+ * maintains, because no column is read as links to that framework any more. Up to
+ * 0.1.8 a column of plain numbers could be taken for CIS Controls, so some of these
+ * links were never in the source. Nothing is deleted: only the user knows.
+ */
+async function reportUnmaintainedLinkSets(app: App, producerSetId: string, maintained: string[], result: GenerationResult): Promise<void> {
+	// A first import has no earlier links, so it skips the vault scan.
+	if (result.updated.length + result.upToDate.length + result.skipped.length === 0) return;
+	const left = (await discoverImportSets(app)).filter((set) =>
+		set.parentSets?.length === 1 && set.parentSets[0] === producerSetId && !maintained.includes(set.id));
+	for (const set of left) {
+		(result.warnings ??= []).push({
+			row: -1,
+			message: `Mapping links from an earlier import were left as they are${set.root ? ` in ${set.root}` : ''} (set ${set.id}), because this import reads no column as those links. `
+				+ 'Version 0.1.8 and earlier could create links from a column of plain numbers. If you did not ask for these, delete that mapping set. If you want them kept up to date, mark the column as a crosswalk in the live mapping workbench.',
+		});
+	}
+}
+
 async function applyDeclaredCrosswalks(
 	app: App,
 	recipe: Recipe,
@@ -355,7 +375,10 @@ async function applyDeclaredCrosswalks(
 	debug?: DebugLog,
 ): Promise<void> {
 	const entries = declaredCrosswalks(recipe);
-	if (entries.length === 0) return;
+	if (entries.length === 0) {
+		await reportUnmaintainedLinkSets(app, producerSetId, [], result);
+		return;
+	}
 
 	result.crosswalkEdges = { created: 0, updated: 0, upToDate: 0, sets: [] };
 	if (!result.success || result.errors.length > 0) {
@@ -400,6 +423,7 @@ async function applyDeclaredCrosswalks(
 		result.warnings ??= [];
 		result.warnings.push({ row: -1, message: warning });
 	}
+	if (pass.errors.length === 0) await reportUnmaintainedLinkSets(app, producerSetId, result.crosswalkEdges.sets, result);
 	// H3. A refused link note is reported by the import that asked for it.
 	if (pass.conflicts.length > 0) (result.conflicts ??= []).push(...pass.conflicts);
 	if (pass.errors.length > 0) {

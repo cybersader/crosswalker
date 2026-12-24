@@ -75,6 +75,12 @@ describe('columns that really refer to other concepts are still recognized', () 
 		expect(find(found, 'parent-column')).toMatchObject({ column: 'parent', idColumn: 'id' });
 	});
 
+	it.each(['Control', 'Clause', 'Safeguard', 'Control ID', 'Number'])('a list numbered under %s keeps its name when another column holds unique codes', (header) => {
+		const rows = ['5.1|GRC-101', '5.2|GRC-102', '6.1|GRC-103'].map((ids, i) => `${ids.split('|')[0]}|${long[i]}|${ids.split('|')[1]}`);
+		const { recipe } = wizard(table(`${header}|Title|Ticket`, ...rows)).patchForSave().result as unknown as { recipe: { target: { layout: Array<{ template?: string }> } } };
+		expect(recipe.target.layout.at(-1)!.template).toBe(`{${header}}.md`);
+	});
+
 	it('dotted number ids still make folders', () => {
 		const found = detect(table('Safeguard|Title', '1.1|Sample', '1.2|Other', '2.1|Third'));
 		expect(find(found, 'packed-hierarchy')).toMatchObject({ column: 'Safeguard', delimiter: '.' });
