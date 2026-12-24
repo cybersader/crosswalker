@@ -6,7 +6,7 @@ tags: [import-config, obsidian, settings]
 
 Open **Settings → Crosswalker** for import actions and section cards. Open a card to see its controls and previews; **All sections** returns to the overview. This page follows the same section order and uses the controls' exact labels.
 
-**Status last verified:** 2026-12-12 — verified against `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `src/import/import-wizard.ts`, `src/import/import-preset-guide.ts`, and `src/import/recipe-registry.ts`.
+**Status last verified:** 2026-12-24 — verified against `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `src/import/import-wizard.ts`, `src/import/column-display.ts`, `src/config/config-manager.ts`, `src/import/import-preset-guide.ts`, and `src/import/recipe-registry.ts`.
 
 Defaults below come from `DEFAULT_SETTINGS` (source: `src/settings/settings-data.ts`); labels, choices, ranges, and conditional controls come from `src/settings/settings-tab.ts`. **Action** means a button row, not a saved preference. A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; [frontmatter](/concepts/terminology/) is the properties block at the top of a note. Imports can override defaults where the wizard offers a choice.
 
@@ -33,32 +33,7 @@ These are actions above the section cards, not preferences.
 
 The folder field suggests existing vault folders, and a tree preview shows where an import would land.
 
-## Naming
-
-| Setting | Default | What it does |
-|---|---|---|
-| Property key style | Snake case | Previews column-name formatting using **As is**, **Lowercase**, **Snake case**, **Camel case**, or **Kebab case**. |
-| Nested properties | Keep flat | Previews dotted names such as `source.id` using **Keep flat**, **Nest by dots**, or **Group by prefix**. |
-
-These preferences save and update the settings previews, but the current importer does not read them. Choose the desired output in the wizard or recipe rather than relying on these defaults (source: `src/settings/settings-tab.ts`; references to `defaultKeyNamingStyle` and `defaultFrontmatterStyle` across `src/`).
-
-## Cell values
-
-| Setting | Default | What it does |
-|---|---|---|
-| Multiple values in one cell | Keep as a list | Previews **Keep as a list**, **Keep as text**, **Take the first**, **Take the last**, or **Join with a delimiter** for multi-value cells. |
-| Empty cells | Leave the property out | Previews **Leave the property out**, **Write an empty string**, **Write null**, or **Use a default value** for missing values. |
-
-These preferences save and update the frontmatter previews, but the current importer does not read them. Configure the actual import in the wizard or recipe (source: `src/settings/settings-tab.ts`; references to `defaultArrayHandling` and `defaultEmptyHandling` across `src/`).
-
-## Links between notes
-
-| Setting | Default | What it does |
-|---|---|---|
-| Link style | Standard | Previews **Simple**, **Standard**, **Full, with a predicate**, or **Custom** formatting for a crosswalk link. |
-| Link property prefix | `crosswalker` | Names the link property in the full and custom style previews. |
-
-These preferences save and update the preview, but the current importer does not read them (source: `src/settings/settings-tab.ts`; references to `linkSyntaxPreset` and `customLinkNamespace` across `src/`). A [predicate](/concepts/terminology/) names the relationship, such as a broader or narrower match.
+Property names, blank cells, lists and links have no vault-wide defaults. Set them for each import in the [wizard](/features/import-wizard/) or its [recipe](/features/config-system/), so refreshing an existing [import set](/concepts/terminology/#import-set) never picks up a changed preference. Earlier versions showed controls for these that only changed an example; they were removed, and any stored values stay in the settings file unused.
 
 ## Connections
 
@@ -82,13 +57,12 @@ These controls affect generated notes, not just graph appearance. See [hierarchy
 | Setting | Default | What it does |
 |---|---|---|
 | Live mapping workbench | Off | Replaces the step 2 column table with a live workbench and vault preview when enabled. |
-| Confirm before creating files | On | Saves a confirmation preference that the current wizard does not read. |
-| Show progress notices | On | Saves a progress-notice preference that the current wizard does not read. |
-| Show column statistics | On | Saves a column-statistics preference that the current wizard does not read. |
-| Show sample values | On | Saves a sample-visibility preference that the current wizard does not read. |
-| Sample values shown | 3 | Saves a sample-count preference from 1 to 10 that the current wizard does not read. |
+| Show file reading messages | On | Pops up the row and column counts when the import wizard reads a file. Errors, import progress and results always appear. |
+| Show column statistics | On | Shows detected types and unique value counts for each column in step 2, in both the column table and the workbench's column list. |
+| Show sample values | On | Shows real cell values beside each column in the same two places. When off, searching columns no longer matches cell values. |
+| Sample values shown | 3 | Sets how many sample values each column shows, from 1 to 10. |
 
-Only **Live mapping workbench** in this section currently changes the wizard. The other preferences are saved controls with no runtime reader in `src/`; changing them does not disable confirmation, notices, statistics, or samples (source: `src/import/import-wizard.ts`; references to the corresponding fields in `src/settings/settings-data.ts` across `src/`). See the [import wizard](/features/import-wizard/) for the actual guided flow.
+The four display settings change only what the wizard shows, never the notes it writes (source: `src/import/column-display.ts`). There is no setting to skip confirmation: the wizard always shows a review step and creates nothing until you select **Generate**.
 
 ## Suggestions
 
@@ -96,8 +70,7 @@ Only **Live mapping workbench** in this section currently changes the wizard. Th
 |---|---|---|
 | Suggest a saved config | On | Offers a saved configuration when a new file resembles a previous import. |
 | Match confidence | 50 | Sets the saved-config suggestion threshold from 0 to 100 in increments of 5. |
-| Detect data patterns | On | Saves a pattern-detection preference, but the current matching path does not read it. |
-| Offer to save a config | On | Saves a preference that currently shows no prompt: after a successful import the wizard only writes a debug trace (source: `src/import/import-wizard.ts`, references to `promptToSaveConfig`). To keep an import definition, use **Save as recipe** in the wizard. |
+| Detect data patterns | On | Counts matching value shapes, such as control identifiers, toward a saved configuration's score. |
 | Skip the recognized-source card on exact matches | Off | Applies an exactly matched built-in recipe and goes directly to review, without the extra recognized-source card. |
 
 **Skipping the card never skips review or creates files automatically.** It requires an exact match and a built-in recipe that has not been superseded by a newer recommendation; a close match, a saved recipe of your own, or a superseded recipe still shows the card (source: `src/import/import-wizard.ts`, `shouldAutoApplyRecognizedMatch` and `validateCurrentStep`). This is separate from **Match confidence**, which controls saved-config suggestions.
@@ -121,8 +94,6 @@ The **Advanced** group is expanded when you open its section page (source: `src/
 | Default mapping storage | Notes | Prefills new [mapping sets](/concepts/terminology/#mapping-disambiguation) as **Notes** or **Table**, without converting an existing set on refresh. |
 | Open mapping tables in Crosswalker | On | Claims `.tsv` file opening for mapping review after an Obsidian reload, showing non-mapping TSV files as plain text. |
 | Stack file confirmation threshold | 1000 | Requests confirmation when planned new files and possible rewrites exceed this nonnegative whole number, with 0 meaning always confirm. |
-| Streaming threshold | 5 MB | Stores a size preference from 1 to 50 MB, but the current importer does not read this setting. |
-| Preview row limit | 100 | Stores a preview-size preference from 10 to 500 in increments of 10, but the current wizard does not read this setting. |
 | Fast query index | On | Maintains a rebuildable background search index for fast queries and reports whether it is stored on this device or rebuilt in memory at startup. |
 | Evidence link folder | `Evidence/Junctions` | Sets the destination for links created by the evidence-link command. |
 | Coverage report folder | `Reports` | Sets the destination for evidence coverage reports. Crosswalker keeps the previous report if [every attempted evidence file check is inconclusive](/concepts/evidence-coverage-and-review/#check-the-evidence-document). |
@@ -130,7 +101,7 @@ The **Advanced** group is expanded when you open its section page (source: `src/
 
 **Notes or table:** table storage keeps a mapping set in a single spreadsheet-style file rather than individual notes, so it is not visible to native Bases views, graph view, or backlinks. The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) can read either form. Turning off **Open mapping tables in Crosswalker** does not remove the **Review a mapping table** command or the Installed stacks route; reload Obsidian for file-explorer behavior to change.
 
-**Large-file limitation:** the labels for **Streaming threshold** and **Preview row limit** suggest runtime limits, but only the settings UI reads and writes these values in the shipped source. The wizard calls its parser's size decision without passing the configured threshold, and does not consume the preview limit (source: `src/import/import-wizard.ts`, `doParseSourceFile`; references across `src/`). Do not rely on these controls to cap import memory use. See [ETL and import](/concepts/etl-and-import/) for import behavior and limits.
+**Large files:** the wizard holds the whole source file in memory while importing, and no setting changes that. See [ETL and import](/concepts/etl-and-import/) for import behavior and limits.
 
 ### Exports
 

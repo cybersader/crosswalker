@@ -42,11 +42,11 @@ export function columnDisplay(
  * few, and detection depends on how many, so a larger request reads the rows
  * instead of making that list longer.
  */
-export function columnSamples(info: ColumnInfo, rows: ParsedData['rows'], count: number): unknown[] {
+export function columnSamples(info: ColumnInfo, rows: ParsedData['rows'], count: number): ColumnInfo['sampleValues'] {
 	const kept = info.sampleValues;
 	// Fewer kept than the cap means the column has no more values to find.
 	if (count <= kept.length || kept.length < COLUMN_SAMPLE_VALUES || !Array.isArray(rows)) return kept.slice(0, count);
-	const out: unknown[] = [];
+	const out: ColumnInfo['sampleValues'] = [];
 	for (const row of rows as Record<string, unknown>[]) {
 		if (out.length >= count) break;
 		const value = row[info.name];

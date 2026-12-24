@@ -6,18 +6,22 @@
  * that section's settings and live previews). Screenshots:
  *   - overview hub (launchpad + cards)           → settings-01-overview.png
  *   - a section page (Output, with folder tree)  → settings-02-section.png
- *   - a section page with a code preview (Naming) → settings-03-naming.png
  *   - dark theme, overview hub                    → settings-04-dark.png
+ *   - Import behavior, Suggestions and Advanced, each in both themes
+ *                                                 → settings-05-<section>-<theme>.png
+ *   - wizard step 2 before and after switching the column display settings off
+ *                                                 → settings-06-columns-<state>-<theme>.png
  *
- *   DISPLAY=:0 bun run e2e -- --spec tests/e2e/visual-settings.spec.ts
+ *   bun run e2e:xvfb -- --spec tests/e2e/visual-settings.spec.ts
  *
- * Screenshots land in test-screenshots/ (settings-01 … settings-04).
+ * Screenshots land in test-screenshots/.
  */
 
 import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { clearAllDrafts, closeImportWizard, requireImportWizard } from './helpers/wizard-modal';
 
 const OUT = path.resolve('test-screenshots');
 
@@ -41,6 +45,7 @@ describe('Visual — redesigned settings tab', function () {
 
 	it('opens the hub, navigates into sections, and screenshots each', async () => {
 		// -- Stage A: open settings → Crosswalker tab → the overview hub.
+		await setTheme('light');
 		const hub = await browser.executeObsidian(async ({ app }) => {
 			const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 			// A settings surface already on screen would be refocused, not reopened.
@@ -76,10 +81,10 @@ describe('Visual — redesigned settings tab', function () {
 		expect(hub.ok).toBe(true);
 		expect(hub.hasLaunchpad).toBe(true);
 		expect(hub.launchButtons).toBeGreaterThanOrEqual(2);
-		// Mirror the twelve sections() cards, including Saved configurations and Import recipes.
-		expect(hub.cardCount).toBe(12);
+		// Mirror the nine sections() cards, including Saved configurations and Import recipes.
+		expect(hub.cardCount).toBe(9);
 		expect(hub.cardTitles).toEqual([
-			'Output', 'Naming', 'Cell values', 'Links between notes', 'Connections',
+			'Output', 'Connections',
 			'Import behavior', 'Suggestions', 'Drafts', 'Advanced', 'Diagnostics',
 			'Saved configurations', 'Import recipes',
 		]);
@@ -112,30 +117,7 @@ describe('Visual — redesigned settings tab', function () {
 			expect(output.cardsGone).toBe(true);
 		}
 
-		// -- Stage C: back to hub, then open Naming (code sample preview).
-		const naming = await browser.executeObsidian(async () => {
-			const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-			(document.querySelector('.crosswalker-settings-back') as HTMLButtonElement | null)?.click();
-			await sleep(300);
-			const cards = Array.from(document.querySelectorAll('.crosswalker-settings-card'));
-			const namingCard = cards.find(
-				(c) => c.querySelector('.crosswalker-settings-card-title')?.textContent === 'Naming',
-			) as HTMLButtonElement | undefined;
-			if (!namingCard) return { ok: false as const };
-			namingCard.click();
-			await sleep(400);
-			const root = document.querySelector('.crosswalker-settings');
-			return {
-				ok: true as const,
-				hasCode: !!root?.querySelector('.crosswalker-setting-preview .crosswalker-wb-mini'),
-			};
-		});
-		console.log('[settings] naming page → ' + JSON.stringify(naming));
-		await browser.saveScreenshot(path.join(OUT, 'settings-03-naming.png'));
-		expect(naming.ok).toBe(true);
-		if (naming.ok) expect(naming.hasCode).toBe(true);
-
-		// -- Stage D: back to hub, force dark theme, screenshot the hub. Confirms
+		// -- Stage C: back to hub, force dark theme, screenshot the hub. Confirms
 		//    the surface reads deliberately in BOTH color schemes.
 		await browser.executeObsidian(async () => {
 			const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -148,5 +130,113 @@ describe('Visual — redesigned settings tab', function () {
 			await sleep(400);
 		});
 		await browser.saveScreenshot(path.join(OUT, 'settings-04-dark.png'));
+	});
+
+	const setTheme = (theme: string) => browser.executeObsidian((_obs, name) => {
+		document.body.classList.remove('theme-light', 'theme-dark');
+		document.body.classList.add(`theme-${name}`);
+	}, theme);
+
+	/** Open one settings section and return the names of the controls on it. */
+	const openSection = (title: string) => browser.executeObsidian(async ({ app }, wanted) => {
+		const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		// @ts-expect-error — internal setting API
+		if (!document.querySelector('.crosswalker-settings')) { app.setting.open(); app.setting.openTabById('crosswalker'); await sleep(400); }
+		(document.querySelector('.crosswalker-settings-back') as HTMLButtonElement | null)?.click();
+		await sleep(200);
+		const card = Array.from(document.querySelectorAll<HTMLButtonElement>('.crosswalker-settings-card'))
+			.find((c) => c.querySelector('.crosswalker-settings-card-title')?.textContent === wanted);
+		card?.click();
+		await sleep(300);
+		return Array.from(document.querySelectorAll('.crosswalker-settings .setting-item-name')).map((el) => el.textContent);
+	}, title);
+
+	it('offers only settings that do something, in both themes', async () => {
+		const expected: Record<string, string[]> = {
+			'Import behavior': ['Import behavior', 'Live mapping workbench', 'Show file reading messages',
+				'Show column statistics', 'Show sample values', 'Sample values shown'],
+			'Suggestions': ['Suggestions', 'Suggest a saved config', 'Match confidence', 'Detect data patterns',
+				'Skip the recognized-source card on exact matches'],
+		};
+		for (const theme of ['light', 'dark']) {
+			await setTheme(theme);
+			for (const section of ['Import behavior', 'Suggestions', 'Advanced']) {
+				const names = await openSection(section);
+				if (expected[section]) expect(names).toEqual(expected[section]);
+				else {
+					expect(names).toContain('Fast query index');
+					expect(names).not.toContain('Streaming threshold');
+					expect(names).not.toContain('Preview row limit');
+				}
+				await browser.saveScreenshot(path.join(OUT, `settings-05-${section.toLowerCase().replace(' ', '-')}-${theme}.png`));
+			}
+		}
+	});
+
+	it('switching the column display settings off changes step 2 of the wizard', async () => {
+		/** Read a synthetic CSV and report what step 2 and the notices show. */
+		const readSource = async (state: string) => {
+			await browser.executeObsidian(({ app }) => {
+				// @ts-expect-error — internal setting API
+				app.setting?.close?.();
+				document.querySelectorAll('.notice').forEach((el) => el.remove());
+			});
+			await requireImportWizard();
+			const shown = await browser.executeObsidian(async () => {
+				const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+				const modal = document.querySelector('.crosswalker-wizard-modal')!;
+				const input = modal.querySelector('input[type=file]') as HTMLInputElement;
+				const data = new DataTransfer();
+				data.items.add(new File(['Item Code,Label,Owner\nZZ-1,First,Team A\nZZ-2,Second,\nZZ-3,Third,Team B\nZZ-4,Fourth,Team A'], 'settings-check.csv'));
+				input.files = data.files;
+				input.dispatchEvent(new Event('change'));
+				let notices = '';
+				for (let i = 0; i < 60 && !modal.querySelector('.crosswalker-column-table'); i++) {
+					(modal.querySelector('.crosswalker-step-continue') as HTMLButtonElement | null)?.click();
+					await sleep(200);
+				}
+				notices = Array.from(document.querySelectorAll('.notice')).map((el) => el.textContent).join('\n');
+				return {
+					headings: Array.from(modal.querySelectorAll('.crosswalker-column-table th')).map((el) => el.textContent),
+					statistics: !!modal.querySelector('.crosswalker-stats-heading'),
+					notices,
+				};
+			});
+			for (const theme of ['light', 'dark']) {
+				await setTheme(theme);
+				await browser.saveScreenshot(path.join(OUT, `settings-06-columns-${state}-${theme}.png`));
+			}
+			await closeImportWizard();
+			await clearAllDrafts();
+			return shown;
+		};
+		/** Click the real toggles, so this covers the page, the saved value and the wizard. */
+		const toggle = async (names: string[]) => {
+			await openSection('Import behavior');
+			await browser.executeObsidian(async (_obs, wanted) => {
+				for (const item of Array.from(document.querySelectorAll('.crosswalker-settings .setting-item'))) {
+					if (wanted.includes(item.querySelector('.setting-item-name')?.textContent ?? '')) {
+						(item.querySelector('.checkbox-container') as HTMLElement).click();
+						await new Promise((r) => setTimeout(r, 150));
+					}
+				}
+			}, names);
+		};
+		const names = ['Show file reading messages', 'Show column statistics', 'Show sample values'];
+
+		const before = await readSource('default');
+		expect(before.headings).toEqual(['Column', 'Detected type', 'Sample values', 'Use as', 'Output key', 'In the vault']);
+		expect(before.statistics).toBe(true);
+		expect(before.notices).toContain('Parsed 4 rows with 3 columns.');
+
+		await toggle(names);
+		try {
+			const after = await readSource('off');
+			expect(after.headings).toEqual(['Column', 'Use as', 'Output key', 'In the vault']);
+			expect(after.statistics).toBe(false);
+			expect(after.notices).not.toContain('Parsed');
+		} finally {
+			await toggle(names);
+		}
 	});
 });

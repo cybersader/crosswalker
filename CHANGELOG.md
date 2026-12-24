@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: import settings do what they say, and the ones that did nothing are gone (2026-12-24)
+
+Fifteen settings changed an example, a debug message or nothing at all. Five now work, and with their defaults the wizard looks the same as before:
+
+- **Show column statistics**, **Show sample values** and **Sample values shown** control what step 2 of the wizard shows beside each column, including in the live mapping workbench.
+- **Show file reading messages** (was **Show progress notices**) turns off the row and column counts that pop up after a file is read. Errors, import progress and results always appear.
+- **Detect data patterns** decides whether value shapes, such as control identifiers, count when a file is matched to a saved configuration.
+
+If you changed one of these before, your choice now takes effect. None of them changes the notes an import or a refresh writes.
+
+Ten are gone:
+
+- **Property key style**, **Nested properties**, **Multiple values in one cell**, **Empty cells**, **Link style** and **Link property prefix** only changed an example. Set property names and links for each import in the wizard or its recipe, so a changed preference can never rewrite a set you already have.
+- **Confirm before creating files** is not needed: the wizard always shows a review step and creates nothing until you select **Generate**.
+- **Offer to save a config** never offered anything. **Save as recipe** is still in the wizard's review step when you use a recognized recipe or the live mapping workbench.
+- **Streaming threshold** and **Preview row limit** did not limit anything.
+
+Existing settings files load as before. Stored values for the removed settings are left in place and ignored.
+
 ### Fixed: the startup log shows the installed version (2026-12-24)
 
 The debug log recorded version 0.1.6 at startup whatever version was installed. It now shows the real one.

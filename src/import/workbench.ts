@@ -1445,7 +1445,7 @@ export class MappingWorkbench {
 	}
 
 	/** Values the chooser may show and search. None when sample values are hidden. */
-	private chooserSamples(info: ColumnInfo): unknown[] {
+	private chooserSamples(info: ColumnInfo): ColumnInfo['sampleValues'] {
 		const { samples } = this.columnDisplay;
 		if (samples === 0) return [];
 		return columnSamples(info, this.opts.parsedData.rows, Math.max(samples, info.sampleValues.length));
