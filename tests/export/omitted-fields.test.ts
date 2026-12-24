@@ -34,6 +34,14 @@ describe('omitted fields', () => {
 	it('ignores blank values of every kind', () => {
 		expect(line([{ owner: '  ', a: null, b: undefined, c: [], d: {}, review_status: ' ', review_notes: '' }])).toBeUndefined();
 	});
+	it('counts dates, a review status that is not text and a blank property name', () => {
+		expect(line([{ review_date: new Date('2026-12-24'), due: new Date('2027-01-01') }])).toContain('review dates on 1 mapping, your own fields on 1 (due)');
+		expect(line([{ review_status: true }])).toContain('review decisions on 1 mapping');
+		expect(line([{ '  ': 'x', owner: 'y' }])).toContain('(blank name, owner)');
+	});
+	it('counts a confidence score stored under its older name', () => {
+		expect(line([{ confidence: 0.8 }], 'Maps', { also: ['confidence scores'] })).toContain('confidence scores on 1 mapping');
+	});
 	it('keeps false and zero, which are answers', () => {
 		expect(line([{ done: false, score: 0 }])).toContain('(done, score)');
 	});

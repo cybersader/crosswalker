@@ -19,7 +19,6 @@
  * properties from Obsidian's index and does not open every note.
  */
 
-import { hasMappingReview } from '../mappings/mapping-review-refresh';
 import type { MappingSetRecord } from '../mappings/mapping-set';
 import { REVIEW_STATUSES, statusLabel } from '../mappings/mapping-table';
 import { plural } from '../utils/plural';
@@ -44,7 +43,7 @@ const SOURCE_DETAILS = new Map([
 /** Fields some formats carry and others do not. A format names the ones it leaves out. */
 const FORMAT_FIELDS = {
 	justifications: edge => present(edge.mapping_justification ?? edge.frontmatter.mapping_justification),
-	'confidence scores': edge => edge.match_confidence !== undefined || present(edge.frontmatter.match_confidence) || present(edge.frontmatter.sssom_confidence),
+	'confidence scores': edge => edge.match_confidence !== undefined || present(edge.frontmatter.match_confidence) || present(edge.frontmatter.sssom_confidence) || present(edge.frontmatter.confidence),
 	// Import fills a blank label with the identifier, which the file does carry.
 	labels: ({ frontmatter: fm, subject_id, object_id }) =>
 		(present(fm.subject_label) && fm.subject_label !== subject_id) || (present(fm.object_label) && fm.object_label !== object_id),
@@ -70,7 +69,7 @@ const REVIEW_FIELDS = ['review_status', 'reviewer', 'review_date', 'review_notes
 function present(value: unknown): boolean {
 	if (value === undefined || value === null) return false;
 	if (typeof value === 'string') return value.trim() !== '';
-	return typeof value !== 'object' || Object.keys(value).length > 0;
+	return typeof value !== 'object' || value instanceof Date || Object.keys(value).length > 0;
 }
 
 function hasOwnTag(tags: unknown): boolean {
@@ -109,7 +108,7 @@ export class OmittedFields {
 			if (WRITTEN_BY_CROSSWALKER.has(key) || !present(value)) continue;
 			const detail = SOURCE_DETAILS.get(key);
 			// A mapping marked proposed is waiting for review, the same as a blank one.
-			if (key === 'review_status') { if (hasMappingReview(value)) note('review decisions'); }
+			if (key === 'review_status') { if (value !== 'proposed') note('review decisions'); }
 			else if (key === 'reviewer') note('reviewer names');
 			else if (key === 'review_date') note('review dates');
 			else if (key.includes('notes')) note('notes');
@@ -157,7 +156,7 @@ export class OmittedFields {
 /** A property name is free text. Keep it on one line and short enough to read. */
 function readable(name: string): string {
 	const line = name.replace(/[\p{Cc}\s]+/gu, ' ').trim();
-	return line.length > MAX_NAME_LENGTH ? `${line.slice(0, MAX_NAME_LENGTH)}…` : line;
+	return line.length > MAX_NAME_LENGTH ? `${line.slice(0, MAX_NAME_LENGTH)}…` : line || 'blank name';
 }
 
 function sentence(groups: readonly OmittedGroup[], showOwnNames: boolean): string {

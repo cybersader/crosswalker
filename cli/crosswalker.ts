@@ -785,6 +785,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 				throw new CliError(`${folder} holds ${result.mappingCount} mappings and no concepts. Export it with --format sssom or --format strm instead.`);
 			}
 			if (result.rowCount === 0) {
+				for (const reason of explainSkippedNotes(result.skipped)) io.err(`warning: ${reason}`);
 				io.err(`Nothing to export from ${folder} as csv${skippedNotesSuffix(result.skipped.length)}. Check the folder holds imported concepts.`);
 				return 1;
 			}

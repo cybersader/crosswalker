@@ -1418,7 +1418,10 @@ export default class CrosswalkerPlugin extends Plugin {
 							return;
 						}
 						if (result.rowCount === 0) {
-							new Notice(`No notes found under "${folder.path}". Nothing exported.`, 6000);
+							const reasons = explainSkippedNotes(result.skipped);
+							new Notice(reasons.length
+								? [`Nothing to export from "${folder.path}" as CSV. No file was written.`, ...reasons].join('\n')
+								: `No notes found under "${folder.path}". Nothing exported.`, reasons.length ? 15000 : 6000);
 							return;
 						}
 						await writeExportFileWithExecutionRecord({

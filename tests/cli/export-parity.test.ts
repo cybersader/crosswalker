@@ -116,6 +116,17 @@ describe('cw export — zero-row handling across all formats', () => {
 		},
 	);
 
+	it('says why every note was skipped when a CSV export has nothing to write', async () => {
+		const vault = tempDir('cw-csv-all-skipped-');
+		fs.mkdirSync(path.join(vault, 'Docs'));
+		fs.writeFileSync(path.join(vault, 'Docs/own.md'), '---\nowner: x\n---\ntext\n');
+		const out = path.join(vault, 'docs.csv');
+		const cap = captureIo();
+		expect(await runCli(['export', '--vault', vault, '--folder', 'Docs', '--format', 'csv', '--out', out], cap.io)).toBe(1);
+		expect(JSON.stringify(cap)).toContain('1 skipped (Docs/own.md): Crosswalker did not create this note.');
+		expect(fs.existsSync(out)).toBe(false);
+	});
+
 	it('csv on a mappings-only folder exits 1 with guidance and writes nothing', async () => {
 		const vault = tempDir('csv-on-mappings');
 		const src = writeTempFile(tempDir('src'), 'demo.sssom.tsv', FULL_SSSOM);
