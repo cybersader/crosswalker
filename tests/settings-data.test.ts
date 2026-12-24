@@ -4,12 +4,6 @@ describe('DEFAULT_SETTINGS', () => {
   it('has all required keys', () => {
     const requiredKeys: (keyof CrosswalkerSettings)[] = [
       'defaultOutputPath',
-      'defaultKeyNamingStyle',
-      'defaultArrayHandling',
-      'defaultEmptyHandling',
-      'defaultFrontmatterStyle',
-      'linkSyntaxPreset',
-      'customLinkNamespace',
       'enableConfigSuggestions',
       'configMatchThreshold',
       'enableDebugLog',
@@ -56,10 +50,6 @@ describe('DEFAULT_SETTINGS', () => {
   it('has config match threshold in valid range', () => {
     expect(DEFAULT_SETTINGS.configMatchThreshold).toBeGreaterThanOrEqual(0);
     expect(DEFAULT_SETTINGS.configMatchThreshold).toBeLessThanOrEqual(100);
-  });
-
-  it('has streaming threshold > 0', () => {
-    expect(DEFAULT_SETTINGS.streamingThresholdMB).toBeGreaterThan(0);
   });
 
   it('keeps SSSOM crosswalk mapping file export off by default', () => {

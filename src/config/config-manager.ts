@@ -185,14 +185,19 @@ export interface ConfigMatch {
 /**
  * Find configs that match the current parsed data
  * Returns matches sorted by score (best first)
+ *
+ * `comparePatterns: false` leaves value shapes out of the score. It never
+ * changes a saved config, whose stored fingerprint keeps its patterns.
  */
 export function findMatchingConfigs(
 	parsedData: ParsedData,
 	sourceType: 'csv' | 'xlsx' | 'json',
 	savedConfigs: SavedConfig[],
-	fileName?: string
+	fileName?: string,
+	options: { comparePatterns?: boolean } = {}
 ): ConfigMatch[] {
 	const currentFingerprint = createFingerprint(parsedData, sourceType, fileName);
+	if (options.comparePatterns === false) currentFingerprint.samplePatterns = undefined;
 	const matches: ConfigMatch[] = [];
 
 	for (const saved of savedConfigs) {
