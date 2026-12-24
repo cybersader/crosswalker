@@ -10,11 +10,11 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 
-A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control, in the wizard and with `cw import`. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. If you imported such a list before, check for a mapping set between your framework and CIS that you did not intend.
+A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. If you imported such a list before, check for a mapping set between your framework and CIS that you did not intend.
 
 Ranks, years, counts, levels, scores and review dates are now kept as ordinary properties. Numbers are still read as links when the column says so, for example `CIS Controls`, `Maps to` or `object_id`, or when a cell lists several of them, such as `4.1, 4.2`.
 
-Lists with no folder structure in their ids, such as `1`, `2`, `3`, now use the id column to name the notes. Before, a repeated value in another column could stop the import. Shared values in these lists become tags without a note of their own. You can turn those notes on in the wizard.
+Lists with no folder structure in their ids, such as `1`, `2`, `3`, now use the id column to name the notes. Before, a repeated value in another column could stop the import. Shared values in these lists become tags without a note of their own. You can turn those notes on under **Connections** in the workbench.
 
 ### Fixed: a mapping lookup returns only the framework you asked for (2026-12-24)
 
