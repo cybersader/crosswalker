@@ -6,7 +6,7 @@ tags: [import, workspace, getting-started]
 
 Use the wizard to decide how a framework becomes notes in your vault. For example, you can give each control its own note, group controls by family and put the assessment steps inside each control note.
 
-**Status last verified:** 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior only.
+**Status last verified:** 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior only. Number and date columns were checked 2026-12-24 against `tests/detection-number-columns.test.ts`.
 
 ## Selecting a source
 
@@ -55,6 +55,8 @@ For a live folder tree and sample note, enable **Live mapping workbench** under 
 | **Crosswalks** | Record [crosswalks](/concepts/terminology/#crosswalk), relationships to controls in another framework, as separate notes. |
 
 **Crosswalks** appears for a detected [crosswalk column](/concepts/terminology/#crosswalk-column-role) or an existing crosswalk mapping. Set **These ids point to** to the target framework and **How they relate** to the relationship you mean.
+
+A column with one plain number or date in each cell, such as a rank, year or review date, stays an ordinary value. It is suggested as a crosswalk only when its header says so, such as `CIS Controls` or `Maps to`. A cell that lists several numbers, such as `4.1, 4.2`, also counts (source: `src/import/detection.ts`, `isQuantityColumn`).
 
 ### Put child records inside a control note
 

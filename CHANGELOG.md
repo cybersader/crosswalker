@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
+
+A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. Those links stay in your vault until you remove them, and the next refresh of the list names them.
+
+Ranks, years, counts, levels, scores and review dates are now kept as ordinary properties. If a list has a decimal score column before a column named `id`, its notes used to be named after the scores. The next refresh renames them after the ids and keeps what you wrote in them. Numbers are still read as links when the column says so, for example `CIS Controls`, `Maps to` or `object_id`, or when a cell lists several of them, such as `4.1, 4.2`.
+
+Lists with no folder structure in their ids, such as `1`, `2`, `3`, now import when another column has repeated values, and use the id column to name the notes. Before, they were refused. Shared values in these lists become tags without a note of their own. You can turn those notes on under **Connections** in the workbench.
+
+### Fixed: a mapping lookup returns only the framework you asked for (2026-12-24)
+
+Looking up mappings for a framework named `policy_a` could also return mappings for `policyxa`, because the underscore was treated as "any character". Framework names now match exactly on both sides, including capital letters, with or without a relationship filter. Large indexes are searched faster as well.
+
+Importing a MITRE Mappings Explorer file had the same kind of mistake. It now removes only the exact framework name from the start of each control id.
+
 ### Changed: import settings do what they say, and the ones that did nothing are gone (2026-12-24)
 
 Fifteen settings changed an example, a debug message or nothing at all. Five now work, and with their defaults the wizard looks the same as before:

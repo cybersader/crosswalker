@@ -148,8 +148,17 @@ function selectStructuralWinner(detections: Detection[]): StructuralDetection | 
  * column simply remains available to the per-column destination layer (typically
  * a property). Losers are intentionally invisible as structural cards in the
  * workbench, which is the acceptable UI signal for the demotion.
+ *
+ * `noteNameColumn` answers which column names the notes when the detections give
+ * tags or links but no hierarchy. Without a name the import has nowhere to put
+ * its rows. It is a function because the answer needs a scan of the source, and
+ * most sources never ask.
  */
-export function instantiate(preset: Preset, detections: Detection[]): ImportMapping {
+export function instantiate(
+	preset: Preset,
+	detections: Detection[],
+	noteNameColumn?: () => string | null,
+): ImportMapping {
 	const mappings: StructureMapping[] = [];
 	let nest: ImportMapping['nest'];
 	const structuralWinner = selectStructuralWinner(detections);
@@ -211,11 +220,32 @@ export function instantiate(preset: Preset, detections: Detection[]): ImportMapp
 		if (column) mappings.push(fallbackNameMapping(column));
 	}
 
+	// Tags and links need a note to sit on. A relationship file is left alone: its
+	// rows are not notes about one concept each.
+	let namedByFallback = false;
+	const placesNotes = (d: Destination): boolean => ['folder', 'name', 'heading'].includes(d.primitive);
+	if (
+		mappings.length > 0
+		&& !detections.some((d) => d.kind === 'edge-file')
+		&& !mappings.some((m) => m.levels.some((l) => l.destinations.some(placesNotes)) || m.tail?.destinations.some(placesNotes))
+	) {
+		const column = noteNameColumn?.();
+		if (column) {
+			mappings.unshift({ levels: [leafLevel(preset, column)] });
+			namedByFallback = true;
+		}
+	}
+
 	// Batch enrichment (Pass 1.5): stamp the preset's enrichment defaults onto the
 	// mapping when it actually produced structure. An empty matrix (no detections)
 	// carries none — there is nothing to enrich. Serializes to recipe
 	// target.enrichment via toRecipeRegions.
-	const enrichment = enrichmentForPreset(preset.preset);
+	const defaults = enrichmentForPreset(preset.preset);
+	// With no folders between them, a shared value's own note and a row's note can
+	// need the same file (id `1`, level `1`). The values stay as tags.
+	const enrichment = namedByFallback && defaults?.facet_notes === 'notes'
+		? { ...defaults, facet_notes: 'tags-only' as const }
+		: defaults;
 	return {
 		mappings,
 		...(nest ? { nest } : {}),

@@ -898,8 +898,13 @@ function freeLevelIds(count: number, taken: Set<string>): string[] {
  * the first edit that makes it false flips the chip to `Custom (based on X)`.
  * Comparison is structural (key-order independent).
  */
-export function isUnmodifiedPreset(current: ImportMapping, preset: Preset, detections: Detection[]): boolean {
-	return structuralEqual(current, instantiate(preset, detections));
+export function isUnmodifiedPreset(
+	current: ImportMapping,
+	preset: Preset,
+	detections: Detection[],
+	noteNameColumn?: () => string | null,
+): boolean {
+	return structuralEqual(current, instantiate(preset, detections, noteNameColumn));
 }
 
 // ============================================================================

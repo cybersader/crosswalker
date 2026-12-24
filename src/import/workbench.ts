@@ -26,7 +26,7 @@ import type { ParsedData, ColumnInfo } from '../types/config';
 import { isEagerRows } from '../types/config';
 import { STREAMING_THRESHOLD_BYTES } from './parsers/csv-parser';
 import type { Detection } from './detection';
-import { PACKED_DELIMITERS, detectStructure, defaultDestinationForColumn } from './detection';
+import { PACKED_DELIMITERS, detectStructure, defaultDestinationForColumn, findNoteNameColumn } from './detection';
 import { splitOnDelimiterSet, parseSetDelimiters } from './detection';
 import type { DebugLog } from '../utils/debug';
 import {
@@ -322,6 +322,14 @@ export class MappingWorkbench {
 	 * current as the mapping is edited in place.
 	 */
 	private manualMappings: StructureMapping[] = [];
+	/** Which column names the notes when no hierarchy does; found once, on first need. */
+	private foundNoteNameColumn: string | null | undefined;
+	private readonly noteNameColumn = (): string | null => {
+		if (this.foundNoteNameColumn === undefined) {
+			this.foundNoteNameColumn = findNoteNameColumn(this.opts.parsedData, this.opts.columnInfos, this.detections);
+		}
+		return this.foundNoteNameColumn;
+	};
 	/**
 	 * Set when `buildRecipe()` throws inside `computePreview()` (B2) — most
 	 * commonly the single-structural-mapping guard (`assertSingleStructural`,
@@ -401,7 +409,7 @@ export class MappingWorkbench {
 		// A full canonical recipe seeds both the preservation authority and mapping.
 		// A resumed legacy draft may still supply only the mapping.
 		this.mapping = opts.initialMapping
-			?? (loadedRecipe?.ok ? loadedRecipe.document.mapping : instantiate(this.currentPreset(), this.activeDetections()));
+			?? (loadedRecipe?.ok ? loadedRecipe.document.mapping : this.instantiateFresh());
 		this.rememberSectionHeadingChoices();
 		// Vault defaults + adaptive parent_note only apply to a FRESH instantiation.
 		if (!opts.initialMapping && !opts.initialRecipe) this.applyDefaultsOverlay();
@@ -450,6 +458,11 @@ export class MappingWorkbench {
 		});
 	}
 
+	/** The active preset over the active detections: the setup a fresh source opens with. */
+	private instantiateFresh(): ImportMapping {
+		return instantiate(this.currentPreset(), this.activeDetections(), this.noteNameColumn);
+	}
+
 	/** Signature of the source columns — the wizard recreates the workbench when this changes. */
 	columnsSignature(): string {
 		return this.columnSig;
@@ -495,7 +508,7 @@ export class MappingWorkbench {
 		return deriveProvenance({
 			presetLabel: preset.label ?? preset.preset,
 			isBuiltIn: !!getBuiltInPreset(this.presetId),
-			unmodified: isUnmodifiedPreset(this.mapping, preset, this.activeDetections()),
+			unmodified: isUnmodifiedPreset(this.mapping, preset, this.activeDetections(), this.noteNameColumn),
 			recommended: this.presetId === this.opts.defaultPresetId,
 			appliedConfigName,
 		});
@@ -3153,7 +3166,7 @@ export class MappingWorkbench {
 	 */
 	private reinstantiate(): void {
 		const previousEnrichment = this.mapping.enrichment;
-		this.mapping = instantiate(this.currentPreset(), this.activeDetections());
+		this.mapping = this.instantiateFresh();
 		this.sectionHeadingChoices.clear();
 		this.rememberSectionHeadingChoices();
 		// Same fresh-instantiation rules as the constructor: a preset switch (or
