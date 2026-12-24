@@ -182,6 +182,12 @@ describe('mergeFrontmatter + computeManagedKeys', () => {
 		expect(result.user_field).toBe('preserved');
 	});
 
+	it('treats only * as special in a user_preserve pattern', () => {
+		const managed = { 'lab.note': 'a', labXnote: 'b', 'cost+tax': 'c', 'cost+tip': 'd', costtax: 'e' };
+		const keys = computeManagedKeys(managed, ['lab.*', 'cost+*']);
+		expect([...keys].sort()).toEqual(['_crosswalker', 'costtax', 'curie', 'labXnote']);
+	});
+
 	it('honors user_preserve patterns (exact match)', () => {
 		const existing = { reviewer: 'alice' };
 		const managed = { reviewer: 'recipe-default' };

@@ -198,14 +198,25 @@ export async function getConceptsByOntology(dbLike: Tier2DbLike, ontologyId: str
 // ============================================================================
 
 /**
+ * The CURIEs of one ontology as a text range: everything from `name:` up to, but
+ * not including, `name;` (`;` is the character after `:`). The id columns compare
+ * byte by byte, so this is a literal prefix match, and SQLite can search an index
+ * with it. LIKE is neither: `_` and `%` in a name are wildcards, and it ignores
+ * letter case.
+ */
+function curieRange(ontology: string): { from: string; to: string } {
+	return { from: `${ontology}:`, to: `${ontology};` };
+}
+
+/**
  * Direct crosswalk edges between two ontologies, optionally filtered by
  * STRM predicate. Does NOT compute transitive closure — for chains, use
  * closureFromConcept.
  *
  * Use case: "show me all CSF→800-53 mappings labeled is_equivalent_to."
  *
- * Subject prefix matches the ontology id (the part before ':' in the
- * subject_id CURIE). Same for object.
+ * Each ontology id matches the part before ':' in the CURIE literally,
+ * including letter case.
  */
 export async function crosswalkBetween(
 	dbLike: Tier2DbLike,
@@ -214,33 +225,24 @@ export async function crosswalkBetween(
 	predicateId?: string,
 ): Promise<MappingRow[]> {
 	const db = asTier2Db(dbLike);
-	// SQLite has no native CURIE-prefix function; use LIKE with the
-	// 'prefix:' pattern. Indexed via idx_mappings_subj / idx_mappings_obj.
-	const subjectLike = `${subjectOntology}:%`;
-	const objectLike = `${objectOntology}:%`;
+	const subject = curieRange(subjectOntology);
+	const object = curieRange(objectOntology);
 
-	const sql = predicateId
-		? `
+	const sql = `
 			SELECT mapping_set_id, subject_id, predicate_id, predicate_modifier, object_id,
 			       match_type, match_confidence, mapping_justification, mapping_provider, source_path
 			FROM mappings
-			WHERE subject_id LIKE $subj
-			  AND object_id LIKE $obj
-			  AND predicate_id = $pred
-			ORDER BY subject_id, object_id, predicate_id,
-			         mapping_set_id COLLATE BINARY, predicate_modifier COLLATE BINARY, source_path
-		`
-		: `
-			SELECT mapping_set_id, subject_id, predicate_id, predicate_modifier, object_id,
-			       match_type, match_confidence, mapping_justification, mapping_provider, source_path
-			FROM mappings
-			WHERE subject_id LIKE $subj
-			  AND object_id LIKE $obj
+			WHERE subject_id >= $subjFrom AND subject_id < $subjTo
+			  AND object_id >= $objFrom AND object_id < $objTo
+			  ${predicateId ? 'AND predicate_id = $pred' : ''}
 			ORDER BY subject_id, object_id, predicate_id,
 			         mapping_set_id COLLATE BINARY, predicate_modifier COLLATE BINARY, source_path
 		`;
 
-	const bind: Record<string, unknown> = { $subj: subjectLike, $obj: objectLike };
+	const bind: Record<string, unknown> = {
+		$subjFrom: subject.from, $subjTo: subject.to,
+		$objFrom: object.from, $objTo: object.to,
+	};
 	if (predicateId) bind.$pred = predicateId;
 
 	const rows = await db.exec({

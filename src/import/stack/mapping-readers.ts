@@ -100,10 +100,13 @@ export function readCtidJson(text: string, capabilityOntology = 'nist-800-53'): 
 	const rows: SssomRow[] = [];
 	const seen = new Set<string>();
 	let duplicateRowsSkipped = 0;
+	const ownPrefix = `${capabilityOntology}:`.toLowerCase();
 	for (const item of bundle.mapping_objects) {
 		if (!item || typeof item !== 'object') continue;
 		const entry = item as Record<string, unknown>;
-		const control = String(entry.capability_id ?? '').trim().replace(new RegExp(`^${capabilityOntology}:`, 'i'), '');
+		// The framework name is text, not a pattern: a `.` in it matches only a `.`.
+		const capability = String(entry.capability_id ?? '').trim();
+		const control = capability.toLowerCase().startsWith(ownPrefix) ? capability.slice(ownPrefix.length) : capability;
 		const technique = String(entry.attack_object_id ?? '').trim().replace(/^mitre-attack:/i, '');
 		// Only 800-53 has a fixed id shape here; other capability frameworks keep their own local ids.
 		const controlShape = capabilityOntology === 'nist-800-53' ? /^[A-Z]{2}(?:-\d+(?:\(\d+\))?)?$/i : /^\S+$/;

@@ -66,6 +66,13 @@ describe('CTID JSON reader', () => {
 		expect(parsed.rows[0].subject_id).toBe('cri-profile:ZZ.AB-01.02');
 		expect(parsed.rows[0].object_id).toBe('mitre-attack:T9999.001');
 	});
+	it('removes only the framework name it was given, matched literally', () => {
+		const parsed = readCtidJson(JSON.stringify({ mapping_objects: [
+			{ capability_id: 'Lab.1:A-1', attack_object_id: 'T9999' },
+			{ capability_id: 'labx1:A-2', attack_object_id: 'T9999' },
+		] }), 'lab.1');
+		expect(parsed.rows.map((row) => row.subject_id)).toEqual(['lab.1:A-1', 'lab.1:labx1:A-2']);
+	});
 });
 
 describe('mapping workbooks with several sheets', () => {

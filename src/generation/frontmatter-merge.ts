@@ -147,8 +147,9 @@ export function computeManagedKeys(
 	// `*`-prefix/suffix glob; full glob support comes later.
 	for (const pattern of userPreservePatterns) {
 		if (pattern.includes('*')) {
-			// Glob match: remove any existing managed key that matches
-			const re = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
+			// Glob match: remove any existing managed key that matches. Only `*` is
+			// special; a `.` or `+` in a property name matches itself.
+			const re = new RegExp('^' + pattern.replace(/[\\^$.+?()[\]{}|]/g, '\\$&').replace(/\*/g, '.*') + '$');
 			for (const k of [...keys]) {
 				if (re.test(k)) keys.delete(k);
 			}
