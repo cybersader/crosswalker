@@ -197,7 +197,7 @@ function main() {
 	const sourceHash = 'sha256-' + createHash('sha256').update(readFileSync(absSource)).digest('hex');
 	const sourceName = a.source.split('/').pop();
 
-	const wb = XLSX.readFile(absSource);
+	const wb = XLSX.read(readFileSync(absSource), { type: 'buffer' });
 	const ws = wb.Sheets[a.sheet];
 	if (!ws) {
 		console.error(`Sheet "${a.sheet}" not found. Sheets: ${JSON.stringify(wb.SheetNames)}`);

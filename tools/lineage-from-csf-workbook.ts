@@ -48,7 +48,7 @@
  *     --out recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv
  */
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
 
 /** Sheet holding the framework core. Row 1 is a banner; the header is row 2. */
@@ -103,7 +103,7 @@ function main(): void {
 	const source = arg('source', 'Frameworks/csf2.xlsx');
 	const out = arg('out', 'recipes/import/crosswalks/nist-csf-2-withdrawal-lineage.csv');
 
-	const wb = XLSX.readFile(source);
+	const wb = XLSX.read(readFileSync(source), { type: 'buffer' });
 	const ws = wb.Sheets[SHEET];
 	if (!ws) {
 		throw new Error(`Sheet "${SHEET}" not found in ${source}. Sheets: ${wb.SheetNames.join(', ')}`);

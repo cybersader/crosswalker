@@ -164,7 +164,7 @@ function enrichTags(workbook, index) {
 function readMappings(mapping, file, present) {
 	if (mapping.kind === 'ctid-json') return [{ ...mapping, rows: readCtidJson(fs.readFileSync(file, 'utf8'), 'cri-profile').rows }];
 	if (mapping.kind === 'olir') return [{ ...mapping, rows: readOlirWorkbook(fs.readFileSync(file), { subjectOntology: 'cri-profile', objectOntology: 'nist-800-53', reverse: true, depad: 'subject' }) }];
-	const workbook = XLSX.readFile(file);
+	const workbook = XLSX.read(fs.readFileSync(file), { type: 'buffer' });
 	if (mapping.kind === 'catalog') {
 		const metadata = new Set(['ListValues', 'Catalog of Mapped Documents', 'Mapping Relationships']);
 		for (const sheet of workbook.SheetNames) if (!metadata.has(sheet) && !CATALOG_PAIRS.some((pair) => pair.sheet === sheet)) process.stdout.write(`Skip catalog pair ${sheet}: counterpart framework absent from the demo.\n`);
@@ -187,7 +187,7 @@ function readMappings(mapping, file, present) {
 function scfMappings(vault, mapping, file, index, temp) {
 	const keys = SCF_REFERENCED.map((binding) => binding.ontology);
 	if (new Set(keys).size !== keys.length || SCF_REFERENCED.some((binding) => binding.ontology !== referencedOntologyKey(binding.column))) throw new Error('Referenced framework keys do not match the fixed slug rule. Correct the manifest before importing.');
-	const rows = workbookTable(XLSX.readFile(file), 'SCF 2026.1', ['SCF #', 'NIST CSF 2.0'], true);
+	const rows = workbookTable(XLSX.read(fs.readFileSync(file), { type: 'buffer' }), 'SCF 2026.1', ['SCF #', 'NIST CSF 2.0'], true);
 	const columns = new Set(Object.keys(rows[0] ?? {}));
 	const pairs = [];
 	for (const binding of [...SCF_EXISTING, ...SCF_REFERENCED]) {
@@ -303,7 +303,7 @@ function main() {
 		index = noteIndex(vault);
 		const prefix = entry.ontology;
 		const notes = [...index.keys()].filter((id) => id.startsWith(`${prefix}:`)).length;
-		const tags = entry.key === 'cri' ? enrichTags(XLSX.readFile(entry.source), index) : undefined;
+		const tags = entry.key === 'cri' ? enrichTags(XLSX.read(fs.readFileSync(entry.source), { type: 'buffer' }), index) : undefined;
 		const rowsRead = Number(/Imported (\d+) rows/.exec(imported)?.[1] ?? notes);
 		frameworks.push({ ...entry, notes, tags, rowsRead });
 		process.stdout.write(`${entry.label}: ${rowsRead} rows read; ${notes} framework notes added.\n`);
