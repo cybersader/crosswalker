@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Security: updated Excel reader fixes two published vulnerabilities (2026-12-24)
+
+Crosswalker now uses SheetJS `xlsx` 0.20.3 instead of 0.18.5 to read `.xlsx` and `.xls` workbooks. This addresses two published security advisories in the older library, one that let a crafted workbook alter data Obsidian and other plugins share (CVE-2023-30533) and one that let it freeze the app (CVE-2024-22363). Finding sources in a vault opens workbooks you did not pick, so update before scanning a vault that receives files from others.
+
+Columns, rows, formatted numbers such as `4.10`, dates, percentages and `.xls` files read as before, with these exceptions:
+
+- **Some notes are updated once.** The first time you run an import again, notes whose cells contain Windows line breaks are rewritten, even if the workbook has not changed. This does not mark a control as changed, so approved evidence still counts.
+- **Dates stored as text codes are corrected.** A few programs save dates this way instead of as Excel dates. They could be off by your time zone, or by four years in some older Mac workbooks.
+- **Formula results may lose an escape code.** A formula result that literally shows `&lt;` can now read as `<`.
+
+The last two can mark a control as changed if its text really differs.
+
 ### Fixed: edits made while an import runs are kept (2026-12-23)
 
 When you or a sync edit a note while Crosswalker is importing, your edit now stays and the import is merged into it. This covers **Replace existing**, parent and child links, folder index notes and shared-value hubs, in the plugin and `cw`. Properties are always read from the note itself, so an edit Obsidian has not indexed yet is no longer lost.

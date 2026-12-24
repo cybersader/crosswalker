@@ -121,3 +121,34 @@ it.each(['tools/fixtures/realistic/unreviewed.tsv', 'recipes/import/crosswalks/n
 	expect(result.status).toBe(1);
 	expect(result.stderr).toContain('Review the contributing input');
 });
+
+it('accepts a direct HTTPS tarball dependency when bun.lock pins its URL, version suffix, and SHA-512 integrity', () => {
+	const result = synthetic(`
+		files['bun.lock'] = [
+			'        "example": "https://cdn.example.test/example-1.2.3/example-1.2.3.tgz",',
+			'    "example": ["example@https://cdn.example.test/example-1.2.3/example-1.2.3.tgz", {}, "sha512-AAAA=="],',
+		].join('\\n');
+		files['node_modules/example/package.json'] = JSON.stringify({ name: 'example', version: '1.2.3', license: 'Apache-2.0' });
+		console.log(generateNotices(['node_modules/example'], read));
+	`);
+	expect(result.stderr).toBe('');
+	expect(result.status).toBe(0);
+	expect(result.stdout).toContain('=== example@1.2.3 (Apache-2.0) ===');
+});
+
+it.each([
+	['mismatched tarball version', 'https://cdn.example.test/example-9.9.9.tgz', 'sha512-AAAA=='],
+	['missing integrity hash', 'https://cdn.example.test/example-1.2.3.tgz', ''],
+])('rejects an unverified direct tarball entry: %s', (_label, url, integrity) => {
+	const integrityPart = integrity ? `, "${integrity}"` : '';
+	const result = synthetic(`
+		files['bun.lock'] = [
+			'        "example": "${url}",',
+			'    "example": ["example@${url}", {}${integrityPart}],',
+		].join('\\n');
+		files['node_modules/example/package.json'] = JSON.stringify({ name: 'example', version: '1.2.3', license: 'Apache-2.0' });
+		generateNotices(['node_modules/example'], read);
+	`);
+	expect(result.status).toBe(1);
+	expect(result.stderr).toContain('Expected example@1.2.3 in bun.lock');
+});

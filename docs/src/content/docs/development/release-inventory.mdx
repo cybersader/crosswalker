@@ -6,7 +6,7 @@ tags: [release, licensing, development]
 
 **Licence notices now travel with the plugin.** The end of `main.js` contains Crosswalker's licence and the licence text and copyright notices for each bundled package. Build provenance identifies the build, not redistribution rights.
 
-**Status last verified:** 2026-12-23 for the smaller `dist/` build and its schema contents, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices` and `scripts/production-assets.mjs`. 2026-12-16 for the local `0.1.7` candidate against `bun run check:versions`, `bun run build`, the inline SQLite verifier, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
+**Status last verified:** 2026-12-24 for the `xlsx` 0.20.3 update, `dist/` bundle size and licence notices, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices`, `bun.lock` and `scripts/third-party-notices.mjs`. 2026-12-23 for the smaller `dist/` build and its schema contents, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices` and `scripts/production-assets.mjs`. 2026-12-16 for the local `0.1.7` candidate against `bun run check:versions`, `bun run build`, the inline SQLite verifier, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
 
 ## Open decisions and risks
 
@@ -25,14 +25,14 @@ tags: [release, licensing, development]
 | `styles.css` | 140,344 | 22,780 | Tracked stylesheet, no CSS imports, linked assets or third-party package inputs found |
 | **Total** | **3,211,201** | **1,186,977** | **13,023 gzip bytes below the 1,200,000-byte check** |
 
-**Builds after `0.1.7` are smaller.** `bun run build` now puts the three install files in `dist/`, and releases attest and upload those copies. `scripts/production-assets.mjs` minifies the stylesheet and removes descriptions, titles, comments and examples from the bundled JSON Schemas. The tracked `styles.css` and `spec/` files are unchanged. On 2026-12-23 the size-change branch, based on `582eec29`, measured:
+**Builds after `0.1.7` are smaller.** `bun run build` now puts the three install files in `dist/`, and releases attest and upload those copies. `scripts/production-assets.mjs` minifies the stylesheet and removes descriptions, titles, comments and examples from the bundled JSON Schemas. The tracked `styles.css` and `spec/` files are unchanged. On 2026-12-24, after updating `xlsx` to `0.20.3`, `dist/` measured:
 
 | File in `dist/` | Bytes | Gzip bytes |
 | --- | ---: | ---: |
-| `main.js` | 2,986,354 | 1,136,898 |
+| `main.js` | 3,024,925 | 1,149,170 |
 | `manifest.json` | 364 | 262 |
 | `styles.css` | 111,809 | 15,488 |
-| **Total** | **3,098,527** | **1,152,648** |
+| **Total** | **3,137,098** | **1,164,920** |
 
 The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading and `SHA256SUMS` covering those five files. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
@@ -49,14 +49,14 @@ The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLit
 | [fflate](https://github.com/101arrowz/fflate) | 0.8.4 | MIT | `fflate/LICENSE` | Yes | Yes |
 | [jsonata](https://github.com/jsonata-js/jsonata) | 2.2.2 | MIT | `jsonata/LICENSE`, IBM credits in `jsonata/jsonata.js` | Yes | Yes |
 | [papaparse](https://github.com/mholt/PapaParse) | 5.5.4 | MIT | `papaparse/LICENSE` | Yes | Yes |
-| [xlsx](https://github.com/SheetJS/sheetjs) | 0.18.5 | Apache-2.0 | `xlsx/LICENSE`, `xlsx/xlsx.mjs` | Yes | Yes |
+| [xlsx](https://git.sheetjs.com/SheetJS/sheetjs) | 0.20.3 | Apache-2.0 | `xlsx/LICENSE`, `xlsx/xlsx.mjs` | Yes | Yes |
 | [ajv](https://github.com/ajv-validator/ajv) | 8.20.0 | MIT | `ajv/LICENSE` | Yes | Yes |
 | [ajv-formats](https://github.com/ajv-validator/ajv-formats) | 3.0.1 | MIT | `ajv-formats/LICENSE` | Yes | Yes |
 | [fast-deep-equal](https://github.com/epoberezkin/fast-deep-equal) | 3.1.3 | MIT | `fast-deep-equal/LICENSE` | Yes | Yes |
 | [fast-uri](https://github.com/fastify/fast-uri) | 3.1.3 | BSD-3-Clause | `fast-uri/LICENSE` | Yes | Yes |
 | [json-schema-traverse](https://github.com/epoberezkin/json-schema-traverse) | 1.0.0 | MIT | `json-schema-traverse/LICENSE` | Yes | Yes |
 
-All six `dependencies` contribute. The next two, `ajv` and `ajv-formats`, are **devDependencies that ship**. The last three are Ajv transitives, not direct declarations. No other installed package path contributed bytes. Obsidian is the only recorded external import. Do not count all lockfile entries: for example `require-from-string` and the separate SheetJS helper packages have no inputs here. `xlsx.mjs` itself includes SheetJS code such as SSF, CFB (internal version 1.2.1), CRC32 (1.2.0) and js-harb credits; those are not the versions of separately installed dependencies.
+All six `dependencies` contribute. The next two, `ajv` and `ajv-formats`, are **devDependencies that ship**. The last three are Ajv transitives, not direct declarations. No other installed package path contributed bytes. Obsidian is the only recorded external import. Do not count all lockfile entries: for example `require-from-string` has no inputs here. `xlsx` is installed from SheetJS's published tarball (`https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`, SHA-512 integrity recorded in `bun.lock`) with no separate npm dependencies. `xlsx.mjs` itself includes SheetJS code such as SSF, CFB (internal version 1.2.2) and CRC32 (1.2.0) credits; those are not separately installed dependencies.
 
 The production build stops if a contributing package lacks a licence field or licence text, has an unhandled `NOTICE` file, or if a contributing input falls outside the reviewed project paths and installed packages, or the generated text differs from [THIRD-PARTY-NOTICES.txt](https://github.com/cybersader/crosswalker/blob/main/THIRD-PARTY-NOTICES.txt). On a mismatch, run `bun run notices:write`, review the changes and rebuild. The [Quality gate](/development/knowledge-ops/#production-build-check) rechecks the actual footer against both the notices and [Crosswalker’s MIT licence](https://github.com/cybersader/crosswalker/blob/main/LICENSE).
 

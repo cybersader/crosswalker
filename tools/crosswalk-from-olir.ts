@@ -157,7 +157,7 @@ function readOlir(absPath: string, sheets: RegExp | undefined, headerRow: number
 		console.error(`Source workbook not found: ${absPath}`);
 		process.exit(1);
 	}
-	const wb = XLSX.readFile(absPath);
+	const wb = XLSX.read(readFileSync(absPath), { type: 'buffer' });
 	const names = wb.SheetNames.filter((s) => (sheets ? sheets.test(s) : true));
 	const out: OlirRow[] = [];
 	for (const sn of names) {

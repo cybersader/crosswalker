@@ -207,7 +207,7 @@ function readXlsx(absPath: string, sheet: string | undefined, headerRow: number)
 		console.error(`Source workbook not found: ${absPath}`);
 		process.exit(1);
 	}
-	const wb = XLSX.readFile(absPath);
+	const wb = XLSX.read(readFileSync(absPath), { type: 'buffer' });
 	let sheetName = wb.SheetNames[0];
 	if (sheet !== undefined && sheet !== '') {
 		const asIndex = Number(sheet);
