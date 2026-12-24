@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -78,6 +78,8 @@ Choose the destination folders under [Advanced settings](/reference/settings/#ad
 | **Import and export: export a control mapping collection** | Exports a mapping release to an OSCAL control mapping collection (OSCAL is NIST's machine-readable format for security controls) after you choose its bindings JSON file. | `cw export --folder <folder> --format oscal --bindings <vault-file> --out <file>` |
 
 **Hidden by default:** turn on **Settings → Crosswalker → Advanced → Exports → Crosswalk mapping file export** to show the crosswalk export command. With the setting off, direct invocation is refused too (source: `src/main.ts`, `enableSssomExport` check; default: `src/settings/settings-data.ts`). The command line route `cw export --format sssom` is available regardless of that setting (source: `cli/crosswalker.ts`, `commandExport`). Mapping import and the other export commands do not depend on it.
+
+Every mapping export [says what it leaves out](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip), such as review decisions and your own fields, and why any mapping was skipped. A CSV export explains skipped notes. It does include properties you added to framework notes, so check its columns before sharing.
 
 The folder picker supports the vault root. CSV and crosswalk exports use `<folder>.export.csv` and `<folder>.export.tsv`, or `vault.export.csv` and `vault.export.tsv` at the root, and overwrite existing output. Typed-table output uses `<folder>.export.typed-mappings.tsv` or `vault.export.typed-mappings.tsv`, and asks before replacing existing output. Empty CSV and mapping-table exports write no export file. Control mapping collection output uses `<folder>.export.oscal.json` or `vault.export.oscal.json`, and refuses an existing destination (source: `src/main.ts` and `src/export/run-folder-typed-table-export.ts`).
 

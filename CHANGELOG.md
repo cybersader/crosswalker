@@ -22,6 +22,18 @@ Looking up mappings for a framework named `policy_a` could also return mappings 
 
 Importing a MITRE Mappings Explorer file had the same kind of mistake. It now removes only the exact framework name from the start of each control id.
 
+### Changed: exports say what they leave out (2026-12-24)
+
+Mapping files are made to be shared, so your review work and your own fields never go into them. Before, nothing told you. Now the export result says which of these the file leaves out and on how many mappings, for example: "Not in this file: review decisions on 12 mappings, your own fields on 3 (owner, ticket)." It also says how to pass them on if the recipient should have them. If nothing is left out, nothing is said.
+
+- Exports hold every mapping, whatever its review status, and the file does not mark which ones are approved. If you use reviews in the set, the result now tells you, for example: "5 of the 12 mappings in this file are not approved: 2 proposed, 1 in review, 1 deprecated, 1 unset (no review status)." If nobody has reviewed anything in the set, it does not add this.
+- This covers the crosswalk mapping file, the typed mapping table and the control mapping collection, from notes or a mapping table, in the same words in the plugin and `cw`.
+- When a typed mapping table already exists, the window that asks before replacing it says the same thing, before anything is written.
+- Skipped notes and mappings, including in CSV exports, now come with each reason, how many it affects, up to three examples and one next step. Before, some were only counted.
+- The run record lists the same groups and counts. It does not contain the names of your own fields.
+
+The exported files themselves have not changed. Text you typed in the body of a mapping note does not travel either, and the message cannot count it.
+
 ### Changed: import settings do what they say, and the ones that did nothing are gone (2026-12-24)
 
 Fifteen settings changed an example, a debug message or nothing at all. Five now work, and with their defaults the wizard looks the same as before:
