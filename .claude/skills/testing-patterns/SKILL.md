@@ -62,6 +62,8 @@ await expect(browser.$('.modal-container')).toExist();
 
 For a new feature, assert both the user-visible outcome and resulting vault state. Do not treat opening a modal as proof that generation or persistence worked.
 
+For a change to how imports read, name or link notes, also import a few realistic lists with the last released version, then refresh them with the new code. Compare file names, ids, links and text the user wrote. Fresh imports alone do not show what happens to an existing vault.
+
 ## Visual verification
 
 **Obsidian UI is screenshottable.** Inspect the image yourself before asking the owner to judge rendering. Use the private Xvfb display, not the owner's desktop display; it works even when monitors are off and keeps test windows off their screen.

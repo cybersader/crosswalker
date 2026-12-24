@@ -539,6 +539,8 @@ export interface CsvNoticeInput {
 	fallbacks: Record<'no-recipe' | 'legacy' | 'missing' | 'digest-mismatch', number>;
 	mixedRecipes: boolean;
 	skippedCount: number;
+	/** Why notes were skipped, already worded. */
+	skipReasons?: readonly string[];
 }
 
 function plural(n: number, one: string, many: string): string {
@@ -575,6 +577,6 @@ export function csvExportNotice(input: CsvNoticeInput, destination: string): str
 	if (input.mixedRecipes) {
 		lines.push('This folder holds notes from more than one recipe, so some cells are empty.');
 	}
-	if (input.skippedCount > 0) lines.push(`${plural(input.skippedCount, 'note', 'notes')} skipped.`);
+	if (input.skippedCount > 0) lines.push(`${plural(input.skippedCount, 'note', 'notes')} skipped.`, ...(input.skipReasons ?? []));
 	return lines.join('\n');
 }

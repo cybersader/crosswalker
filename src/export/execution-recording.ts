@@ -8,6 +8,7 @@
 
 import type { App } from 'obsidian';
 import type { MappingSetRecord } from '../mappings/mapping-set';
+import { omissionRecords, type ExportOmissions } from './omitted-fields';
 import type { SkippedNote } from './vault-reader';
 import {
 	isValidSha256Digest,
@@ -29,6 +30,7 @@ export interface ExportSource {
 	record?: MappingSetRecord;
 	skipped: readonly SkippedNote[];
 	warnings?: readonly string[];
+	omissions?: ExportOmissions;
 }
 
 /** Mapping releases have semantic digests, not a single source file. Never
@@ -54,6 +56,7 @@ export function recordExportSource(recorder: ExecutionRecorder, source: ExportSo
 	for (const message of source.warnings ?? []) {
 		recorder.addWarning({ code: 'export.sssom.warning', message, stage: 'export' });
 	}
+	for (const omission of source.omissions ? omissionRecords(source.omissions) : []) recorder.addWarning({ ...omission, stage: 'export' });
 	// The exporters do not run the output schemas used in conformance tests.
 	recorder.setValidation({ status: 'skipped', checked_count: 0, passed_count: 0, failed_count: 0 });
 }

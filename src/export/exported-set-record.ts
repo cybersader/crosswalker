@@ -19,7 +19,8 @@
 import { ExportSnapshot } from './export-snapshot';
 import type { App } from 'obsidian';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
-import type { CrosswalkEdgeRow, SkippedNote } from './vault-reader';
+import type { MappingOmissions } from './mapping-skip-reasons';
+import type { CrosswalkEdgeRow } from './vault-reader';
 import { discoverImportSet } from '../generation/import-set';
 import {
 	membershipClaim,
@@ -32,13 +33,13 @@ import { finish } from '../utils/cooperative';
 import { plural } from '../utils/plural';
 
 /** The stored modifier is canonical in either format. Never treat a malformed denial as positive. */
-export function edgeModifier(edge: CrosswalkEdgeRow, skipped: SkippedNote[]): '' | 'NOT' | null {
+export function edgeModifier(edge: CrosswalkEdgeRow, omissions: MappingOmissions): '' | 'NOT' | null {
 	try {
 		return Object.prototype.hasOwnProperty.call(edge.frontmatter, 'predicate_modifier')
 			? readStoredPredicateModifier(edge.frontmatter)
 			: edge.predicate_modifier ?? '';
 	} catch (error) {
-		skipped.push({ path: edge.path, reason: error instanceof Error ? error.message : 'invalid explicit predicate_modifier' });
+		omissions.skip(edge, error instanceof Error ? error.message : 'invalid explicit predicate_modifier');
 		return null;
 	}
 }

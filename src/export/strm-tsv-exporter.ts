@@ -50,7 +50,8 @@
  */
 
 import { finish, finishCooperatively } from '../utils/cooperative';
-import { MappingOmissions, TYPED_NEGATION_REASON } from './mapping-skip-reasons';
+import { explainSkippedNotes, MappingOmissions, MISSING_ENDPOINT_REASON, TYPED_NEGATION_REASON } from './mapping-skip-reasons';
+import { OmittedFields, omissionLines, type ExportOmissions } from './omitted-fields';
 import { ExportSnapshot } from './export-snapshot';
 import { sortMappingRows, unparseBatches } from './unparse-batches';
 import type { App } from 'obsidian';
@@ -115,6 +116,10 @@ export interface StrmExportResult {
 	rowCount: number;
 	skipped: SkippedNote[];
 	skipReasons?: string[];
+	/** Unapproved mappings the file holds, and field groups it does not. */
+	omissions?: ExportOmissions;
+	/** What the person exporting should read, including `skipReasons`. Empty when there is nothing to say. */
+	leftOut?: string[];
 	/** Absent only from hand-built results (test seams); read as `derived`. */
 	release_record?: ReleaseRecordState;
 	/** The release record the companion file carries; absent when the set has none. */
@@ -171,6 +176,7 @@ export function crosswalkEdgesToStrmTsv(edges: CrosswalkEdgeRow[], options: Strm
 function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Generator<void, StrmExportResult> {
 	const omissions = new MappingOmissions();
 	const { skipped } = omissions;
+	const omittedFields = new OmittedFields({ carried: options.record, also: ['labels'] });
 	const rows: Record<string, string>[] = [];
 	const exportedFacts: MappingSetAssertionFacts[] = [];
 	const subjects = new Set<string>();
@@ -182,11 +188,12 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 	let visited = 0;
 	for (const edge of sorted) {
 		if (++visited % 128 === 0) yield;
+		omittedFields.add(edge);
 		if (!edge.subject_id || !edge.object_id) {
-			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
+			omissions.skip(edge, MISSING_ENDPOINT_REASON);
 			continue;
 		}
-		const modifier = edgeModifier(edge, skipped);
+		const modifier = edgeModifier(edge, omissions);
 		if (modifier === null) continue;
 		if (modifier === 'NOT') {
 			omissions.skip(edge, TYPED_NEGATION_REASON);
@@ -215,6 +222,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		const { provider, setId } = edgeAttribution(edge);
 		if (provider) providers.add(provider);
 		if (setId) setIds.add(setId);
+		omittedFields.addExported(edge);
 		exportedFacts.push(edgeMembershipFacts(edge, ''));
 		rows.push({
 			'Focal Document': subject,
@@ -255,6 +263,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 		rowCount: rows.length,
 		skipped,
 		skipReasons,
+		omissions: omittedFields.result(),
 		release_record: yield* releaseRecordBatches(options.record, exportedFacts),
 		...(options.record ? { record: options.record } : {}),
 	};
@@ -271,5 +280,7 @@ export async function exportFolderAsStrmTsv(
 	const record = options.record ?? await recordOfExportedSet(app, tree.crosswalkEdges, snapshot);
 	const result = await finishCooperatively(serialize(tree.crosswalkEdges, record ? { ...options, record } : options));
 	result.skipped.push(...tree.skipped);
+	(result.skipReasons ??= []).push(...explainSkippedNotes(tree.skipped));
+	if (result.omissions) result.leftOut = omissionLines(result.omissions, rootPath, result.skipReasons);
 	return result;
 }

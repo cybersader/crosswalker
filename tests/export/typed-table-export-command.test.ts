@@ -166,7 +166,8 @@ describe('runFolderTypedTableExport', () => {
 		});
 
 		expect(outcome).toMatchObject({ status: 'empty', rowCount: 0, skippedCount: 1 });
-		expect(outcome.message).toContain('No typed mappings found under "Mappings". No export was written.');
+		expect(outcome.message).toContain('No mappings could be exported from "Mappings".');
+		expect(outcome.message).toContain('1 skipped (Mappings/plain.md): Crosswalker found no properties');
 		expect(outcome.message).toContain('1 note skipped');
 		expect(written.get(destination)).toBe('prior output bytes\n');
 		expect(writeFile).not.toHaveBeenCalled();
@@ -186,10 +187,34 @@ describe('runFolderTypedTableExport', () => {
 		});
 
 		expect(outcome.status).toBe('written');
-		expect(confirmReplace).toHaveBeenCalledWith(destination);
+		expect(confirmReplace).toHaveBeenCalledWith(destination, []);
 		expect(files.get(destination)).toBe('new bytes\n');
 		expect(modify).toHaveBeenCalledTimes(1);
 		expect(create).not.toHaveBeenCalled();
+	});
+
+	it('says what the file will leave out before a replacement is confirmed', async () => {
+		const destination = 'Mappings.export.typed-mappings.tsv';
+		const { app, written } = makeMockApp();
+		written.set('Mappings/edge.md', mappingNote({ review_status: 'approved', owner: 'Example' }));
+		written.set('Mappings/negated.md', mappingNote({ curie: 'xwalk:negated', predicate_modifier: 'NOT' }));
+		written.set(destination, 'old bytes\n');
+		const getFile = app.vault.getAbstractFileByPath.bind(app.vault);
+		app.vault.getAbstractFileByPath = (path: string) => path === destination ? new TFile(path) : getFile(path);
+		const confirmReplace = jest.fn(async (_path: string, _leftOut: readonly string[]) => {
+			expect(written.get(destination)).toBe('old bytes\n');
+			return true;
+		});
+
+		const outcome = await runFolderTypedTableExport({ app, folder: folder('Mappings', 'Mappings'), confirmReplace });
+
+		expect(outcome.status).toBe('written');
+		const leftOut = confirmReplace.mock.calls[0][1];
+		expect(leftOut).toEqual([
+			expect.stringMatching(/^1 skipped \(nist:AC-2 → iso27001:A\.9\.2\.1\): .*negation/),
+			'Not in this file: review decisions on 1 mapping, your own fields on 1 (owner). These stay in your vault. If the recipient should have them too, share a copy of the folder “Mappings”, which keeps them.',
+		]);
+		for (const line of leftOut) expect(outcome.message).toContain(line);
 	});
 
 	it('treats confirmation cancellation or dismissal as cancelled and preserves bytes', async () => {

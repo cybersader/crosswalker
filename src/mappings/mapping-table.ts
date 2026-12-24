@@ -27,6 +27,21 @@ export const MAPPING_TABLE_FORMAT = 'crosswalker-mapping-table-v1';
 export const REVIEW_STATUSES = ['proposed', 'in_review', 'approved', 'deprecated'] as const;
 export type ReviewStatus = typeof REVIEW_STATUSES[number];
 
+/** What people see for each status, in the review view and in export messages. */
+const STATUS_LABELS: Record<string, string> = {
+	unset: 'Unset',
+	proposed: 'Proposed',
+	in_review: 'In review',
+	approved: 'Approved',
+	deprecated: 'Deprecated',
+	other: 'Other',
+};
+
+export function statusLabel(status: string | undefined): string {
+	if (status === undefined || status === '') return STATUS_LABELS.unset;
+	return STATUS_LABELS[status] ?? status;
+}
+
 export interface MappingTableHeader {
 	mapping_set_id?: string;
 	mapping_provider?: string;

@@ -92,3 +92,15 @@ it('refuses no rows, partial membership and two import sets before creating a de
 	expect((await run('new/out.json')).error).toMatch(/one import set/i);
 	expect(fs.existsSync(path.join(vault, 'new'))).toBe(false);
 });
+it('says what the collection leaves out without changing its bytes', async () => {
+	const read = () => fs.readFileSync(path.join(vault, 'export.json'), 'utf8');
+	const plain = { ...row, mapping_justification: 'semapv:ManualMappingCuration', confidence: '0.8' };
+	writeSet([plain]);
+	expect((await run()).error).toMatch(/^warning: Not in this file: justifications on 1 mapping, confidence scores on 1\. /);
+	const bytes = read();
+	writeSet([{ ...plain, subject_label: 'Source', mapping_provider: 'https://example.test/team', review_status: 'approved', reviewer: 'demo-a:reviewer', extra: { ticket: 'T-1' } }]);
+	expect(await run()).toEqual({ status: 0, error: 'warning: Not in this file: review decisions on 1 mapping, reviewer names on 1, justifications on 1, confidence scores on 1, labels on 1, mapping providers on 1, your own fields on 1 (ticket). These stay in your vault. If the recipient should have them too, share a copy of the folder “Maps”, which keeps them.' });
+	expect(read()).toBe(bytes);
+	writeSet([{ ...row, review_status: 'proposed' }]);
+	expect((await run()).error).toBe('warning: The only mapping in this file is not approved: 1 proposed. The file does not say so. Check it before you send the file.');
+});

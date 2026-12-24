@@ -49,13 +49,16 @@ beforeAll(() => {
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
+// A collection has no place for justifications, and says so.
+const oscalLeavesOut = expect.stringMatching(new RegExp(`^warning: Not in this file: justifications on ${count} mappings\\. .*\\n$`));
+
 it.each(['oscal', 'sssom', 'strm', 'csv'])('cw waits for every batch of %s exports', (format) => {
 	for (const mode of ['', 'unref']) {
 		const out = join(root, `export${mode}.${format}`);
 		const args = ['export', '--vault', format === 'csv' ? concepts : maps, '--folder', format === 'csv' ? 'Controls' : 'Maps',
 			'--format', format, '--out', out];
 		if (format === 'oscal') args.push('--bindings', 'bindings.json');
-		expect(cw(args, mode)).toEqual({ status: 0, stderr: '', stdout: expect.stringContaining(`Exported ${count} `) });
+		expect(cw(args, mode)).toEqual({ status: 0, stderr: format === 'oscal' ? oscalLeavesOut : '', stdout: expect.stringContaining(`Exported ${count} `) });
 		const text = fs.readFileSync(out, 'utf8');
 		if (format === 'oscal') expect(JSON.parse(text)['mapping-collection'].mappings[0].maps).toHaveLength(count);
 		else expect(text.trim().split('\n').filter(line => !line.startsWith('#')).slice(1)).toHaveLength(count);
@@ -100,7 +103,7 @@ it('preserves the last OSCAL export across stalled digests and interrupted write
 		expect(fs.readFileSync(out, 'utf8')).toBe(previous);
 		expect(fs.readdirSync(dir)).toEqual(['collection.json']);
 	}
-	expect(cw(oscal(out))).toMatchObject({ status: 0, stderr: '' });
+	expect(cw(oscal(out))).toMatchObject({ status: 0, stderr: oscalLeavesOut });
 	expect(JSON.parse(fs.readFileSync(out, 'utf8'))['mapping-collection'].mappings[0].maps).toHaveLength(count);
 	expect(fs.readdirSync(dir)).toEqual(['collection.json']);
 }, 50_000);
@@ -122,7 +125,7 @@ it('copies an intentionally empty license file in a stack build', () => {
 it('exports multiple OSCAL batches without activating the recovery timer', () => {
 	const out = join(root, 'real.json');
 	const start = Date.now();
-	expect(cw(oscal(out), '', true)).toEqual({ status: 0, stdout: expect.stringContaining(`Exported ${count} `), stderr: '' });
+	expect(cw(oscal(out), '', true)).toEqual({ status: 0, stdout: expect.stringContaining(`Exported ${count} `), stderr: oscalLeavesOut });
 	expect(Date.now() - start).toBeLessThan(10_000);
 	expect(JSON.parse(fs.readFileSync(out, 'utf8'))['mapping-collection'].mappings[0].maps).toHaveLength(count);
 }, 20_000);

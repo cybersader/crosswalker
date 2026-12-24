@@ -44,7 +44,7 @@ export interface RunFolderTypedTableExportOptions {
 	app: App;
 	folder: TFolder;
 	/** Test seam for the command-specific confirmation modal. */
-	confirmReplace?: (destinationPath: string) => Promise<boolean>;
+	confirmReplace?: (destinationPath: string, leftOut: readonly string[]) => Promise<boolean>;
 	/** Test seam; production always uses the existing exporter unchanged. */
 	exportFolder?: (app: App, rootPath: string) => Promise<StrmExportResult>;
 	/** Test seam; production always uses the shared vault writer. */
@@ -64,6 +64,7 @@ class TypedTableReplaceConfirmModal extends Modal {
 	constructor(
 		app: App,
 		private readonly destinationPath: string,
+		private readonly leftOut: readonly string[],
 		private readonly resolve: (confirmed: boolean) => void,
 	) {
 		super(app);
@@ -83,6 +84,8 @@ class TypedTableReplaceConfirmModal extends Modal {
 		this.contentEl.createEl('p', {
 			text: `${this.destinationPath} already exists. Replace it with this export?`,
 		});
+		if (this.leftOut.length) this.contentEl.createEl('p', { text: 'About the new file:' });
+		for (const text of this.leftOut) this.contentEl.createEl('p', { text });
 		this.contentEl.createEl('p', {
 			text: 'Cancel or close this window to keep the existing file.',
 		});
@@ -101,9 +104,9 @@ class TypedTableReplaceConfirmModal extends Modal {
 	}
 }
 
-function confirmTypedTableReplacement(app: App, destinationPath: string): Promise<boolean> {
+function confirmTypedTableReplacement(app: App, destinationPath: string, leftOut: readonly string[]): Promise<boolean> {
 	return new Promise((resolve) => {
-		new TypedTableReplaceConfirmModal(app, destinationPath, resolve).open();
+		new TypedTableReplaceConfirmModal(app, destinationPath, leftOut, resolve).open();
 	});
 }
 
@@ -153,7 +156,7 @@ export async function runFolderTypedTableExport(
 	const exportFolder = options.exportFolder ?? exportFolderAsStrmTsv;
 	const writeFile = options.writeFile ?? writeExportFile;
 	const confirmReplace = options.confirmReplace
-		?? ((path: string) => confirmTypedTableReplacement(app, path));
+		?? ((path: string, leftOut: readonly string[]) => confirmTypedTableReplacement(app, path, leftOut));
 
 	const recording = options.executionRecording;
 	const recorder = recording ? createExportRecorder(recording, destinationPath) : undefined;
@@ -193,6 +196,7 @@ export async function runFolderTypedTableExport(
 
 	const skippedCount = result.skipped.length;
 	const reasons = result.skipReasons ?? [];
+	const leftOut = result.leftOut ?? reasons;
 	if (result.rowCount === 0) {
 		recorder?.addError({ code: 'export.strm.failed', message: 'No mappings could be exported.', stage: 'export' });
 		return finalizeOutcome({
@@ -200,7 +204,7 @@ export async function runFolderTypedTableExport(
 			destinationPath,
 			rowCount: 0,
 			skippedCount,
-			message: reasons.length ? [...reasons, NO_MAPPING_FILES_WRITTEN].join('\n')
+			message: reasons.length ? [`No mappings could be exported from "${target.sourceLabel}".${skippedSuffix(skippedCount)}`, ...reasons, NO_MAPPING_FILES_WRITTEN].join('\n')
 				: `No typed mappings found under "${target.sourceLabel}". No export was written.${skippedSuffix(skippedCount)} ${NO_MAPPING_FILES_WRITTEN}`,
 		}, 'failed');
 	}
@@ -221,7 +225,7 @@ export async function runFolderTypedTableExport(
 	if (existing instanceof TFile) {
 		let confirmed: boolean;
 		try {
-			confirmed = await confirmReplace(destinationPath);
+			confirmed = await confirmReplace(destinationPath, leftOut);
 		} catch {
 			const message = `Could not confirm replacement of ${destinationPath}. Close other open windows and try again. ${NO_MAPPING_FILES_WRITTEN}`;
 			recorder?.addError({ code: 'export.confirm_failed', message, path: destinationPath, stage: 'confirm' });
@@ -269,7 +273,7 @@ export async function runFolderTypedTableExport(
 		}, recorder?.hasRetainedWrites ? 'partial' : 'failed', 'Export file write failed.');
 	}
 
-	const exportedLine = [`Exported ${result.rowCount} typed mapping${result.rowCount === 1 ? '' : 's'} to ${destinationPath}.${skippedSuffix(skippedCount)}`, ...reasons].join('\n');
+	const exportedLine = [`Exported ${result.rowCount} typed mapping${result.rowCount === 1 ? '' : 's'} to ${destinationPath}.${skippedSuffix(skippedCount)}`, ...leftOut].join('\n');
 	const releaseRecord: ReleaseRecordState = result.record ? result.release_record ?? 'recorded' : 'derived';
 	const releasePath = releaseFilePathFor(destinationPath);
 	const staleRelease = app.vault.getAbstractFileByPath(releasePath);
@@ -314,8 +318,10 @@ export async function runFolderTypedTableExport(
 	}
 
 	if (staleRelease && !(staleRelease instanceof TFile)) {
-		const message = `${exportedLine} Its release file was not written because ${releasePath} is not a file. Rename that item, then export again.`;
-		recorder?.addError({ code: 'export.release_path_not_file', message, path: releasePath, stage: 'write' });
+		const problem = `Its release file was not written because ${releasePath} is not a file. Rename that item, then export again.`;
+		const message = `${exportedLine}\n${problem}`;
+		// The full message can name the person's own fields, so record only the problem.
+		recorder?.addError({ code: 'export.release_path_not_file', message: problem, path: releasePath, stage: 'write' });
 		return finalizeOutcome({
 			status: 'failed',
 			destinationPath,
@@ -341,8 +347,9 @@ export async function runFolderTypedTableExport(
 			kind: 'mapping-set',
 		}, releaseContent);
 	} catch {
-		const message = `${exportedLine} Could not write its release file ${releasePath}. Check that the destination is writable, then export again.`;
-		recorder?.addError({ code: 'export.release_write_failed', message, path: releasePath, stage: 'write' });
+		const problem = `Could not write its release file ${releasePath}. Check that the destination is writable, then export again.`;
+		const message = `${exportedLine}\n${problem}`;
+		recorder?.addError({ code: 'export.release_write_failed', message: problem, path: releasePath, stage: 'write' });
 		return finalizeOutcome({
 			status: 'failed',
 			destinationPath,

@@ -25,7 +25,7 @@ OSCAL provides what most frameworks lack: **formal versioning with compatibility
 
 ## In Crosswalker
 
-**Status last verified:** 2026-12-10 against `src/export/oscal-mapping-collection.ts` and `tests/export/oscal-mapping-collection.test.ts`.
+**Status last verified:** 2026-12-24 for left-out fields, and 2026-12-10 for the rest, against `src/export/oscal-mapping-collection.ts` and `tests/export/oscal-mapping-collection.test.ts`.
 
 Crosswalker exports one complete, recorded [mapping set](/concepts/terminology/) as a NIST OSCAL **1.2.3 Mapping Collection**. This is not a Profile or a Catalog generator. Use **Import and export: export a control mapping collection** in the command palette. Choose the folder containing the release, then its JSON bindings file. The command writes a new sibling named `<folder>.export.oscal.json`; move an earlier export before repeating it. The [CLI equivalent](/reference/ui-cli-parity/) is:
 
@@ -55,6 +55,8 @@ cw export --vault ./vault --folder Maps --format oscal --bindings releases/bindi
 `prefix` matches local ids verbatim: `demo-a:s` must resolve to `s` in that catalog. Use an explicit `ids` entry for exceptions. The catalog itself determines whether the id belongs to a control or a statement. Recorded title, version and description can supply missing metadata. Approximate matches, release-lineage assertions and `NOT` cannot be exported as control relationships. `no_relationship` means the requirements do not overlap; it does not negate some other relationship.
 
 OSCAL is also a model for Crosswalker's own [versioning approach](/concepts/ontology-evolution/#schemaver--versioning-for-data). The [EvolutionPattern](/agent-context/zz-log/2026-04-03-evolution-pattern-taxonomy-draft/) considers OSCAL the `forbidden` breaking changes model.
+
+A collection holds the relationship and its two endpoints. If your mappings also have reviews, justifications, confidence scores, labels, providers or your own fields, the result [names what was left out](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip). It does not list release details with no place in the collection, such as the licence.
 
 Mapping Collections are export only. To send mappings that Crosswalker can import again, check [what survives a round trip](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) through SSSOM or a typed mapping table.
 
