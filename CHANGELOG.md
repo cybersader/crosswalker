@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: the startup log shows the installed version (2026-12-24)
+
+The debug log recorded version 0.1.6 at startup whatever version was installed. It now shows the real one.
+
 ### Security: updated Excel reader fixes two published vulnerabilities (2026-12-24)
 
 Crosswalker now uses SheetJS `xlsx` 0.20.3 instead of 0.18.5 to read `.xlsx` and `.xls` workbooks. This addresses two published security advisories in the older library, one that let a crafted workbook alter data Obsidian and other plugins share (CVE-2023-30533) and one that let it freeze the app (CVE-2024-22363). Finding sources in a vault opens workbooks you did not pick, so update before scanning a vault that receives files from others.
@@ -2391,9 +2395,34 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
-## [0.1.7] (draft)
+## [0.1.8] (draft)
 
-Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending. This replaces `0.1.7`, which was never published.
+
+### What changed since 0.1.6 (2026-12-24)
+
+- **Safer Excel imports.** The Excel reader is updated to fix two published security problems that a crafted workbook could use. Update before scanning a vault that receives files from other people.
+- **Keep your edits during an import.** If you or a sync change a note while an import is running, your edit stays and the import is merged into it. If that is not possible, the note is left alone and named in the results.
+- **Keep every column and value.** Text such as `?` or `~` no longer breaks a note’s properties, and columns with matching names each keep their own property.
+- **Check a control’s evidence.** In saved queries, choose **Evidence for a control** to see which links count today and why others do not. Without an approval baseline, Crosswalker cannot tell whether the control changed after review.
+- **Find mappings by family.** Choose **Mappings to a family** and select a mapping set and a source or target family. The view works with notes and tables and keeps negated mappings out of the totals.
+- **Repeat an import and check the result.** Save an import recipe, use **Run again**, then inspect the run history. You can also export an audit package and verify that its files have not changed.
+- **Protect mapping records.** New imports skip older notes with no recorded owner. Exports preserve each row’s provider where supported and stop if the format cannot represent conflicting providers or set IDs. These fixes do not repair earlier files.
+- **Smaller fixes.** Buttons stay visible in narrow scan dialogs, the download is smaller than recent builds, and stacks and run history saved by a newer version survive opening the vault in this one.
+
+### Before you refresh (2026-12-24)
+
+- The first refresh from an Excel file may rewrite notes whose cells contain Windows line breaks, even if the workbook has not changed. This alone does not mark a control as changed.
+- Going back to `0.1.6` can remove stacks and run history that this version saved. Keep a backup of the vault.
+
+### Requirements and installation (2026-12-24)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
+## [0.1.7] (not published)
+
+Desktop tester prerelease candidate, replaced by `0.1.8`. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
 
 ### What changed since 0.1.6 (2026-12-16)
 

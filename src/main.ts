@@ -1576,7 +1576,7 @@ export default class CrosswalkerPlugin extends Plugin {
 		// settings-data.ts.
 		this.maybeShowFirstRunNotice();
 
-		this.debug.info('lifecycle', 'loaded', 'Crosswalker plugin loaded', { version: '0.1.6' });
+		this.debug.info('lifecycle', 'loaded', 'Crosswalker plugin loaded', { version: this.manifest.version });
 	}
 
 	/**
