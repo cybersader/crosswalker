@@ -72,6 +72,119 @@ export interface ExistingNote {
 	 * to the person whose note it is.
 	 */
 	frontmatterText: string;
+	/**
+	 * The whole file as this read returned it, without a leading byte order mark. A
+	 * writer that decides from this read hands it to `writeNoteIfUnchanged` as the
+	 * text it expects, so a note edited after the read is never overwritten.
+	 */
+	text: string;
+}
+
+/**
+ * H3 (2026-12-18). What a writer read before deciding what to write: the note's
+ * path at that moment and its exact text. The write goes through only when the
+ * note is still at that path and still holds exactly that text.
+ */
+export interface NoteSnapshot {
+	path: string;
+	text: string;
+}
+
+/**
+ * H3. Per-note conflict codes for a note that changed between the read a write
+ * was decided from and the write itself.
+ *
+ * `changed-during-import` — the bytes differ (the person edited it, sync applied a
+ *   remote edit, or another plugin rewrote it).
+ * `removed-during-import` — the note is no longer at the path that was read
+ *   (moved, renamed or deleted).
+ */
+export type NoteWriteConflictCode = 'changed-during-import' | 'removed-during-import';
+
+export type GuardedWriteOutcome =
+	| { ok: true }
+	| { ok: false; code: NoteWriteConflictCode; detail: string };
+
+const CHANGED_DETAIL = 'Your version was kept. Import again to update it.';
+const REMOVED_DETAIL = 'Crosswalker did not write it. Import again to update it.';
+
+/**
+ * `Vault.read` strips a leading byte order mark and `Vault.process` may hand it
+ * over, so an unedited note would look changed. Every comparison ignores it.
+ */
+export function withoutBom(text: string): string {
+	return text.startsWith('\uFEFF') ? text.slice(1) : text;
+}
+
+export function changedDuringImport(): GuardedWriteOutcome & { ok: false } {
+	return { ok: false, code: 'changed-during-import', detail: CHANGED_DETAIL };
+}
+
+/**
+ * H3. Is the note this snapshot describes still where it was read? `null` when
+ * it is; the removed conflict when it is not.
+ *
+ * Path-based, never object identity: Obsidian mutates a renamed `TFile` in place
+ * (so its `path` stops matching), and vault doubles and the `cw` adapter may hand
+ * out a fresh object per lookup.
+ */
+export function noteRemovedSince(app: App, file: TFile, expected: NoteSnapshot): (GuardedWriteOutcome & { ok: false }) | null {
+	if (file.path !== expected.path) return { ok: false, code: 'removed-during-import', detail: REMOVED_DETAIL };
+	const live = app.vault.getAbstractFileByPath(expected.path);
+	if (!(live instanceof TFile)) return { ok: false, code: 'removed-during-import', detail: REMOVED_DETAIL };
+	return null;
+}
+
+/**
+ * H3. Replace a note's text with `next` only if it still holds exactly
+ * `expected.text` at `expected.path`. Compare-and-swap for one note.
+ *
+ * Through `Vault.process` whenever the vault has it (Obsidian since 1.1, and the
+ * `cw` filesystem adapter): the comparison and the write happen inside one
+ * atomic read-modify-write, so an edit cannot land between them. When the text
+ * differs the callback hands the current text back untouched, which writes
+ * nothing new, and the caller records a per-note conflict.
+ *
+ * A vault without `process` (only some unit-test doubles) gets a read, the same
+ * comparison, and `modify` with no other await in between. That is narrower than
+ * the atomic form, never weaker than the unguarded write it replaces, and is not
+ * a path any shipped adapter takes.
+ *
+ * A failure is a conflict only when the note has gone; any other error is
+ * rethrown so the row reports it, exactly as a failed `modify` did before.
+ */
+export async function writeNoteIfUnchanged(
+	app: App,
+	file: TFile,
+	expected: NoteSnapshot,
+	next: string,
+): Promise<GuardedWriteOutcome> {
+	const removed = noteRemovedSince(app, file, expected);
+	if (removed) return removed;
+	let differed = false;
+	try {
+		if (typeof app.vault.process === 'function') {
+			await app.vault.process(file, (current) => {
+				if (withoutBom(current) !== withoutBom(expected.text)) {
+					differed = true;
+					return current;
+				}
+				return next;
+			});
+		} else {
+			const current = await app.vault.read(file);
+			if (withoutBom(current) !== withoutBom(expected.text)) {
+				differed = true;
+			} else {
+				await app.vault.modify(file, next);
+			}
+		}
+	} catch (err) {
+		const gone = noteRemovedSince(app, file, expected);
+		if (gone) return gone;
+		throw err;
+	}
+	return differed ? changedDuringImport() : { ok: true };
 }
 
 // Moved to the pure `note-text.ts` so node-side callers (tests, the
@@ -81,38 +194,36 @@ export { splitNoteText };
 /**
  * Read an existing note's frontmatter and body, failing closed.
  *
- * Frontmatter comes from the metadata cache when it has one, and otherwise from
- * a raw read plus `parseYaml`. A read failure or unparseable YAML throws — it
- * never degrades to `{}`, because `{}` is indistinguishable from "this note has
- * no properties" and that ambiguity is how user_preserve keys were lost.
+ * Frontmatter is parsed from the text this call just read, never taken from the
+ * metadata cache: the cache can lag the file, and a merge built from its older
+ * properties erases a newer edit while the text check still passes. A read
+ * failure or unparseable YAML throws — it never degrades to `{}`, because `{}` is
+ * indistinguishable from "this note has no properties" and that ambiguity is how
+ * user_preserve keys were lost.
  *
  * The body is ALWAYS the raw file bytes minus the frontmatter block. Not
  * normalised: not line endings, not trailing whitespace, not blank-line runs.
  */
 export async function readExistingNote(app: App, file: TFile): Promise<ExistingNote> {
-	let text: string;
+	return parseNoteText(await readNoteText(app, file));
+}
+
+/** A note's text without a leading byte order mark. A failed read throws. */
+export async function readNoteText(app: App, file: TFile): Promise<string> {
 	try {
-		text = await app.vault.read(file);
+		return withoutBom(await app.vault.read(file));
 	} catch (err) {
 		throw new ExistingNoteReadError(
 			'frontmatter-unreadable',
 			`the file could not be read (${err instanceof Error ? err.message : String(err)}).`,
 		);
 	}
+}
 
+/** Properties and body of text already read. Throws on properties it cannot parse. */
+export function parseNoteText(text: string): ExistingNote {
 	const { frontmatterText, body } = splitNoteText(text);
-
-	const cached = app.metadataCache?.getFileCache?.(file)?.frontmatter;
-	if (cached && typeof cached === 'object' && Object.keys(cached).some((k) => k !== 'position')) {
-		const frontmatter: Record<string, unknown> = {};
-		for (const [k, v] of Object.entries(cached)) {
-			if (k !== 'position') frontmatter[k] = v;
-		}
-		return { frontmatter, body, frontmatterText };
-	}
-
-	// Cache miss (or an empty cache entry). Parse the file ourselves.
-	if (!frontmatterText) return { frontmatter: {}, body, frontmatterText };
+	if (!frontmatterText) return { frontmatter: {}, body, frontmatterText, text };
 	let parsed: unknown;
 	try {
 		parsed = parseYaml(frontmatterText);
@@ -122,11 +233,27 @@ export async function readExistingNote(app: App, file: TFile): Promise<ExistingN
 			`its properties block is not valid YAML (${err instanceof Error ? err.message : String(err)}).`,
 		);
 	}
-	if (parsed === null || parsed === undefined) return { frontmatter: {}, body, frontmatterText };
+	if (parsed === null || parsed === undefined) return { frontmatter: {}, body, frontmatterText, text };
 	if (typeof parsed !== 'object' || Array.isArray(parsed)) {
 		throw new ExistingNoteReadError('frontmatter-unreadable', 'its properties block is not a YAML mapping.');
 	}
-	return { frontmatter: parsed as Record<string, unknown>, body, frontmatterText };
+	return { frontmatter: parsed as Record<string, unknown>, body, frontmatterText, text };
+}
+
+/**
+ * Do two texts read at one path belong to the same note? Sync can put another
+ * import set's copy, or another control's note, where this run last saw its own.
+ * Ownership was only checked against the first text, so merging into the second
+ * would take that note over.
+ */
+export function sameNoteIdentity(before: string, after: string): boolean {
+	const identity = (text: string): string => {
+		const { frontmatter } = parseNoteText(text);
+		const provenance = frontmatter._crosswalker as { import_set?: { id?: unknown } } | null | undefined;
+		return JSON.stringify([frontmatter.curie ?? null, provenance?.import_set?.id ?? null]);
+	};
+	try { return identity(before) === identity(after); }
+	catch { return false; }
 }
 
 /**
@@ -149,8 +276,21 @@ export type MergeExistingNoteArgs = {
 } & ({ kind: 'facet-hub' } | { kind: 'note' | 'implied-to-row'; runStartedAt: number });
 
 export type MergeOutcome =
-	| { ok: true; frontmatter: Record<string, any>; body: string; adopted: boolean; reviewReset?: string }
-	| { ok: false; code: ExistingNoteConflictCode; detail: string };
+	| {
+		ok: true;
+		frontmatter: Record<string, any>;
+		body: string;
+		adopted: boolean;
+		reviewReset?: string;
+		/**
+		 * H3. The note as this merge read it. The caller writes through
+		 * `writeNoteIfUnchanged` against it, so an edit made between this read and
+		 * the write (another await, a sync, the person typing) is a conflict rather
+		 * than a silent overwrite with a merge of older bytes.
+		 */
+		snapshot: NoteSnapshot;
+	}
+	| { ok: false; code: ExistingNoteConflictCode | NoteWriteConflictCode; detail: string };
 
 /**
  * Decide what an existing note becomes under `Replace`.
@@ -165,7 +305,7 @@ export type MergeOutcome =
  *   <every byte after the last region, verbatim>
  *
  * A conflict blocks the FRONTMATTER write too, deliberately, even though the
- * frontmatter merge is itself safe: one `vault.modify` writes both halves, and
+ * frontmatter merge is itself safe: one write (`writeNoteIfUnchanged`) carries both halves, and
  * writing fresh `_crosswalker` provenance onto a note whose body is from an
  * older render manufactures exactly the "looks current, is stale" state that
  * breaks recipe-hash drift detection.
@@ -177,9 +317,13 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 	const { app, file, freshFrontmatter, managedKeys, freshManagedBody, kind } = args;
 
 	let existing: ExistingNote;
+	// Captured with the read: the path is part of what was read.
+	const readPath = file.path;
 	try {
 		existing = await readExistingNote(app, file);
 	} catch (err) {
+		const gone = noteRemovedSince(app, file, { path: readPath, text: '' });
+		if (gone) return gone;
 		if (err instanceof ExistingNoteReadError) return { ok: false, code: err.code, detail: err.detail };
 		return {
 			ok: false,
@@ -188,6 +332,7 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 		};
 	}
 
+	const snapshot: NoteSnapshot = { path: readPath, text: existing.text };
 	const scan = scanRegions(existing.body);
 	if (!scan.ok) return { ok: false, code: scan.code, detail: scan.detail };
 
@@ -219,7 +364,7 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 
 	if (findSpan(scan.spans, 'body')) {
 		const body = replaceRegion(existing.body, scan.spans, 'body', wrapRegion('body', freshManagedBody));
-		return { ok: true, frontmatter, body, reviewReset, adopted: false };
+		return { ok: true, frontmatter, body, reviewReset, adopted: false, snapshot };
 	}
 
 	if (kind === 'implied-to-row') {
@@ -231,10 +376,10 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 		const remainder = existing.body.slice(firstLine[0].length);
 		// Replace only the generated heading. Leave every later byte, including
 		// the managed children section and unmarked user prose, in place.
-		return { ok: true, frontmatter, body: wrapRegion('body', freshManagedBody) + firstLine[2] + remainder, adopted: true };
+		return { ok: true, frontmatter, body: wrapRegion('body', freshManagedBody) + firstLine[2] + remainder, adopted: true, snapshot };
 	}
 
 	const adopted = adoptLegacyBody(existing.body, freshManagedBody, kind === 'facet-hub' ? 'replay-hub' : 'strict');
 	if (!adopted.ok) return { ok: false, code: adopted.code, detail: adopted.detail };
-	return { ok: true, frontmatter, body: adopted.body, reviewReset, adopted: true };
+	return { ok: true, frontmatter, body: adopted.body, reviewReset, adopted: true, snapshot };
 }

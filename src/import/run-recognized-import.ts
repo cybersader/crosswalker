@@ -1,6 +1,7 @@
 import { App, TFile } from 'obsidian';
 import type CrosswalkerPlugin from '../main';
 import { candidateRunIdentities, candidateSourceRows, releaseIdentityPlanningSource, generateNotes, slugifyForCurie } from '../generation/generation-engine';
+import { conflictLine } from '../generation/managed-body';
 import type { Recipe } from '../render';
 import {
 	discoverImportSets,
@@ -76,6 +77,8 @@ export interface RecognizedImportOutcome {
 	crosswalkLinksUpToDate?: number;
 	errors: string[];
 	warnings: string[];
+	/** One line per note this run did not fully update, with the reason and next step. */
+	conflicts?: string[];
 	parsedRowCount: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
@@ -389,6 +392,7 @@ export async function runRecognizedImport(
 			...(result.crosswalkEdges ? { crosswalkEdges: result.crosswalkEdges.created + result.crosswalkEdges.updated, crosswalkLinksUpToDate: result.crosswalkEdges.upToDate } : {}),
 			errors,
 			warnings: visibleGenerationWarnings(result.warnings ?? [], req.entry, parsedData.rows),
+			...(result.conflicts?.length ? { conflicts: result.conflicts.map(conflictLine) } : {}),
 			parsedRowCount: parsedData.rowCount,
 		};
 		const status = ok ? 'succeeded' : recorder?.hasRetainedWrites ? 'partial' : 'failed';

@@ -2,7 +2,7 @@ import type { App } from 'obsidian';
 import type { ExecutionId } from '../audit/contracts';
 import type { ExecutionRecorder } from '../audit/execution';
 import type { CrosswalkColumnEntry } from '../types/generated/recipe';
-import type { GenerationError, ParsedData } from '../types/config';
+import type { GenerationConflict, GenerationError, ParsedData } from '../types/config';
 import type { Recipe } from '../render';
 import type { DebugLog } from '../utils/debug';
 import type { CrosswalkPredicate } from '../import/mapping/types';
@@ -74,6 +74,8 @@ export interface CrosswalkEdgePassResult {
 	totalUpdated: number;
 	unresolved: UnresolvedEndpoint[];
 	summary: string[];
+	/** Link notes the run refused to overwrite. */
+	conflicts: GenerationConflict[];
 	errors: GenerationError[];
 }
 
@@ -397,7 +399,7 @@ export async function runCrosswalkEdgePass(
 	args: CrosswalkEdgePassArgs,
 	debug?: DebugLog,
 ): Promise<CrosswalkEdgePassResult> {
-	const result: CrosswalkEdgePassResult = { perEntry: [], totalCreated: 0, totalUpdated: 0, unresolved: [], summary: [], errors: [] };
+	const result: CrosswalkEdgePassResult = { perEntry: [], totalCreated: 0, totalUpdated: 0, unresolved: [], summary: [], conflicts: [], errors: [] };
 	const projectionWarnings: string[] = [];
 	const recordWarnings: string[] = [];
 	const { index, unreadable } = await edgeEndpointIndex(app);
@@ -645,6 +647,7 @@ export async function runCrosswalkEdgePass(
 		result.perEntry.push(entryResult);
 		result.totalCreated += generation.created.length;
 		result.totalUpdated += generation.updated.length;
+		result.conflicts.push(...(generation.conflicts ?? []));
 		result.errors.push(...generation.errors);
 	}
 

@@ -4,6 +4,7 @@ import type CrosswalkerPlugin from '../main';
 import { ImportWizardModal, type PrefillBinding } from './import-wizard';
 import { RECIPE_REGISTRY, type RecipeRegistryEntry } from './recipe-registry';
 import { runRecognizedImport } from './run-recognized-import';
+import { capConflictLines } from '../generation/managed-body';
 import {
 	draftFromScanRow,
 	scanVaultForSources,
@@ -399,7 +400,8 @@ export class VaultSourceScanModal extends Modal {
 				}
 				control.result.setText(
 					`Imported ${plural(outcome.created + outcome.updated, 'note')}`
-					+ (outcome.crosswalkEdges !== undefined ? `, ${plural(outcome.crosswalkEdges, 'crosswalk edge')}` : ''),
+					+ (outcome.crosswalkEdges !== undefined ? `, ${plural(outcome.crosswalkEdges, 'crosswalk edge')}` : '')
+					+ (outcome.conflicts?.length ? `. ${capConflictLines(outcome.conflicts, 5).join(' ')}` : ''),
 				);
 				control.checkbox.checked = false;
 			}

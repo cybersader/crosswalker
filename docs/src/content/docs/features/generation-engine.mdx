@@ -6,7 +6,7 @@ tags: [import, architecture]
 
 **Generate** writes the folders, Markdown notes, properties and links you chose in the [import wizard](/features/import-wizard/). To keep your assessment through a refresh, put it in a property the import does not manage or write it below the last generated section's end marker.
 
-**Status last verified:** 2026-12-12 against `src/generation/generation-engine.ts`, `src/generation/frontmatter-merge.ts`, `src/generation/existing-note.ts` and `src/generation/managed-body.ts`.
+**Status last verified:** 2026-12-12 against `src/generation/generation-engine.ts`, `src/generation/frontmatter-merge.ts`, `src/generation/existing-note.ts` and `src/generation/managed-body.ts`. Edits made during an import were checked 2026-12-23 against `tests/h3-guarded-note-writes.test.ts`.
 
 ## Column roles
 
@@ -72,6 +72,8 @@ Under **If files exist**, **Skip existing (safe)** keeps existing control conten
 | Note body | Crosswalker rebuilds marked regions for generated text, including [nested sections](/features/import-wizard/#put-child-records-inside-a-control-note), and managed child lists. Text outside the regions survives. |
 
 In Markdown source, look for comments such as `<!-- crosswalker:body:end -->`. Leave the markers intact. If Crosswalker cannot safely separate generated text from your writing, it reports a conflict rather than replacing the note's body or properties.
+
+You can keep working while an import runs. If you or a sync edit a note the import is about to write, Crosswalker reads it again and merges the import into your version. If the note changes a second time, it is left as you have it and named in the results; import again to update it. A note that was imported but could not get its links and lists is named separately.
 
 ## If a control disappears or an import fails
 

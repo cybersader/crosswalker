@@ -42,7 +42,7 @@
  * WRITE INSTRUMENTATION. "Zero writes" is not inferred from byte equality alone
  * (a writer that reproduces its input byte-for-byte is not the same claim as a
  * writer that never called `modify`/`create`). Each refresh call temporarily
- * wraps `app.vault.modify`, `app.vault.create`, and `app.vault.adapter.write` to
+ * wraps `app.vault.process`, `app.vault.modify`, `app.vault.create`, and `app.vault.adapter.write` to
  * record every path touched during the run, and restores the originals in a
  * `finally` block whether or not the run throws.
  *
@@ -266,10 +266,19 @@ async function seedAndRefresh(
 		const writes: string[] = [];
 		const origModify = app.vault.modify.bind(app.vault);
 		const origCreate = app.vault.create.bind(app.vault);
+		const origProcess = app.vault.process.bind(app.vault);
 		// @ts-expect-error — internal adapter API
 		const origAdapterWrite = app.vault.adapter.write.bind(app.vault.adapter);
 		let second: any;
 		try {
+			// The engine writes existing notes through process. Handing the text back
+			// unchanged writes nothing, so only a real change counts.
+			(app.vault as any).process = async (file: any, change: (data: string) => string, ...rest: unknown[]) =>
+				(origProcess as any)(file, (data: string) => {
+					const next = change(data);
+					if (next !== data) writes.push(file.path);
+					return next;
+				}, ...rest);
 			(app.vault as any).modify = async (file: any, ...rest: unknown[]) => {
 				writes.push(file.path);
 				return origModify(file, ...(rest as [string]));
@@ -289,6 +298,7 @@ async function seedAndRefresh(
 			});
 		} finally {
 			(app.vault as any).modify = origModify;
+			(app.vault as any).process = origProcess;
 			(app.vault as any).create = origCreate;
 			// @ts-expect-error — internal adapter API
 			app.vault.adapter.write = origAdapterWrite;

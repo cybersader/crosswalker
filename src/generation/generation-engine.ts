@@ -102,12 +102,25 @@ import {
 	type OwnedHubAtFolder,
 	type OwnedHubsByFolder,
 } from './enrich';
-import { wrapManagedBody, scanRegions, findSpan, replaceRegion } from './managed-body';
+import { wrapManagedBody, scanRegions, findSpan, replaceRegion, conflictLine } from './managed-body';
 import { recordReviewReset } from '../mappings/mapping-review-refresh';
 // AM-75. `splitNoteText` is THE one reader that knows where a note's frontmatter
 // ends. The held-host writer works on raw bytes and must agree with it exactly,
 // so it asks that reader rather than carrying a second copy of the fence rule.
-import { mergeExistingNote, readExistingNote, splitNoteText, ExistingNoteReadError } from './existing-note';
+import {
+	mergeExistingNote,
+	readExistingNote,
+	splitNoteText,
+	ExistingNoteReadError,
+	changedDuringImport,
+	noteRemovedSince,
+	parseNoteText,
+	readNoteText,
+	sameNoteIdentity,
+	writeNoteIfUnchanged,
+	type MergeOutcome,
+	type NoteSnapshot,
+} from './existing-note';
 import { deriveRecipeFacetMemberships, type FacetMembership } from '../import/mapping/facets';
 import { resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
 import type { CrosswalkColumnEntry, NestedRecordLevel } from '../types/generated/recipe';
@@ -269,6 +282,34 @@ interface GeneratedNoteData {
  */
 interface EnrichRecord extends EnrichNote {
 	body: string;
+	/**
+	 * H3 (2026-12-18). The exact text Pass 1 left in this note: what it created,
+	 * what it wrote, or what it found already up to date. Pass 1.5 writes the note
+	 * again only if it still holds exactly this, so an edit made between the two
+	 * passes is merged with instead of being overwritten with Pass 1's bytes.
+	 * `null` for a kept record, which is never written back.
+	 */
+	writtenText: string | null;
+	/** H3. Merges this row into the note's current text. Used once, then cleared. */
+	remerge?: RowMerge;
+	/** H3. The run reported this note as left alone, so nothing may write it later. */
+	refused?: true;
+}
+
+type RowMerge = (file: TFile) => Promise<MergeOutcome>;
+
+/**
+ * H3. One row's ordinary Replace merge, repeatable from the same incoming data.
+ * A module function, so a record holding it does not keep the row's scope alive.
+ */
+function rowMerge(
+	app: App, frontmatter: Record<string, any>, freshManagedBody: string,
+	managedKeys: Set<string>, kind: 'note' | 'implied-to-row', runStartedAt: number,
+): RowMerge {
+	const incoming = { ...frontmatter };
+	return (file) => mergeExistingNote({
+		app, file, freshFrontmatter: { ...incoming }, managedKeys, freshManagedBody, kind, runStartedAt,
+	});
 }
 
 /**
@@ -359,6 +400,8 @@ async function applyDeclaredCrosswalks(
 		result.warnings ??= [];
 		result.warnings.push({ row: -1, message: warning });
 	}
+	// H3. A refused link note is reported by the import that asked for it.
+	if (pass.conflicts.length > 0) (result.conflicts ??= []).push(...pass.conflicts);
 	if (pass.errors.length > 0) {
 		result.errors.push(...pass.errors.map((error) => ({ row: -1, message: error.message })));
 		result.success = false;
@@ -1115,6 +1158,30 @@ export async function generateNotes(
 						});
 					}
 
+					// AM-2 and H3. A note this run leaves alone, by choice (skip) or because
+					// it refused to write it, still belongs in its neighbours' lists.
+					const keepRecord = (path: string, refused?: true): void => {
+						if (!enrichmentEnabled) return;
+						keptRecords.push({
+							path,
+							renderedPath: fullPath,
+							// AM-33: a kept row still describes the folders it implies.
+							layoutValues: noteData.layoutValues,
+							curie: noteData.curie,
+							frontmatter: { ...noteData.frontmatter },
+							facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow),
+							// Empty, never a fresh render: this record is never written back.
+							body: '',
+							writtenText: null,
+							...(refused ? { refused } : {}),
+						});
+					};
+					const refuseRow = (code: string, detail: string): void => {
+						recordConflict(result, debug, writePath, noteData.curie, code, detail);
+						keepRecord(writePath, true);
+						if (takingOverImplied) rowTakenOverImplied.set(noteData.curie, writePath);
+					};
+
 					if (existingFile instanceof TFile) {
 						if (options.overwriteMode === 'skip') {
 							// The path that EXISTS, never the one the move was going to use.
@@ -1129,21 +1196,7 @@ export async function generateNotes(
 							// ACTUALLY exists, not the desired one: a bookkeeping pass keyed
 							// on a path the run declined to create would derive hubs for a
 							// shape the vault is not in.
-							if (enrichmentEnabled) {
-								keptRecords.push({
-									path: skippedPath,
-									renderedPath: fullPath,
-									// AM-33: a kept row still describes the folders it implies.
-									layoutValues: noteData.layoutValues,
-									curie: noteData.curie,
-									frontmatter: { ...noteData.frontmatter },
-									facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow),
-									// Never read: this record is never written back. Kept empty
-									// rather than carrying a fresh render, which is exactly the
-									// content a skip promised not to write.
-									body: '',
-								});
-							}
+							keepRecord(skippedPath);
 							return;
 						} else if (options.overwriteMode === 'error') {
 							result.errors.push({
@@ -1164,10 +1217,13 @@ export async function generateNotes(
 					// continues. `generateFromRecipe` calls the same function; a fix that
 					// lands on one path only is how a "removed" behaviour comes back.
 					let bodyToWrite: string;
-					let reviewReset: string | undefined;
+					// H3. The note as the merge read it; the write must still find exactly this.
+					let merged: Extract<MergeOutcome, { ok: true }> | undefined;
+					const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
+					const managedKeys = computeManagedKeys(noteData.frontmatter, userPreserve, declaredManagedKeys);
+					const mergeRow = rowMerge(app, noteData.frontmatter, noteData.body, managedKeys,
+						takingOverImplied ? 'implied-to-row' : 'note', startTime);
 					if (existingFile instanceof TFile) {
-						const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
-						const managedKeys = computeManagedKeys(noteData.frontmatter, userPreserve, declaredManagedKeys);
 						const previous = await readFrontmatterForRun(app, existingFile);
 						if (!enrichmentEnabled && previous.state === 'ok') {
 							const owned = recordedEngineParentKeys(previous.frontmatter);
@@ -1180,21 +1236,12 @@ export async function generateNotes(
 								if (ownedIdentityIndex.get(noteData.curie)?.path === existingFile.path || (Array.isArray(recorded) && recorded.includes(key))) managedKeys.add(key);
 							}
 						}
-						const outcome = await mergeExistingNote({
-							app,
-							file: existingFile,
-							freshFrontmatter: noteData.frontmatter,
-							managedKeys,
-							freshManagedBody: noteData.body,
-							kind: takingOverImplied ? 'implied-to-row' : 'note',
-							runStartedAt: startTime,
-						});
+						const outcome = await mergeRow(existingFile);
 						if (!outcome.ok) {
-							recordConflict(result, debug, writePath, noteData.curie, outcome.code, outcome.detail);
+							refuseRow(outcome.code, outcome.detail);
 							return;
 						}
-						noteData.frontmatter = outcome.frontmatter;
-						reviewReset = outcome.reviewReset;
+						merged = outcome;
 						bodyToWrite = outcome.body;
 					} else {
 						bodyToWrite = wrapManagedBody(noteData.body);
@@ -1206,12 +1253,22 @@ export async function generateNotes(
 						await ensureFolderOnce(parentPath);
 					}
 
-					// Build file content
-					const content = buildNoteContent(noteData.frontmatter, bodyToWrite);
-
 					// Create or update file
+					// H3. The exact text the note holds after this write. Pass 1.5 requires it
+					// to still be there before it writes the note again.
+					let writtenText: string;
 					if (existingFile instanceof TFile) {
-						const changed = await writeMergedNote(app, existingFile, noteData.frontmatter, bodyToWrite, options.executionRecorder);
+						// Assigned by the merge above whenever an existing file reaches this branch.
+						const write = await writeRowWithOneRetry(app, existingFile, merged!, mergeRow, options.executionRecorder);
+						if (write.status === 'conflict') {
+							refuseRow(write.code, write.detail);
+							return;
+						}
+						const { reviewReset } = write.merged;
+						noteData.frontmatter = write.merged.frontmatter;
+						bodyToWrite = write.merged.body;
+						const changed = write.status === 'written';
+						writtenText = write.text;
 						if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 						(changed ? result.updated : result.upToDate).push(writePath);
 						debug?.info(
@@ -1221,6 +1278,8 @@ export async function generateNotes(
 							{ path: writePath },
 						);
 					} else {
+						const content = buildNoteContent(noteData.frontmatter, bodyToWrite);
+						writtenText = content;
 						await app.vault.create(writePath, content);
 						await recordNoteWrite(app, options.executionRecorder, writePath, 'created', content, noteData.frontmatter);
 						debug?.info('generation', 'file-created', `Created new file ${writePath}`, { path: writePath });
@@ -1246,6 +1305,8 @@ export async function generateNotes(
 							// render here would destroy exactly the prose the row write just
 							// preserved, silently undoing this whole slice.
 							body: bodyToWrite,
+							writtenText,
+							remerge: mergeRow,
 						});
 					}
 				} catch (rowError) {
@@ -1399,6 +1460,7 @@ export async function generateNotes(
 			if (orphans.length > 0) result.orphans = orphans;
 		}
 
+		recordConflictWarnings(options.executionRecorder, result);
 		await applyDeclaredCrosswalks(
 			app,
 			recipe,
@@ -1477,9 +1539,26 @@ function recordConflict(
 	curie: string | undefined,
 	code: string,
 	detail: string,
+	/** H3. The note itself was imported; only its links and lists were refused. */
+	imported?: true,
 ): void {
-	(result.conflicts ??= []).push({ path, curie, code, detail });
-	debug?.warn('generation', 'note-conflict', `Left ${path} unchanged: ${code}`, { path, curie, code, detail });
+	(result.conflicts ??= []).push({ path, curie, code, detail, ...(imported ? { imported } : {}) });
+	debug?.warn('generation', 'note-conflict', `${imported ? 'Links not updated in' : 'Left unchanged:'} ${path}: ${code}`, { path, curie, code, detail });
+}
+
+/**
+ * H3. Put this run's refused notes in its run record as warnings. Called before
+ * the declared crosswalks run, because each nested run records its own.
+ */
+function recordConflictWarnings(recorder: ExecutionRecorder | undefined, result: GenerationResult): void {
+	for (const conflict of result.conflicts ?? []) {
+		recorder?.addWarning({
+			code: `generation.${conflict.code}`,
+			message: conflictLine(conflict),
+			path: conflict.path,
+			stage: 'generation',
+		});
+	}
 }
 
 /**
@@ -3916,7 +3995,7 @@ export async function generateFromRecipe(
 			// same rule on both generation entry points, so hub identity cannot mean
 			// one thing through the wizard and another through a recipe.
 			const layoutValues: LayoutValue[] = [];
-			let address;
+			let address: ReturnType<typeof render>;
 			let conversionPrepared: ReturnType<typeof prepareMappingConversionNote> | undefined;
 			try {
 				if (options.mappingConversion) {
@@ -4132,6 +4211,27 @@ export async function generateFromRecipe(
 				});
 			}
 
+			// AM-2 and H3: same rule as generateNotes.
+			const keepRecord = (path: string, refused?: true): void => {
+				if (!enrichmentEnabled) return;
+				keptRecords.push({
+					path,
+					renderedPath: fullPath,
+					layoutValues,
+					curie,
+					frontmatter: { ...frontmatter },
+					facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow),
+					body: '',
+					writtenText: null,
+					...(refused ? { refused } : {}),
+				});
+			};
+			const refuseRow = (code: string, detail: string): void => {
+				recordConflict(result, debug, writePath, curie, code, detail);
+				keepRecord(writePath, true);
+				if (takingOverImplied) rowTakenOverImplied.set(curie, writePath);
+			};
+
 			if (existingFile instanceof TFile) {
 				if (options.overwriteMode === 'skip') {
 					// The path that EXISTS, never the desired one — see generateNotes.
@@ -4140,21 +4240,7 @@ export async function generateFromRecipe(
 					// derive the hubs these rows imply. Keyed on the note that ACTUALLY
 					// exists, never the desired path: bookkeeping against a path the run
 					// declined to create describes a vault shape that is not there.
-					if (enrichmentEnabled) {
-						keptRecords.push({
-							path: existingFile.path,
-							renderedPath: fullPath,
-							// AM-33: a kept row still describes the folders it implies.
-							layoutValues,
-							curie,
-							frontmatter: { ...frontmatter },
-							facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow),
-							// Never read: this record is never written back. Empty rather
-							// than a fresh render, which is the content a skip promised not
-							// to write.
-							body: '',
-						});
-					}
+					keepRecord(existingFile.path);
 					return;
 				} else if (options.overwriteMode === 'error') {
 					result.errors.push({ row: rowNum, message: `File already exists: ${writePath}` });
@@ -4200,10 +4286,13 @@ export async function generateFromRecipe(
 			// properties cannot be understood is a per-note conflict: file untouched,
 			// run continues.
 			let body: string;
-			let reviewReset: string | undefined;
+			// H3. The note as the merge read it; the write must still find exactly this.
+			let merged: Extract<MergeOutcome, { ok: true }> | undefined;
+			const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
+			const managedKeys = computeManagedKeys(frontmatter, userPreserve, declaredManagedKeys);
+			const mergeRow = rowMerge(app, frontmatter, managedBody, managedKeys,
+				takingOverImplied ? 'implied-to-row' : 'note', startTime);
 			if (existingFile instanceof TFile) {
-				const userPreserve = recipe.target.also_emit?.frontmatter?.user_preserve ?? [];
-				const managedKeys = computeManagedKeys(frontmatter, userPreserve, declaredManagedKeys);
 				const previous = await readFrontmatterForRun(app, existingFile);
 				if (!enrichmentEnabled && previous.state === 'ok') {
 					const owned = recordedEngineParentKeys(previous.frontmatter);
@@ -4218,35 +4307,40 @@ export async function generateFromRecipe(
 						if (ownedIdentityIndex.get(curie)?.path === existingFile.path || (Array.isArray(recorded) && recorded.includes(key))) managedKeys.add(key);
 					}
 				}
-				const outcome = await mergeExistingNote({
-					app,
-					file: existingFile,
-					freshFrontmatter: frontmatter,
-					managedKeys,
-					freshManagedBody: managedBody,
-					kind: takingOverImplied ? 'implied-to-row' : 'note',
-					runStartedAt: startTime,
-				});
+				const outcome = await mergeRow(existingFile);
 				if (!outcome.ok) {
-					recordConflict(result, debug, writePath, curie, outcome.code, outcome.detail);
+					refuseRow(outcome.code, outcome.detail);
 					return;
 				}
-				Object.keys(frontmatter).forEach((k) => delete frontmatter[k]);
-				Object.assign(frontmatter, outcome.frontmatter);
+				merged = outcome;
 				body = outcome.body;
-				reviewReset = outcome.reviewReset;
 			} else {
 				body = wrapManagedBody(managedBody);
 			}
 
 			// 10. Write
 			if (options.mappingConversion?.beforeWrite) await options.mappingConversion.beforeWrite(writePath);
-			const content = buildNoteContent(frontmatter, body);
+			// H3. The exact text the note holds after this write (see generateNotes).
+			let writtenText: string;
 			if (existingFile instanceof TFile) {
-				const changed = await writeMergedNote(app, existingFile, frontmatter, body, options.executionRecorder);
+				// H3. Compared against the merge's own read. The `beforeWrite` hook and the
+				// folder creation above both await, and an edit landing there is merged with.
+				// Assigned by the merge above whenever an existing file reaches this branch.
+				const write = await writeRowWithOneRetry(app, existingFile, merged!, mergeRow, options.executionRecorder);
+				if (write.status === 'conflict') {
+					refuseRow(write.code, write.detail);
+					return;
+				}
+				const { reviewReset } = write.merged;
+				replaceKeys(frontmatter, write.merged.frontmatter);
+				body = write.merged.body;
+				const changed = write.status === 'written';
+				writtenText = write.text;
 				if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 				(changed ? result.updated : result.upToDate).push(writePath);
 			} else {
+				const content = buildNoteContent(frontmatter, body);
+				writtenText = content;
 				await app.vault.create(writePath, content);
 				await recordNoteWrite(app, options.executionRecorder, writePath, 'created', content, frontmatter);
 				result.created.push(writePath);
@@ -4261,7 +4355,7 @@ export async function generateFromRecipe(
 				// render here would destroy the prose the row write just preserved.
 				// AM-33: `layoutValues` travels with the record so the hub pass derives
 				// identity from the values, not from `dirname(writePath)`.
-				enrichRecords.push({ path: writePath, renderedPath: fullPath, layoutValues, curie, frontmatter: { ...frontmatter }, facets, body });
+				enrichRecords.push({ path: writePath, renderedPath: fullPath, layoutValues, curie, frontmatter: { ...frontmatter }, facets, body, writtenText, remerge: mergeRow });
 			}
 		} catch (rowError) {
 			const errorMessage = rowError instanceof Error ? rowError.message : String(rowError);
@@ -4395,6 +4489,7 @@ export async function generateFromRecipe(
 		if (orphans.length > 0) result.orphans = orphans;
 	}
 
+	recordConflictWarnings(options.executionRecorder, result);
 	await applyDeclaredCrosswalks(
 		app,
 		recipe,
@@ -4766,6 +4861,8 @@ async function readOwnedHubsByFolder(
 	for (const curie of owned.curies()) {
 		const file = owned.get(curie);
 		if (!file) continue;
+		// H3. A note deleted while the import ran is gone, not unreadable.
+		if (!app.vault.getAbstractFileByPath(file.path)) continue;
 		const folder = getParentPath(file.path);
 		if (!folder) continue;
 		// S8 (ruled 2026-09-02): the same discriminator every read in this file uses.
@@ -4980,25 +5077,186 @@ function heldHubProvenance(
 	};
 }
 
-/** Write a merged generated note only when bytes other than `produced_at` and `execution_id` changed. */
+/**
+ * H3 (2026-12-18). The note a Pass 1.5 write targets, or `null` after recording
+ * why there is none.
+ *
+ * Every record reaching a Pass 1.5 write is a note Pass 1 created or wrote (a
+ * kept record never is), at `record.path` as any relocation this pass performed
+ * has already updated it. Not finding it means it was moved, renamed or deleted
+ * while the import ran, which is reported rather than skipped in silence.
+ */
+function enrichmentTarget(
+	app: App,
+	record: EnrichRecord,
+	result: GenerationResult,
+	debug: DebugLog | undefined,
+): TFile | null {
+	const file = app.vault.getAbstractFileByPath(normalizePath(record.path));
+	if (file instanceof TFile) return file;
+	if (record.writtenText !== null) {
+		recordConflict(result, debug, record.path, record.curie, 'removed-during-import', NOT_LINKED_DETAIL, true);
+	}
+	return null;
+}
+
+/** Second-pass refusals: the note landed, so nothing here may say it was left alone. */
+const NOT_LINKED_DETAIL = 'The note was imported, but its links and lists were not updated. Import again to update them.';
+
+/**
+ * H3 (2026-12-18). Pass 1.5's write of a note Pass 1 produced: only if the note
+ * still holds exactly what Pass 1 left in it. Pass 1 can take minutes on a large
+ * import, and this write carries Pass 1's body and properties; without the
+ * comparison an edit made in that window (the person opening the freshly
+ * imported note, or sync) was silently overwritten.
+ *
+ * Returns true when the note had changed and the row was merged into its new
+ * text: the record now carries that merge, and the caller must build the links
+ * and lists on top of it and write once more. A second change, or a merge that
+ * refuses, is the conflict.
+ */
+async function writeEnrichedNote(
+	app: App,
+	file: TFile,
+	record: EnrichRecord,
+	frontmatter: Record<string, any>,
+	body: string,
+	result: GenerationResult,
+	debug: DebugLog | undefined,
+	executionRecorder?: ExecutionRecorder,
+): Promise<boolean> {
+	if (record.writtenText === null) return false; // Kept: never written back.
+	const write = await writeMergedNote(app, file, frontmatter, body,
+		{ path: file.path, text: record.writtenText }, executionRecorder);
+	if (write.status !== 'conflict') {
+		// A later write to this same note in this pass expects these bytes.
+		record.writtenText = write.text;
+		return false;
+	}
+	let refusal: { code: string; detail: string } = write;
+	if (write.code === 'changed-during-import' && record.remerge) {
+		const merged = await record.remerge(file);
+		record.remerge = undefined;
+		if (merged.ok && !sameNoteIdentity(record.writtenText, merged.snapshot.text)) {
+			refusal = changedDuringImport();
+		} else if (merged.ok) {
+			record.frontmatter = merged.frontmatter;
+			record.body = merged.body;
+			record.writtenText = merged.snapshot.text;
+			return true;
+		} else {
+			refusal = merged;
+		}
+	}
+	const ownReason = refusal.code === 'changed-during-import' || refusal.code === 'removed-during-import' ? '' : `${refusal.detail} `;
+	recordConflict(result, debug, record.path, record.curie, refusal.code, ownReason + NOT_LINKED_DETAIL, true);
+	return false;
+}
+
+/**
+ * H3. Write one row's merge. If the note changed since, merge the same row into
+ * the new text and write once more. A second change, or a merge that refuses, is
+ * the row's conflict.
+ */
+async function writeRowWithOneRetry(
+	app: App,
+	file: TFile,
+	merged: Extract<MergeOutcome, { ok: true }>,
+	merge: RowMerge,
+	executionRecorder?: ExecutionRecorder,
+): Promise<{ status: 'written' | 'unchanged'; text: string; merged: Extract<MergeOutcome, { ok: true }> } | { status: 'conflict'; code: string; detail: string }> {
+	const attempt = () => writeMergedNote(app, file, merged.frontmatter, merged.body, merged.snapshot, executionRecorder);
+	let write = await attempt();
+	if (write.status === 'conflict' && write.code === 'changed-during-import') {
+		const again = await merge(file);
+		if (!again.ok) return { status: 'conflict', code: again.code, detail: again.detail };
+		if (!sameNoteIdentity(merged.snapshot.text, again.snapshot.text)) {
+			const { code, detail } = changedDuringImport();
+			return { status: 'conflict', code, detail };
+		}
+		merged = again;
+		write = await attempt();
+	}
+	return write.status === 'conflict' ? write : { ...write, merged };
+}
+
+/** H3. A hub writer merges again once when its note was edited, but not when another note replaced it. */
+async function mayMergeAgain(app: App, file: TFile, seen: string, code: string, attempt: number): Promise<boolean> {
+	if (code !== 'changed-during-import' || attempt !== 1) return false;
+	try { return sameNoteIdentity(seen, await readNoteText(app, file)); }
+	catch { return false; }
+}
+
+/** Make `target` hold exactly `source`'s keys, in `source`'s order. */
+function replaceKeys(target: Record<string, any>, source: Record<string, any>): void {
+	for (const key of Object.keys(target)) delete target[key];
+	Object.assign(target, source);
+}
+
+/**
+ * H3 (2026-12-18). What `writeMergedNote` did with one note. `text` is what the
+ * note holds afterwards, so a later pass can expect exactly those bytes.
+ */
+type MergedWriteResult =
+	| { status: 'written' | 'unchanged'; text: string }
+	| { status: 'conflict'; code: string; detail: string };
+
+function unreadableConflict(error: unknown): { status: 'conflict'; code: string; detail: string } {
+	return {
+		status: 'conflict',
+		code: error instanceof ExistingNoteReadError ? error.code : 'frontmatter-unreadable',
+		detail: error instanceof ExistingNoteReadError ? error.detail : String(error),
+	};
+}
+
+/**
+ * Write a merged generated note only when bytes other than `produced_at` and
+ * `execution_id` changed, and only if the note still holds `expected`.
+ *
+ * H3 (2026-12-18). `frontmatter` and `body` were merged from an EARLIER read (the
+ * row's `mergeExistingNote`, or Pass 1's own write for Pass 1.5). Between that
+ * read and this write the run awaits other work (folder creation, the mapping
+ * conversion hook, the rest of Pass 1), so the person or a sync can edit the
+ * note in between. Writing the old merge over that edit is a silent lost
+ * update. The write is therefore a compare-and-swap against the exact bytes the
+ * merge came from (`writeNoteIfUnchanged`). Anything else comes back as a
+ * conflict with the note left exactly as it now is; the caller merges again once
+ * before reporting it.
+ *
+ * E11. A note that cannot be re-read is never written blind. With an execution
+ * recorder the read error is the row's error, as before; without one it is a
+ * per-note conflict rather than an unguarded overwrite.
+ */
 async function writeMergedNote(
 	app: App,
 	file: TFile,
 	frontmatter: Record<string, any>,
 	body: string,
+	expected: NoteSnapshot,
 	executionRecorder?: ExecutionRecorder,
-): Promise<boolean> {
-	let existingFrontmatter: Record<string, unknown>;
+): Promise<MergedWriteResult> {
+	const removedBefore = noteRemovedSince(app, file, expected);
+	if (removedBefore) return { status: 'conflict', code: removedBefore.code, detail: removedBefore.detail };
 	let onDisk: string;
 	try {
-		const existing = await readExistingNote(app, file);
-		existingFrontmatter = existing.frontmatter;
-		onDisk = await app.vault.read(file);
+		onDisk = await readNoteText(app, file);
 	} catch (error) {
+		const removed = noteRemovedSince(app, file, expected);
+		if (removed) return { status: 'conflict', code: removed.code, detail: removed.detail };
 		if (executionRecorder) throw error; // Never replace without the pre-write bytes.
-		const content = buildNoteContent(frontmatter, body);
-		await app.vault.modify(file, content);
-		return true;
+		return unreadableConflict(error);
+	}
+	// Compared before parsing: properties left half typed are a change to merge
+	// with or report on this one note, never a failure of the whole second pass.
+	if (onDisk !== expected.text) {
+		const changed = changedDuringImport();
+		return { status: 'conflict', code: changed.code, detail: changed.detail };
+	}
+	let existingFrontmatter: Record<string, unknown>;
+	try {
+		existingFrontmatter = parseNoteText(onDisk).frontmatter;
+	} catch (error) {
+		return unreadableConflict(error);
 	}
 
 	const recorded = existingFrontmatter._crosswalker;
@@ -5022,13 +5280,14 @@ async function writeMergedNote(
 		frontmatter._crosswalker = candidateCw;
 	}
 	const unchangedCandidate = buildNoteContent(frontmatter, body);
-	if (unchangedCandidate === onDisk) return false;
+	if (unchangedCandidate === onDisk) return { status: 'unchanged', text: onDisk };
 
 	frontmatter._crosswalker = fresh;
 	const finalContent = buildNoteContent(frontmatter, body);
-	await app.vault.modify(file, finalContent);
+	const write = await writeNoteIfUnchanged(app, file, expected, finalContent);
+	if (!write.ok) return { status: 'conflict', code: write.code, detail: write.detail };
 	await recordNoteWrite(app, executionRecorder, file.path, 'updated', finalContent, frontmatter, onDisk);
-	return true;
+	return { status: 'written', text: finalContent };
 }
 
 /**
@@ -5242,11 +5501,14 @@ async function maintainHeldHostRegions(
 	deviationsSeen: Set<string>,
 	debug?: DebugLog,
 	executionRecorder?: ExecutionRecorder,
+	attempt = 1,
 ): Promise<void> {
 	if (!patch.hubChildren) return;
 	const file = app.vault.getAbstractFileByPath(normalizePath(path));
 	if (!(file instanceof TFile)) return;
-	let existingNote: { frontmatter: Record<string, unknown>; body: string; frontmatterText: string };
+	let existingNote: { frontmatter: Record<string, unknown>; body: string; frontmatterText: string; text: string };
+	// H3. Captured with the read: the write below must find exactly this note.
+	const readPath = file.path;
 	try {
 		existingNote = await readExistingNote(app, file);
 	} catch {
@@ -5259,15 +5521,9 @@ async function maintainHeldHostRegions(
 	}
 	// The raw bytes, read once. Everything below is decided against these, and the
 	// note is rebuilt out of them rather than out of a parsed value.
-	let onDisk: string;
-	try {
-		onDisk = await app.vault.read(file);
-	} catch {
-		// Unreadable is not evidence of anything, least of all of a difference worth
-		// writing. A kept note stays as it is.
-		debug?.info('generation', 'held-host-unreadable', `Kept host ${path} left as it was (the file could not be read)`, { path });
-		return;
-	}
+	// H3. The same read the properties came from, so the decision and the
+	// compare-and-swap below both stand on one set of bytes.
+	const onDisk = existingNote.text;
 	// AM-75. The note's own line ending, taken from its first line break. Fresh
 	// lines are written with it, so a CRLF note stays a CRLF note.
 	const firstBreak = /\r?\n/.exec(onDisk);
@@ -5391,7 +5647,14 @@ async function maintainHeldHostRegions(
 		debug?.info('generation', 'held-host-unchanged', `Kept host ${path} left exactly as it was`, { path });
 		return;
 	}
-	await app.vault.modify(file, candidate);
+	const write = await writeNoteIfUnchanged(app, file, { path: readPath, text: onDisk }, candidate);
+	if (!write.ok) {
+		if (await mayMergeAgain(app, file, onDisk, write.code, attempt)) {
+			return maintainHeldHostRegions(app, path, patch, freshProvenance, hostedFolder, result, deviationsSeen, debug, executionRecorder, attempt + 1);
+		}
+		recordConflict(result, debug, path, undefined, write.code, write.detail);
+		return;
+	}
 	await recordNoteWrite(app, executionRecorder, file.path, 'updated', candidate, existingNote.frontmatter, onDisk);
 	debug?.info('generation', 'held-host-regions-rebuilt', `Kept host ${path}: managed regions rebuilt`, {
 		path,
@@ -5760,6 +6023,9 @@ async function applyEnrichment(
 		const record = recordsByPath.get(reloc.from);
 		const file = app.vault.getAbstractFileByPath(normalizePath(reloc.from));
 		if (!record || !(file instanceof TFile)) {
+			// Moved or deleted since Pass 1 wrote it. The list update below looks only
+			// at the new path, so this is the one place that can say so.
+			if (record) enrichmentTarget(app, record, result, debug);
 			debug?.warn('generation', 'relocation-source-missing', `Could not relocate ${reloc.curie}: ${reloc.from} not found`, {
 				curie: reloc.curie,
 				from: reloc.from,
@@ -5820,7 +6086,9 @@ async function applyEnrichment(
 	for (const [path, children] of enrichment.levelHubs.hostedChildrenByPath) {
 		patchByPath.set(path, { ...(patchByPath.get(path) ?? {}), hubChildren: children });
 	}
-	for (const [path, patch] of patchByPath) {
+	// H3. A note that changed since Pass 1 is merged again and put back on the list once.
+	const patchWork = [...patchByPath];
+	for (const [path, patch] of patchWork) {
 		// AM-60. Derived over the whole population, WRITTEN only for the rows this
 		// run produced. A kept row's own note keeps its bytes - that is what Skip
 		// existing promises - while still counting toward every list computed above,
@@ -5832,6 +6100,7 @@ async function applyEnrichment(
 		// existing's promise covers the user's own prose and properties, not the list
 		// this run tells the user not to edit by hand.
 		if (!writePaths.has(path)) {
+			if (recordsByPath.get(path)?.refused) continue; // H3. Reported as left alone.
 			await maintainHeldHostRegions(
 				app,
 				path,
@@ -5848,8 +6117,8 @@ async function applyEnrichment(
 		}
 		const record = recordsByPath.get(path);
 		if (!record) continue;
-		const file = app.vault.getAbstractFileByPath(normalizePath(path));
-		if (!(file instanceof TFile)) continue;
+		const file = enrichmentTarget(app, record, result, debug);
+		if (!file) continue;
 		// Rebuild deterministically: drop any STALE `children` (a prior import's
 		// merge may have preserved it at the front, since render() doesn't emit it),
 		// then re-append the fresh list just before the provenance block so the key
@@ -5887,24 +6156,25 @@ async function applyEnrichment(
 			);
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 		}
-		await writeMergedNote(app, file, frontmatter, body, options.executionRecorder);
+		if (await writeEnrichedNote(app, file, record, frontmatter, body, result, debug, options.executionRecorder)) patchWork.push([path, patch]);
 	}
 
 	// Clean up stale engine-written parent keys on records that received no Pass 1.5 patch
 	// (because Pass 1 deferred engine parent-key ownership to Pass 1.5 so unchanged notes
 	// avoid redundant strip-and-restore disk writes and execution_id churn).
 	const declaredForCleanup = computeDeclaredManagedKeys(recipe.target.also_emit?.frontmatter);
-	for (const [path, record] of recordsByPath) {
+	const cleanupWork = [...recordsByPath];
+	for (const [path, record] of cleanupWork) {
 		if (!writePaths.has(path) || patchByPath.has(path)) continue;
 		const fm = record.frontmatter;
 		const staleOwned = recordedEngineParentKeys(fm).filter((key) => !declaredForCleanup.has(key));
 		if (staleOwned.length === 0 && !(ENGINE_MANAGED_KEYS in fm)) continue;
-		const file = app.vault.getAbstractFileByPath(normalizePath(path));
-		if (!(file instanceof TFile)) continue;
+		const file = enrichmentTarget(app, record, result, debug);
+		if (!file) continue;
 		const cleaned: Record<string, unknown> = { ...fm };
 		for (const key of staleOwned) delete cleaned[key];
 		delete cleaned[ENGINE_MANAGED_KEYS];
-		await writeMergedNote(app, file, cleaned, record.body, options.executionRecorder);
+		if (await writeEnrichedNote(app, file, record, cleaned, record.body, result, debug, options.executionRecorder)) cleanupWork.push([path, record]);
 	}
 
 	// 2. Facet hub notes — create or merge, preserving user body prose + user keys.
@@ -6014,7 +6284,9 @@ async function applyEnrichment(
 			}
 		}
 		const writePath = await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, debug);
-		if (existing instanceof TFile) {
+		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
+		const incoming = { ...frontmatter };
+		for (let attempt = 1; existing instanceof TFile; attempt++) {
 			// Re-import through the SAME shared merger the row writes use. `kind:
 			// 'facet-hub'` selects adopt-by-replay: `mergeHubBody` was already
 			// non-destructive, so an equality rule would REGRESS a working path and
@@ -6023,7 +6295,7 @@ async function applyEnrichment(
 			// AM-31. Account for the existing identity too, whether superseded
 			// or kept on behalf of a folder index that is no longer planned.
 			const recordedCurie = target.adoptedAlias ?? target.retainedLevelCurie;
-			if (recordedCurie) {
+			if (recordedCurie && attempt === 1) {
 				const firstClaim = claimProducedCurie(producedCuries, curieOrigins, recordedCurie, {
 					row: 0, path: existing.path, kind: 'hub',
 				});
@@ -6032,24 +6304,25 @@ async function applyEnrichment(
 						row: 0,
 						message: duplicateHubCurieMessage(recordedCurie, existing.path, firstClaim),
 					});
-					continue;
+					break;
 				}
 			}
 			const outcome = await mergeExistingNote({
 				app,
 				file: existing,
-				freshFrontmatter: frontmatter,
-				managedKeys: computeManagedKeys(frontmatter, userPreserve),
+				freshFrontmatter: { ...incoming },
+				managedKeys: computeManagedKeys(incoming, userPreserve),
 				freshManagedBody: hub.body,
 				kind: 'facet-hub',
 			});
 			if (!outcome.ok) {
 				recordConflict(result, debug, writePath, hubCurie ?? undefined, outcome.code, outcome.detail);
-				continue;
+				break;
 			}
-			Object.keys(frontmatter).forEach((k) => delete frontmatter[k]);
-			Object.assign(frontmatter, outcome.frontmatter);
+			replaceKeys(frontmatter, outcome.frontmatter);
 			body = outcome.body;
+			// H3. Both writes below must find the note exactly as this merge read it.
+			const facetSnapshot = outcome.snapshot;
 			// AM-64 (2026-09-04). THE AM-62 RULE, AT THE SECOND HUB WRITER. An existing
 			// facet hub is written only when its managed region or its members list
 			// actually differs, and `produced_at` moves only on a write.
@@ -6087,27 +6360,34 @@ async function applyEnrichment(
 				const facetProvenance = heldHubProvenance({ _crosswalker: recordedFacetProvenance }, frontmatter._crosswalker);
 				frontmatter._crosswalker = facetProvenance.preserved;
 				const facetCandidate = buildNoteContent(frontmatter, body);
-				let facetOnDisk: string | null = null;
-				try {
-					facetOnDisk = await app.vault.read(existing);
-				} catch (error) {
-					if (options.executionRecorder) throw error;
-					facetOnDisk = null;
-				}
-				if (facetOnDisk !== null && facetOnDisk === facetCandidate) {
+				// H3. The bytes the merge read, not a second read: a candidate equal to them
+				// has nothing to say, and any other write is compared against them below.
+				const facetOnDisk = facetSnapshot.text;
+				if (facetOnDisk === facetCandidate) {
 					debug?.info('generation', 'facet-hub-unchanged', `Facet hub ${hubCurie ?? writePath} left exactly as it was`, {
 						path: writePath,
 					});
-					continue;
+					break;
 				}
 				frontmatter._crosswalker = facetProvenance.stamped;
 				const facetContent = buildNoteContent(frontmatter, body);
-				await app.vault.modify(existing, facetContent);
-				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', facetContent, frontmatter, facetOnDisk ?? undefined);
+				const write = await writeNoteIfUnchanged(app, existing, facetSnapshot, facetContent);
+				if (!write.ok) {
+					if (await mayMergeAgain(app, existing, facetSnapshot.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, hubCurie ?? undefined, write.code, write.detail);
+					break;
+				}
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', facetContent, frontmatter, facetOnDisk);
 			} else {
-				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
+				const write = await writeMergedNote(app, existing, frontmatter, body, facetSnapshot, options.executionRecorder);
+				if (write.status === 'conflict') {
+					if (await mayMergeAgain(app, existing, facetSnapshot.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, hubCurie ?? undefined, write.code, write.detail);
+				}
 			}
-		} else {
+			break;
+		}
+		if (!(existing instanceof TFile)) {
 			// AM-64. AN ABSENT FACET HUB IS CREATED ONLY FOR A RUN THAT WROTE ONE OF ITS
 			// MEMBERS. Its curie is already claimed above, so the hub is ACCOUNTED FOR
 			// and simply not written - the orphan pass will not call it vanished.
@@ -6192,29 +6472,33 @@ async function applyEnrichment(
 		const writePath = note.heldFolder && existing instanceof TFile ? existing.path
 			: await applyHubRelocation(app, target, curie, result, options.overwriteMode, producedThisRun, debug);
 		let body = note.body;
-		if (existing instanceof TFile) {
-			let old: { frontmatter: Record<string, unknown>; body: string };
+		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
+		const incoming = { ...frontmatter };
+		for (let attempt = 1; existing instanceof TFile; attempt++) {
+			replaceKeys(frontmatter, incoming);
+			let old: { frontmatter: Record<string, unknown>; body: string; text: string };
+			// H3. Captured with the read: the writes below must find exactly this note.
+			const impliedReadPath = existing.path;
 			try { old = await readExistingNote(app, existing); }
 			catch (error) {
 				recordConflict(result, debug, writePath, curie, 'frontmatter-unreadable',
 					error instanceof Error ? error.message : String(error));
-				continue;
+				break;
 			}
 			const scan = scanRegions(old.body);
 			if (!scan.ok) {
 				recordConflict(result, debug, writePath, curie, scan.code, scan.detail);
-				continue;
+				break;
 			}
 			try {
 				const managed = computeManagedKeys(frontmatter, userPreserve,
 					['kind', ...HUB_VALUE_RECORD_KEYS, 'implied_levels', 'implied_values', 'parent', 'parent_curie']);
 				const merged = mergeFrontmatter(old.frontmatter, frontmatter, managed);
-				Object.keys(frontmatter).forEach((key) => delete frontmatter[key]);
-				Object.assign(frontmatter, merged);
+				replaceKeys(frontmatter, merged);
 			} catch (error) {
 				recordConflict(result, debug, writePath, curie, 'frontmatter-merge-failed',
 					error instanceof Error ? error.message : String(error));
-				continue;
+				break;
 			}
 			body = mergeManagedChildrenSection(old.body,
 				buildManagedChildrenSection('Contents', note.childrenLinks ?? []),
@@ -6224,17 +6508,28 @@ async function applyEnrichment(
 				const held = heldHubProvenance(old.frontmatter, frontmatter._crosswalker);
 				frontmatter._crosswalker = held.preserved;
 				const candidate = buildNoteContent(frontmatter, body);
-				let onDisk: string | null = null;
-				try { onDisk = await app.vault.read(existing); } catch (error) { if (options.executionRecorder) throw error; }
-				if (onDisk === candidate) continue;
+				// H3. Decided against the bytes the merge read, and written only if the
+				// note still holds them.
+				if (old.text === candidate) break;
 				frontmatter._crosswalker = held.stamped;
 				const impliedContent = buildNoteContent(frontmatter, body);
-				await app.vault.modify(existing, impliedContent);
-				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', impliedContent, frontmatter, onDisk ?? undefined);
+				const write = await writeNoteIfUnchanged(app, existing, { path: impliedReadPath, text: old.text }, impliedContent);
+				if (!write.ok) {
+					if (await mayMergeAgain(app, existing, old.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, curie, write.code, write.detail);
+					break;
+				}
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', impliedContent, frontmatter, old.text);
 			} else {
-				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
+				const write = await writeMergedNote(app, existing, frontmatter, body, { path: impliedReadPath, text: old.text }, options.executionRecorder);
+				if (write.status === 'conflict') {
+					if (await mayMergeAgain(app, existing, old.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, curie, write.code, write.detail);
+				}
 			}
-		} else {
+			break;
+		}
+		if (!(existing instanceof TFile)) {
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 			const parent = getParentPath(writePath);
 			if (parent) await ensureFolderExists(app, parent);
@@ -6413,7 +6708,10 @@ async function applyEnrichment(
 		const writePath = hub.heldFolder && existing instanceof TFile
 			? existing.path
 			: await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, debug);
-		if (existing instanceof TFile) {
+		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
+		const incoming = { ...frontmatter };
+		for (let attempt = 1; existing instanceof TFile; attempt++) {
+			replaceKeys(frontmatter, incoming);
 			// Re-import: regenerate the managed Contents section, preserve user
 			// frontmatter + any prose outside it (title, notes, etc.).
 			//
@@ -6422,18 +6720,20 @@ async function applyEnrichment(
 			// merges through the children region alone, not through mergeExistingNote.
 			// The frontmatter read is still the fail-closed one: a cache miss must
 			// never look like "this note has no properties".
-			let existingNote: { frontmatter: Record<string, unknown>; body: string };
+			let existingNote: { frontmatter: Record<string, unknown>; body: string; text: string };
+			// H3. Captured with the read: the writes below must find exactly this note.
+			const hubReadPath = existing.path;
 			try {
 				existingNote = await readExistingNote(app, existing);
 			} catch (readErr) {
 				const detail = readErr instanceof ExistingNoteReadError ? readErr.detail : String(readErr);
 				recordConflict(result, debug, writePath, hubCurie ?? undefined, 'frontmatter-unreadable', detail);
-				continue;
+				break;
 			}
 			const scan = scanRegions(existingNote.body);
 			if (!scan.ok) {
 				recordConflict(result, debug, writePath, hubCurie ?? undefined, scan.code, scan.detail);
-				continue;
+				break;
 			}
 			if (Object.keys(existingNote.frontmatter).length > 0) {
 				try {
@@ -6449,12 +6749,11 @@ async function applyEnrichment(
 					// delete the claim instead of leaving it standing.
 					const managedKeys = computeManagedKeys(frontmatter, userPreserve, HUB_VALUE_RECORD_KEYS);
 					const merged = mergeFrontmatter(existingNote.frontmatter, frontmatter, managedKeys);
-					Object.keys(frontmatter).forEach((k) => delete frontmatter[k]);
-					Object.assign(frontmatter, merged);
+					replaceKeys(frontmatter, merged);
 				} catch (mergeErr) {
 					recordConflict(result, debug, writePath, hubCurie ?? undefined, 'frontmatter-merge-failed',
 						mergeErr instanceof Error ? mergeErr.message : String(mergeErr));
-					continue;
+					break;
 				}
 			}
 			// hub.facetLinks: the ROOT hub only (enrich.ts's computeLevelHubs) —
@@ -6569,7 +6868,7 @@ async function applyEnrichment(
 								row: 0,
 								message: duplicateHubCurieMessage(recordedCurie, existing.path, firstClaim),
 							});
-							continue;
+							break;
 						}
 					}
 					// Scoped to the root, which is what AM-73 rules and the only hub this
@@ -6607,31 +6906,37 @@ async function applyEnrichment(
 					}
 				}
 				const candidate = buildNoteContent(frontmatter, body);
-				let onDisk: string | null = null;
-				try {
-					onDisk = await app.vault.read(existing);
-				} catch (error) {
-					if (options.executionRecorder) throw error;
-					// Unreadable here is not evidence of "unchanged": fall through to the
-					// write, which is exactly what this pass did before AM-62.
-					onDisk = null;
-				}
-				if (onDisk !== null && onDisk === candidate) {
+				// H3. Compared against the bytes the merge above read, and written below
+				// only if the note still holds them. A second read here was how an edit
+				// made after the merge could be written over.
+				const onDisk = existingNote.text;
+				if (onDisk === candidate) {
 					debug?.info('generation', 'hub-unchanged', `Hub ${hubCurie ?? writePath} left exactly as it was`, {
 						path: writePath,
 					});
-					continue;
+					break;
 				}
 				// Something did change, so the note is written - and a note this run
 				// writes records when this run wrote it.
 				frontmatter._crosswalker = held.stamped;
 				const hubContent = buildNoteContent(frontmatter, body);
-				await app.vault.modify(existing, hubContent);
-				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', hubContent, frontmatter, onDisk ?? undefined);
+				const write = await writeNoteIfUnchanged(app, existing, { path: hubReadPath, text: onDisk }, hubContent);
+				if (!write.ok) {
+					if (await mayMergeAgain(app, existing, existingNote.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, hubCurie ?? undefined, write.code, write.detail);
+					break;
+				}
+				await recordNoteWrite(app, options.executionRecorder, existing.path, 'updated', hubContent, frontmatter, onDisk);
 			} else {
-				await writeMergedNote(app, existing, frontmatter, body, options.executionRecorder);
+				const write = await writeMergedNote(app, existing, frontmatter, body, { path: hubReadPath, text: existingNote.text }, options.executionRecorder);
+				if (write.status === 'conflict') {
+					if (await mayMergeAgain(app, existing, existingNote.text, write.code, attempt)) continue;
+					recordConflict(result, debug, writePath, hubCurie ?? undefined, write.code, write.detail);
+				}
 			}
-		} else {
+			break;
+		}
+		if (!(existing instanceof TFile)) {
 			if (config.waypoint_marker) body = ensureWaypointMarker(body);
 			const parentPath = getParentPath(writePath);
 			if (parentPath) await ensureFolderExists(app, parentPath).catch(() => {});

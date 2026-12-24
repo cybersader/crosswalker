@@ -835,6 +835,24 @@ describe('section-fold orphan summary', () => {
 		);
 	});
 
+	it('separates notes left alone from notes imported without their links (CW-H3)', () => {
+		const texts = renderResults({
+			...result,
+			orphans: [],
+			created: ['Out/p2.md'],
+			conflicts: [
+				{ path: 'Out/p1.md', code: 'changed-during-import', detail: 'Your version was kept. Import again to update it.' },
+				{ path: 'Out/p2.md', code: 'changed-during-import', detail: 'The note was imported, but its links and lists were not updated. Import again to update them.', imported: true },
+			],
+		});
+		expect(texts).toContain('⚠️ 1 note was left unchanged because Crosswalker could not safely update it. 1 note was imported, but its links and lists were not updated.');
+		const left = texts.indexOf('Notes left unchanged');
+		const partial = texts.indexOf('Notes without updated links and lists');
+		expect(left).toBeGreaterThan(-1);
+		expect(texts[left + 1]).toMatch(/^Out\/p1\.md: .*Your version was kept/);
+		expect(texts[partial + 1]).toMatch(/^Out\/p2\.md: .*Import again to update them\.$/);
+	});
+
 	it('names two section levels in nest order with plain-English or', () => {
 		expect(renderResults(result, ['part', 'subpart'])).toContain(
 			'🕳️ Orphans: 3 notes are no longer in the source. They were kept, not deleted. Some may be part or subpart notes that this recipe now folds into their parent notes as sections.',
@@ -2035,7 +2053,7 @@ describe('the classic import path, which carries no ontology of its own', () => 
 
 describe('the success notice', () => {
 	/** One wizard import into the shared root, then a second flow refreshing it. */
-	async function importThenRefreshWith(rows: ParsedData) {
+	async function importThenRefreshWith(rows: ParsedData, between?: (files: Map<string, string>) => void) {
 		const vault = makeVault();
 		const first = makeFlow(vault.app);
 		(first.flow as unknown as { destinationEdited: boolean }).destinationEdited = true;
@@ -2044,6 +2062,7 @@ describe('the success notice', () => {
 		first.flow.currentStep = 4;
 		await inner(first.flow).prepareStep3(true);
 		await first.flow.generate();
+		between?.(vault.files);
 
 		const second = makeFlow(vault.app, { data: rows });
 		second.flow.overwriteMode = 'replace';
@@ -2066,6 +2085,18 @@ describe('the success notice', () => {
 		expect(noticeText()).toContain('Nothing moved. No orphans.');
 		expect(noticeText()).not.toContain('See results.');
 		expect(second.close).toHaveBeenCalledTimes(1);
+	});
+
+	it('keeps the results open when the only thing to report is a refused note (CW-H3)', async () => {
+		let refused = '';
+		const { second } = await importThenRefreshWith(parsed(), (files) => {
+			refused = [...files].find(([, text]) => text.includes('T1590') && /^kind: /m.test(text) === false)?.[0]
+				?? [...files.keys()].find((path) => path.includes('T1590'))!;
+			files.set(refused, files.get(refused)! + files.get(refused)!.split('\n---\n')[1]);
+		});
+		expect(noticeText()).toContain('1 note was left unchanged');
+		expect(second.close).not.toHaveBeenCalled();
+		expect(second.texts.some((text) => text.startsWith(`${refused}: `) && text.includes('then import again'))).toBe(true);
 	});
 
 	it('states the counts it actually found, and points at the screen', async () => {
