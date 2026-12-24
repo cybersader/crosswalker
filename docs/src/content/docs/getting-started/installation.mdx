@@ -6,12 +6,12 @@ tags: [getting-started, obsidian-plugins]
 
 Back up your vault and try Crosswalker in a test vault first.
 
-**Status last verified:** 2026-12-24 for the candidate version against `manifest.json`, `package.json` and `versions.json` and for the download check against the release workflow and synthetic tests only; 2026-12-12 against `manifest.json`, `package.json`, the `0.1.6` tag, `src/main.ts` and the [roadmap](/reference/roadmap/).
+**Status last verified:** 2026-12-24 against the published `0.1.8` files, which passed the download check and installed in an empty vault. BRAT was not rechecked.
 
 :::caution[Which version should I install?]
-**The [0.1.6 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.6)** includes single-file imports, guided framework stacks, evidence links and mapping review. You can store mappings as notes or as a table.
+**The [0.1.8 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.8)** is the right choice for most people. It includes what these docs describe as of 2026-12-24.
 
-**[Build from the current `main` branch](#from-source)** for the newer features described in these docs: recommended linked layouts, saved import recipes, portable `.stack.json` files, **Explore framework connections**, **Unmapped framework entries**, run history and audit packages. This build also adds OSCAL exports (NIST's format for exchanging control mappings) and preserves recorded release details when you export a crosswalk. The [tester candidate](/development/release-inventory/#what-an-installer-gets) shows `0.1.8` in Obsidian. A source build can show that version before a download is available.
+**[Build from the current `main` branch](#from-source)** only for changes made since then. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) lists them under Unreleased. A source build can show the same version number as the download.
 :::
 
 ## Requirements
@@ -22,13 +22,13 @@ Use Obsidian **1.10.0 or newer**. This is the minimum declared by the plugin, no
 
 ## Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.6 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.6).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.8 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.8).
 2. Create `.obsidian/plugins/crosswalker/` inside your vault and copy all three files into it.
 3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
 ## Verify your download
 
-For releases with `SHA256SUMS`, check the files **before** copying them into your vault. The older `0.1.6` download predates this check. Install [Node.js](https://nodejs.org/) and the latest [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. From a trusted [source checkout](/development/setup/#clone-and-install) containing the verifier, run the following, replacing `TAG` with the release version and `SHA` with the full 40-character commit you expect from the reviewed source. Use `git rev-parse TAG^{commit}` in your trusted checkout, or the commit linked from the release tag on GitHub. Copying the SHA from the release page itself proves less because it is not an independent check against the source you reviewed. Put **only the six** release files (including `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`) in `downloads` first.
+For releases with `SHA256SUMS`, check the files **before** copying them into your vault. Downloads before `0.1.8` predate this check. Install [Node.js](https://nodejs.org/) and the latest [GitHub CLI](https://cli.github.com/), then run `gh auth login` if needed. From a trusted [source checkout](/development/setup/#clone-and-install) containing the verifier, run the following, replacing `TAG` with the release version and `SHA` with the full 40-character commit you expect from the reviewed source. Use `git rev-parse TAG^{commit}` in your trusted checkout, or the commit linked from the release tag on GitHub. Copying the SHA from the release page itself proves less because it is not an independent check against the source you reviewed. Put **only the six** release files (including `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS`) in `downloads` first.
 
 ```sh
 node scripts/verify-release.mjs TAG SHA downloads
@@ -39,7 +39,7 @@ The check compares the tag, GitHub's signed build record and the file checksums.
 ## Prerelease installation through BRAT
 
 1. Install and enable the BRAT community plugin in Obsidian.
-2. In BRAT, add `cybersader/crosswalker` as a beta plugin. Select `0.1.6` if prompted for a version.
+2. In BRAT, add `cybersader/crosswalker` as a beta plugin. Select `0.1.8` if prompted for a version.
 3. Enable **Crosswalker** under **Settings > Community plugins**.
 
 BRAT installs a published prerelease, not the latest source code. If it can't find the prerelease, use [manual installation](#manual-installation).
