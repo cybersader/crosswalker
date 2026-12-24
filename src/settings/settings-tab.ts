@@ -1124,7 +1124,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			.setName('Your saved configs')
 			.setDesc(
 				configCount === 0
-					? 'No saved configurations yet. To keep a new import setup, save it as a recipe.'
+					? 'No saved configurations yet. To keep a new import setup, turn on the live mapping workbench under Import behavior, then save it as a recipe in the wizard.'
 					: `${configCount} saved configuration${configCount === 1 ? '' : 's'}.`,
 			)
 			.addButton((btn) =>

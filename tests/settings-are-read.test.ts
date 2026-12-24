@@ -49,6 +49,13 @@ function onlyLogs(node: ts.Node): boolean {
 	return ts.forEachChild(node, (child) => onlyLogs(child) ? undefined : true) !== true;
 }
 
+/** True when running this code only puts the setting itself right, as loading does. */
+function onlyRepairs(node: ts.Node, key: string): boolean {
+	if (ts.isBlock(node)) return node.statements.length > 0 && node.statements.every((statement) => onlyRepairs(statement, key));
+	return ts.isExpressionStatement(node) && ts.isBinaryExpression(node.expression)
+		&& node.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken && settingName(node.expression.left) === key;
+}
+
 function isRealRead(node: ts.Node, key: string): boolean {
 	for (let child = node, parent = node.parent; parent; child = parent, parent = parent.parent) {
 		if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
@@ -56,6 +63,7 @@ function isRealRead(node: ts.Node, key: string): boolean {
 		if (isLogCall(parent)) return false;
 		if (ts.isIfStatement(parent) && parent.expression === child && onlyLogs(parent.thenStatement)
 			&& (!parent.elseStatement || onlyLogs(parent.elseStatement))) return false;
+		if (ts.isIfStatement(parent) && parent.expression === child && !parent.elseStatement && onlyRepairs(parent.thenStatement, key)) return false;
 	}
 	return true;
 }
@@ -91,6 +99,7 @@ it.each([
 	['a comment', '// settings.showSampleValues'],
 	['a write', 'this.settings.showSampleValues = true;'],
 	['normalizing it into itself', 'this.settings.showSampleValues = this.settings.showSampleValues === true;'],
+	['repairing a bad stored value', "if (!valid(this.settings.showSampleValues)) this.settings.showSampleValues = true;"],
 	['a log argument', "this.plugin.debug.info('wizard', 'x', 'y', { on: this.plugin.settings.showSampleValues });"],
 	['deciding whether to log', "if (this.plugin.settings.showSampleValues && !x) { if (__DEBUG__) { this.plugin.debug.trace('wizard', 'x', 'y'); } }"],
 ])('%s does not count as reading a setting', (_label, code) => {

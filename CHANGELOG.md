@@ -20,12 +20,14 @@ If you changed one of these before, your choice now takes effect. None of them c
 
 Ten are gone:
 
-- **Property key style**, **Nested properties**, **Multiple values in one cell**, **Empty cells**, **Link style** and **Link property prefix** only changed an example. Set property names and links for each import in the wizard or its recipe, so a changed preference can never rewrite a set you already have.
+- **Property key style**, **Nested properties**, **Multiple values in one cell**, **Empty cells**, **Link style** and **Link property prefix** only changed an example. Set property names and links for each import in the wizard or its recipe, so a changed preference cannot alter them in a set you already have. The defaults under **Connections** still apply when you map a source from scratch in the live mapping workbench.
 - **Confirm before creating files** is not needed: the wizard always shows a review step and creates nothing until you select **Generate**.
 - **Offer to save a config** never offered anything. **Save as recipe** is still in the wizard's review step when you use a recognized recipe or the live mapping workbench.
 - **Streaming threshold** and **Preview row limit** did not limit anything.
 
 Existing settings files load as before. Stored values for the removed settings are left in place and ignored.
+
+The cards on the settings overview are now tall enough for their text.
 
 ### Fixed: the startup log shows the installed version (2026-12-24)
 

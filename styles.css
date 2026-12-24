@@ -2941,6 +2941,9 @@
 }
 .crosswalker-settings-card-chevron .svg-icon { width: var(--cw-icon); height: var(--cw-icon); }
 
+/* Obsidian gives every button one line of height. These hold two lines of text. */
+button.crosswalker-settings-card { height: auto; }
+
 /* -- Section page: back affordance -- */
 .crosswalker-settings-pagenav {
 	margin: 0 0 var(--cw-s3);

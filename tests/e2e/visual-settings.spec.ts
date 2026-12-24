@@ -71,12 +71,14 @@ describe('Visual — redesigned settings tab', function () {
 				cardCount: cards.length,
 				cardTitles: cards.map((c) => c.querySelector('.crosswalker-settings-card-title')?.textContent),
 				cardSummaries: cards.map((c) => c.querySelector('.crosswalker-settings-card-summary')?.textContent),
+				spilling: cards.filter((c) => { const card = c.getBoundingClientRect(), text = c.querySelector('.crosswalker-settings-card-body')!.getBoundingClientRect(); return text.top < card.top || text.bottom > card.bottom; }).length,
 				// The hub must NOT show raw setting rows — those live on the pages.
 				settingItems: root?.querySelectorAll('.setting-item').length ?? 0,
 			};
 		});
 		console.log('[settings] hub → ' + JSON.stringify(hub));
 		await browser.saveScreenshot(path.join(OUT, 'settings-01-overview.png'));
+		expect(hub.spilling).toBe(0);
 
 		expect(hub.ok).toBe(true);
 		expect(hub.hasLaunchpad).toBe(true);
