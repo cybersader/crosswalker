@@ -10,9 +10,15 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Security: updated Excel reader fixes two published vulnerabilities (2026-12-24)
 
-Crosswalker now uses SheetJS `xlsx` 0.20.3 instead of 0.18.5 to read `.xlsx` and `.xls` workbooks. This addresses two published security advisories in the older library, one that allowed a crafted workbook comment to modify shared JavaScript objects (CVE-2023-30533) and another that could stall parsing on crafted input (CVE-2024-22363).
+Crosswalker now uses SheetJS `xlsx` 0.20.3 instead of 0.18.5 to read `.xlsx` and `.xls` workbooks. This addresses two published security advisories in the older library, one that let a crafted workbook alter data Obsidian and other plugins share (CVE-2023-30533) and one that let it freeze the app (CVE-2024-22363). Finding sources in a vault opens workbooks you did not pick, so update before scanning a vault that receives files from others.
 
-Workbook imports keep the same columns, row counts, legacy `.xls` support, formatted identifiers, dates, percentages, and cached formula values. Windows-style carriage-return line breaks (`\r\n`) stored inside `.xlsx` cells now read as standard newline characters (`\n`); note bodies already normalized those line breaks.
+Columns, rows, formatted numbers such as `4.10`, dates, percentages and `.xls` files read as before, with these exceptions:
+
+- **Some notes are updated once.** The first time you run an import again, notes whose cells contain Windows line breaks are rewritten, even if the workbook has not changed. This does not mark a control as changed, so approved evidence still counts.
+- **Dates stored as text codes are corrected.** A few programs save dates this way instead of as Excel dates. They could be off by your time zone, or by four years in some older Mac workbooks.
+- **Formula results may lose an escape code.** A formula result that literally shows `&lt;` can now read as `<`.
+
+The last two can mark a control as changed if its text really differs.
 
 ### Fixed: edits made while an import runs are kept (2026-12-23)
 

@@ -1,6 +1,12 @@
 /** Process entry for `bun run cw`. Loaded with `--preload ./cli/preload.ts`. */
 import { debuglog } from 'node:util';
+import { set_cptable } from 'xlsx';
+import * as characterTables from 'xlsx/dist/cpexcel.full.mjs';
 import { runCli } from './crosswalker';
+
+// Bun loads the build of SheetJS that leaves these out. Without them, text in
+// Excel 5.0/95 files that is not in Western European letters reads as gibberish.
+set_cptable(characterTables);
 
 async function main(): Promise<void> {
 	// The preload keeps each Web Crypto digest alive independently. This

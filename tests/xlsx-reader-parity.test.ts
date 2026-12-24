@@ -23,8 +23,9 @@ function makeFile(bytes: Uint8Array, name: string): File {
 	return file;
 }
 
-function writeBytes(wb: XLSX.WorkBook, bookType: XLSX.BookType = 'xlsx'): Uint8Array {
-	const raw = XLSX.write(wb, { type: 'array', bookType }) as ArrayBuffer | Uint8Array;
+/** Excel keeps typed text in a shared table (`shared`). SheetJS writes it as formula text unless asked. */
+function writeBytes(wb: XLSX.WorkBook, bookType: XLSX.BookType = 'xlsx', shared = false): Uint8Array {
+	const raw = XLSX.write(wb, { type: 'array', bookType, bookSST: shared }) as ArrayBuffer | Uint8Array;
 	return raw instanceof Uint8Array ? raw : new Uint8Array(raw);
 }
 
@@ -147,7 +148,7 @@ describe('SheetJS workbook reader parity (made-up data)', () => {
 		]);
 	});
 
-	it('handles merged cells, Unicode headers, line breaks, whitespace, and non-first header rows consistently', async () => {
+	it.each([['as Excel stores typed text', true], ['as formula text', false]])('handles merged cells, Unicode headers, line breaks, whitespace, and non-first header rows %s', async (_label, shared) => {
 		const wb = XLSX.utils.book_new();
 		const ws = XLSX.utils.aoa_to_sheet([
 			['Banner title', '', '', '', ''],
@@ -163,7 +164,7 @@ describe('SheetJS workbook reader parity (made-up data)', () => {
 		ws['D6'] = { t: 's', v: '007' };
 		XLSX.utils.book_append_sheet(wb, ws, 'MergedUnicode');
 
-		const bytes = writeBytes(wb);
+		const bytes = writeBytes(wb, 'xlsx', shared);
 		const parsed = await parseXLSXFile(makeFile(bytes, 'merged.xlsx'), { sheet: 'MergedUnicode', headerRow: 2 });
 		expect(parsed.columns).toEqual(['Référence Code', 'Κωδικός Label', 'Идентификатор', '項目番号', 'Status — ✓']);
 		// SheetJS 0.18.7+ normalizes CRLF to LF inside .xlsx string cells (0.18.5 kept \r\n).
