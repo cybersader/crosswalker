@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Security: updated Excel reader fixes two published vulnerabilities (2026-12-24)
+
+Crosswalker now uses SheetJS `xlsx` 0.20.3 instead of 0.18.5 to read `.xlsx` and `.xls` workbooks. This addresses two published security advisories in the older library, one that allowed a crafted workbook comment to modify shared JavaScript objects (CVE-2023-30533) and another that could stall parsing on crafted input (CVE-2024-22363).
+
+Workbook imports keep the same columns, row counts, legacy `.xls` support, formatted identifiers, dates, percentages, and cached formula values. Windows-style carriage-return line breaks (`\r\n`) stored inside `.xlsx` cells now read as standard newline characters (`\n`); note bodies already normalized those line breaks.
+
 ### Fixed: edits made while an import runs are kept (2026-12-23)
 
 When you or a sync edit a note while Crosswalker is importing, your edit now stays and the import is merged into it. This covers **Replace existing**, parent and child links, folder index notes and shared-value hubs, in the plugin and `cw`. Properties are always read from the note itself, so an edit Obsidian has not indexed yet is no longer lost.

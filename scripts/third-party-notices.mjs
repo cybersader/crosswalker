@@ -46,6 +46,31 @@ export function bundledPackages(meta) {
 	return [...dirs].sort();
 }
 
+function escapeRegExp(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isLockedPackage(key, name, version, lock) {
+	const id = `${name}@${version}`;
+	if (lock.some(line => line.trimStart().startsWith(`"${key}": ["${id}",`))) return true;
+	// Direct tarball dependencies (e.g. SheetJS xlsx from cdn.sheetjs.com) record
+	// their URL in bun.lock instead of a registry version. Require the exact URL
+	// declared in the workspace section, a matching versioned .tgz suffix, and a
+	// SHA-512 integrity hash.
+	const entryPattern = new RegExp(
+		`^"${escapeRegExp(key)}": \\["${escapeRegExp(name)}@(https://[^"]+)",.*, "sha512-[A-Za-z0-9+/=]+"\\],?$`,
+	);
+	for (const line of lock) {
+		const match = line.trimStart().match(entryPattern);
+		if (!match) continue;
+		const url = match[1];
+		if (url.endsWith(`-${version}.tgz`) && lock.some(decl => decl.trimStart().startsWith(`"${key}": "${url}"`))) {
+			return true;
+		}
+	}
+	return false;
+}
+
 function section(dir, lock, dirs, read, list) {
 	const notice = list(dir).find(file => /^notice(?:$|[._-])/i.test(file));
 	if (notice) throw new Error(`Review the additional notice ${dir}/${notice} and include it before building.`);
@@ -53,7 +78,7 @@ function section(dir, lock, dirs, read, list) {
 	const pkg = JSON.parse(read(`${dir}/package.json`));
 	const id = `${name}@${pkg.version}`;
 	const key = dir.replaceAll('node_modules/', '');
-	if (pkg.name !== name || !lock.some(line => line.trimStart().startsWith(`"${key}": ["${id}",`))) {
+	if (pkg.name !== name || !isLockedPackage(key, name, pkg.version, lock)) {
 		throw new Error(`Expected ${id} in bun.lock. Run bun install --frozen-lockfile and review the inventory.`);
 	}
 	if (typeof pkg.license !== 'string' || !pkg.license.trim()) throw new Error(`Review the licence field for ${id}: it is missing or not text.`);

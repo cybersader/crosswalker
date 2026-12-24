@@ -370,14 +370,13 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-=== xlsx@0.18.5 (Apache-2.0) ===
+=== xlsx@0.20.3 (Apache-2.0) ===
 Source: node_modules/xlsx/LICENSE
 Additional credits from node_modules/xlsx/xlsx.mjs:
 xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com
 ssf.js (C) 2013-present SheetJS -- http://sheetjs.com
 cfb.js (C) 2013-present SheetJS -- http://sheetjs.com
 crc32.js (C) 2014-present SheetJS -- http://sheetjs.com
-from js-harb (C) 2014-present  SheetJS
 sheetjs (C) 2013-present SheetJS -- http://sheetjs.com
 
                                  Apache License
