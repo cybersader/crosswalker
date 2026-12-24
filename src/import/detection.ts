@@ -594,11 +594,17 @@ export function detectStructure(
 	// sets and to exclude id columns from facet/title proposals. Ranked by how much
 	// their values look like identifiers, so a unique prose or title column that
 	// happens to come first never stands in for the real id column.
-	const idColumns = rankIdColumns(
+	const uniqueColumns = rankIdColumns(
 		data.columns.filter((c) => (distinctnessByColumn.get(c) ?? 0) >= ID_DISTINCTNESS_MIN),
 		valuesByColumn,
 	);
-	const idColumnSet = new Set(idColumns);
+	const idColumnSet = new Set(uniqueColumns);
+	// Plain numbers and dates measure a row; they do not name one while another
+	// column does (see `isQuantityColumn`).
+	const quantityColumns = new Set(data.columns.filter((c) => isQuantityColumn(valuesByColumn.get(c) ?? [])));
+	const identity = uniqueColumns.find((c) => idLikeRate(valuesByColumn.get(c) ?? []) >= EDGE_ID_PATTERN_MIN);
+	const identityIsCode = identity !== undefined && !quantityColumns.has(identity);
+	const idColumns = uniqueColumns.filter((c) => !identityIsCode || !quantityColumns.has(c) || headerNamesId(c));
 
 	const rowCount = countRows(data, valuesByColumn);
 
@@ -628,6 +634,10 @@ export function detectStructure(
 				valuesByColumn.get(child) ?? [],
 				valuesByColumn.get(idCol) ?? [],
 			);
+			// Small numbers fall inside a numbered id column by chance (a level, a
+			// rank). A row that would be its own parent shows it was chance.
+			if (detection && quantityColumns.has(child) && !/parent/i.test(child)
+				&& sampleRows?.some((row) => row[child] !== '' && row[child] === row[idCol])) continue;
 			if (detection) {
 				parents.push(detection);
 				parentColumns.add(child);
@@ -650,6 +660,7 @@ export function detectStructure(
 		cardinalityByColumn,
 		avgLengthByColumn,
 		parents,
+		quantityColumns,
 	);
 	// Suppression: an edge-file classification claims its subject/object id
 	// columns; a crosswalk file's subject ids must NOT propose folder nesting, so
@@ -657,6 +668,12 @@ export function detectStructure(
 	if (edgeFile) {
 		packedByColumn.delete(edgeFile.subjectColumn);
 		packedByColumn.delete(edgeFile.objectColumn);
+	}
+	// `7.5` or `2024-01-02` splits like a packed id. It makes folders only while no
+	// other column clearly identifies the row, as in a list of CIS safeguards (`4.1`).
+	const otherIdentity = identityIsCode || (identity !== undefined && headerNamesId(identity)) ? identity : undefined;
+	for (const col of quantityColumns) {
+		if (edgeFile || (otherIdentity !== undefined && otherIdentity !== col)) packedByColumn.delete(col);
 	}
 	const packed = data.columns.map((c) => packedByColumn.get(c)).filter((d): d is Detection => d !== undefined);
 	const packedColumns = new Set(packedByColumn.keys());
@@ -674,6 +691,7 @@ export function detectStructure(
 		const idCol = idColumns[0];
 		if (idCol === undefined) break;
 		if (idColumnSet.has(col) || edgeFileColumns.has(col)) continue;
+		if (quantityColumns.has(col) && !headerNamesReference(col)) continue;
 		const detection = detectCrosswalkColumn(
 			col,
 			idCol,
@@ -751,6 +769,21 @@ export function detectStructure(
 		...bodies,
 		...titles,
 	];
+}
+
+/**
+ * The column that names a note per row when no hierarchy was detected: the
+ * near-unique column shaped most like an identifier. Long prose never names a
+ * note. Null when no column is near-unique.
+ */
+export function findNoteNameColumn(data: ParsedData, columns: ColumnInfo[], detections: Detection[]): string | null {
+	const prose = new Set(detections.flatMap((d) => (d.kind === 'body-candidate' ? [d.column] : [])));
+	const valuesByColumn = collectColumnValues(data, columns);
+	const unique = data.columns.filter((c) => {
+		const values = valuesByColumn.get(c) ?? [];
+		return values.length > 0 && !prose.has(c) && new Set(values).size / values.length >= ID_DISTINCTNESS_MIN;
+	});
+	return rankIdColumns(unique, valuesByColumn)[0] ?? null;
 }
 
 // ============================================================================
@@ -1417,6 +1450,54 @@ const ID_LIKE_RE = /^[A-Za-z0-9]+([._:-][A-Za-z0-9]+)*$/;
 /** A predicate-like value: a bare token or prefixed token (broader, skos:exactMatch). */
 const PREDICATE_LIKE_RE = /^[A-Za-z][A-Za-z0-9_]*(:[A-Za-z][A-Za-z0-9_]*)?$/;
 
+/** One plain number: `3`, `-2`, `7.5`, `1,200`. Two dots (`1.2.3`) is not a number. */
+const PLAIN_NUMBER_RE = /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+/** One full calendar date, with or without a time: `2024-01-02`, `1/2/2024`. */
+const PLAIN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ][\d:.]+(?:Z|[-+]\d{2}:?\d{2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/;
+
+/**
+ * True when a column holds one plain number or date per cell: a rank, year, count,
+ * level, score or review date. Such a value has the shape of an identifier (`3` is
+ * also a CIS control), so shape alone cannot tell them apart. A quantity counts as
+ * a reference to other concepts only when its header says so
+ * (`headerNamesReference`). A cell listing several (`4.1, 4.2`) is a reference
+ * list, never a quantity.
+ */
+function isQuantityColumn(values: string[]): boolean {
+	if (values.length === 0) return false;
+	let plain = 0;
+	for (const value of values) {
+		if (PLAIN_NUMBER_RE.test(value) || PLAIN_DATE_RE.test(value)) plain++;
+		else if (splitCrosswalkCell(value).atoms.length > 1) return false;
+	}
+	return plain / values.length >= EDGE_ID_PATTERN_MIN;
+}
+
+/** A header as lowercase words: `subjectId` and `Subject_ID` both read "subject id". */
+function headerWords(header: string): string {
+	return header.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** The header calls its values identifiers (`ID`, `row_id`, `Identifier`). */
+function headerNamesId(header: string): boolean {
+	return /(?:^| )(?:id|identifier)$/.test(headerWords(header));
+}
+
+/**
+ * The header says its values point at other concepts: it names a known framework,
+ * one side of a mapping, or a mapping. The last word decides, so `Mapping strength`
+ * and `Object count` stay quantities.
+ */
+function headerNamesReference(header: string): boolean {
+	return ontologyForHeader(header, RECIPE_REGISTRY) !== null
+		|| /(?:^| )(?:(?:subject|object|source|target)(?: (?:id|identifier|ref|reference|code))|subject|object|mappings?|crosswalks?|(?:maps?|mapped) to)$/.test(headerWords(header));
+}
+
+/** Fraction of values shaped like identifiers. */
+function idLikeRate(values: string[]): number {
+	return values.length === 0 ? 0 : values.reduce((n, v) => (isIdLikeValue(v) ? n + 1 : n), 0) / values.length;
+}
+
 function isIdLikeValue(value: string): boolean {
 	if (value === '' || /\s/.test(value)) return false;
 	if (!/[0-9]/.test(value)) return false; // a pure word is a predicate/facet, not an id
@@ -1425,17 +1506,26 @@ function isIdLikeValue(value: string): boolean {
 
 /**
  * Orders near-unique columns so the most identifier-shaped comes first: values
- * without whitespace, then values matching the id pattern. Source order breaks
- * ties. Column position alone says nothing about which column is the identity.
+ * without whitespace, then codes ahead of plain numbers, then values matching the
+ * id pattern, then a number column whose header says it is an id. Source order
+ * breaks ties. Column position alone says nothing about which column is the identity.
  */
 function rankIdColumns(columns: string[], valuesByColumn: Map<string, string[]>): string[] {
 	const rate = (values: string[], test: (value: string) => boolean): number =>
 		values.length === 0 ? 0 : values.reduce((n, v) => (test(v) ? n + 1 : n), 0) / values.length;
 	const scored = columns.map((column, index) => {
 		const values = valuesByColumn.get(column) ?? [];
-		return { column, index, token: rate(values, (v) => !/\s/.test(v)), idShape: rate(values, isIdLikeValue) };
+		const idShape = idLikeRate(values);
+		const quantity = isQuantityColumn(values);
+		return {
+			column, index, idShape,
+			token: rate(values, (v) => !/\s/.test(v)),
+			codeShape: quantity ? 0 : idShape,
+			numberedId: quantity && headerNamesId(column) ? 1 : 0,
+		};
 	});
-	scored.sort((a, b) => b.token - a.token || b.idShape - a.idShape || a.index - b.index);
+	scored.sort((a, b) => b.token - a.token || b.codeShape - a.codeShape || b.idShape - a.idShape
+		|| b.numberedId - a.numberedId || a.index - b.index);
 	return scored.map((s) => s.column);
 }
 
@@ -1463,6 +1553,7 @@ function detectEdgeFile(
 	cardinalityByColumn: Map<string, number>,
 	avgLengthByColumn: Map<string, number>,
 	parents: Extract<Detection, { kind: 'parent-column' }>[],
+	quantityColumns: Set<string>,
 ): Extract<Detection, { kind: 'edge-file' }> | null {
 	// id-like columns (by value pattern, not just distinctness — crosswalk subjects
 	// repeat, so distinctness alone would miss them).
@@ -1470,7 +1561,9 @@ function detectEdgeFile(
 	for (const col of columns) {
 		const values = valuesByColumn.get(col) ?? [];
 		if (values.length === 0 || (cardinalityByColumn.get(col) ?? 0) < 2) continue;
-		const fraction = values.reduce((n, v) => (isIdLikeValue(v) ? n + 1 : n), 0) / values.length;
+		// A rank or a strength is not one side of a mapping.
+		if (quantityColumns.has(col) && !headerNamesReference(col)) continue;
+		const fraction = idLikeRate(values);
 		if (fraction >= EDGE_ID_PATTERN_MIN) idLikeCols.push({ column: col, confidence: round(fraction) });
 	}
 	if (idLikeCols.length < 2) return null;
