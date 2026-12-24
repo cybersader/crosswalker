@@ -117,13 +117,14 @@ describe('cw import of a control list with a column of plain numbers', () => {
 	it('names links an earlier version invented, and changes none of them, when the list is refreshed', async () => {
 		const vault = tempDir('invented-links');
 		const source = path.join(tempDir('invented-links-source'), 'invented.csv');
-		const list = (header: string): void => fs.writeFileSync(source, [`id,${header},Title`,
-			'LAB-1,3,Keep a written list of every invented badge',
-			'LAB-2,4,Return every invented badge at the end of the day',
-			'LAB-3,4,Report an invented badge that has gone missing'].join('\n') + '\n');
+		const list = (withLinks: boolean): void => fs.writeFileSync(source, [['id', 'CIS Controls', 'Title'],
+			['LAB-1', '3', 'Keep a written list of every invented badge'],
+			['LAB-2', '4', 'Return every invented badge at the end of the day'],
+			['LAB-3', '4', 'Report an invented badge that has gone missing'],
+		].map(([id, link, title]) => (withLinks ? [id, link, title] : [id, title]).join(',')).join('\n') + '\n');
 		const args = ['import', '--vault', vault, '--source', source, '--ontology', 'invented', '--destination', 'F', '--deterministic'];
-		// A column headed for CIS makes the same links 0.1.8 made from a rank.
-		list('CIS Controls');
+		// A column headed for CIS still makes the links 0.1.8 also made from a rank.
+		list(true);
 		const first = captureIo();
 		expect(await runCli(args, first.io)).toBe(0);
 		expect(first.err).toEqual([]);
@@ -132,11 +133,17 @@ describe('cw import of a control list with a column of plain numbers', () => {
 		const before = links();
 		expect(before.length).toBeGreaterThan(0);
 
-		list('Rank');
+		list(false);
 		const again = captureIo();
 		expect(await runCli([...args, '--set', setId], again.io)).toBe(0);
 		expect(again.err.filter((line) => line.includes('Mapping links from an earlier import were left as they are'))).toHaveLength(1);
 		expect(links()).toEqual(before);
+
+		// A damaged set id elsewhere in the vault does not fail a finished import.
+		fs.writeFileSync(path.join(vault, 'Damaged.md'), '---\ntitle: Damaged\n_crosswalker:\n  import_set:\n    id: iset-not-valid\n---\n');
+		const damaged = captureIo();
+		const code = await runCli([...args, '--set', setId], damaged.io);
+		expect({ code, stopped: damaged.err.filter((line) => /failed/i.test(line)) }).toEqual({ code: 0, stopped: [] });
 	}, 60000);
 
 	it('two number columns do not link to each other', async () => {

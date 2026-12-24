@@ -350,10 +350,19 @@ function declaredCrosswalks(recipe: Recipe): CrosswalkColumnEntry[] {
  * 0.1.8 a column of plain numbers could be taken for CIS Controls, so some of these
  * links were never in the source. Nothing is deleted: only the user knows.
  */
-async function reportUnmaintainedLinkSets(app: App, producerSetId: string, maintained: string[], result: GenerationResult): Promise<void> {
+async function reportUnmaintainedLinkSets(app: App, producerSetId: string, maintained: string[], result: GenerationResult, debug?: DebugLog): Promise<void> {
 	// A first import has no earlier links, so it skips the vault scan.
 	if (result.updated.length + result.upToDate.length + result.skipped.length === 0) return;
-	const left = (await discoverImportSets(app)).filter((set) =>
+	let sets: Awaited<ReturnType<typeof discoverImportSets>>;
+	try {
+		sets = await discoverImportSets(app);
+	} catch (error) {
+		// The notes are already written. An unreadable set id somewhere else in the
+		// vault must not turn a finished import into a failed one.
+		debug?.warn('generation', 'link-set-check-skipped', 'Could not look for link sets an earlier import left behind', { error: String(error) });
+		return;
+	}
+	const left = sets.filter((set) =>
 		set.parentSets?.length === 1 && set.parentSets[0] === producerSetId && !maintained.includes(set.id));
 	for (const set of left) {
 		(result.warnings ??= []).push({
@@ -376,7 +385,7 @@ async function applyDeclaredCrosswalks(
 ): Promise<void> {
 	const entries = declaredCrosswalks(recipe);
 	if (entries.length === 0) {
-		await reportUnmaintainedLinkSets(app, producerSetId, [], result);
+		await reportUnmaintainedLinkSets(app, producerSetId, [], result, debug);
 		return;
 	}
 
@@ -423,7 +432,7 @@ async function applyDeclaredCrosswalks(
 		result.warnings ??= [];
 		result.warnings.push({ row: -1, message: warning });
 	}
-	if (pass.errors.length === 0) await reportUnmaintainedLinkSets(app, producerSetId, result.crosswalkEdges.sets, result);
+	if (pass.errors.length === 0) await reportUnmaintainedLinkSets(app, producerSetId, result.crosswalkEdges.sets, result, debug);
 	// H3. A refused link note is reported by the import that asked for it.
 	if (pass.conflicts.length > 0) (result.conflicts ??= []).push(...pass.conflicts);
 	if (pass.errors.length > 0) {
