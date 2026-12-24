@@ -92,7 +92,8 @@ import {
 	LINEAGE_NOT_REPRESENTABLE_REASON,
 	isLineagePredicate,
 } from '../tier2/predicate-characteristics';
-import { DOUBLE_NEGATIVE_REASON, MappingOmissions, NO_RELATIONSHIP_REASON } from './mapping-skip-reasons';
+import { DOUBLE_NEGATIVE_REASON, explainSkippedNotes, MappingOmissions, MISSING_ENDPOINT_REASON, NO_RELATIONSHIP_REASON } from './mapping-skip-reasons';
+import { OmittedFields, omissionLines, type ExportOmissions } from './omitted-fields';
 import { plural } from '../utils/plural';
 
 export const SSSOM_COLUMNS = [
@@ -161,6 +162,10 @@ export interface SssomExportResult {
 	rowCount: number;
 	skipped: SkippedNote[];
 	skipReasons: string[];
+	/** Unapproved mappings the file holds, and field groups it does not. */
+	omissions: ExportOmissions;
+	/** What the person exporting should read, including `skipReasons`. Empty when there is nothing to say. */
+	leftOut?: string[];
 	/**
 	 * Explicit SSSOM 1.0 conformance warnings/omissions when required metadata
 	 * (`mapping_set_id`, `license`) or row values (`mapping_justification`,
@@ -317,6 +322,7 @@ export function crosswalkEdgesToSssomTsv(
 function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Generator<void, SssomExportResult> {
 	const omissions = new MappingOmissions();
 	const { skipped } = omissions;
+	const omittedFields = new OmittedFields({ carried: options.record });
 	let staleSpellings = 0;
 	const rows: Record<string, string>[] = [];
 	const providerCounts = new Map<string, number>();
@@ -335,12 +341,13 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 	let visited = 0;
 	for (const edge of sorted) {
 		if (++visited % 128 === 0) yield;
+		omittedFields.add(edge);
 		if (!edge.subject_id || !edge.object_id) {
-			skipped.push({ path: edge.path, reason: 'missing subject_id/object_id' });
+			omissions.skip(edge, MISSING_ENDPOINT_REASON);
 			continue;
 		}
 		const fm = edge.frontmatter;
-		const predicateModifier = edgeModifier(edge, skipped);
+		const predicateModifier = edgeModifier(edge, omissions);
 		if (predicateModifier === null) continue;
 		// The typed importer accepts the bare internal verb, but SSSOM TSV requires
 		// a CURIE. Neither relatedMatch nor its negation says “no relationship”.
@@ -390,6 +397,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 			object_label: asOptionalString(fm.object_label) ?? '',
 		});
 
+		omittedFields.addExported(edge);
 		exportedFacts.push(edgeMembershipFacts(edge, predicateModifier));
 		tally(providerCounts, provider);
 		if (setId) setIds.add(setId);
@@ -544,6 +552,7 @@ function* serialize(edges: CrosswalkEdgeRow[], options: SssomExportOptions): Gen
 		rowCount: rows.length,
 		skipped,
 		skipReasons: omissions.messages(),
+		omissions: omittedFields.result(),
 		warnings,
 		conformanceWarnings,
 		// S6: recomputed over the rows written, never assumed from the record.
@@ -568,5 +577,7 @@ export async function exportFolderAsSssomTsv(
 	const result = await finishCooperatively(serialize(tree.crosswalkEdges, record ? { ...options, record } : options));
 	if (record) result.record = record;
 	result.skipped.push(...tree.skipped);
+	result.skipReasons.push(...explainSkippedNotes(tree.skipped));
+	result.leftOut = omissionLines(result.omissions, rootPath, result.skipReasons);
 	return result;
 }

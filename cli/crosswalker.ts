@@ -49,7 +49,7 @@ import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
 import { plural } from '../src/utils/plural';
 import { exportFolderAsOscal } from '../src/export/oscal-mapping-collection';
-import { NO_MAPPING_FILES_WRITTEN } from '../src/export/mapping-skip-reasons';
+import { explainSkippedNotes, NO_MAPPING_FILES_WRITTEN } from '../src/export/mapping-skip-reasons';
 import { exportFolderAsSssomTsv, releaseRecordLine } from '../src/export/sssom-exporter';
 import { exportFolderAsStrmTsv, releaseFilePathFor, strmReleaseFileContent } from '../src/export/strm-tsv-exporter';
 import { partialExportLine, type ReleaseRecordState } from '../src/export/exported-set-record';
@@ -770,6 +770,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 			const result = await exportFolderAsOscal(app as never, folder, bindings);
 			recordExportSource(recorder, result);
 			write(outAbs, result.json, 'oscal-json');
+			for (const line of result.leftOut) io.err(`warning: ${line}`);
 			io.out(`Exported ${plural(result.rowCount, 'control mapping')} from ${folder} to ${out}.`);
 			return 0;
 		}
@@ -788,7 +789,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 				return 1;
 			}
 			write(outAbs, result.csv, 'csv');
-			io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length }, out));
+			io.out(csvExportNotice({ ...result, skippedCount: result.skipped.length, skipReasons: explainSkippedNotes(result.skipped) }, out));
 			return 0;
 		}
 
@@ -796,7 +797,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 			const result = await exportFolderAsSssomTsv(app as never, folder).catch(mappingExportRefused);
 			recordExportSource(recorder, result);
 			const reasons = result.skipReasons ?? [];
-			for (const reason of reasons) io.err(`warning: ${reason}`);
+			for (const line of result.leftOut ?? reasons) io.err(`warning: ${line}`);
 			if (result.rowCount === 0) {
 				io.err(`Nothing to export from ${folder} as sssom${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
 				return 1;
@@ -811,7 +812,7 @@ async function commandExport(flags: Flags, io: Io): Promise<number> {
 		const result = await exportFolderAsStrmTsv(app as never, folder).catch(mappingExportRefused);
 		recordExportSource(recorder, result);
 		const reasons = result.skipReasons ?? [];
-		for (const reason of reasons) io.err(`warning: ${reason}`);
+		for (const line of result.leftOut ?? reasons) io.err(`warning: ${line}`);
 		if (result.rowCount === 0) {
 			io.err(`Nothing to export from ${folder} as strm${skippedNotesSuffix(result.skipped.length)}.${reasons.length ? '' : ' Check the folder holds mappings.'} ${NO_MAPPING_FILES_WRITTEN}`);
 			return 1;

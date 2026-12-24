@@ -4,6 +4,8 @@ import { finishCooperatively, yieldToHost } from '../utils/cooperative';
 import { ExportSnapshot } from './export-snapshot';
 import { readImportSetId, recordOfExportedSet, releaseRecordBatches } from './exported-set-record';
 import { bindCatalog, fields, OscalRefusal, readVaultJson, requiredText } from './oscal-catalog-binding';
+import { explainSkippedNotes } from './mapping-skip-reasons';
+import { OmittedFields, omissionLines, type ExportOmissions } from './omitted-fields';
 import { readVaultTree, type CrosswalkEdgeRow, type SkippedNote } from './vault-reader';
 
 // The canonical predicate is read from the subject's side. There is deliberately no fallback.
@@ -46,7 +48,7 @@ function singleLine(value: unknown, label: string): string {
 }
 
 /** Strict whole-release export. Neither surface writes a destination until this succeeds. */
-export async function exportFolderAsOscal(app: App, folder: string, bindingsPath: string): Promise<{ json: string; rowCount: number; record: MappingSetRecord; skipped: SkippedNote[] }> {
+export async function exportFolderAsOscal(app: App, folder: string, bindingsPath: string): Promise<{ json: string; rowCount: number; record: MappingSetRecord; skipped: SkippedNote[]; omissions: ExportOmissions; leftOut: string[] }> {
 	const snapshot = new ExportSnapshot(app);
 	const tree = await readVaultTree(app, folder, { snapshot, ignoreUnmanagedNotes: true });
 	// Conversion deliberately skips a redundant form; all other unreadable input fails closed.
@@ -79,8 +81,13 @@ export async function exportFolderAsOscal(app: App, folder: string, bindingsPath
 	const resources = sameDocument ? [source.resource] : [source.resource, target.resource];
 	const uuid = await nameUuid('mapping', JSON.stringify([release, source.resource.uuid, target.resource.uuid]));
 	const mapLines: string[] = [];
+	const omitted = new OmittedFields({ also: ['justifications', 'confidence scores', 'labels', 'mapping providers'] });
 	for (let i = 0; i < edges.length; i += 128) {
 		if (i) await yieldToHost();
+		for (const edge of edges.slice(i, i + 128)) {
+			omitted.add(edge);
+			omitted.addExported(edge);
+		}
 		const lines = await Promise.all(edges.slice(i, i + 128).map(async edge => {
 			const map = { relationship: relationship(edge), sources: [source.resolve(edge.subject_id)], targets: [target.resolve(edge.object_id)] };
 			const id = await nameUuid('map', JSON.stringify([uuid, map]));
@@ -93,5 +100,6 @@ export async function exportFolderAsOscal(app: App, folder: string, bindingsPath
 	const mapping = { uuid, 'source-resource': { type: 'catalog', href: `#${source.resource.uuid}` }, 'target-resource': { type: 'catalog', href: `#${target.resource.uuid}` } };
 	const contents = `"metadata":${JSON.stringify(metadata)},"provenance":${JSON.stringify(provenance)},"mappings":[${JSON.stringify(mapping).slice(0, -1)},"maps":[\n${mapLines.join(',\n')}\n]}],"back-matter":${JSON.stringify({ resources })}`;
 	const collection = await nameUuid('collection', contents);
-	return { json: `{"mapping-collection":{"uuid":"${collection}",${contents}}}\n`, rowCount: edges.length, record, skipped: tree.skipped };
+	const omissions = omitted.result();
+	return { json: `{"mapping-collection":{"uuid":"${collection}",${contents}}}\n`, rowCount: edges.length, record, skipped: tree.skipped, omissions, leftOut: omissionLines(omissions, folder, explainSkippedNotes(tree.skipped)) };
 }

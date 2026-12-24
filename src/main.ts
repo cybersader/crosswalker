@@ -41,7 +41,7 @@ import {
 import { PackageInspectorModal, RunHistoryModal } from './audit/ui';
 import { ConfigBrowserModal } from './config/config-browser-modal';
 import { RecipeLibraryModal, obsidianRecipeLibraryFiles } from './import/recipe-library-modal';
-import { NO_MAPPING_FILES_WRITTEN } from './export/mapping-skip-reasons';
+import { explainSkippedNotes, NO_MAPPING_FILES_WRITTEN } from './export/mapping-skip-reasons';
 import { exportFolderAsOscal } from './export/oscal-mapping-collection';
 import { OscalRefusal } from './export/oscal-catalog-binding';
 import { VaultImportFilePicker } from './ui/vault-file-picker';
@@ -94,6 +94,12 @@ function runningInElectron(): boolean {
 	const versions = (globalThis as { process?: { versions?: Record<string, unknown> } }).process?.versions;
 	if (versions && typeof versions.electron === 'string') return true;
 	return typeof navigator !== 'undefined' && /\bElectron\//.test(navigator.userAgent ?? '');
+}
+
+/** A result that says what the file leaves out needs space between its lines, and time to read. */
+function showExportResult(text: string, duration?: number): void {
+	const long = text.split('\n').length > 2 || text.length > 300;
+	new Notice(long ? text.replace(/\n/g, '\n\n') : text, long ? 20000 : duration);
 }
 
 /** Short platform label for the diagnostics bundle (no device-identifying detail). */
@@ -1305,7 +1311,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						}
 						const reasons = result.skipReasons;
 						if (result.rowCount === 0) {
-							const details = reasons.length ? reasons : [`No crosswalk mappings found under "${folder.path}".`];
+							const details = reasons.length ? [`No mappings could be exported from "${folder.path}".`, ...reasons] : [`No crosswalk mappings found under "${folder.path}".`];
 							await this.recordFailedVaultExport(destPath, 'export.sssom.failed', details.join('\n'), result);
 							new Notice([...details, NO_MAPPING_FILES_WRITTEN].join('\n'), 10000);
 							return;
@@ -1325,10 +1331,10 @@ export default class CrosswalkerPlugin extends Plugin {
 									: '') +
 								'.',
 							releaseRecordLine(result.release_record, result.recordedCount === undefined ? undefined : { exported: result.rowCount, recorded: result.recordedCount }),
-							...reasons,
+							...(result.leftOut ?? reasons),
 							...result.warnings,
 						];
-						new Notice(noticeLines.join('\n'), result.warnings.length || reasons.length ? 12000 : 8000);
+						showExportResult(noticeLines.join('\n'), 8000);
 					})();
 				}).open();
 				return true;
@@ -1355,7 +1361,7 @@ export default class CrosswalkerPlugin extends Plugin {
 									outputKind: 'oscal-json',
 									recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
 								});
-								new Notice(`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`);
+								showExportResult([`Exported ${plural(result.rowCount, 'control mapping')} to ${destination}.`, ...result.leftOut].join('\n'));
 							} catch (error: unknown) {
 								if (!result) await this.recordFailedVaultExport(destination, 'export.oscal.failed', error);
 								new Notice(error instanceof OscalRefusal ? error.message : `Could not export the collection. Check that the release is readable and that ${destination} is writable and does not already exist.`, 10000);
@@ -1377,7 +1383,7 @@ export default class CrosswalkerPlugin extends Plugin {
 						executionRecording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
 					})
 						.then((outcome) => {
-							new Notice(
+							showExportResult(
 								outcome.releaseMessage ? `${outcome.message}\n${outcome.releaseMessage}` : outcome.message,
 								outcome.status === 'failed' || outcome.release_record === 'recorded-partial' ? 8000 : 6000,
 							);
@@ -1423,7 +1429,7 @@ export default class CrosswalkerPlugin extends Plugin {
 							outputKind: 'csv',
 							recording: this.createVaultExecutionRecording(this.debug.currentTraceId()),
 						});
-						const notice = csvExportNotice({ ...result, skippedCount: result.skipped.length }, destPath);
+						const notice = csvExportNotice({ ...result, skippedCount: result.skipped.length, skipReasons: explainSkippedNotes(result.skipped) }, destPath);
 						// A notice that names omitted columns or fallbacks needs time to read.
 						new Notice(notice, notice.includes('\n') ? 15000 : 6000);
 					})();

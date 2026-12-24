@@ -7,6 +7,7 @@
  * and header ordering; mixed recipes; and the notice text.
  */
 
+import { explainSkippedNotes, NO_CURIE_REASON, NO_PROPERTIES_REASON } from '../../src/export/mapping-skip-reasons';
 import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from 'util';
 import {
 	NoteRecipeResolver,
@@ -460,6 +461,17 @@ describe('csvExportNotice', () => {
 			'2 notes exported properties only, written without a saved recipe.',
 			'This folder holds notes from more than one recipe, so some cells are empty.',
 			'1 note skipped.',
+		]);
+	});
+
+	it('gives the reason and the next step for skipped notes', () => {
+		const skipReasons = explainSkippedNotes([{ path: 'Set/plain.md', reason: NO_PROPERTIES_REASON }, { path: 'Set/own.md', reason: NO_CURIE_REASON }]);
+		const text = csvExportNotice({ ...base, skippedCount: 2, skipReasons }, 'x.csv');
+		expect(text.split('\n')).toEqual([
+			'Exported 8 rows to x.csv.',
+			'2 notes skipped.',
+			'1 skipped (Set/plain.md): Crosswalker found no properties it can read here. If you expected this in the file, fix the note’s properties, then export again.',
+			'1 skipped (Set/own.md): Crosswalker did not create this note. You can ignore this unless you expected it in the file. In that case, import it again.',
 		]);
 	});
 

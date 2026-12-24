@@ -23,6 +23,7 @@ import type CrosswalkerPlugin from '../main';
 import { plural } from '../utils/plural';
 import { MAPPING_TABLE_SUFFIX, type MappingTableFile } from '../mappings/mapping-table-reader';
 import { readConversionReadState } from '../mappings/conversion-marker';
+import { statusLabel } from '../mappings/mapping-table';
 import {
 	REVIEW_STATUSES,
 	filterRows,
@@ -49,15 +50,6 @@ const SEARCH_DELAY_MS = 150;
 /** How much of a `.tsv` that is not a mapping table the preview shows. */
 const PREVIEW_CHARS = 20_000;
 
-const STATUS_LABELS: Record<string, string> = {
-	unset: 'Unset',
-	proposed: 'Proposed',
-	in_review: 'In review',
-	approved: 'Approved',
-	deprecated: 'Deprecated',
-	other: 'Other',
-};
-
 interface Column {
 	key: SortKey;
 	label: string;
@@ -74,11 +66,6 @@ const COLUMNS: Column[] = [
 	{ key: 'review_notes', label: 'Review notes' },
 	{ key: 'mapping_set_id', label: 'Set id' },
 ];
-
-export function statusLabel(status: string | undefined): string {
-	if (status === undefined || status === '') return STATUS_LABELS.unset;
-	return STATUS_LABELS[status] ?? status;
-}
 
 /** The status line after a save that found the file changed underneath and reloaded it. */
 const RELOADED_MESSAGE = 'The file changed since it was opened and was reloaded.';

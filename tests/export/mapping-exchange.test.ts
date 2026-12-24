@@ -19,6 +19,7 @@ import { observedParticipants, readMappingSet, type MappingSetRecord } from '../
 import { parseMappingTable, serializeMappingTable } from '../../src/mappings/mapping-table';
 import { exportFolderAsSssomTsv } from '../../src/export/sssom-exporter';
 import { runFolderTypedTableExport } from '../../src/export/run-folder-typed-table-export';
+import { writeExportFile } from '../../src/export/write-export-file';
 import { TIER1_EDGE_PREDICATE_IDS } from '../../src/validation/validator';
 import { readVaultTree } from '../../src/export/vault-reader';
 
@@ -34,6 +35,7 @@ jest.mock('../../src/export/folder-picker-modal', () => ({
 	},
 }));
 const plugin = new CrosswalkerPlugin({} as App, manifest);
+let pluginRuns = new InMemoryExecutionStore();
 const commands = new Map<string, Command>();
 beforeAll(async () => {
 	Object.assign(plugin, {
@@ -43,7 +45,7 @@ beforeAll(async () => {
 		registerExtensions: jest.fn(), registerBasesView: () => true,
 		addCommand: (command: Command) => commands.set(command.id, command),
 		addStatusBarItem: () => ({ addClass: jest.fn(), setAttr: jest.fn(), setText: jest.fn(), addEventListener: jest.fn() }),
-		createVaultExecutionRecording: () => ({ store: new InMemoryExecutionStore() }),
+		createVaultExecutionRecording: () => ({ store: pluginRuns = new InMemoryExecutionStore() }),
 	});
 	await plugin.onload();
 });
@@ -197,20 +199,25 @@ const review = { review_status: 'approved', reviewer: 'demo-a:reviewer', review_
 
 // Add the fields to real stored rows too: otherwise their loss on import alone
 // could make an exporter look as though it was tested with a reviewed claim.
-function annotate(first: Awaited<ReturnType<typeof receive>>) {
+function annotate(first: Awaited<ReturnType<typeof receive>>, fields: Record<string, unknown> = { ...local, ...review }, index = 0) {
 	if (first.result.tablePath) {
 		const path = join(first.dir, first.result.tablePath);
 		const { rows, header } = parseMappingTable(read(path));
-		Object.assign(rows.find(row => row.subject_id === 'demo-a:X1')!, {
-			review_status: review.review_status, reviewer: review.reviewer, notes: { review_notes: review.review_notes }, extra: local,
+		const { review_status, reviewer, review_notes, ...extra } = fields;
+		Object.assign(rows.find(row => row.subject_id === first.rows[index].subject_id)!, {
+			review_status, reviewer, notes: review_notes ? { review_notes } : undefined, extra,
 		});
 		fs.writeFileSync(path, serializeMappingTable(header, rows));
 	} else {
-		const path = join(first.dir, first.rows[0].path);
-		const yaml = Object.entries({ ...local, ...review }).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
+		const path = join(first.dir, first.rows[index].path);
+		const yaml = Object.entries(fields).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
 		fs.writeFileSync(path, read(path).replace(/^---\n/, `---\n${yaml}\n`));
 	}
 }
+
+// What a person reads about omitted fields, without the command line's prefix.
+const omitted = (report: string) => report.split('\n').map(line => line.replace(/^warning: /, '')).filter(line => line.startsWith('Not in this file'));
+const stays = 'These stay in your vault. If the recipient should have them too, share a copy of the folder “Maps”, which keeps them.';
 
 // A source is imported once per check, independently of the tests that pin
 // today's successful (but lossy) writes and refresh the original vault.
@@ -246,14 +253,14 @@ function checkExports(file: File, form: Form, formats: readonly Format[], checks
 }
 
 const losses: Array<{
-	name: string; patch: Record<string, string>; viaTyped: File;
+	name: string; fixed?: boolean; patch: Record<string, string>; viaTyped: File;
 	delta: 'both' | 'content' | 'neither'; notice: RegExp; stored?: Record<string, unknown>;
 }> = [
 	{ name: 'approximate', stored: { predicate_id: 'is_approximate_to' }, patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'both', notice: /approximate|close match|closeMatch/i },
 	{ name: 'rounding', stored: { match_confidence: 0.85 }, patch: { confidence: '0.85' }, viaTyped: changeFirst({ confidence: '0.9' }),
 		delta: 'content', notice: /round|precision|tenths/i },
-	{ name: 'labels', patch: { subject_label: 'Source', object_label: 'Target' }, viaTyped: S,
+	{ name: 'labels', fixed: true, patch: { subject_label: 'Source', object_label: 'Target' }, viaTyped: S,
 		delta: 'neither', notice: /labels?/i },
 	{ name: 'original spelling', stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'neither', notice: /predicate|original relationship|demo-a:touches/i },
@@ -445,10 +452,10 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		}
 	});
 
-	describe.each(losses)('loss: $name', ({ patch, name, viaTyped, delta, notice, stored }) => {
+	describe.each(losses)('loss: $name', ({ patch, name, viaTyped, delta, notice, stored, fixed }) => {
 		const file = changeFirst(patch);
 		const facts = { subject_id: 'demo-a:X1', object_id: 'demo-b:Y1', ...(stored ?? patch) };
-		const written = checkExports(file, form, ['strm'], [[facts, notice]]);
+		const written = checkExports(file, form, ['strm'], [[facts, notice]], { fixed });
 		it('checks both return files, the actual summary, both digests and same-release refresh', async () => {
 			const first = await receive(file, form);
 			written();
@@ -654,6 +661,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 					const denied = lines.find(line => /cannot express negation/.test(line))!;
 					expect(denied).toContain('8 skipped');
 					expect(denied.match(/ → /g)).toHaveLength(3);
+					expect(denied).toContain(' and 5 more): ');
 					expect(denied).toMatch(/crosswalk mapping file.*equivalent.*broader.*narrower.*approximate.*overlapping/i);
 				} else {
 					for (const claim of claims.filter(c => c.predicate_id === 'no_relationship')) {
@@ -703,7 +711,133 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 		const written = checkExports(S, form, ['strm', 'sssom'], [
 			[{ ...review, review_date }, /review/i], [{ custom_rating }, /custom|extra|custom_rating/i],
 			[sourceFields, /creator|match.type|comment|mapping.date/i],
-		], { annotate: true });
+		], { annotate: true, fixed: true });
+		it('names every group once, with the same words in the plugin and cw', () => {
+			for (const { report } of written()) expect(omitted(report)).toEqual([
+				'Not in this file: review decisions on 1 mapping, reviewer names on 1, review dates on 1, notes on 1, '
+				+ `source details on 1 (creator, mapping date, match type, comment), your own fields on 1 (custom_rating). ${stays}`,
+			]);
+		});
+		// One group at a time: each is named when present and never when absent.
+		it.each([
+			[{}, undefined],
+			[{ review_status: 'proposed', reviewer: '', custom_rating: null }, undefined],
+			[{ review_status: 'approved' }, 'review decisions on 1 mapping'],
+			[{ reviewer: 'demo-a:reviewer' }, 'reviewer names on 1 mapping'],
+			[{ review_date: '2026-12-12' }, 'review dates on 1 mapping'],
+			[{ review_notes: 'Checked scope' }, 'notes on 1 mapping'],
+			[{ creator_id: 'demo-a:author' }, 'source details on 1 mapping (creator)'],
+			[{ comment: 'Source comment' }, 'source details on 1 mapping (comment)'],
+			[{ owner: 'Example', ticket: 'T-1' }, 'your own fields on 1 mapping (owner, ticket)'],
+			[{ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 }, 'your own fields on 1 mapping (a, b, c, d, e and 2 more)'],
+		])('group %j is reported as %s', async (fields, text) => {
+			const first = await receive(S, form);
+			if (Object.keys(fields).length) annotate(first, fields);
+			for (const format of ['strm', 'sssom'] as const) {
+				for (const run of [pluginExport, cliExport]) {
+					const { report, path } = await run(first, format);
+					expect(omitted(report)).toEqual(text ? [`Not in this file: ${text}. ${stays}`] : []);
+					expect(read(path)).toBe(format === 'sssom' ? S.tsv : T.tsv);
+				}
+			}
+		});
+		it('counts mappings per group across the set', async () => {
+			const first = await receive(S, form);
+			annotate(first, { ...review, owner: 'Example' }, 0);
+			annotate(first, { review_status: 'in_review' }, 1);
+			annotate(first, { ticket: 'T-1' }, 2);
+			for (const run of [pluginExport, cliExport]) {
+				expect(omitted((await run(first, 'sssom')).report)).toEqual([
+					`Not in this file: review decisions on 2 mappings, reviewer names on 1, notes on 1, your own fields on 2 (owner, ticket). ${stays}`,
+				]);
+			}
+		});
+		// Exports do not filter on review status, so the sender has to be told what went out.
+		it('says how many exported mappings are not approved, by status, on every surface', async () => {
+			const unapproved = (report: string) => report.split('\n').map(line => line.replace(/^warning: /, '')).filter(line => /not approved|are approved/.test(line));
+			// X1 is negated, so the typed table skips it and must not count it.
+			const first = await receive(changeFirst({ predicate_modifier: 'NOT' }), form);
+			const plain = [await pluginExport(first, 'sssom'), await cliExport(first, 'sssom'), await pluginExport(first, 'strm'), await cliExport(first, 'strm')];
+			for (const { report } of plain) expect(unapproved(report)).toEqual([]);
+			const bytes = plain.map(({ path }) => read(path));
+			// A second typed export would wait in the replace window, which is checked below.
+			for (const { path } of plain) fs.rmSync(path);
+			['deprecated', 'approved', 'proposed', 'in_review'].forEach((review_status, i) => annotate(first, { review_status }, i));
+			const tail = 'The file does not mark which ones. Check them before you send the file.';
+			const sent = { sssom: `3 of the 4 mappings in this file are not approved: 1 proposed, 1 in review, 1 deprecated. ${tail}`,
+				strm: `2 of the 3 mappings in this file are not approved: 1 proposed, 1 in review. ${tail}` };
+			const reopened = { dir: first.dir, app: createFsApp(first.dir) as unknown as App };
+			const after: string[] = [];
+			for (const format of ['sssom', 'strm'] as const) for (const run of [pluginExport, cliExport]) {
+				const { report, path } = await run(reopened, format);
+				expect(unapproved(report)).toEqual([sent[format]]);
+				after.push(read(path));
+			}
+			expect(after).toEqual(bytes);
+			const confirmReplace = jest.fn(async (_path: string, _leftOut: readonly string[]) => false);
+			const app = createFsApp(first.dir) as unknown as App;
+			await runFolderTypedTableExport({ app, folder: app.vault.getFolderByPath('Maps')!, confirmReplace });
+			expect(confirmReplace.mock.calls[0][1]).toEqual([
+				sent.strm, expect.stringMatching(/^1 skipped .*negation/), expect.stringMatching(/^Not in this file: review decisions on 3 mappings\./),
+			]);
+		});
+		it('does not claim a date or creator the release already carries is missing', async () => {
+			const first = await receive({ tsv: S.tsv.replace('#   - "demo-b:team"\n', '') }, form);
+			annotate(first, { mapping_date: first.release.mapping_date, creator_id: first.release.creator_id?.[0] });
+			expect(first.release.mapping_date).toBeTruthy();
+			expect(first.release.creator_id).toHaveLength(1);
+			for (const format of ['strm', 'sssom'] as const) expect(omitted((await pluginExport(first, format)).report)).toEqual([]);
+		});
+		it('records the same groups and counts, but no field names or values the person chose', async () => {
+			const first = await receive(S, form);
+			annotate(first);
+			for (const format of ['strm', 'sssom'] as const) {
+				await pluginExport(first, format);
+				const [summary] = await pluginRuns.list();
+				const fromPlugin = (await pluginRuns.get(summary.execution_id))!;
+				fs.rmSync(join(first.dir, '_crosswalker/executions'), { recursive: true, force: true });
+				await cliExport(first, format);
+				const runs = join(first.dir, '_crosswalker/executions');
+				const fromCli = JSON.parse(read(join(runs, fs.readdirSync(runs).find(name => name.endsWith('.json'))!)));
+				for (const record of [fromPlugin, fromCli]) {
+					expect(record.warnings).toEqual([{ code: 'export.unapproved_mappings', stage: 'export', message: '3 of the 4 mappings in this file are not approved: 3 unset (no review status). The file does not mark which ones.' }, { code: 'export.fields_omitted', stage: 'export', message:
+						'Not in this file: review decisions on 1 mapping, reviewer names on 1, review dates on 1, notes on 1, source details on 1 (creator, mapping date, match type, comment), your own fields on 1.' }]);
+					expect(JSON.stringify(record)).not.toMatch(/custom_rating|gold|demo-a:reviewer|Checked scope|Source comment/);
+				}
+			}
+		});
+		it('keeps chosen field names out of the record when the release file cannot be written', async () => {
+			const first = await receive(S, form);
+			annotate(first);
+			for (const blocked of [true, false]) {
+				if (blocked) fs.mkdirSync(join(first.dir, 'Maps.export.typed-mappings.mapping-set.json'));
+				else fs.rmdirSync(join(first.dir, 'Maps.export.typed-mappings.mapping-set.json'));
+				const app = createFsApp(first.dir) as unknown as App;
+				const outcome = await runFolderTypedTableExport({
+					app, folder: app.vault.getFolderByPath('Maps')!, confirmReplace: async () => true,
+					executionRecording: { store: new InMemoryExecutionStore() },
+					writeFile: async (target, path, text, options) => {
+						if (path.endsWith('.json')) throw new Error('disk full');
+						await writeExportFile(target, path, text, options);
+					},
+				});
+				expect(outcome.status).toBe('failed');
+				expect(outcome.message).toContain('custom_rating');
+				expect(outcome.executionRecord!.errors).toHaveLength(1);
+				expect(JSON.stringify(outcome.executionRecord)).not.toContain('custom_rating');
+			}
+		});
+		it('the folder copy the message points to keeps every group', async () => {
+			const first = await receive(S, form);
+			annotate(first);
+			const before = await snapshot(first);
+			const copy = vault();
+			fs.cpSync(join(first.dir, 'Maps'), join(copy.dir, 'Maps'), { recursive: true });
+			const reopened = { dir: copy.dir, app: createFsApp(copy.dir) as unknown as App };
+			expect(before.rows[0].frontmatter).toMatchObject({ ...local, ...review });
+			expect(await snapshot(reopened)).toEqual(before);
+			expect((await sssom(reopened)).tsv).toBe(S.tsv);
+		});
 		it('drops optional source columns on import and stored reviews and extras on both exports', async () => {
 			const first = await receive(file, form);
 			written();
@@ -731,6 +865,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 				expect(report).toContain('1 note skipped');
 				expect(report).toContain(partial);
 				expect(report).toMatch(/negat|denied/i);
+				expect(report).toContain('1 skipped (demo-a:X1 → demo-b:Y1): A typed mapping table cannot express negation. Use the crosswalk mapping file export');
 			}
 		});
 	});
@@ -743,8 +878,38 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 				expect(report).toContain('1 note skipped');
 				expect(report).toContain(partial);
 				expect(report).toMatch(/lineage|supersed|replacement/i);
+				expect(report).toContain('1 skipped (demo-a:X1 → demo-b:Y1): This format cannot describe replacements between releases. Keep replacement records in the vault.');
 			}
 		});
+	});
+
+	it('reason: unreadable: explains each item the folder reader skipped, with a next step', async () => {
+		const first = await receive(S, form);
+		const put = (name: string, text: string) => fs.writeFileSync(join(first.dir, 'Maps', name), text);
+		for (const n of [1, 2, 3, 4, 5]) put(`plain ${n}.md`, 'Meeting notes\n');
+		put('own.md', '---\ntitle: Mine\n---\n');
+		put('odd.md', '---\ncurie: sssom:odd\nkind: crosswalk-edge\nsubject_id: demo-a:X9\npredicate_id: is_equivalent_to\nobject_id: demo-b:Y9\npredicate_modifier: maybe\n---\n');
+		put('half.md', '---\ncurie: sssom:half\nkind: crosswalk-edge\nsubject_id: demo-a:X9\n---\n');
+		put('bad.mapping-table.tsv', 'not a table\n');
+		const reopened = { dir: first.dir, app: createFsApp(first.dir) as unknown as App };
+		for (const format of ['strm', 'sssom'] as const) {
+			const reports: string[][] = [];
+			for (const run of [pluginExport, cliExport]) {
+				const { report, path } = await run(reopened, format);
+				const lines = report.split('\n').map(line => line.replace(/^warning: /, '')).filter(line => /^\d+ skipped \(/.test(line));
+				reports.push(lines);
+				expect(report).toContain('(9 notes skipped)');
+				expect(read(path)).toBe(format === 'sssom' ? S.tsv : T.tsv);
+			}
+			expect(reports[1]).toEqual(reports[0]);
+			expect(reports[0]).toHaveLength(5);
+			const line = (text: string) => reports[0].find(found => found.includes(text));
+			expect(line('5 skipped (Maps/plain 1.md, Maps/plain 2.md, Maps/plain 3.md and 2 more)')).toMatch(/properties.*export again/);
+			expect(line('1 skipped (Maps/own.md)')).toMatch(/did not create.*unless.*import it again/);
+			expect(line('1 skipped (Maps/odd.md)')).toMatch(/negat.*predicate_modifier.*export again/);
+			expect(line('1 skipped (Maps/half.md)')).toMatch(/subject, relationship or object.*export again/);
+			expect(line('1 skipped (Maps/bad.mapping-table.tsv)')).toMatch(/whole table.*Review a mapping table.*export again/);
+		}
 	});
 
 	describe.each(['', 'Not'])('reason: non-overlap from SSSOM, modifier "%s"', modifier => {

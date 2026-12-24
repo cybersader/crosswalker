@@ -35,6 +35,16 @@ import { yieldToHost } from '../utils/cooperative';
 export { readNoteFrontmatter, readNoteFrontmatterState, type NoteFrontmatterRead } from './note-frontmatter';
 import { normalizeMappingSetId, readStoredPredicateModifier } from '../utils/mapping-provenance';
 import { iterateTableEdges } from '../mappings/mapping-table-reader';
+import {
+	INCOMPLETE_EDGE_REASON,
+	INCOMPLETE_EVIDENCE_REASON,
+	NO_CURIE_REASON,
+	NO_PROPERTIES_REASON,
+	NOTES_READ_INSTEAD_REASON,
+	TABLE_READ_INSTEAD_REASON,
+	TABLE_ROW_WITHOUT_CURIE_REASON,
+	UNREADABLE_CONVERSION_REASON,
+} from './mapping-skip-reasons';
 import { conversionReadRule, importSetIdOf, unusableMarkerMessage } from '../mappings/conversion-marker';
 
 export type VaultNoteKind = 'concept' | 'crosswalk-edge' | 'junction-note' | 'hub' | 'facet';
@@ -203,7 +213,6 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 	const conversionState = await snapshot.conversion;
 	const reads = conversionReadRule(conversionState.markers, conversionState.unusable);
 	const blockedSets = new Set(conversionState.unusable.flatMap((entry) => entry.setIds));
-	const blockedReason = 'mapping set has a conversion marker Crosswalker cannot read, so neither of its forms is exported';
 	for (const entry of conversionState.unusable) {
 		result.skipped.push({ path: entry.path, reason: unusableMarkerMessage(entry, 'neither form of {sets} is exported.') });
 	}
@@ -216,7 +225,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 		if (options.ignoreUnmanagedNotes && read.state === 'none') continue;
 		const fm = read.state === 'ok' ? read.frontmatter : null;
 		if (!fm) {
-			result.skipped.push({ path: file.path, reason: 'no parsable YAML frontmatter block' });
+			result.skipped.push({ path: file.path, reason: NO_PROPERTIES_REASON });
 			continue;
 		}
 		// A mapping set's release record (Tier 1 `kind: mapping-set`) is a valid
@@ -226,7 +235,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 		const curie = asString(fm.curie);
 		if (!curie) {
 			if (options.ignoreUnmanagedNotes && !fm._crosswalker && fm.kind !== 'crosswalk-edge' && !fm.subject_id && !fm.object_id) continue;
-			result.skipped.push({ path: file.path, reason: 'missing required `curie` field (not a Tier 1 note)' });
+			result.skipped.push({ path: file.path, reason: NO_CURIE_REASON });
 			continue;
 		}
 
@@ -235,7 +244,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 
 		if (kind === 'crosswalk-edge') {
 			if (!reads(importSetIdOf(fm._crosswalker), 'notes')) {
-				result.skipped.push({ path: file.path, reason: blockedSets.has(importSetIdOf(fm._crosswalker) ?? '') ? blockedReason : 'mapping set is being converted; its table is read instead' });
+				result.skipped.push({ path: file.path, reason: blockedSets.has(importSetIdOf(fm._crosswalker) ?? '') ? UNREADABLE_CONVERSION_REASON : TABLE_READ_INSTEAD_REASON });
 				continue;
 			}
 			const edge = crosswalkEdgeRowOf(file.path, curie, fm);
@@ -251,7 +260,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 			if (!subject || !predicate || !object) {
 				result.skipped.push({
 					path: file.path,
-					reason: 'junction-note missing one of subject/predicate/object',
+					reason: INCOMPLETE_EVIDENCE_REASON,
 				});
 				continue;
 			}
@@ -313,7 +322,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 	// errors as the reason.
 	for (const table of await snapshot.tables(root)) {
 		if (!reads(importSetIdOf(table.header.crosswalker_provenance), 'table')) {
-			result.skipped.push({ path: table.path, reason: blockedSets.has(importSetIdOf(table.header.crosswalker_provenance) ?? '') ? blockedReason : 'mapping set is being converted; its notes are read instead' });
+			result.skipped.push({ path: table.path, reason: blockedSets.has(importSetIdOf(table.header.crosswalker_provenance) ?? '') ? UNREADABLE_CONVERSION_REASON : NOTES_READ_INSTEAD_REASON });
 			continue;
 		}
 		// Row errors skip the table whole too: exporting the surviving rows would
@@ -327,7 +336,7 @@ export async function readVaultTree(app: App, rootPath: string, options: { ignor
 			if (++visited % 128 === 0) await yieldToHost();
 			const curie = asString(record.frontmatter.curie);
 			if (!curie) {
-				result.skipped.push({ path: record.source_path, reason: 'mapping table row has no derivable `curie` (its header records no usable import set)' });
+				result.skipped.push({ path: record.source_path, reason: TABLE_ROW_WITHOUT_CURIE_REASON });
 				continue;
 			}
 			const edge = crosswalkEdgeRowOf(record.source_path, curie, record.frontmatter);
@@ -361,7 +370,7 @@ function crosswalkEdgeRowOf(path: string, curie: string, fm: Record<string, unkn
 	if (!subject_id || !predicate_id || !object_id) {
 		return {
 			path,
-			reason: 'crosswalk edge missing one of subject_id/predicate_id/object_id',
+			reason: INCOMPLETE_EDGE_REASON,
 		};
 	}
 	return {
