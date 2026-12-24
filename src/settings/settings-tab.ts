@@ -9,10 +9,12 @@ import {
 	setIcon,
 } from 'obsidian';
 import type { DebugLevel } from '../utils/debug';
+import { plural } from '../utils/plural';
 import { exportConfigToString, importConfig } from '../config/config-manager';
 import { ConfigBrowserModal } from '../config/config-browser-modal';
 import { MAPPING_TABLE_HIDDEN_FROM } from '../import/mapping-form-copy';
 import { ImportWizardModal } from '../import/import-wizard';
+import { columnDisplay } from '../import/column-display';
 import { renderPresetGuide } from '../import/import-preset-guide';
 import { VaultSourceScanModal } from '../import/vault-source-scan-modal';
 import { StackSetupModal } from '../import/stack/stack-modal';
@@ -23,11 +25,6 @@ import { SavedConfig } from '../types/config';
 import CrosswalkerPlugin from '../main';
 import {
 	outputPathTree,
-	keyNamingSample,
-	arrayHandlingSample,
-	emptyHandlingSample,
-	frontmatterStyleSample,
-	linkSyntaxSample,
 	debugLogPathDisplay,
 	sidecarPathDisplay,
 	draftPathDisplay,
@@ -51,37 +48,6 @@ import {
 } from '../import/mapping/view-model';
 
 // Human labels for card summaries (a glimpse of each section's current values).
-const KEY_STYLE_LABEL: Record<string, string> = {
-	'as-is': 'As is',
-	lowercase: 'Lowercase',
-	snake_case: 'Snake case',
-	camelCase: 'Camel case',
-	'kebab-case': 'Kebab case',
-};
-const FM_STYLE_LABEL: Record<string, string> = {
-	flat: 'flat',
-	dot_to_nest: 'nested',
-	group_by_prefix: 'grouped',
-};
-const ARRAY_LABEL: Record<string, string> = {
-	as_array: 'keep as list',
-	stringify: 'keep as text',
-	first: 'take first',
-	last: 'take last',
-	join: 'join values',
-};
-const EMPTY_LABEL: Record<string, string> = {
-	omit: 'drop empty',
-	empty_string: 'empty string',
-	null: 'null',
-	default: 'default value',
-};
-const LINK_LABEL: Record<string, string> = {
-	simple: 'Simple',
-	standard: 'Standard',
-	full: 'Full',
-	custom: 'Custom',
-};
 const LOG_LEVEL_LABEL: Record<DebugLevel, string> = {
 	error: 'Errors only',
 	warn: 'Warnings and errors',
@@ -215,27 +181,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 				render: (root) => this.renderOutput(root),
 			},
 			{
-				id: 'naming',
-				title: 'Naming',
-				icon: 'type',
-				summary: () => `${KEY_STYLE_LABEL[s.defaultKeyNamingStyle]} keys, ${FM_STYLE_LABEL[s.defaultFrontmatterStyle]}`,
-				render: (root) => this.renderNaming(root),
-			},
-			{
-				id: 'values',
-				title: 'Cell values',
-				icon: 'list',
-				summary: () => `${ARRAY_LABEL[s.defaultArrayHandling]}, ${EMPTY_LABEL[s.defaultEmptyHandling]}`,
-				render: (root) => this.renderValues(root),
-			},
-			{
-				id: 'links',
-				title: 'Links between notes',
-				icon: 'link',
-				summary: () => `${LINK_LABEL[s.linkSyntaxPreset]} links`,
-				render: (root) => this.renderLinks(root),
-			},
-			{
 				id: 'connections',
 				title: 'Connections',
 				icon: 'git-branch',
@@ -246,8 +191,10 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 				id: 'import',
 				title: 'Import behavior',
 				icon: 'wand-2',
-				summary: () =>
-					`${s.enableShapeWorkbench ? 'Workbench on' : 'Classic mapping'}, ${s.confirmBeforeGenerate ? 'confirm first' : 'no confirm'}`,
+				summary: () => {
+					const { samples } = columnDisplay(s);
+					return `${s.enableShapeWorkbench ? 'Workbench on' : 'Classic mapping'}, ${samples > 0 ? plural(samples, 'sample value') : 'sample values hidden'}`;
+				},
 				render: (root) => this.renderImportBehavior(root),
 			},
 			{
@@ -271,7 +218,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 				id: 'advanced',
 				title: 'Advanced',
 				icon: 'sliders-horizontal',
-				summary: () => `${s.enableTier2Projection ? 'Fast index on' : 'Fast index off'}, stream at ${s.streamingThresholdMB} MB`,
+				summary: () => s.enableTier2Projection ? 'Fast index on' : 'Fast index off',
 				render: (root) => this.renderAdvanced(root),
 			},
 			{
@@ -429,157 +376,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			// AM-53. The preview shows where imports land, so it must read the root the
 			// same way the import does.
 			this.renderTree(el, outputPathTree(outputRootPath(this.plugin.settings)));
-		});
-	}
-
-	// =========================================================================
-	// Naming
-	// =========================================================================
-
-	private renderNaming(root: HTMLElement): void {
-		new Setting(root).setName('Naming').setHeading();
-
-		let refreshKey = () => {};
-		new Setting(root)
-			.setName('Property key style')
-			.setDesc('How column names become frontmatter property keys.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('as-is', 'As is')
-					.addOption('lowercase', 'Lowercase')
-					.addOption('snake_case', 'Snake case')
-					.addOption('camelCase', 'Camel case')
-					.addOption('kebab-case', 'Kebab case')
-					.setValue(this.plugin.settings.defaultKeyNamingStyle)
-					.onChange(async (value) => {
-						this.plugin.settings.defaultKeyNamingStyle = value as never;
-						await this.plugin.saveSettings();
-						refreshKey();
-					}),
-			);
-		refreshKey = this.addPreview(root, 'Sample property', (el) => {
-			this.renderCode(el, keyNamingSample(this.plugin.settings.defaultKeyNamingStyle));
-		});
-
-		let refreshFm = () => {};
-		new Setting(root)
-			.setName('Nested properties')
-			.setDesc('How dotted column names, like source.id, become frontmatter.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('flat', 'Keep flat')
-					.addOption('dot_to_nest', 'Nest by dots')
-					.addOption('group_by_prefix', 'Group by prefix')
-					.setValue(this.plugin.settings.defaultFrontmatterStyle)
-					.onChange(async (value) => {
-						this.plugin.settings.defaultFrontmatterStyle = value as never;
-						await this.plugin.saveSettings();
-						refreshFm();
-					}),
-			);
-		refreshFm = this.addPreview(root, 'Sample frontmatter', (el) => {
-			this.renderCode(el, frontmatterStyleSample(this.plugin.settings.defaultFrontmatterStyle));
-		});
-	}
-
-	// =========================================================================
-	// Values — multi-value cells and empty cells
-	// =========================================================================
-
-	private renderValues(root: HTMLElement): void {
-		new Setting(root).setName('Cell values').setHeading();
-
-		let refreshArr = () => {};
-		new Setting(root)
-			.setName('Multiple values in one cell')
-			.setDesc('How to handle a cell that holds several values, like a comma-separated list.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('as_array', 'Keep as a list')
-					.addOption('stringify', 'Keep as text')
-					.addOption('first', 'Take the first')
-					.addOption('last', 'Take the last')
-					.addOption('join', 'Join with a delimiter')
-					.setValue(this.plugin.settings.defaultArrayHandling)
-					.onChange(async (value) => {
-						this.plugin.settings.defaultArrayHandling = value as never;
-						await this.plugin.saveSettings();
-						refreshArr();
-					}),
-			);
-		refreshArr = this.addPreview(root, 'Sample frontmatter', (el) => {
-			this.renderCode(el, arrayHandlingSample(this.plugin.settings.defaultArrayHandling));
-		});
-
-		let refreshEmpty = () => {};
-		new Setting(root)
-			.setName('Empty cells')
-			.setDesc('What to write when a cell has no value.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('omit', 'Leave the property out')
-					.addOption('empty_string', 'Write an empty string')
-					.addOption('null', 'Write null')
-					.addOption('default', 'Use a default value')
-					.setValue(this.plugin.settings.defaultEmptyHandling)
-					.onChange(async (value) => {
-						this.plugin.settings.defaultEmptyHandling = value as never;
-						await this.plugin.saveSettings();
-						refreshEmpty();
-					}),
-			);
-		refreshEmpty = this.addPreview(root, 'Sample frontmatter', (el) => {
-			this.renderCode(el, emptyHandlingSample(this.plugin.settings.defaultEmptyHandling));
-		});
-	}
-
-	// =========================================================================
-	// Links
-	// =========================================================================
-
-	private renderLinks(root: HTMLElement): void {
-		new Setting(root).setName('Links between notes').setHeading();
-
-		let refresh = () => {};
-		new Setting(root)
-			.setName('Link style')
-			.setDesc('How a crosswalk to another concept is written into a note.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOption('simple', 'Simple')
-					.addOption('standard', 'Standard')
-					.addOption('full', 'Full, with a predicate')
-					.addOption('custom', 'Custom')
-					.setValue(this.plugin.settings.linkSyntaxPreset)
-					.onChange(async (value) => {
-						this.plugin.settings.linkSyntaxPreset = value as never;
-						await this.plugin.saveSettings();
-						refresh();
-					}),
-			);
-
-		new Setting(root)
-			.setName('Link property prefix')
-			.setDesc('Used by the full and custom link styles to name the link property.')
-			.addText((text) =>
-				text
-					.setPlaceholder('crosswalker')
-					.setValue(this.plugin.settings.customLinkNamespace)
-					.onChange(async (value) => {
-						this.plugin.settings.customLinkNamespace = value;
-						await this.plugin.saveSettings();
-						refresh();
-					}),
-			);
-
-		refresh = this.addPreview(root, 'Sample frontmatter', (el) => {
-			this.renderCode(
-				el,
-				linkSyntaxSample(
-					this.plugin.settings.linkSyntaxPreset,
-					this.plugin.settings.customLinkNamespace,
-				),
-			);
 		});
 	}
 
@@ -771,20 +567,8 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(root)
-			.setName('Confirm before creating files')
-			.setDesc('Show a confirmation step before any notes are written.')
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.confirmBeforeGenerate)
-					.onChange(async (value) => {
-						this.plugin.settings.confirmBeforeGenerate = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(root)
-			.setName('Show progress notices')
-			.setDesc('Pop a notice while parsing and generating.')
+			.setName('Show file reading messages')
+			.setDesc('Pop up the row and column counts when the import wizard reads a file. Errors, import progress and results always appear.')
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.showProgressNotices)
@@ -796,7 +580,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(root)
 			.setName('Show column statistics')
-			.setDesc('Show unique value counts and detected types in the wizard.')
+			.setDesc('Show unique value counts and detected types for each column in the wizard.')
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.showColumnStatistics)
@@ -820,7 +604,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(root)
 			.setName('Sample values shown')
-			.setDesc('How many sample values to show per column.')
+			.setDesc('How many sample values to show per column when they are turned on.')
 			.addSlider((slider) =>
 				slider
 					.setLimits(1, 10, 1)
@@ -868,24 +652,12 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 
 		new Setting(root)
 			.setName('Detect data patterns')
-			.setDesc('Look at value shapes, like control identifiers, for smarter matching.')
+			.setDesc('Also compare the shape of the values, like control identifiers, when matching a file to a saved config.')
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.enablePatternDetection)
 					.onChange(async (value) => {
 						this.plugin.settings.enablePatternDetection = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(root)
-			.setName('Offer to save a config')
-			.setDesc('After a successful import, ask whether to save the mapping for next time.')
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.promptToSaveConfig)
-					.onChange(async (value) => {
-						this.plugin.settings.promptToSaveConfig = value;
 						await this.plugin.saveSettings();
 					}),
 			);
@@ -1013,34 +785,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 					this.plugin.settings.stackConfirmFileThreshold = threshold;
 					await this.plugin.saveSettings();
 				}));
-
-		new Setting(details)
-			.setName('Streaming threshold')
-			.setDesc('Files larger than this many megabytes are parsed with the streaming reader.')
-			.addSlider((slider) =>
-				slider
-					.setLimits(1, 50, 1)
-					.setValue(this.plugin.settings.streamingThresholdMB)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						this.plugin.settings.streamingThresholdMB = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(details)
-			.setName('Preview row limit')
-			.setDesc('How many rows the wizard preview loads. Lower is faster on large files.')
-			.addSlider((slider) =>
-				slider
-					.setLimits(10, 500, 10)
-					.setValue(this.plugin.settings.maxRowsForPreview)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						this.plugin.settings.maxRowsForPreview = value;
-						await this.plugin.saveSettings();
-					}),
-			);
 
 		// --- Fast query index (Tier 2 sidecar) ---
 		const fastQueryIndex = new Setting(details)
@@ -1380,7 +1124,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			.setName('Your saved configs')
 			.setDesc(
 				configCount === 0
-					? 'No saved configurations yet. Save one after your next import.'
+					? 'No saved configurations yet. To keep a new import setup, save it as a recipe.'
 					: `${configCount} saved configuration${configCount === 1 ? '' : 's'}.`,
 			)
 			.addButton((btn) =>
@@ -1462,11 +1206,6 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 			setIcon(ico, node.isFile ? 'file' : 'folder');
 			row.createSpan({ text: node.isFile ? node.label : `${node.label}/` });
 		}
-	}
-
-	/** Render a code sample, reusing the wizard `.crosswalker-wb-mini` block. */
-	private renderCode(parent: HTMLElement, text: string): void {
-		parent.createEl('pre', { cls: 'crosswalker-wb-mini', text });
 	}
 
 	/** Render a path as a single mono chip with a leading icon. */

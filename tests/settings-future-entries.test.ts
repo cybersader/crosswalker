@@ -263,3 +263,26 @@ describe('list settings written by a newer build', () => {
 		expect(persisted.data.recipeRuns).toEqual([]);
 	});
 });
+
+describe('settings this version no longer has', () => {
+	it('load without errors, stay in the settings file and are not given to new vaults', async () => {
+		// The ten controls removed for issue 188, as an earlier version stored them.
+		const removed = {
+			defaultKeyNamingStyle: 'camelCase', defaultArrayHandling: 'join', defaultEmptyHandling: 'null',
+			defaultFrontmatterStyle: 'dot_to_nest', linkSyntaxPreset: 'custom', customLinkNamespace: 'invented',
+			confirmBeforeGenerate: false, promptToSaveConfig: false, maxRowsForPreview: 500, streamingThresholdMB: 50,
+		};
+		const persisted = { data: clone({ ...removed, sampleValueCount: 7 }) as Record<string, unknown> };
+		const plugin = await loaded(persisted);
+		expect(plugin.settings.sampleValueCount).toBe(7);
+		expect(plugin.settings.defaultOutputPath).toBe('Ontologies');
+
+		plugin.settings.showSampleValues = false;
+		await plugin.saveSettings();
+		expect(persisted.data).toMatchObject({ ...removed, sampleValueCount: 7, showSampleValues: false });
+
+		const fresh = { data: {} as Record<string, unknown> };
+		await (await loaded(fresh)).saveSettings();
+		for (const key of Object.keys(removed)) expect(fresh.data).not.toHaveProperty(key);
+	});
+});

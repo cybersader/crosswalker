@@ -11,6 +11,12 @@ import type { StackDefinition, StackRunRecord } from '../import/stack/stack-pers
 import type { RecipeRunRecord } from '../import/recipe-runs';
 import type { MappingForm } from '../generation/import-set-block';
 
+/**
+ * Every setting on the settings page must be read by the feature it describes;
+ * `tests/settings-are-read.test.ts` enforces that. Keys earlier versions stored
+ * and this one no longer has stay in `data.json` untouched: `loadSettings`
+ * merges the stored object as is, and nothing reads them.
+ */
 export interface CrosswalkerSettings {
 	/** Exact graph color occurrences last emitted, stored alongside existing settings. */
 	graphColorOwnership?: import('../graph/graph-colors').GraphColorOwnership;
@@ -20,20 +26,6 @@ export interface CrosswalkerSettings {
 	// General / Output
 	// ==========================================================================
 	defaultOutputPath: string;
-
-	// ==========================================================================
-	// Import Defaults
-	// ==========================================================================
-	defaultKeyNamingStyle: KeyNamingStyle;
-	defaultArrayHandling: ArrayHandling;
-	defaultEmptyHandling: EmptyHandling;
-	defaultFrontmatterStyle: FrontmatterStyle;
-
-	// ==========================================================================
-	// Link Syntax
-	// ==========================================================================
-	linkSyntaxPreset: LinkSyntaxPreset;
-	customLinkNamespace: string;
 
 	// ==========================================================================
 	// Connections — vault-wide defaults for the six enrichment knobs
@@ -54,8 +46,7 @@ export interface CrosswalkerSettings {
 	// ==========================================================================
 	enableConfigSuggestions: boolean;           // Show "Use saved config?" prompts
 	configMatchThreshold: number;               // Minimum score (0-100) to suggest a config
-	enablePatternDetection: boolean;            // Detect data patterns for smarter matching
-	promptToSaveConfig: boolean;                // Ask to save config after successful import
+	enablePatternDetection: boolean;            // Count matching value shapes when scoring a saved config
 	/**
 	 * Skip the recognized-source card straight to the review screen when a
 	 * bundled recipe scores a 100% (exact) match (settings § Suggestions).
@@ -68,18 +59,12 @@ export interface CrosswalkerSettings {
 	// ==========================================================================
 	// Wizard Behavior
 	// ==========================================================================
-	showColumnStatistics: boolean;              // Show unique counts, types in Step 2
-	showSampleValues: boolean;                  // Show sample data in column config
+	// Display only: none of these may change what an import or a refresh writes.
+	showColumnStatistics: boolean;              // Show unique counts and types beside each column in Step 2
+	showSampleValues: boolean;                  // Show sample cell values beside each column in Step 2
 	sampleValueCount: number;                   // How many samples to show (1-10)
-	confirmBeforeGenerate: boolean;             // Show confirmation before creating files
-	showProgressNotices: boolean;               // Show parsing/generation progress
+	showProgressNotices: boolean;               // Pop up row and column counts when the wizard reads a file
 	enableShapeWorkbench: boolean;              // Beta: shape-first mapping workbench in Step 2 (spec 2026-07-05)
-
-	// ==========================================================================
-	// Advanced
-	// ==========================================================================
-	maxRowsForPreview: number;                  // Limit rows in preview (performance)
-	streamingThresholdMB: number;               // File size to trigger streaming parser
 
 	// ==========================================================================
 	// Tier 2 sidecar (v0.1.5)
@@ -152,26 +137,11 @@ export interface CrosswalkerSettings {
 	enableSssomExport: boolean;
 }
 
-export type KeyNamingStyle = 'as-is' | 'lowercase' | 'snake_case' | 'camelCase' | 'kebab-case';
-export type ArrayHandling = 'as_array' | 'stringify' | 'first' | 'last' | 'join';
-export type EmptyHandling = 'omit' | 'empty_string' | 'null' | 'default';
-export type FrontmatterStyle = 'flat' | 'dot_to_nest' | 'group_by_prefix';
-export type LinkSyntaxPreset = 'simple' | 'standard' | 'full' | 'custom';
 export type AuditSigningKeySource = 'disabled' | 'per-operation';
 
 export const DEFAULT_SETTINGS: CrosswalkerSettings = {
 	// General / Output
 	defaultOutputPath: 'Ontologies',
-
-	// Import defaults
-	defaultKeyNamingStyle: 'snake_case',
-	defaultArrayHandling: 'as_array',
-	defaultEmptyHandling: 'omit',
-	defaultFrontmatterStyle: 'flat',
-
-	// Link syntax
-	linkSyntaxPreset: 'standard',
-	customLinkNamespace: 'crosswalker',
 
 	// Connections — empty means "defer entirely to the active preset."
 	defaultEnrichment: {},
@@ -180,20 +150,14 @@ export const DEFAULT_SETTINGS: CrosswalkerSettings = {
 	enableConfigSuggestions: true,
 	configMatchThreshold: 50,          // Suggest configs scoring 50+
 	enablePatternDetection: true,
-	promptToSaveConfig: true,
 	autoApplyExactMatch: false,        // Don't auto-apply, let user confirm
 
 	// Wizard Behavior
 	showColumnStatistics: true,
 	showSampleValues: true,
 	sampleValueCount: 3,
-	confirmBeforeGenerate: true,
 	showProgressNotices: true,
 	enableShapeWorkbench: false,
-
-	// Advanced
-	maxRowsForPreview: 100,
-	streamingThresholdMB: 5,           // Use streaming for files > 5MB
 
 	// Tier 2 sidecar (v0.1.5)
 	enableTier2Projection: true,

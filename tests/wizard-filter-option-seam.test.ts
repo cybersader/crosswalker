@@ -115,7 +115,6 @@ function makeFlow(where: string) {
 		settings: {
 			...DEFAULT_SETTINGS,
 			enableShapeWorkbench: false,
-			promptToSaveConfig: false,
 		},
 		debug,
 		draftStore: { delete: jest.fn() },
