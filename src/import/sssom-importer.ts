@@ -79,8 +79,22 @@ import {
 	type MappingSetRecord,
 	type PinnedMappingSetIdentity,
 } from '../mappings/mapping-set';
-import { reviewResetSummary } from '../mappings/mapping-review-refresh';
+import { localCalendarDate, reviewResetSummary } from '../mappings/mapping-review-refresh';
 import { mappingTablePath, mergeReviewColumns, writeMappingTable } from '../mappings/mapping-table-writer';
+import {
+	REMOVED_REVIEWS_FORMAT,
+	appendRemovedReviews,
+	hasPersonWork,
+	keptReviewsSummary,
+	readRemovedReviewsFile,
+	removedFromLabel,
+	removedReviewsPathFor,
+	restoreRemovedReviews,
+	sortRemovedCandidates,
+	writeRemovedReviewsFile,
+	type RemovedReviewEntry,
+	type RemovedReviewsHeader,
+} from '../mappings/removed-reviews';
 import manifest from '../../manifest.json';
 import { SSSOM_CURIE_PREFIX, sssomEdgeCurie } from '../generation/crosswalk-identity';
 export { SSSOM_CURIE_PREFIX, sssomEdgeCurie } from '../generation/crosswalk-identity';
@@ -170,8 +184,14 @@ export interface SssomImportResult {
 	reviewCarried?: number;
 	/** Table refresh only: rows in the old file the new source no longer produces. */
 	rowsDropped?: number;
-	/** Removed rows with a recorded decision, a subset of rowsDropped. */
+	/** Removed rows with a recorded decision that were lost (0 once kept in the companion file). */
 	reviewsDropped?: number;
+	/** Table refresh only: removed rows with user work kept in the removed-reviews companion file. */
+	reviewsKept?: number;
+	/** Table refresh only: companion file path where removed reviews were kept. */
+	removedReviewsPath?: string;
+	/** Table refresh only: rows whose reviews or custom fields were restored from the companion file. */
+	reviewsRestored?: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
 	/** Persisted receipt location when `executionRecording` was enabled. */
@@ -874,6 +894,14 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 
 	let merged: ReturnType<typeof mergeReviewColumns> | undefined;
 	let path = mappingTablePath(input.folder, input.source, input.target);
+	let companionPath: string | undefined;
+	let companionHeader: RemovedReviewsHeader | undefined;
+	let companionEntries: RemovedReviewEntry[] = [];
+	let companionWrittenBeforeTable = false;
+	let keptCandidates: MappingTableRow[] = [];
+	let restoredCount = 0;
+	let restoredReviewsCarried = 0;
+	let restoredCompanionIndices = new Set<number>();
 	if (refresh) {
 		const owned = (await readMappingTables(app)).filter((table) => {
 			const block = table.header.crosswalker_provenance?.import_set;
@@ -895,8 +923,56 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
+		companionPath = removedReviewsPathFor(existing.path);
+		const existingCompanion = await readRemovedReviewsFile(app, companionPath, importSet.id);
+		if ('error' in existingCompanion) {
+			return failedGeneration(importSet.id, existingCompanion.error);
+		}
 		merged = mergeReviewColumns(rows, existing.rows, startTime, existing.header.mapping_set_id);
-		rows = merged.rows;
+		const restored = restoreRemovedReviews(
+			merged.rows,
+			merged.unmatchedIncomingIds,
+			merged.droppedRows,
+			existingCompanion.entries,
+			{
+				nextSetId: header.mapping_set_id,
+				existingSetId: existing.header.mapping_set_id,
+				companionSetId: existingCompanion.exists ? existingCompanion.header.mapping_set_id : existing.header.mapping_set_id,
+			},
+		);
+		rows = restored.rows;
+		restoredCount = restored.restoredCount;
+		restoredReviewsCarried = restored.restoredReviewsCarried;
+		restoredCompanionIndices = restored.restoredCompanionIndices;
+		keptCandidates = sortRemovedCandidates(merged.droppedRows.filter(hasPersonWork));
+		companionHeader = {
+			crosswalker_format: REMOVED_REVIEWS_FORMAT,
+			import_set: importSet.id,
+			...(header.mapping_set_id ? { mapping_set_id: header.mapping_set_id } : {}),
+			...(header.source_framework ? { source_framework: header.source_framework } : {}),
+			...(header.target_framework ? { target_framework: header.target_framework } : {}),
+		};
+		companionEntries = existingCompanion.entries;
+		if (keptCandidates.length > 0) {
+			const removedOn = localCalendarDate(startTime);
+			const incomingEntries: RemovedReviewEntry[] = keptCandidates.map((row) => ({
+				...row,
+				removed_on: removedOn,
+				removed_from: removedFromLabel(existing, row),
+			}));
+			const appended = appendRemovedReviews(existingCompanion.entries, incomingEntries);
+			companionEntries = appended.entries;
+			if (!existingCompanion.exists || appended.added.length > 0) {
+				try {
+					input.executionRecorder?.markOutputsReached();
+					await writeRemovedReviewsFile(app, companionPath, companionHeader, appended.entries, input.executionRecorder);
+					companionWrittenBeforeTable = true;
+				} catch (error) {
+					const cause = error instanceof Error ? error.message : String(error);
+					return failedGeneration(importSet.id, `Could not save removed reviews to ${companionPath}, so the mapping table was not changed. ${cause}`);
+				}
+			}
+		}
 		path = existing.path;
 	} else if (app.vault.getAbstractFileByPath(path)) {
 		// Two sets for the same framework pair are legitimate (release isolation is
@@ -928,21 +1004,33 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			path, rows: rows.length, bytes: written.bytes, created: written.created,
 		});
 	} catch (error) {
+		const cause = error instanceof Error ? error.message : String(error);
 		return failedGeneration(importSet.id, retainedPath
 			? 'The original mapping recipe was saved, but the table write did not finish. A partial table may remain. Check that the destination is writable and inspect it before importing into a new set; saved files were not rolled back.'
-			: error instanceof Error ? error.message : String(error));
+			: companionWrittenBeforeTable && companionPath
+				? `Removed reviews were saved to ${companionPath}, but the mapping table write did not finish. ${cause}`
+				: cause);
+	}
+	if (restoredCompanionIndices.size > 0 && companionPath && companionHeader) {
+		const pruned = companionEntries.filter((_, index) => !restoredCompanionIndices.has(index));
+		try {
+			await writeRemovedReviewsFile(app, companionPath, companionHeader, pruned, input.executionRecorder);
+		} catch {
+			result.summary.push(`The mapping table was updated and restored reviews were applied, but Crosswalker could not remove the restored entries from ${companionPath}. Duplicate copies may remain in that file until the next refresh.`);
+		}
 	}
 	if (merged) {
-		const { carried, dropped, reviewsDropped } = merged;
+		const { carried, dropped } = merged;
 		result.summary.unshift(...reviewResetSummary(merged.resets, 'table'));
-		result.reviewCarried = carried;
-		result.rowsDropped = dropped;
-		result.reviewsDropped = reviewsDropped;
-		if (reviewsDropped) {
-			result.summary.unshift(dropped === 1
-				? 'Warning: The removed row had a review decision.'
-				: `Warning: ${reviewsDropped} of ${plural(dropped, 'removed row')} had a review decision.`);
+		if (keptCandidates.length > 0 && companionPath) {
+			result.summary.unshift(...keptReviewsSummary(keptCandidates, companionPath));
+			result.removedReviewsPath = companionPath;
 		}
+		result.reviewCarried = carried + restoredReviewsCarried;
+		result.rowsDropped = dropped;
+		result.reviewsDropped = 0;
+		result.reviewsKept = keptCandidates.length;
+		result.reviewsRestored = restoredCount;
 	}
 	result.tablePath = path;
 	result.rowsWritten = rows.length;

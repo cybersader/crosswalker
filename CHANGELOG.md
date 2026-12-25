@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: refreshing a mapping table keeps reviewed rows that left the source (2026-12-24)
+
+When a refreshed mapping file removes or renumbers a control, refreshing a mapping table no longer deletes your review work. Any removed row that holds a review status other than `proposed`, a reviewer, review notes or custom fields is saved to a spreadsheet-readable companion file beside the table (`<table stem>.removed-reviews.tsv`) with the date it left, the release or source it left from and the owning import set ID. Rows with no review work or only `proposed` status still leave as before.
+
+- Crosswalker writes and verifies the companion file before modifying the mapping table. If an existing companion file is damaged, cannot be verified or belongs to a different import set, the refresh stops and leaves the mapping table untouched.
+- Later refreshes append to earlier entries without duplicating identical records, and the import results name how many reviewed mappings were kept, up to three examples, the file path and what to do if a control was renumbered.
+- Kept rows stay out of active counts, release digests, exports, queries, the graph and the review view.
+- If the exact same claim and evidence return in a later refresh (with a unique match), Crosswalker restores its review, notes and custom fields automatically and removes the restored entry from the companion file only after the mapping table write is verified. A renumbered control or changed relationship never receives the old approval.
+
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 
 A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. Those links stay in your vault until you remove them, and the next refresh of the list names them.

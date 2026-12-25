@@ -97,13 +97,14 @@ const HEADER_KEYS = [
 ] as const;
 /** Header values carried as JSON inside the JSON-quoted string. */
 const JSON_HEADER_KEYS = new Set<string>(['tags', 'crosswalker_provenance', 'mapping_set']);
-const COLUMNS = [
+export const MAPPING_TABLE_COLUMNS = [
 	'row_id', 'subject_id', 'predicate_id', 'object_id', 'sssom_predicate',
 	'predicate_modifier', 'mapping_justification', 'confidence', 'subject_label',
 	'object_label', 'subject_note', 'object_note', 'mapping_provider',
 	'mapping_set_id', 'review_status', 'reviewer', 'crosswalker_notes',
 	'crosswalker_extra',
 ] as const;
+const COLUMNS = MAPPING_TABLE_COLUMNS;
 const REQUIRED = ['row_id', 'subject_id', 'predicate_id', 'object_id'] as const;
 const STRINGS = COLUMNS.filter((column) => column !== 'crosswalker_notes' && column !== 'crosswalker_extra') as Exclude<typeof COLUMNS[number], 'crosswalker_notes' | 'crosswalker_extra'>[];
 
@@ -183,21 +184,24 @@ export function assignMappingRowIds(rows: MappingTableRowFacts[], defaultMapping
 	return prepared.map(({ row, index }) => ({ ...row, row_id: ids.get(index)! }));
 }
 
+/** Serialize one mapping row into its flat TSV cells, shared by live tables and removed-review companions. */
+export function serializeMappingTableRowCells(row: MappingTableRow): Record<string, string> {
+	return Object.fromEntries(COLUMNS.map((column) => {
+		const value = column === 'crosswalker_notes' ? row.notes
+			: column === 'crosswalker_extra' ? row.extra
+			: row[column];
+		return [column, value === undefined || value === null
+			|| (typeof value === 'object' && Object.keys(value).length === 0)
+			? '' : typeof value === 'object' ? JSON.stringify(value) : value];
+	}));
+}
+
 export function serializeMappingTable(header: MappingTableHeader, rows: MappingTableRow[]): string {
 	const lines = HEADER_KEYS.flatMap((key) => {
 		const value = header[key];
 		return value === undefined ? [] : [`# ${key}: ${JSON.stringify(JSON_HEADER_KEYS.has(key) ? JSON.stringify(value) : value)}`];
 	});
-	const records = [...rows].sort((a, b) => a.row_id.localeCompare(b.row_id)).map((row) =>
-		Object.fromEntries(COLUMNS.map((column) => {
-			const value = column === 'crosswalker_notes' ? row.notes
-				: column === 'crosswalker_extra' ? row.extra
-				: row[column];
-			return [column, value === undefined || value === null
-				|| (typeof value === 'object' && Object.keys(value).length === 0)
-				? '' : typeof value === 'object' ? JSON.stringify(value) : value];
-		})),
-	);
+	const records = [...rows].sort((a, b) => a.row_id.localeCompare(b.row_id)).map(serializeMappingTableRowCells);
 	// Papa omits headings for an empty array, even when columns are specified.
 	const body = records.length
 		? Papa.unparse(records, { columns: [...COLUMNS], delimiter: '\t', newline: '\n' })
@@ -342,6 +346,37 @@ export async function parseMappingTableCooperatively(tsv: string): Promise<Parse
 	return finishCooperatively(validateRows(head, parsed));
 }
 
+/** Parse and validate one mapping row's TSV cells without enforcing cross-row id uniqueness. */
+export function parseMappingTableRowCells(record: Cells, rowNumber: number): { row?: MappingTableRow; errors: string[] } {
+	const errors: string[] = [];
+	const missing = REQUIRED.filter((key) => typeof record[key] !== 'string' || !record[key]);
+	if (missing.length) {
+		errors.push(`Missing required mapping table value ${missing.join(', ')} on row ${rowNumber}. Fill these cells before importing that row.`);
+		return { errors };
+	}
+	const result: Record<string, unknown> = {};
+	for (const column of STRINGS) if (record[column] !== undefined && record[column] !== '') result[column] = record[column];
+	// A confidence is a number (SSSOM, and Tier 1 match_confidence). The SSSOM
+	// parser skips a non-number the same way; a hand edit like "high" would
+	// otherwise reach the note form as text no query can compare.
+	if (typeof result.confidence === 'string' && !Number.isFinite(Number(result.confidence.trim()))) {
+		errors.push(`Confidence "${result.confidence}" on row ${rowNumber} is not a number. Use a value from 0 to 1, or leave it empty.`);
+	}
+	for (const [column, key] of [['crosswalker_notes', 'notes'], ['crosswalker_extra', 'extra']] as const) {
+		if (!record[column]) continue;
+		try {
+			const value: unknown = JSON.parse(record[column]);
+			if (!value || typeof value !== 'object' || Array.isArray(value)
+				|| (key === 'notes' && Object.values(value).some((v) => typeof v !== 'string'))) throw new Error('expected a JSON object');
+			result[key] = value;
+		} catch {
+			errors.push(`Invalid JSON in ${column} on row ${rowNumber}. Fix this cell before importing that row.`);
+		}
+	}
+	if (errors.length) return { errors };
+	return { row: result as unknown as MappingTableRow, errors };
+}
+
 function* validateRows({ header, errors, rowErrors, warnings, provenance }: ReturnType<typeof parseHeader>, parsed: Papa.ParseResult<Cells>): Generator<void, ParsedMappingTable> {
 	const columns = parsed.meta.fields ?? [];
 	for (const key of REQUIRED) if (!columns.includes(key)) errors.push(`Missing required mapping table column: ${key}.`);
@@ -365,30 +400,13 @@ function* validateRows({ header, errors, rowErrors, warnings, provenance }: Retu
 			continue;
 		}
 		seen.add(id);
-		const result: Record<string, unknown> = {};
-		for (const column of STRINGS) if (record[column] !== undefined && record[column] !== '') result[column] = record[column];
-		let malformed = false;
-		// A confidence is a number (SSSOM, and Tier 1 match_confidence). The SSSOM
-		// parser skips a non-number the same way; a hand edit like "high" would
-		// otherwise reach the note form as text no query can compare.
-		if (typeof result.confidence === 'string' && !Number.isFinite(Number(result.confidence.trim()))) {
-			rowErrors.push(`Confidence "${result.confidence}" on row ${rowNumber} is not a number. Use a value from 0 to 1, or leave it empty.`);
-			malformed = true;
+		const parsedRow = parseMappingTableRowCells(record, rowNumber);
+		if (parsedRow.errors.length || !parsedRow.row) {
+			rowErrors.push(...parsedRow.errors);
+			skipped++;
+			continue;
 		}
-		for (const [column, key] of [['crosswalker_notes', 'notes'], ['crosswalker_extra', 'extra']] as const) {
-			if (!record[column]) continue;
-			try {
-				const value: unknown = JSON.parse(record[column]);
-				if (!value || typeof value !== 'object' || Array.isArray(value)
-					|| (key === 'notes' && Object.values(value).some((v) => typeof v !== 'string'))) throw new Error('expected a JSON object');
-				result[key] = value;
-			} catch {
-				rowErrors.push(`Invalid JSON in ${column} on row ${rowNumber}. Fix this cell before importing that row.`);
-				malformed = true;
-			}
-		}
-		if (malformed) { skipped++; continue; }
-		rows.push(result as unknown as MappingTableRow);
+		rows.push(parsedRow.row);
 	}
 	if (skipped) warnings.push(`Skipped ${skipped} mapping table row${skipped === 1 ? '' : 's'} with missing required values, malformed JSON, or a confidence that is not a number.`);
 	return { header, rows, errors, rowErrors, warnings, provenance };

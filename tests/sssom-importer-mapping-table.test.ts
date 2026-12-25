@@ -15,10 +15,12 @@ import { buildSyntheticRecipe } from '../src/import/sssom-importer';
 import { readImportSetRecipe, vaultImportSetRecipeFiles } from '../src/import/import-set-recipes';
 import { parseMappingTable, serializeMappingTable } from '../src/mappings/mapping-table';
 import { readMappingTables } from '../src/mappings/mapping-table-reader';
+import { parseRemovedReviews, removedReviewsPathFor } from '../src/mappings/removed-reviews';
 import { discoverImportSets, resolveImportSet } from '../src/generation/import-set';
 
 const FOLDER = '_crosswalker/mappings/demo-a-to-demo-b';
 const TABLE = `${FOLDER}/demo-a-to-demo-b.mapping-table.tsv`;
+const COMPANION = removedReviewsPathFor(TABLE);
 
 function sssom(rows: string[]): string {
 	return [
@@ -150,8 +152,15 @@ describe('review follows the claim, not its occurrence number', () => {
 			written.set(TABLE, table);
 			const result = await refresh(source);
 			expect(result.generation?.errors).toEqual([]);
-			expect(result).toMatchObject({ rowsDropped: dropped.length, reviewsDropped: lost, reviewCarried: reviewed.length - lost - Number(after.includes(changed)) });
-			if (lost) expect(result.summary[0]).toBe('Warning: The removed row had a review decision.');
+			expect(result).toMatchObject({ rowsDropped: dropped.length, reviewsDropped: 0, reviewsKept: lost, reviewCarried: reviewed.length - lost - Number(after.includes(changed)) });
+			if (lost) {
+				expect(result.summary[0]).toBe(
+					`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+				);
+				const kept = parseRemovedReviews(written.get(COMPANION)!, first.generation!.importSetId!, COMPANION);
+				expect(kept.errors).toEqual([]);
+				expect(kept.entries).toHaveLength(lost);
+			}
 			if (after.includes(changed)) expect(result.summary[0]).toContain('Reset 1 review');
 			const saved = parseMappingTable(written.get(TABLE)!);
 			expect(saved.rows).toHaveLength(after.length);
@@ -164,7 +173,7 @@ describe('review follows the claim, not its occurrence number', () => {
 			bytes ??= written.get(TABLE)!;
 			expect(written.get(TABLE)).toBe(bytes);
 			const again = await refresh(after);
-			expect(again).toMatchObject({ rowsDropped: 0, reviewsDropped: 0 });
+			expect(again).toMatchObject({ rowsDropped: 0, reviewsDropped: 0, reviewsKept: 0 });
 			expect(again.summary.join(' ')).not.toMatch(/reset/i);
 			expect(written.get(TABLE)).toBe(bytes);
 		}
@@ -188,7 +197,7 @@ describe('importSssom with mappingForm table', () => {
 	it.each([
 		['owner', 'Publisher'],
 		['crosswalker_extra', '"{""owner"":""Publisher""}"'],
-	])('keeps custom fields, ignores source %s and warns when one of two removed rows had a review decision', async (column, value) => {
+	])('keeps custom fields, ignores source %s and keeps the reviewed removed row while dropping proposed-only', async (column, value) => {
 		const { app, written } = makeVault();
 		const options = { runTier2Projection: false, mappingForm: 'table' as const };
 		const first = await importSssom(app, sssom([ROW_1, ROW_2, ROW_3]), null, null, { ...options, importSet: 'new-set-qualified' });
@@ -202,12 +211,14 @@ describe('importSssom with mappingForm table', () => {
 		const result = await importSssom(app, source, null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
 		expect(result.generation?.errors).toEqual([]);
 		expect(parseMappingTable(written.get(TABLE)!).rows[0].extra).toEqual(extra);
-		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 1, reviewCarried: 0 });
-		expect(result.summary[0]).toContain('Warning: 1 of 2 removed rows had a review decision.');
+		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 1, reviewCarried: 0, removedReviewsPath: COMPANION });
+		expect(result.summary[0]).toBe(
+			`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${COMPANION}: demo-a:X-2 to demo-b:Y-2. If a control was renumbered, review the new mapping and copy anything you still need.`,
+		);
 		expect(result.summary.join(' ')).not.toMatch(/custom value/i);
 	});
 
-	it('reports both reviews lost when only confidence distinguishes two claims and both values change', async () => {
+	it('keeps both reviewed rows in the companion when only confidence distinguishes two claims and both values change', async () => {
 		const { app, written } = makeVault();
 		const options = { runTier2Projection: false, mappingForm: 'table' as const };
 		const source = (...values: string[]) => sssom(values.map(value => ROW_1.replace('0.9', value)));
@@ -217,14 +228,18 @@ describe('importSssom with mappingForm table', () => {
 			...row, review_status: row.confidence === '0.9' ? 'approved' : 'deprecated', reviewer: 'Reviewer',
 		}))));
 		const result = await importSssom(app, source('0.7', '0.6'), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
-		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 2, reviewCarried: 0 });
-		expect(result.summary[0]).toBe('Warning: 2 of 2 removed rows had a review decision.');
+		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 2, reviewCarried: 0, removedReviewsPath: COMPANION });
+		expect(result.summary[0]).toBe(
+			`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+		);
 		const saved = parseMappingTable(written.get(TABLE)!).rows;
 		expect(saved.map(row => row.confidence).sort()).toEqual(['0.6', '0.7']);
 		expect(saved.every(row => !row.review_status && !row.reviewer && !row.notes)).toBe(true);
+		const kept = parseRemovedReviews(written.get(COMPANION)!, first.generation!.importSetId!, COMPANION);
+		expect(kept.entries).toHaveLength(2);
 	});
 
-	it('reports two lost reviews without guessing, regardless of source order', async () => {
+	it('keeps two reviewed rows without guessing, regardless of source order', async () => {
 		const { app, written } = makeVault();
 		const options = { runTier2Projection: false, mappingForm: 'table' as const };
 		const old = [ROW_1, ROW_1.replace('skos:exactMatch', 'skos:relatedMatch')];
@@ -237,8 +252,10 @@ describe('importSssom with mappingForm table', () => {
 			written.set(TABLE, reviewed);
 			const result = await importSssom(app, sssom(source), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
 			expect(result.generation?.errors).toEqual([]);
-			expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 2, reviewCarried: 0 });
-			expect(result.summary[0]).toBe('Warning: 2 of 2 removed rows had a review decision.');
+			expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 2, reviewCarried: 0, removedReviewsPath: COMPANION });
+			expect(result.summary[0]).toBe(
+				`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+			);
 			expect(result.summary.join(' ')).not.toMatch(/reset/i);
 			const text = written.get(TABLE)!;
 			expect(parseMappingTable(text).rows.every(row => !row.review_status && !row.notes)).toBe(true);
