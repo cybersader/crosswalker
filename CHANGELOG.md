@@ -2471,6 +2471,35 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
+## [0.1.9] (draft)
+
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+
+**Update from 0.1.8 before you refresh a mapping table you have reviewed.** In 0.1.8, a refresh deletes your reviews of mappings the publisher removed or renumbered.
+
+### What changed since 0.1.8 (2026-12-25)
+
+- **Your reviews survive a refresh.** When a mapping you worked on leaves the source, it moves to a separate file beside the table, with your review, notes and fields. If the same mapping comes back, so does your work.
+- **An approval counts only for the control that was reviewed.** If you point an approved evidence link at a different control, it stops counting until you approve it again. The evidence link window has a new **Approve again** switch for this.
+- **See which controls left a framework.** After a refresh, the results list each control that is no longer in the source, with a possible replacement and the reason. Open both notes from the list and copy across what still applies. Nothing is moved for you.
+- **Know what an export leaves out.** Mapping exports say how many mappings are not approved, which were skipped and why, and which of your fields stay in the vault. The exported files are the same as before.
+- **Import simple control lists.** A column of ranks, scores or dates no longer stops the import or creates links to CIS Controls your file never mentioned.
+- **Look up the right framework.** A mapping lookup no longer returns results from another framework with a similar name.
+- **Get an answer when you check for a refresh.** When reviewing a framework stack, **Check for refresh** could appear to do nothing if you selected it while files were being counted.
+- **Settings do what they say.** Five import settings that had little or no effect now work. Ten that did nothing useful are gone.
+
+### What you may notice (2026-12-25)
+
+- **Coverage can go down** if you pointed approved evidence links at other controls. The report lists each one under **Links that did not count**.
+- False CIS links from an earlier import stay in your vault until you delete them. The next refresh of that list names them.
+- If an earlier import named notes after a score column, the next refresh renames them after their ids and keeps what you wrote.
+- Going back to `0.1.8` and refreshing a mapping table can delete reviews again.
+
+### Requirements and installation (2026-12-25)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
 ## [0.1.8] - 2026-12-24
 
 Eighth public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending. Version `0.1.7` was never published.
