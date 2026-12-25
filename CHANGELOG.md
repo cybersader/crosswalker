@@ -17,6 +17,16 @@ If a publisher removed or renumbered a control, refreshing a mapping table used 
 - The separate file is written and checked before the table changes. If that fails, or the file is damaged or belongs to another set, the refresh stops and the table is untouched.
 - Mappings you never reviewed or added anything to still leave the table as before.
 
+### Added: list controls that left the source with possible matches on refresh (2026-12-24)
+
+When you refresh a framework and controls leave the source, Crosswalker now lists each missing control alongside a possible one-to-one match and the reason, in the same plain wording in both the import results screen and `cw import`.
+
+- Matches are suggested only when one control that left pairs uniquely with one control in the updated source: same title with a number differing only by zero padding, punctuation, or case; same title with a new number; or a matching normalized number where the titles differ (which warns you that the titles differ and never suggests a control that already had a note before the run).
+- Blank titles and titles shared by several controls are ignored for title-only matching. When several controls could match, Crosswalker names up to three and says it cannot tell. When none match, it says so.
+- When a new control is refused because an older control in the same set already uses the same file name, Crosswalker still refuses the overwrite and now lists that old and new pair with instructions to move the old note aside and refresh.
+- In the plugin results screen, each entry includes buttons to open the old note and the possible match, and shows 20 controls at a time with a button to reveal the rest. `cw import` prints up to 20 plus a remaining count without changing exit codes.
+- Nothing is moved, edited, or deleted automatically. Your old notes, evidence links, and coverage totals stay untouched until you compare the wording, copy your notes by hand, and use **Evidence: link evidence to a control** for each document that still applies.
+
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 
 A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. Those links stay in your vault until you remove them, and the next refresh of the list names them.

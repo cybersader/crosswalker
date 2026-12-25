@@ -831,7 +831,7 @@ describe('section-fold orphan summary', () => {
 
 	it('B8 names one section level in the conditional sentence', () => {
 		expect(renderResults(result, ['part'])).toContain(
-			'🕳️ Orphans: 3 notes are no longer in the source. They were kept, not deleted. Some may be part notes that this recipe now folds into their parent notes as sections.',
+			'No longer in the source: 3 notes. Nothing was moved or deleted. Some may be part notes that this recipe now folds into their parent notes as sections.',
 		);
 	});
 
@@ -855,7 +855,7 @@ describe('section-fold orphan summary', () => {
 
 	it('names two section levels in nest order with plain-English or', () => {
 		expect(renderResults(result, ['part', 'subpart'])).toContain(
-			'🕳️ Orphans: 3 notes are no longer in the source. They were kept, not deleted. Some may be part or subpart notes that this recipe now folds into their parent notes as sections.',
+			'No longer in the source: 3 notes. Nothing was moved or deleted. Some may be part or subpart notes that this recipe now folds into their parent notes as sections.',
 		);
 	});
 });
@@ -1608,8 +1608,9 @@ describe('the results screen', () => {
 			...clean,
 			orphans: [{ curie: `${ONTOLOGY}:T1099`, path: 'Ontologies/Persistence/T1099.md' }],
 		});
-		expect(texts).toContain('🕳️ Orphans: 1 note is no longer in the source. They were kept, not deleted.');
-		expect(texts).toContain(`${ONTOLOGY}:T1099: Ontologies/Persistence/T1099.md`);
+		expect(texts).toContain('No longer in the source: 1 note. Nothing was moved or deleted.');
+		expect(texts).toContain(`${ONTOLOGY}:T1099`);
+		expect(texts).toContain('Ontologies/Persistence/T1099.md');
 	});
 
 	// SUPERSEDED, NOT SWEPT. This section used to pin `it.failing('states the
@@ -2111,9 +2112,9 @@ describe('the success notice', () => {
 		expect(noticeText()).toContain('Nothing moved. 1 orphan. See results.');
 		expect(noticeText()).not.toContain('No orphans.');
 		expect(noticeText()).not.toContain('Orphans not checked.');
-		// And the screen it points at really is drawn, with the orphan on it.
+		// And the screen it points at really is drawn, with the left control on it.
 		expect(second.close).not.toHaveBeenCalled();
-		expect(second.texts).toContain('🕳️ Orphans: 1 note is no longer in the source. They were kept, not deleted.');
+		expect(second.texts).toContain('No longer in the source: 1 note. Nothing was moved or deleted.');
 	});
 
 	it('carries the counts alongside the created and skipped totals, not instead of them', async () => {
@@ -2202,7 +2203,7 @@ describe('an identity collision on a run that would otherwise close', () => {
 		const { second } = await refreshOverACollision(true);
 		expect(noticeText()).toContain('Orphans not checked.');
 		expect(noticeText()).not.toContain('No orphans.');
-		expect(second.texts.some((line) => /Orphans: not checked/.test(line))).toBe(true);
+		expect(second.texts.some((line) => /Missing controls were not checked/.test(line))).toBe(true);
 	});
 
 	it('closes on the same run without the collision, which is the control', async () => {
@@ -2759,7 +2760,7 @@ describe('a run that could not check for orphans', () => {
 	it('says it on the results screen too, in place of the count', async () => {
 		const { second } = await refreshWithATruncatedSource();
 		expect(second.texts).toContain(
-			'Orphans: not checked. This run could not confirm it read the whole source, so it cannot say whether any notes are missing.',
+			'Missing controls were not checked because this run could not confirm it read the whole source, so Crosswalker cannot say whether any notes left the source.',
 		);
 		expect(second.texts.filter((line) => /no longer in the source/.test(line))).toEqual([]);
 	});
@@ -2771,7 +2772,7 @@ describe('a run that could not check for orphans', () => {
 		const result = await generateNotes(vault.app, parsed(), CONFIG, options(SHARED_ROOT, 'replace'));
 		expect(result.orphansChecked).toBe(true);
 		const texts = renderResults({ ...result, orphans: [] });
-		expect(texts.filter((line) => /Orphans: not checked/.test(line))).toEqual([]);
+		expect(texts.filter((line) => /Missing controls were not checked/.test(line))).toEqual([]);
 	});
 
 	it('never reports a checked run before the orphan pass has run', async () => {
@@ -4105,7 +4106,7 @@ describe.each(['replace', 'skip'] as const)(
 			const { second } = await importOverUnownedNotes(true);
 			expect(noticeText()).toContain('Orphans not checked.');
 			expect(noticeText()).not.toContain('No orphans.');
-			expect(second.texts.some((line) => /Orphans: not checked/.test(line))).toBe(true);
+			expect(second.texts.some((line) => /Missing controls were not checked/.test(line))).toBe(true);
 		});
 
 		it('leaves the notes it refused exactly as it found them', async () => {

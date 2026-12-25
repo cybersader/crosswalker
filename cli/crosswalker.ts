@@ -45,6 +45,7 @@ import { patchRecipeDocument } from '../src/import/recipe-document';
 import { importSssom, SSSOM_CURIE_PREFIX } from '../src/import/sssom-importer';
 import { parseSssomTsv } from '../src/import/sssom-parser';
 import { candidateCrosswalkCuries } from '../src/generation/generation-engine';
+import { formatLeftControlsCliLines } from '../src/generation/left-controls';
 import { exportFolderAsCsv } from '../src/export/csv-exporter';
 import { csvExportNotice } from '../src/export/csv-inverse';
 import { plural } from '../src/utils/plural';
@@ -635,6 +636,11 @@ async function runImport(
 		if (/^xlsx?$/i.test(handle.extension) && flags.sheet === undefined) {
 			io.err(await workbookHint(sourceFile, entry));
 		}
+		const leftLines = formatLeftControlsCliLines(
+			outcome.leftControls ?? [],
+			refreshSetId || (outcome.leftControls?.length ?? 0) > 0 ? outcome.orphansChecked : undefined,
+		);
+		for (const line of leftLines) io.err(line);
 		return 1;
 	}
 	io.out(
@@ -642,6 +648,11 @@ async function runImport(
 		`${outcome.created} created, ${outcome.updated} updated, ${outcome.upToDate} up to date, ${outcome.skipped} skipped.` +
 		(outcome.importSetId ? ` Set id: ${outcome.importSetId}.` : ''),
 	);
+	const leftLines = formatLeftControlsCliLines(
+		outcome.leftControls ?? [],
+		outcome.orphansChecked,
+	);
+	for (const line of leftLines) io.out(line);
 	return 0;
 }
 
