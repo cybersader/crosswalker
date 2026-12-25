@@ -108,6 +108,7 @@ interface ModalInternals {
 	status: string;
 	evidenceScope: string;
 	statusSetInThisWindow: boolean;
+	approveAgain: boolean;
 	resolvePair(control: ControlCandidate, evidencePath: string): Promise<void>;
 	create(): Promise<void>;
 }
@@ -148,13 +149,14 @@ function seed(files: Map<string, string>): void {
 
 async function press(
 	app: App,
-	act: { status?: string; scope?: string } = {},
+	act: { status?: string; scope?: string; approveAgain?: boolean } = {},
 ): Promise<void> {
 	const modal = new EvidenceLinkModal({ app, folder: FOLDER }) as unknown as ModalInternals;
 	modal.control = CONTROL;
 	modal.evidencePath = EVIDENCE;
 	await modal.resolvePair(CONTROL, EVIDENCE);
 	if (act.status !== undefined) { modal.status = act.status; modal.statusSetInThisWindow = true; }
+	if (act.approveAgain) modal.approveAgain = true;
 	if (act.scope !== undefined) modal.evidenceScope = act.scope;
 	await modal.create();
 }
@@ -185,6 +187,18 @@ describe('AM-41: reviewed_against is written only by the act that produces it', 
 
 		const fm = fmOf(files.get(LINK_PATH)!);
 		expect(fm.reviewed_against).toEqual({ curie: CONTROL.curie, review_cid: NEW_CID });
+	});
+
+	it('approve again: a link approved for another control moves to this one, and nothing else does it', async () => {
+		const { app, files } = makeVault();
+		seed(files);
+		files.set(LINK_PATH, drifted().replace(`  curie: ${CONTROL.curie}`, '  curie: nist:AC-1'));
+
+		await press(app);
+		expect(fmOf(files.get(LINK_PATH)!).reviewed_against).toEqual({ curie: 'nist:AC-1', review_cid: OLD_CID });
+
+		await press(app, { approveAgain: true });
+		expect(fmOf(files.get(LINK_PATH)!).reviewed_against).toEqual({ curie: CONTROL.curie, review_cid: NEW_CID });
 	});
 
 	it('status set to anything else IN THIS WINDOW: the baseline is REMOVED, not carried', async () => {

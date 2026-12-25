@@ -104,4 +104,74 @@ describe('Evidence coverage in a two-framework vault', () => {
 		expectCoverage(text);
 		expect(section(text, 'Outside this framework')).toBe('- 1 link counts toward beta.');
 	});
+
+	it('stops counting an approved link once someone points it at a control nobody reviewed', async () => {
+		const link = `${root}/Local link.md`;
+		const cid = `sha256-${'a'.repeat(64)}`;
+		// Approve the link for AC-1, the way the link command records it.
+		await browser.executeObsidian(async ({ app }, { root, link, cid }) => {
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(`${root}/Local.md`)!, fm => { fm._crosswalker = { review_cid: cid }; });
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(`${root}/Pending.md`)!, fm => { fm._crosswalker = { review_cid: `sha256-${'b'.repeat(64)}` }; });
+			await app.vault.delete(app.vault.getFileByPath(`${root}/Pending link.md`)!);
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(link)!, fm => { fm.reviewed_against = { curie: 'alpha:AC-1', review_cid: cid }; });
+		}, { root, link, cid });
+		await requireFrontmatterIndexed({ pathPrefixes: [link], expectedCount: 1, requireKeys: ['reviewed_against'] });
+		await removeFixtures(report);
+		const approved = await chooseFramework(true);
+		expect(section(approved, 'Summary')).toContain('| Fully covered | 2 | 50% |');
+		expect(approved).not.toContain('different-control-reviewed');
+
+		// Point it at AC-2 without approving it again.
+		await browser.executeObsidian(async ({ app }, { root, link }) => {
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(link)!, fm => { fm.subject = `[[${root}/Pending]]`; fm.subject_curie = 'alpha:AC-2'; });
+		}, { root, link });
+		await browser.waitUntil(() => browser.executeObsidian(({ app }, link) =>
+			app.metadataCache.getCache(link)?.frontmatter?.subject_curie === 'alpha:AC-2', link), { timeout: 20_000, timeoutMsg: 'The edited link was not indexed' });
+		await removeFixtures(report);
+		const text = await chooseFramework(true);
+		expect(section(text, 'Summary')).toContain('| Fully covered | 1 | 25% |');
+		expect(section(text, 'Links that did not count')).toContain(`[[${link}]] | \`different-control-reviewed\` | This link was approved for a different control`);
+		await browser.executeObsidian(async ({ app }) => {
+			// Obsidian draws only the visible part of a long note, so open it at the section.
+			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' }, eState: { subpath: '#Links that did not count' } });
+		});
+		await browser.waitUntil(() => browser.execute(() => {
+			const cell = Array.from(document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .markdown-preview-view td')).find(el => el.innerText.includes('approved for a different control'));
+			cell?.scrollIntoView({ block: 'center' });
+			return !!cell;
+		}), { timeout: 15_000, timeoutMsg: 'The report did not show why the link does not count' });
+		await captureThemes('coverage-different-control');
+
+		// Follow the report's advice in the link window. Saving alone must not renew the approval.
+		await browser.executeObsidianCommand('crosswalker:link-evidence-to-control');
+		await browser.$('.modal-container .dropdown').waitForDisplayed();
+		await browser.execute(control => {
+			const modal = document.querySelector('.modal-container')!;
+			const pick = modal.querySelector<HTMLSelectElement>('select')!;
+			pick.value = control;
+			pick.dispatchEvent(new Event('change'));
+			const evidence = modal.querySelector<HTMLInputElement>('input[placeholder="Evidence/MFA policy.md"]')!;
+			evidence.value = 'EvidenceTest/Policy.md';
+			evidence.dispatchEvent(new Event('input'));
+			evidence.dispatchEvent(new Event('blur'));
+		}, `${root}/Pending.md`);
+		const again = () => browser.execute(() => Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'))
+			.find(el => el.querySelector('.setting-item-name')?.textContent === 'Approve again' && el.offsetParent !== null)?.innerText ?? '');
+		await browser.waitUntil(async () => (await again()).includes('approved for alpha:AC-1, not for this control'),
+			{ timeout: 20_000, timeoutMsg: 'The window did not offer to approve the link again' });
+		await captureThemes('evidence-approve-again');
+		await browser.execute(() => {
+			const items = Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'));
+			items.find(el => el.querySelector('.setting-item-name')?.textContent === 'Approve again')!.querySelector<HTMLElement>('.checkbox-container')!.click();
+			items.flatMap(el => Array.from(el.querySelectorAll('button'))).find(el => el.textContent === 'Create link')!.click();
+		});
+		await browser.waitUntil(() => browser.executeObsidian(({ app }, path) => {
+			return app.vault.getMarkdownFiles().some(file => {
+				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+				return file.path.startsWith(path) && fm?.kind === 'junction-note' && fm.reviewed_against?.curie === 'alpha:AC-2';
+			});
+		}, root), { timeout: 20_000, timeoutMsg: 'Approve again did not record the new control' });
+		await removeFixtures(report);
+		expect(section(await chooseFramework(true), 'Summary')).toContain('| Fully covered | 2 | 50% |');
+	});
 });

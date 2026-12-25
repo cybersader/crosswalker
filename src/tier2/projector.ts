@@ -831,7 +831,7 @@ function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string,
 	// coverage -- absence of a baseline is not evidence that the subject changed.
 	const reviewedAgainst = fm.reviewed_against;
 	const reviewedAgainstCurie = reviewedAgainst && typeof reviewedAgainst === 'object'
-		? stringOrNull((reviewedAgainst as Record<string, unknown>).curie)
+		? stringOrNull(stringOrNull((reviewedAgainst as Record<string, unknown>).curie)?.trim())
 		: null;
 	const reviewedAgainstCid = reviewedAgainst && typeof reviewedAgainst === 'object'
 		? stringOrNull((reviewedAgainst as Record<string, unknown>).review_cid)

@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: an approval counts only for the control that was reviewed (2026-12-24)
+
+If you pointed an approved evidence link at a different control without approving it again, the coverage report counted the new control as covered, although nobody had reviewed the evidence for it. Such a link now counts for neither control. The report and the evidence view say it was approved for a different control.
+
+The window that links evidence to a control has a new **Approve again** switch, shown when the link is already approved. Before, saving a link that already said **Approved** did not record a new approval, so following the report's advice changed nothing.
+
+Your coverage may go down if you have edited links this way. Your notes are not changed. Links whose approval never recorded a control still count and are listed under **Links with no review baseline**, as before.
+
 ### Fixed: refreshing a mapping table keeps your work on mappings that left the source (2026-12-24)
 
 If a publisher removed or renumbered a control, refreshing a mapping table used to delete your review of it and show only a count. Now any mapping you worked on is moved to a separate file beside the table, `<table name>.removed-reviews.tsv`, with your review, notes and fields, the date and the release it left. You can open it in a spreadsheet. The results name the file and up to three of the mappings.

@@ -108,6 +108,8 @@ None.
 
 These links count toward the numbers above. What Crosswalker cannot tell you is whether the control changed after they were approved, because no baseline was recorded.
 
+To approve a link again, run **Crosswalker: Evidence: link evidence to a control**, choose its control and document, and turn on **Approve again**.
+
 | Link | Control | Why | What to do |
 |---|---|---|---|
 | [[Evidence/here.md]] | nist-800-53:AC-1 | \`unrecorded\` | Re-approve this link to record the baseline. Links approved from now on record it automatically. |
