@@ -111,6 +111,8 @@ describe('Evidence coverage in a two-framework vault', () => {
 		// Approve the link for AC-1, the way the link command records it.
 		await browser.executeObsidian(async ({ app }, { root, link, cid }) => {
 			await app.fileManager.processFrontMatter(app.vault.getFileByPath(`${root}/Local.md`)!, fm => { fm._crosswalker = { review_cid: cid }; });
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(`${root}/Pending.md`)!, fm => { fm._crosswalker = { review_cid: `sha256-${'b'.repeat(64)}` }; });
+			await app.vault.delete(app.vault.getFileByPath(`${root}/Pending link.md`)!);
 			await app.fileManager.processFrontMatter(app.vault.getFileByPath(link)!, fm => { fm.reviewed_against = { curie: 'alpha:AC-1', review_cid: cid }; });
 		}, { root, link, cid });
 		await requireFrontmatterIndexed({ pathPrefixes: [link], expectedCount: 1, requireKeys: ['reviewed_against'] });
@@ -138,5 +140,37 @@ describe('Evidence coverage in a two-framework vault', () => {
 			return !!cell;
 		}), { timeout: 15_000, timeoutMsg: 'The report did not show why the link does not count' });
 		await captureThemes('coverage-different-control');
+
+		// Follow the report's advice in the link window. Saving alone must not renew the approval.
+		await browser.executeObsidianCommand('crosswalker:link-evidence-to-control');
+		await browser.$('.modal-container .dropdown').waitForDisplayed();
+		await browser.execute(control => {
+			const modal = document.querySelector('.modal-container')!;
+			const pick = modal.querySelector<HTMLSelectElement>('select')!;
+			pick.value = control;
+			pick.dispatchEvent(new Event('change'));
+			const evidence = modal.querySelector<HTMLInputElement>('input[placeholder="Evidence/MFA policy.md"]')!;
+			evidence.value = 'EvidenceTest/Policy.md';
+			evidence.dispatchEvent(new Event('input'));
+			evidence.dispatchEvent(new Event('blur'));
+		}, `${root}/Pending.md`);
+		const again = () => browser.execute(() => Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'))
+			.find(el => el.querySelector('.setting-item-name')?.textContent === 'Approve again' && el.offsetParent !== null)?.innerText ?? '');
+		await browser.waitUntil(async () => (await again()).includes('approved for alpha:AC-1, not for this control'),
+			{ timeout: 20_000, timeoutMsg: 'The window did not offer to approve the link again' });
+		await captureThemes('evidence-approve-again');
+		await browser.execute(() => {
+			const items = Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'));
+			items.find(el => el.querySelector('.setting-item-name')?.textContent === 'Approve again')!.querySelector<HTMLElement>('.checkbox-container')!.click();
+			items.flatMap(el => Array.from(el.querySelectorAll('button'))).find(el => el.textContent === 'Create link')!.click();
+		});
+		await browser.waitUntil(() => browser.executeObsidian(({ app }, path) => {
+			return app.vault.getMarkdownFiles().some(file => {
+				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+				return file.path.startsWith(path) && fm?.kind === 'junction-note' && fm.reviewed_against?.curie === 'alpha:AC-2';
+			});
+		}, root), { timeout: 20_000, timeoutMsg: 'Approve again did not record the new control' });
+		await removeFixtures(report);
+		expect(section(await chooseFramework(true), 'Summary')).toContain('| Fully covered | 2 | 50% |');
 	});
 });

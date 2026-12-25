@@ -156,6 +156,15 @@ describe('housekeeping re-baselining', () => {
 		].join('\n'))).toEqual(['Evidence/one.md', 'Evidence/two.md']);
 	});
 
+	it('refuses a link that now points at a control other than the one approved', async () => {
+		const db = createDb();
+		await applyMigrations(db);
+		const paths = ['Evidence/one.md'];
+		seed(db, paths);
+		db.exec(`UPDATE junction_notes SET subject_curie = 'x:B'`);
+		await expect(resolveHousekeepingRebaselineCandidates(db as any, paths)).rejects.toThrow('was approved for x:A, but now points at a different control');
+	});
+
 	it('clears exactly the selected housekeeping row without changing attestation facts', async () => {
 		const db = createDb();
 		await applyMigrations(db);

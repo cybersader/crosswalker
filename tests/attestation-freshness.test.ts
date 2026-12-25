@@ -26,6 +26,7 @@ import {
 	diagnoseExcludedJunctions,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
+	evidenceForControl,
 	listUnbaselinedValidJunctions,
 } from '../src/tier2/evidence-coverage';
 
@@ -254,6 +255,11 @@ describe('a changed subject invalidates the claim without breaking the link', ()
 		expect((await evidenceCoverageByConcept(db, ONTOLOGY)).map((row) => row.valid_count)).toEqual([0, 0]);
 		expect((await evidenceCoverageSummary(db, ONTOLOGY)).covered).toBe(0);
 		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['different-control-reviewed']);
+
+		// The single-control view must agree with the report.
+		const view = await evidenceForControl(db, `${ONTOLOGY}:AC-9`, () => 'present');
+		expect(view?.summary.valid_count).toBe(0);
+		expect(view?.links.map((link) => link.reason)).toEqual(['different-control-reviewed']);
 
 		// Approving it against AC-9 is the fix.
 		db.exec({

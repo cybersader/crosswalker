@@ -10,7 +10,9 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Fixed: an approval counts only for the control that was reviewed (2026-12-24)
 
-If you pointed an approved evidence link at a different control without approving it again, the coverage report counted the new control as covered, although nobody had reviewed the evidence for it. Such a link now counts for neither control. The report and the evidence view say it was approved for a different control and ask you to check it and approve it again.
+If you pointed an approved evidence link at a different control without approving it again, the coverage report counted the new control as covered, although nobody had reviewed the evidence for it. Such a link now counts for neither control. The report and the evidence view say it was approved for a different control.
+
+The window that links evidence to a control has a new **Approve again** switch, shown when the link is already approved. Before, saving a link that already said **Approved** did not record a new approval, so following the report's advice changed nothing.
 
 Your coverage may go down if you have edited links this way. Your notes are not changed. Links whose approval never recorded a control still count and are listed under **Links with no review baseline**, as before.
 

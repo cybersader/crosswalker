@@ -17,6 +17,7 @@ import {
 	type ButtonComponent,
 	type DropdownComponent,
 	type TextComponent,
+	type ToggleComponent,
 } from 'obsidian';
 // S7 (2026-09-04). ONE reader for "did the properties answer", the tri-state
 // one. The two-state convenience is deliberately not imported here: every read
@@ -396,6 +397,7 @@ function mergeIntoExistingLink(
 
 /** The `reviewed_against` block a junction note already records, or null. */
 function readRecordedReviewedAgainst(fm: Record<string, unknown> | undefined): {
+	curie: string | null;
 	reviewCid: string | null;
 	reviewGroups: ReviewGroupCids | null;
 } | null {
@@ -404,7 +406,8 @@ function readRecordedReviewedAgainst(fm: Record<string, unknown> | undefined): {
 	if (!against || typeof against !== 'object' || Array.isArray(against)) return null;
 	const source = against as Record<string, unknown>;
 	const cid = typeof source.review_cid === 'string' && source.review_cid.trim() !== '' ? source.review_cid.trim() : null;
-	return { reviewCid: cid, reviewGroups: readReviewGroupCids(source.review_groups) };
+	const curie = typeof source.curie === 'string' && source.curie.trim() !== '' ? source.curie.trim() : null;
+	return { curie, reviewCid: cid, reviewGroups: readReviewGroupCids(source.review_groups) };
 }
 
 export interface EvidenceLinkModalDeps {
@@ -552,6 +555,13 @@ export class EvidenceLinkModal extends Modal {
 	 * about the next one.
 	 */
 	private statusSetInThisWindow = false;
+	/**
+	 * The other way to approve here. A dropdown already showing `Approved` fires
+	 * nothing when it is picked again, so without this a person told to approve a
+	 * link again could save it and change nothing. Off until they turn it on, and
+	 * cleared with the pair, so it is still an act and never a default.
+	 */
+	private approveAgain = false;
 
 	/** AM-43. The one lookup for the pair now displayed, and its lifecycle. */
 	private resolution: PairResolution | null = null;
@@ -589,6 +599,8 @@ export class EvidenceLinkModal extends Modal {
 
 	private coverageDrop: DropdownComponent | null = null;
 	private statusDrop: DropdownComponent | null = null;
+	private approveAgainSetting: Setting | null = null;
+	private approveAgainToggle: ToggleComponent | null = null;
 	private scopeText: TextComponent | null = null;
 	private submitButton: ButtonComponent | null = null;
 	private pairStatusEl: HTMLElement | null = null;
@@ -752,8 +764,16 @@ export class EvidenceLinkModal extends Modal {
 					this.status = value as EvidenceStatus;
 					// AM-41. The act, recorded where it happens.
 					this.statusSetInThisWindow = true;
+					this.applyApproveAgain();
 				});
 				this.statusDrop = drop;
+			});
+
+		this.approveAgainSetting = new Setting(contentEl)
+			.setName('Approve again')
+			.addToggle((toggle) => {
+				toggle.onChange((value) => { this.approveAgain = value; });
+				this.approveAgainToggle = toggle;
 			});
 
 		new Setting(contentEl)
@@ -866,6 +886,8 @@ export class EvidenceLinkModal extends Modal {
 			this.status = readEnum<EvidenceStatus>(fm.status, EVIDENCE_STATUSES) ?? FORM_DEFAULT_STATUS;
 			this.evidenceScope = typeof fm.scope === 'string' ? fm.scope : '';
 			this.statusSetInThisWindow = false;
+			this.approveAgain = false;
+			this.approveAgainToggle?.setValue(false);
 			this.coverageDrop?.setValue(this.coverage);
 			this.statusDrop?.setValue(this.status);
 			this.scopeText?.setValue(this.evidenceScope);
@@ -934,6 +956,7 @@ export class EvidenceLinkModal extends Modal {
 		this.statusDrop?.setDisabled(!ready);
 		this.scopeText?.setDisabled(!ready);
 		this.submitButton?.setDisabled(!ready);
+		this.applyApproveAgain();
 		if (!this.pairStatusEl) return;
 		let text: string;
 		if (this.pairRefusal) text = `Cannot link this pair yet. ${this.pairRefusal}`;
@@ -944,6 +967,22 @@ export class EvidenceLinkModal extends Modal {
 				+ 'The values below are what it records. Change them to update it.';
 		} else text = 'No link exists for this control and this evidence yet.';
 		this.pairStatusEl.setText(text);
+	}
+
+	/** Offered only while the form shows an approval the note already records. */
+	private applyApproveAgain(): void {
+		const recorded = this.resolution?.current?.frontmatter;
+		const offered = recorded?.status === 'approved' && this.status === 'approved' && !this.statusSetInThisWindow;
+		this.approveAgainSetting?.settingEl.toggle(offered);
+		if (!offered) return;
+		const against = readRecordedReviewedAgainst(recorded);
+		let why = '';
+		if (against?.curie && this.control?.curie && against.curie !== this.control.curie) {
+			why = `This link was approved for ${against.curie}, not for this control. `;
+		} else if (against?.reviewCid && this.control?.reviewCid && against.reviewCid !== this.control.reviewCid) {
+			why = 'This control changed after the link was approved. ';
+		}
+		this.approveAgainSetting?.setDesc(`${why}Turn this on if you checked the evidence against this control as it is now. Leave it off if you are only changing other details.`);
 	}
 
 	/**
@@ -1001,7 +1040,7 @@ export class EvidenceLinkModal extends Modal {
 		const status = this.status;
 		const scope = this.evidenceScope.trim();
 		// AM-41. An attestation is an act, recorded where it happened.
-		const attesting = this.statusSetInThisWindow;
+		const attesting = this.statusSetInThisWindow || (this.approveAgain && status === 'approved');
 
 		// AM-43. What the form shows is what it writes, so it must have been shown.
 		// A submit with no resolution for the pair now named looks the pair up and

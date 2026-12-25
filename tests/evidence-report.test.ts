@@ -315,8 +315,12 @@ describe('the report never turns "we cannot tell" into "it is fine"', () => {
 	it('never offers to dismiss a change on a link approved for a different control', () => {
 		const md = renderEvidenceReport(input({ excluded: [{
 			vault_path: 'Evidence/moved.md', subject: '[[AC-2]]', subject_curie: 'nist:AC-2',
-			predicate: 'has_evidence', reason: 'different-control-reviewed', subject_baseline: 'changed', change_kind: 'housekeeping',
+			predicate: 'has_evidence', reason: 'different-control-reviewed', subject_baseline: 'changed', change_kind: 'housekeeping', different_control: true,
+		}, {
+			vault_path: 'Evidence/none.md', subject: '[[AC-2]]', subject_curie: 'nist:AC-2',
+			predicate: 'has_evidence', reason: 'coverage-not-asserted', subject_baseline: 'changed', change_kind: 'housekeeping', different_control: true,
 		}] }));
+		expect(md).toContain('turn on **Approve again**');
 		expect(md).toContain('This link was approved for a different control and now points at this one.');
 		expect(md).not.toContain('Housekeeping changes');
 		expect(md).not.toContain('record selected housekeeping changes as baseline');

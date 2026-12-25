@@ -86,7 +86,7 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
 	expired: 'The evidence is past its expiry date.',
 	'different-control-reviewed':
-		'This link was approved for a different control and now points at this one. Check the evidence against this control, then approve the link again.',
+		'This link was approved for a different control and now points at this one. Check the evidence against this control, then approve it again.',
 	'subject-changed':
 		'The control changed after this link was approved. Re-review the evidence against the current control text, then re-approve.',
 	stale: 'The evidence has not been reviewed recently enough.',
@@ -120,6 +120,9 @@ export const BASELINE_HELP: Record<BaselineGap, string> = {
 	'subject-unhashed':
 		'The control carries no content fingerprint. Re-import it with a current version of Crosswalker, then re-approve this link.',
 };
+
+/** How, because picking `Approved` again in the window changes nothing. */
+export const APPROVE_AGAIN = 'To approve a link again, run **Crosswalker: Evidence: link evidence to a control**, choose its control and document, and turn on **Approve again**.';
 
 /** Escape the pipe character so a value containing one cannot break the table. */
 function cell(value: string): string {
@@ -321,6 +324,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 				+ 'whether the control changed after they were approved, because no baseline was recorded.',
 			);
 			out.push('');
+			out.push(APPROVE_AGAIN, '');
 			out.push('| Link | Control | Why | What to do |');
 			out.push('|---|---|---|---|');
 			for (const item of input.unbaselined.slice(0, limit)) {
@@ -403,6 +407,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			'Each of these exists in the vault but was not counted. The reason names what to change.',
 		);
 		out.push('');
+		if (excluded.some(item => item.reason === 'subject-changed' || item.reason === 'different-control-reviewed')) out.push(APPROVE_AGAIN, '');
 
 		// Count first, then budget examples per primary reason across both
 		// changed and ordinary tables. A review backlog cannot hide a missing file.
@@ -422,7 +427,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		}
 
 		// A link approved for another control is not a change to compare or dismiss.
-		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && item.reason !== 'different-control-reviewed';
+		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control;
 		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
 		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
 		const ordinary = examples.filter(item => !isChange(item));

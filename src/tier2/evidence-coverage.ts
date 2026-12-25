@@ -157,10 +157,12 @@ export type ExclusionReason =
 /**
  * Why one COUNTED link has no comparable review baseline.
  *
- * All three are the absence of a record, never evidence of anything:
+ * All are the absence of a record, never evidence of anything:
  * `unrecorded` (the link never wrote one), `subject-absent` (the reviewed
  * subject is not in the index), `subject-unhashed` (the subject carries no
- * fingerprint because its producer did not compute one).
+ * fingerprint because its producer did not compute one). Since a link approved
+ * for another control no longer counts, `subject-absent` appears only on links
+ * already excluded for another reason.
  */
 export type BaselineGap = 'unrecorded' | 'subject-absent' | 'subject-unhashed';
 
@@ -180,6 +182,8 @@ export interface UnbaselinedJunction {
 
 /** One junction that exists but does not count, and the reason. */
 export interface ExcludedJunction {
+	/** The approval names another control, even when `reason` is something else. */
+	different_control?: true;
 	vault_path: string;
 	subject: string;
 	subject_curie: string | null;
@@ -272,7 +276,8 @@ export interface SupersededSubject {
  * the link and nobody approved it again, so it must not count for either one.
  * A link with no recorded control is `unrecorded` and is not touched by this.
  */
-const DIFFERENT_CONTROL_REVIEWED = `trim(coalesce(j.reviewed_against_curie, j.subject_curie), char(9, 10, 13, 32)) IS NOT j.subject_curie`;
+const DIFFERENT_CONTROL_REVIEWED = `(j.reviewed_against_curie IS NOT NULL
+	AND trim(j.reviewed_against_curie, char(9, 10, 13, 32)) IS NOT j.subject_curie)`;
 
 /**
  * The validity predicate, as a SQL fragment applied to the aliased
@@ -461,11 +466,10 @@ export async function evidenceCoverageSummary(
  * Valid links whose subject state at approval cannot be compared to the
  * subject state now.
  *
- * Three ways that happens, all of them ABSENCE OF A RECORD rather than evidence
- * of anything: the link never recorded a baseline (`unrecorded`), its subject
- * is not in the index (`subject-absent`), or its subject carries no fingerprint
- * because the producer did not compute one (`subject-unhashed`). All three
- * count toward coverage and all three are surfaced here, so a reader can see
+ * Both ways that happens are the ABSENCE OF A RECORD rather than evidence of
+ * anything: the link never recorded a baseline (`unrecorded`), or its subject
+ * carries no fingerprint because the producer did not compute one
+ * (`subject-unhashed`). Both count toward coverage and are surfaced here, so a reader can see
  * how much of the number is unverifiable rather than being told it is fine.
  *
  * Built on the same `VALID_JUNCTION_CONDITIONS` token as every other query in
@@ -558,7 +562,8 @@ export async function diagnoseExcludedJunctions(
 					WHEN j.vault_path IN (SELECT value FROM json_each($set_aside))
 						THEN 'evidence-set-aside'
 					ELSE 'stale'
-				END AS reason
+				END AS reason,
+				${DIFFERENT_CONTROL_REVIEWED} AS different_control
 			FROM junction_notes_with_freshness j
 			-- NOT NULL is still NULL. Include unknown eligibility as well as false.
 			WHERE (
@@ -585,6 +590,7 @@ export async function diagnoseExcludedJunctions(
 			change_kind: r[5] === null || r[5] === undefined ? null : String(r[5]) as ReviewChangeKind,
 			reason: String(r[6]) as ExclusionReason,
 		};
+		if (r[7]) row.different_control = true;
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
 		if (String(r[6]) === 'evidence-set-aside') {

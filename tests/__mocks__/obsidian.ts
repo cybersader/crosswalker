@@ -65,6 +65,7 @@ export class FuzzySuggestModal<T> extends Modal {
 }
 
 export class Setting {
+  settingEl = { toggle: jest.fn() };
   constructor(_containerEl: HTMLElement) {}
   setName = jest.fn().mockReturnThis();
   setDesc = jest.fn().mockReturnThis();
