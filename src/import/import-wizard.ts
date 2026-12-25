@@ -16,6 +16,18 @@ import {
 } from '../render';
 import { legacyConfigToRecipe, IDENTITY_SENTINELS, LEGACY_ONTOLOGY_SENTINEL } from '../generation/legacy-recipe-shim';
 import { capConflictLines, conflictCountText, conflictLine } from '../generation/managed-body';
+import {
+	formatControlLabel,
+	LEFT_CONTROLS_DISPLAY_LIMIT,
+	LEFT_CONTROLS_GUIDANCE,
+	LEFT_CONTROLS_HEADING,
+	leftControlMultipleText,
+	leftControlNoneText,
+	leftControlReasonText,
+	leftControlsNotCheckedText,
+	leftControlsSummaryText,
+	type LeftControlEntry,
+} from '../generation/left-controls';
 import { shorthandToSourceExpression } from '../source';
 import { findMatchingConfigs, ConfigMatch } from '../config/config-manager';
 import { ConfigBrowserModal } from '../config/config-browser-modal';
@@ -5083,7 +5095,7 @@ export class ImportFlow {
 					: (orphanCount === 0 ? 'No orphans.' : `${plural(orphanCount, 'orphan')}.`);
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
-				const needsResults = movedCount > 0 || orphanCount > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0;
+				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0;
 				const counts = `${movedText} ${orphanText}${needsResults ? ' See results.' : ''}`;
 				const message = `✅ Created or updated ${plural(result.created.length + result.updated.length, 'note')}; ${plural((result.upToDate?.length ?? 0), 'note')} already up to date` +
 					(result.skipped.length > 0 ? `, skipped ${result.skipped.length} existing` : '') +
@@ -5201,6 +5213,8 @@ export class ImportFlow {
 		moved?: Array<{ curie: string; from: string; to: string }>;
 		/** Identities this set held that the source no longer produces. */
 		orphans?: Array<{ curie: string; path: string }>;
+		/** Controls that left the source (or hit a same-file-name refusal), with possible matches. */
+		leftControls?: LeftControlEntry[];
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
 		orphansChecked?: boolean;
 	}, sectionLevels: readonly string[] = []) {
@@ -5258,28 +5272,22 @@ export class ImportFlow {
 				: `📦 Moved: ${moved.length} ${moved.length === 1 ? 'note was' : 'notes were'} relocated.`,
 		});
 		const orphans = result.orphans ?? [];
-		// AM-7. An orphan count that was not computed is not zero. Detection is
+		const leftControls: LeftControlEntry[] = result.leftControls?.length
+			? result.leftControls
+			: orphans.map((orphan) => ({ curie: orphan.curie, path: orphan.path, status: 'none' as const }));
+		// AM-7. A missing-control count that was not computed is not zero. Detection is
 		// suppressed whenever the run cannot prove it read the whole source, and
-		// the absence of orphans then looks exactly like a clean result. Saying so
-		// is the whole point: the user must know the question was not answered.
+		// absence then looks like a clean result. Say so plainly instead.
 		if (result.orphansChecked === false) {
 			summary.createEl('p', {
-				// No leading icon here, unlike its siblings. `obsidianmd/ui/sentence-case`
-				// reads a leading emoji as the first word, so the `Orphans` behind it is a
-				// capitalised later word and the literal fails the gate (verified: the same
-				// sentence passes the moment the icon is dropped, and fails again with any
-				// icon in front of it). The sibling lines escape only because the rule
-				// inspects plain string literals and their `text` is a template literal or a
-				// ternary. Gaming it that way here would hide a real finding, and the words
-				// are what carry the meaning, so the icon is what gives way.
-				text: 'Orphans: not checked. This run could not confirm it read the whole source, so it cannot say whether any notes are missing.',
+				text: leftControlsNotCheckedText(leftControls.length > 0),
 			});
-		} else if (orphans.length > 0) {
+		} else if (leftControls.length > 0) {
 			const sectionHint = sectionLevels.length > 0
 				? ` Some may be ${joinWithOr(sectionLevels)} notes that this recipe now folds into their parent notes as sections.`
 				: '';
 			summary.createEl('p', {
-				text: `🕳️ Orphans: ${orphans.length} ${orphans.length === 1 ? 'note is' : 'notes are'} no longer in the source. They were kept, not deleted.${sectionHint}`,
+				text: leftControlsSummaryText(leftControls.length, sectionHint),
 			});
 		}
 		// A conflict carries the same weight as an error on this screen. A note
@@ -5338,22 +5346,84 @@ export class ImportFlow {
 			}
 		}
 
-		// Orphan details
-		if (orphans.length > 0) {
-			contentEl.createEl('h4', { text: 'Notes no longer in the source' });
+		// Controls no longer in the source (with possible matches)
+		if (leftControls.length > 0) {
+			contentEl.createEl('h4', { text: LEFT_CONTROLS_HEADING });
 			contentEl.createEl('p', {
-				text: 'These notes were made by an earlier import of this set and the source no longer contains them. Nothing was deleted. Review them and remove them yourself if they are gone for good.',
+				text: LEFT_CONTROLS_GUIDANCE,
 				cls: 'setting-item-description',
 			});
-			const list = contentEl.createEl('div', { cls: 'crosswalker-error-list' });
-			for (const orphan of orphans.slice(0, 20)) {
-				list.createEl('p', {
-					text: `${orphan.curie}: ${orphan.path}`,
-					cls: 'crosswalker-error-item',
-				});
+			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list' });
+			const appendLeftControlItem = (entry: LeftControlEntry): void => {
+				const item = list.createDiv({ cls: 'crosswalker-left-control-item' });
+				const oldRow = item.createDiv({ cls: 'crosswalker-left-control-row' });
+				const oldInfo = oldRow.createDiv({ cls: 'crosswalker-left-control-info' });
+				oldInfo.createEl('strong', { text: formatControlLabel(entry), cls: 'crosswalker-left-control-label' });
+				oldInfo.createSpan({ text: entry.path, cls: 'crosswalker-left-control-path' });
+				const openOldBtn = oldRow.createEl('button', { text: 'Open old note', cls: 'crosswalker-left-control-open' });
+				openOldBtn.addEventListener('click', () => { void this.openResultNote(entry.path); });
+
+				const detail = item.createDiv({ cls: 'crosswalker-left-control-match' });
+				if (entry.status === 'match' && entry.match) {
+					const matchTarget = entry.match;
+					const matchRow = detail.createDiv({ cls: 'crosswalker-left-control-row' });
+					const matchInfo = matchRow.createDiv({ cls: 'crosswalker-left-control-info' });
+					const matchLabel = entry.reason === 'same-filename-refusal'
+						? `Possible match: ${formatControlLabel(matchTarget)} (not created yet)`
+						: `Possible match: ${formatControlLabel(matchTarget)}`;
+					matchInfo.createSpan({ text: matchLabel, cls: 'crosswalker-left-control-match-label' });
+					if (matchTarget.path) {
+						matchInfo.createSpan({ text: matchTarget.path, cls: 'crosswalker-left-control-path' });
+						const openNewBtn = matchRow.createEl('button', { text: 'Open possible match', cls: 'crosswalker-left-control-open' });
+						openNewBtn.addEventListener('click', () => { void this.openResultNote(matchTarget.path!); });
+					}
+					const reasonCls = entry.reason === 'same-number-different-title' || entry.reason === 'same-filename-refusal'
+						? 'crosswalker-left-control-reason is-caution'
+						: 'crosswalker-left-control-reason';
+					detail.createEl('p', { text: leftControlReasonText(entry), cls: reasonCls });
+				} else {
+					const several = entry.status === 'multiple';
+					detail.createEl('p', { text: several ? leftControlMultipleText(entry, false) : leftControlNoneText(entry), cls: 'crosswalker-left-control-reason' });
+					const openable = (several ? entry.candidates ?? [] : entry.similar ? [entry.similar] : []).filter((candidate) => Boolean(candidate.path));
+					if (openable.length > 0) {
+						const actions = detail.createDiv({ cls: 'crosswalker-left-control-candidates' });
+						for (const candidate of openable) {
+							const openCandidateBtn = actions.createEl('button', {
+								text: `Open ${candidate.curie}`,
+								cls: 'crosswalker-left-control-open',
+							});
+							openCandidateBtn.addEventListener('click', () => { void this.openResultNote(candidate.path!); });
+						}
+					}
+				}
+			};
+
+			let shownCount = Math.min(LEFT_CONTROLS_DISPLAY_LIMIT, leftControls.length);
+			for (const entry of leftControls.slice(0, shownCount)) {
+				appendLeftControlItem(entry);
 			}
-			if (orphans.length > 20) {
-				list.createEl('p', { text: `... and ${orphans.length - 20} more`, cls: 'setting-item-description' });
+			if (leftControls.length > shownCount) {
+				const moreWrap = contentEl.createDiv({ cls: 'crosswalker-left-controls-more' });
+				const moreLabel = (remaining: number): string => remaining <= LEFT_CONTROLS_DISPLAY_LIMIT
+					? `Show remaining ${plural(remaining, 'control')}`
+					: `Show ${LEFT_CONTROLS_DISPLAY_LIMIT} more (${remaining} remaining)`;
+				const moreBtn = moreWrap.createEl('button', {
+					text: moreLabel(leftControls.length - shownCount),
+					cls: 'crosswalker-left-controls-more-btn',
+				});
+				moreBtn.addEventListener('click', () => {
+					const nextEnd = Math.min(shownCount + LEFT_CONTROLS_DISPLAY_LIMIT, leftControls.length);
+					for (const entry of leftControls.slice(shownCount, nextEnd)) {
+						appendLeftControlItem(entry);
+					}
+					shownCount = nextEnd;
+					const remaining = leftControls.length - shownCount;
+					if (remaining <= 0) {
+						moreWrap.remove();
+					} else {
+						moreBtn.textContent = moreLabel(remaining);
+					}
+				});
 			}
 		}
 
@@ -5382,6 +5452,17 @@ export class ImportFlow {
 		}
 		const closeBtn = footer.createEl('button', { text: 'Close' });
 		closeBtn.addEventListener('click', () => this.host.close());
+	}
+
+	private async openResultNote(path: string): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (file instanceof TFile) {
+			await this.app.workspace.getLeaf('tab').openFile(file);
+			// In a dialog the new tab is hidden behind it, so the click looks dead.
+			if (!this.host.exitLabel) new Notice(`Opened ${file.basename} in a tab behind this window.`);
+			return;
+		}
+		new Notice(`Could not open ${path}: the note is no longer at that path.`);
 	}
 }
 

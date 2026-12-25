@@ -17,6 +17,14 @@ If a publisher removed or renumbered a control, refreshing a mapping table used 
 - The separate file is written and checked before the table changes. If that fails, or the file is damaged or belongs to another set, the refresh stops and the table is untouched.
 - Mappings you never reviewed or added anything to still leave the table as before.
 
+### Added: a refresh lists the controls that left the source and what may have replaced them (2026-12-24)
+
+When a publisher renames `A-1` to `A-01`, your notes and evidence stay on the old control. After a refresh, the results screen and `cw import` now list each control that left the source, with a possible match and the reason. In the plugin you can open both notes from the list. Nothing is moved, edited or deleted, and coverage totals stay the same: you compare the wording and copy across what still applies.
+
+- A match is suggested only when one old control pairs with one control in the new source, by the same title, the same number written differently, or both. If the titles differ, it says so.
+- If several controls could match, it names up to three and says it cannot tell. If none do, it says that.
+- If the new control needs the old one's file name, it is still refused. The list now shows both and what to do.
+
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 
 A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. Those links stay in your vault until you remove them, and the next refresh of the list names them.

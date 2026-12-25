@@ -4363,3 +4363,80 @@ button.crosswalker-settings-card { height: auto; }
 	gap: 8px;
 	font-size: var(--font-ui-smaller);
 }
+
+/* Controls no longer in the source (refresh results) */
+.crosswalker-left-controls-list {
+	margin: 0.5em 0 0.75em 0;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.crosswalker-left-control-item {
+	padding: 0.65em 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: 0.35em;
+}
+
+.crosswalker-left-control-row {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.75em;
+	flex-wrap: wrap;
+}
+
+.crosswalker-left-control-info {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15em;
+	min-width: 0;
+	flex: 1 1 220px;
+}
+
+.crosswalker-left-control-label,
+.crosswalker-left-control-match-label {
+	color: var(--text-normal);
+	word-break: break-word;
+}
+
+.crosswalker-left-control-path {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	word-break: break-all;
+}
+
+.crosswalker-left-control-match {
+	padding-left: 0.85em;
+	border-left: 2px solid var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: 0.25em;
+}
+
+.crosswalker-left-control-reason {
+	margin: 0;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.crosswalker-left-control-reason.is-caution {
+	color: var(--text-warning);
+}
+
+.crosswalker-left-control-open {
+	flex: 0 0 auto;
+	font-size: var(--font-ui-smaller);
+}
+
+.crosswalker-left-control-candidates {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4em;
+	margin-top: 0.2em;
+}
+
+.crosswalker-left-controls-more {
+	margin: 0.5em 0 1em 0;
+}

@@ -10,6 +10,7 @@ import {
 } from '../generation/import-set';
 import { evidenceJunctionFolder, outputRootPath } from '../settings/folder-settings';
 import type { GenerationError, ImportRecipe, ParsedData } from '../types/config';
+import type { LeftControlEntry } from '../generation/left-controls';
 import { recognizedDestination } from './import-wizard';
 import { MappingWorkbench } from './workbench';
 import { analyzeColumns, parseCSVFile, shouldUseStreaming } from './parsers/csv-parser';
@@ -79,6 +80,10 @@ export interface RecognizedImportOutcome {
 	warnings: string[];
 	/** One line per note this run did not fully update, with the reason and next step. */
 	conflicts?: string[];
+	/** Controls owned by this set that left the source, paired with possible matches. */
+	leftControls?: LeftControlEntry[];
+	/** False when the run could not confirm it read the whole source to check for missing controls. */
+	orphansChecked?: boolean;
 	parsedRowCount: number;
 	/** Terminal Execution Record persisted when `executionRecording` was enabled. */
 	executionRecord?: ExecutionRecord;
@@ -393,6 +398,8 @@ export async function runRecognizedImport(
 			errors,
 			warnings: visibleGenerationWarnings(result.warnings ?? [], req.entry, parsedData.rows),
 			...(result.conflicts?.length ? { conflicts: result.conflicts.map(conflictLine) } : {}),
+			...(result.leftControls?.length ? { leftControls: result.leftControls } : {}),
+			...(result.orphansChecked !== undefined ? { orphansChecked: result.orphansChecked } : {}),
 			parsedRowCount: parsedData.rowCount,
 		};
 		const status = ok ? 'succeeded' : recorder?.hasRetainedWrites ? 'partial' : 'failed';

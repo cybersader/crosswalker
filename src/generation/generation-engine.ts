@@ -129,6 +129,13 @@ import {
 	runCrosswalkEdgePass,
 	type CrosswalkEdgeInput,
 } from './crosswalk-edge-pass';
+import {
+	extractControlTitle,
+	matchLeftControls,
+	type LeftControlInput,
+	type SameFilenameRefusal,
+	type SourceControlInput,
+} from './left-controls';
 
 // ============================================================================
 // Types
@@ -810,6 +817,9 @@ export async function generateNotes(
 		// (two source rows rendering to the same vault path).
 		const emittedPaths = new Set<string>();
 		const producedCuries = new Set<string>();
+		const sourceControls: SourceControlInput[] = [];
+		const sourceCuriesSeen = new Set<string>();
+		const sameFilenameRefusals: SameFilenameRefusal[] = [];
 		// AM-27. Which ROW produced each curie, so the duplicate refusal can name
 		// both claimants. `producedCuries` alone cannot: it also carries the hub
 		// identities enrichment implies, which have no row.
@@ -1095,13 +1105,15 @@ export async function generateNotes(
 						reportAddressRefusal(result, debug, target.refusal, rowNum, noteData.curie);
 						return;
 					}
+					sourceCuriesSeen.add(noteData.curie);
 					let takingOverImplied = false;
+					let existingObserved: NoteFrontmatterRead | undefined;
 					if (target.existingFile instanceof TFile) {
-						const observed = await readFrontmatterForRun(app, target.existingFile);
+						existingObserved = await readFrontmatterForRun(app, target.existingFile);
 						const sameCurie = ownedIdentityIndex.get(noteData.curie)?.path === target.existingFile.path;
-						const managed = observed.state === 'ok' ? observed.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
+						const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
 						const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
-						takingOverImplied = observed.state === 'ok' && observed.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
+						takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
 						if (takingOverImplied && target.existingFile.path !== fullPath) {
 							result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${noteData.curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
 							return;
@@ -1112,6 +1124,16 @@ export async function generateNotes(
 					// above, and only while the row has no note of its own elsewhere in the
 					// set: if it does, the implied note here was moved, not left waiting.
 					if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+						if (!target.identityMismatch.ownPath) {
+							sameFilenameRefusals.push({
+								oldCurie: target.identityMismatch.occupantCurie,
+								oldPath: target.identityMismatch.path,
+								oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
+								newCurie: target.identityMismatch.curie,
+								newTitle: extractControlTitle(noteData.frontmatter),
+								desiredPath: fullPath,
+							});
+						}
 						result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
 						return;
 					}
@@ -1222,6 +1244,12 @@ export async function generateNotes(
 							// not create, so "every reported path exists" stops holding and a
 							// user following the report lands on nothing.
 							const skippedPath = existingFile.path;
+							sourceControls.push({
+								curie: noteData.curie,
+								path: skippedPath,
+								title: extractControlTitle(noteData.frontmatter),
+								existedBeforeRun: ownedIdentityIndex.get(noteData.curie) !== null,
+							});
 							result.skipped.push(skippedPath);
 							debug?.info('generation', 'skipped-existing', `Skipped existing file ${skippedPath}`, { path: skippedPath });
 							// AM-2. Record what was kept so the post-stream bookkeeping pass
@@ -1240,6 +1268,12 @@ export async function generateNotes(
 							return;
 						}
 					}
+					sourceControls.push({
+						curie: noteData.curie,
+						path: writePath,
+						title: extractControlTitle(noteData.frontmatter),
+						existedBeforeRun: ownedIdentityIndex.get(noteData.curie) !== null,
+					});
 
 					// 'replace' mode — ONE shared reader and merger decides what an
 					// existing note becomes (src/generation/existing-note.ts). It merges
@@ -1480,8 +1514,9 @@ export async function generateNotes(
 		// check`, and a caller that cannot tell them apart tells the user their
 		// framework is intact when the run never looked.
 		result.orphansChecked = result.success && result.errors.length === 0 && rowCountComplete && enrichmentComplete;
+		let orphans: Array<{ curie: string; path: string }> = [];
 		if (result.orphansChecked) {
-			const orphans = ownedIdentityIndex.curies()
+			orphans = ownedIdentityIndex.curies()
 				// AM-70. Excluded BY NAME: an index note this pass READ, in a folder the
 				// population does not reach, is not evidence that anything left the
 				// source. Excluding it here rather than marking it produced keeps the two
@@ -1492,6 +1527,16 @@ export async function generateNotes(
 				.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 			if (orphans.length > 0) result.orphans = orphans;
 		}
+		await populateLeftControls(
+			app,
+			result,
+			recipeNoteKind,
+			ownedIdentityIndex,
+			orphans,
+			syncEnrichedControlPaths(sourceControls, enrichRecords),
+			sourceCuriesSeen,
+			sameFilenameRefusals,
+		);
 
 		recordConflictWarnings(options.executionRecorder, result);
 		await applyDeclaredCrosswalks(
@@ -3811,6 +3856,9 @@ export async function generateFromRecipe(
 
 	const emittedPaths = new Set<string>();
 	const producedCuries = new Set<string>();
+	const sourceControls: SourceControlInput[] = [];
+	const sourceCuriesSeen = new Set<string>();
+	const sameFilenameRefusals: SameFilenameRefusal[] = [];
 	// AM-27. Which row produced each curie, so the duplicate refusal can name both
 	// claimants. Same guard, same reason, as the wizard path above.
 	const curieOrigins = new Map<string, ProducedCurieOrigin>();
@@ -4103,16 +4151,18 @@ export async function generateFromRecipe(
 				reportAddressRefusal(result, debug, target.refusal, rowNum, curie);
 				return;
 			}
+			sourceCuriesSeen.add(curie);
 			// The existing note's recorded identity, not its filename, establishes
 			// whether this is an implied-to-row transition. Moving that concept to
 			// another address is a collision, never an implicit takeover.
 			let takingOverImplied = false;
+			let existingObserved: NoteFrontmatterRead | undefined;
 			if (target.existingFile instanceof TFile) {
-				const observed = await readFrontmatterForRun(app, target.existingFile);
+				existingObserved = await readFrontmatterForRun(app, target.existingFile);
 				const sameCurie = ownedIdentityIndex.get(curie)?.path === target.existingFile.path;
-				const managed = observed.state === 'ok' ? observed.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
+				const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
 				const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
-				takingOverImplied = observed.state === 'ok' && observed.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
+				takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
 				if (takingOverImplied && target.existingFile.path !== fullPath) {
 					result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
 					return;
@@ -4120,6 +4170,16 @@ export async function generateFromRecipe(
 			}
 			// Identity before path: same rule as generateNotes.
 			if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+				if (!target.identityMismatch.ownPath) {
+					sameFilenameRefusals.push({
+						oldCurie: target.identityMismatch.occupantCurie,
+						oldPath: target.identityMismatch.path,
+						oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
+						newCurie: target.identityMismatch.curie,
+						newTitle: extractControlTitle(conversionPrepared?.frontmatter ?? address.frontmatter),
+						desiredPath: fullPath,
+					});
+				}
 				result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
 				return;
 			}
@@ -4268,6 +4328,12 @@ export async function generateFromRecipe(
 			if (existingFile instanceof TFile) {
 				if (options.overwriteMode === 'skip') {
 					// The path that EXISTS, never the desired one — see generateNotes.
+					sourceControls.push({
+						curie,
+						path: existingFile.path,
+						title: extractControlTitle(frontmatter),
+						existedBeforeRun: ownedIdentityIndex.get(curie) !== null,
+					});
 					result.skipped.push(existingFile.path);
 					// AM-2. Record what was kept so the post-stream bookkeeping pass can
 					// derive the hubs these rows imply. Keyed on the note that ACTUALLY
@@ -4281,6 +4347,12 @@ export async function generateFromRecipe(
 					return;
 				}
 			}
+			sourceControls.push({
+				curie,
+				path: writePath,
+				title: extractControlTitle(frontmatter),
+				existedBeforeRun: ownedIdentityIndex.get(curie) !== null,
+			});
 
 			// 8. Ensure parent folder
 			const parentPath = getParentPath(writePath);
@@ -4513,14 +4585,25 @@ export async function generateFromRecipe(
 	// zero, and a surface that renders it as zero says the import is intact
 	// when nothing checked.
 	result.orphansChecked = result.success && result.errors.length === 0 && rowCountComplete && enrichmentComplete;
+	let orphans: Array<{ curie: string; path: string }> = [];
 	if (result.orphansChecked) {
-		const orphans = ownedIdentityIndex.curies()
+		orphans = ownedIdentityIndex.curies()
 			// AM-70. Excluded BY NAME, not by a claim. See the wizard path's comment.
 			.filter((curie) => !producedCuries.has(curie) && !observedUnjudgedCuries.has(curie))
 			.map((curie) => ({ curie, path: ownedIdentityIndex.get(curie)!.path }))
 			.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 		if (orphans.length > 0) result.orphans = orphans;
 	}
+	await populateLeftControls(
+		app,
+		result,
+		recipeNoteKind,
+		ownedIdentityIndex,
+		orphans,
+		syncEnrichedControlPaths(sourceControls, enrichRecords),
+		sourceCuriesSeen,
+		sameFilenameRefusals,
+	);
 
 	recordConflictWarnings(options.executionRecorder, result);
 	await applyDeclaredCrosswalks(
@@ -4799,6 +4882,62 @@ const HUB_VALUE_RECORD_KEYS: readonly string[] = ['hub_levels', 'hub_values'];
  */
 function readFrontmatterForRun(app: App, file: TFile): Promise<NoteFrontmatterRead> {
 	return readNoteFrontmatterState(app, file);
+}
+
+/** Update source-control paths after Pass 1.5 enrichment relocates any folder notes. */
+function syncEnrichedControlPaths(
+	sourceControls: readonly SourceControlInput[],
+	enrichRecords: readonly EnrichRecord[],
+): SourceControlInput[] {
+	if (enrichRecords.length === 0) return [...sourceControls];
+	const pathByCurie = new Map<string, string>();
+	for (const rec of enrichRecords) pathByCurie.set(rec.curie, rec.path);
+	return sourceControls.map((control) => {
+		const updated = pathByCurie.get(control.curie);
+		return updated && updated !== control.path ? { ...control, path: updated } : control;
+	});
+}
+
+/**
+ * Shared by both generation paths: pair controls that left this set (including
+ * controls stopped by a same-file-name identity mismatch) with possible matches
+ * from every control this run saw in the source. Read-only.
+ */
+async function populateLeftControls(
+	app: App,
+	result: GenerationResult,
+	recipeNoteKind: string,
+	ownedIdentityIndex: IdentityIndex,
+	orphans: readonly { curie: string; path: string }[],
+	sourceControls: readonly SourceControlInput[],
+	sourceCuriesSeen: ReadonlySet<string>,
+	sameFilenameRefusals: readonly SameFilenameRefusal[],
+): Promise<void> {
+	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
+	const filteredRefusals = sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie));
+	if (orphans.length === 0 && filteredRefusals.length === 0) return;
+
+	const leftInputs: LeftControlInput[] = [];
+	for (const orphan of orphans) {
+		const file = ownedIdentityIndex.get(orphan.curie);
+		let title: string | null = null;
+		let isHub = false;
+		if (file) {
+			const observed = await readFrontmatterForRun(app, file);
+			if (observed.state === 'ok') {
+				title = extractControlTitle(observed.frontmatter);
+				isHub = observed.frontmatter.kind === 'hub';
+			}
+		}
+		leftInputs.push({ curie: orphan.curie, path: orphan.path, title, isHub });
+	}
+
+	const entries = matchLeftControls({
+		leftControls: leftInputs,
+		sourceControls,
+		sameFilenameRefusals: filteredRefusals,
+	});
+	if (entries.length > 0) result.leftControls = entries;
 }
 
 /** A frontmatter value that is a list of strings, or null. */

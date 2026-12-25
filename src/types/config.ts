@@ -487,6 +487,12 @@ export interface GenerationResult {
 	 */
 	orphans?: Array<{ curie: string; path: string }>;
 	/**
+	 * Controls owned by this set that left the source (or were stopped by a
+	 * same-file-name conflict), paired with possible one-to-one matches from the
+	 * current source. Read-only reporting; nothing is moved or altered.
+	 */
+	leftControls?: import('../generation/left-controls').LeftControlEntry[];
+	/**
 	 * AM-7. Whether orphan detection actually ran.
 	 *
 	 * Failure mode prevented: an uncomputed orphan count read as zero. Detection
