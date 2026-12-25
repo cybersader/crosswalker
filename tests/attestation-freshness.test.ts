@@ -238,7 +238,7 @@ describe('a changed subject invalidates the claim without breaking the link', ()
 		expect((await evidenceCoverageByConcept(db, ONTOLOGY))[0].valid_count).toBe(1);
 	});
 
-	it('compares against the subject AS REVIEWED, not a re-pointed one', () => {
+	it('an approval counts only for the control that was reviewed', async () => {
 		// Re-pointing `subject_curie` without re-approving must not silently
 		// revalidate the claim against a control nobody reviewed.
 		addConcept(db, AC1, CID_OLD);
@@ -248,22 +248,31 @@ describe('a changed subject invalidates the claim without breaking the link', ()
 			reviewed_against_curie: AC1,
 			reviewed_against_cid: CID_OLD,
 		});
-		// Baseline still resolves to AC-1, which matches. The link now points at
-		// AC-9, which is a different problem and a human decision.
+		// AC-1 has not changed, so the baseline alone looks fine. The link points
+		// at AC-9, which nobody reviewed, so it must not count for either control.
 		expect(viewRow(db, 'Evidence/j1.md').subject_baseline).toBe('match');
+		expect((await evidenceCoverageByConcept(db, ONTOLOGY)).map((row) => row.valid_count)).toEqual([0, 0]);
+		expect((await evidenceCoverageSummary(db, ONTOLOGY)).covered).toBe(0);
+		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['different-control-reviewed']);
+
+		// Approving it against AC-9 is the fix.
+		db.exec({
+			sql: `UPDATE junction_notes SET reviewed_against_curie = $c, reviewed_against_cid = $cid`,
+			bind: { $c: `${ONTOLOGY}:AC-9`, $cid: CID_NEW },
+		});
+		expect((await evidenceCoverageSummary(db, ONTOLOGY)).covered).toBe(1);
 	});
 
-	it('reports subject-absent when the reviewed subject left the index', async () => {
+	it('does not carry an approval from a control that left to the one the link points at now', async () => {
 		addConcept(db, AC1, CID_OLD);
 		addJunction(db, 'Evidence/j1.md', {
 			reviewed_against_curie: `${ONTOLOGY}:GONE`,
 			reviewed_against_cid: CID_OLD,
 		});
 		expect(viewRow(db, 'Evidence/j1.md').subject_baseline).toBe('subject-absent');
-		// Still counts: its own subject_curie resolves, and absence of a
-		// comparable baseline is not evidence of change.
-		expect((await evidenceCoverageByConcept(db, ONTOLOGY))[0].valid_count).toBe(1);
-		expect((await listUnbaselinedValidJunctions(db)).map((j) => j.baseline)).toEqual(['subject-absent']);
+		expect((await evidenceCoverageByConcept(db, ONTOLOGY))[0].valid_count).toBe(0);
+		expect(await listUnbaselinedValidJunctions(db)).toEqual([]);
+		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['different-control-reviewed']);
 	});
 });
 

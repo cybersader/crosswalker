@@ -104,4 +104,39 @@ describe('Evidence coverage in a two-framework vault', () => {
 		expectCoverage(text);
 		expect(section(text, 'Outside this framework')).toBe('- 1 link counts toward beta.');
 	});
+
+	it('stops counting an approved link once someone points it at a control nobody reviewed', async () => {
+		const link = `${root}/Local link.md`;
+		const cid = `sha256-${'a'.repeat(64)}`;
+		// Approve the link for AC-1, the way the link command records it.
+		await browser.executeObsidian(async ({ app }, { root, link, cid }) => {
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(`${root}/Local.md`)!, fm => { fm._crosswalker = { review_cid: cid }; });
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(link)!, fm => { fm.reviewed_against = { curie: 'alpha:AC-1', review_cid: cid }; });
+		}, { root, link, cid });
+		await requireFrontmatterIndexed({ pathPrefixes: [link], expectedCount: 1, requireKeys: ['reviewed_against'] });
+		await removeFixtures(report);
+		const approved = await chooseFramework(true);
+		expect(section(approved, 'Summary')).toContain('| Fully covered | 2 | 50% |');
+		expect(approved).not.toContain('different-control-reviewed');
+
+		// Point it at AC-2 without approving it again.
+		await browser.executeObsidian(async ({ app }, { root, link }) => {
+			await app.fileManager.processFrontMatter(app.vault.getFileByPath(link)!, fm => { fm.subject = `[[${root}/Pending]]`; fm.subject_curie = 'alpha:AC-2'; });
+		}, { root, link });
+		await browser.waitUntil(() => browser.executeObsidian(({ app }, link) =>
+			app.metadataCache.getCache(link)?.frontmatter?.subject_curie === 'alpha:AC-2', link), { timeout: 20_000, timeoutMsg: 'The edited link was not indexed' });
+		await removeFixtures(report);
+		const text = await chooseFramework(true);
+		expect(section(text, 'Summary')).toContain('| Fully covered | 1 | 25% |');
+		expect(section(text, 'Links that did not count')).toContain(`[[${link}]] | \`different-control-reviewed\` | This link was approved for a different control`);
+		await browser.executeObsidian(async ({ app }) => {
+			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' } });
+		});
+		await browser.waitUntil(() => browser.execute(() => {
+			const cell = Array.from(document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .markdown-preview-view td')).find(el => el.innerText.includes('approved for a different control'));
+			cell?.scrollIntoView({ block: 'center' });
+			return !!cell;
+		}), { timeout: 15_000, timeoutMsg: 'The report did not show why the link does not count' });
+		await captureThemes('coverage-different-control');
+	});
 });

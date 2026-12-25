@@ -167,7 +167,8 @@ CREATE INDEX IF NOT EXISTS idx_junction_status  ON junction_notes(status);
 -- still appear here, or it vanishes from the coverage query AND from the
 -- exclusion diagnostics at the same time -- the shape of the withdrawn-Base bug.
 -- COALESCE(reviewed_against_curie, subject_curie) compares against the subject
--- AS REVIEWED, so re-pointing a link without re-approving stays detectable.
+-- AS REVIEWED. A link pointed at another control since then is excluded by
+-- DIFFERENT_CONTROL_REVIEWED in evidence-coverage.ts, not by this view.
 --
 -- The join resolves to ONE concept row by rowid rather than matching on curie
 -- directly. concepts is keyed (ontology_id, curie), so two ontologies sharing a

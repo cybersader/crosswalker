@@ -85,6 +85,8 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 	'coverage-not-asserted':
 		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
 	expired: 'The evidence is past its expiry date.',
+	'different-control-reviewed':
+		'This link was approved for a different control and now points at this one. Check the evidence against this control, then approve the link again.',
 	'subject-changed':
 		'The control changed after this link was approved. Re-review the evidence against the current control text, then re-approve.',
 	stale: 'The evidence has not been reviewed recently enough.',
@@ -419,9 +421,11 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			if (count > limit) out.push(`\`${reason}\`: ${moreLinks(count - limit)}`, '');
 		}
 
-		const changed = examples.filter(item => item.subject_baseline === 'changed' && item.reason !== 'not-approved');
-		const pendingChanges = examples.filter(item => item.subject_baseline === 'changed' && item.reason === 'not-approved');
-		const ordinary = examples.filter(item => item.subject_baseline !== 'changed');
+		// A link approved for another control is not a change to compare or dismiss.
+		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && item.reason !== 'different-control-reviewed';
+		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
+		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
+		const ordinary = examples.filter(item => !isChange(item));
 		const early = ordinary.filter(item => priority(item.reason) === 0);
 		if (early.length) renderExcludedTable(out, early);
 		if (changed.length > 0) {

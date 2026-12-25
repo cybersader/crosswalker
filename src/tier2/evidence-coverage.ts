@@ -42,6 +42,8 @@
  *      the reviewer approved evidence against text that no longer exists.
  *      Freshness therefore has three drivers, not two: expiry, time, and
  *      content.
+ *      The control approved must also be the control the link names now. If
+ *      someone points the link elsewhere, the approval does not go with it.
  *   7. Its evidence document EXISTS (2026-12-12). The rollout decision requires
  *      both ends of a link to resolve. The document is an ordinary vault file
  *      with no row in the index, so this rule is checked against the host by
@@ -145,6 +147,7 @@ export type ExclusionReason =
 	| 'no-review-decision'
 	| 'not-approved'
 	| 'coverage-not-asserted'
+	| 'different-control-reviewed'
 	| 'expired'
 	| 'subject-changed'
 	| 'stale'
@@ -265,6 +268,13 @@ export interface SupersededSubject {
 }
 
 /**
+ * The approval names a different control than the link does now. Someone edited
+ * the link and nobody approved it again, so it must not count for either one.
+ * A link with no recorded control is `unrecorded` and is not touched by this.
+ */
+const DIFFERENT_CONTROL_REVIEWED = `trim(coalesce(j.reviewed_against_curie, j.subject_curie), char(9, 10, 13, 32)) IS NOT j.subject_curie`;
+
+/**
  * The validity predicate, as a SQL fragment applied to the aliased
  * `junction_notes_with_freshness` row `j`. Kept in one place so the coverage
  * query, the summary, and the exclusion diagnostics can never drift apart —
@@ -292,6 +302,7 @@ const VALID_JUNCTION_CONDITIONS = `
 	AND j.status = 'approved'
 	AND j.coverage IN ('full', 'partial')
 	AND j.freshness NOT IN ('expired', 'stale', 'subject-changed')
+	AND NOT (${DIFFERENT_CONTROL_REVIEWED})
 	AND j.vault_path NOT IN (SELECT value FROM json_each($set_aside))
 `;
 
@@ -541,6 +552,7 @@ export async function diagnoseExcludedJunctions(
 					WHEN j.status <> 'approved' THEN 'not-approved'
 					WHEN j.coverage IS NULL OR j.coverage NOT IN ('full', 'partial')
 						THEN 'coverage-not-asserted'
+					WHEN ${DIFFERENT_CONTROL_REVIEWED} THEN 'different-control-reviewed'
 					WHEN j.freshness = 'expired' THEN 'expired'
 					WHEN j.freshness = 'subject-changed' THEN 'subject-changed'
 					WHEN j.vault_path IN (SELECT value FROM json_each($set_aside))
