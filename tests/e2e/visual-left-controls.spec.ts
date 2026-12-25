@@ -290,6 +290,9 @@ describe('Controls that left the source — visual and live flow', function () {
 			return paths;
 		});
 		expect(openPaths).toContain(a1Info!.path);
+		// The dialog covers the new tab, so a notice says where the note went.
+		const notices = await browser.executeObsidian(() => Array.from(document.querySelectorAll('.notice')).map((el) => el.textContent ?? '').join('\n'));
+		expect(notices).toContain('Opened A-1 in a tab behind this window.');
 		expect(openPaths.some((p) => p.endsWith('/A-01.md') || p === `${ROOT}/A-01.md`)).toBe(true);
 
 		// 7. Verify A-1.md stayed byte-identical.

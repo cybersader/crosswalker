@@ -18,11 +18,11 @@ import { legacyConfigToRecipe, IDENTITY_SENTINELS, LEGACY_ONTOLOGY_SENTINEL } fr
 import { capConflictLines, conflictCountText, conflictLine } from '../generation/managed-body';
 import {
 	formatControlLabel,
-	LEFT_CONTROL_NONE_TEXT,
 	LEFT_CONTROLS_DISPLAY_LIMIT,
 	LEFT_CONTROLS_GUIDANCE,
 	LEFT_CONTROLS_HEADING,
 	leftControlMultipleText,
+	leftControlNoneText,
 	leftControlReasonText,
 	leftControlsNotCheckedText,
 	leftControlsSummaryText,
@@ -5381,9 +5381,10 @@ export class ImportFlow {
 						? 'crosswalker-left-control-reason is-caution'
 						: 'crosswalker-left-control-reason';
 					detail.createEl('p', { text: leftControlReasonText(entry), cls: reasonCls });
-				} else if (entry.status === 'multiple') {
-					detail.createEl('p', { text: leftControlMultipleText(entry, false), cls: 'crosswalker-left-control-reason' });
-					const openable = (entry.candidates ?? []).filter((candidate) => Boolean(candidate.path));
+				} else {
+					const several = entry.status === 'multiple';
+					detail.createEl('p', { text: several ? leftControlMultipleText(entry, false) : leftControlNoneText(entry), cls: 'crosswalker-left-control-reason' });
+					const openable = (several ? entry.candidates ?? [] : entry.similar ? [entry.similar] : []).filter((candidate) => Boolean(candidate.path));
 					if (openable.length > 0) {
 						const actions = detail.createDiv({ cls: 'crosswalker-left-control-candidates' });
 						for (const candidate of openable) {
@@ -5394,8 +5395,6 @@ export class ImportFlow {
 							openCandidateBtn.addEventListener('click', () => { void this.openResultNote(candidate.path!); });
 						}
 					}
-				} else {
-					detail.createEl('p', { text: LEFT_CONTROL_NONE_TEXT, cls: 'crosswalker-left-control-reason' });
 				}
 			};
 
@@ -5459,6 +5458,8 @@ export class ImportFlow {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (file instanceof TFile) {
 			await this.app.workspace.getLeaf('tab').openFile(file);
+			// In a dialog the new tab is hidden behind it, so the click looks dead.
+			if (!this.host.exitLabel) new Notice(`Opened ${file.basename} in a tab behind this window.`);
 			return;
 		}
 		new Notice(`Could not open ${path}: the note is no longer at that path.`);

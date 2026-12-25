@@ -63,6 +63,8 @@ export interface LeftControlEntry {
 	match?: LeftControlCandidate;
 	candidates?: LeftControlCandidate[];
 	candidateCount?: number;
+	/** No match is suggested, but this control has the same number and was here before the run. */
+	similar?: LeftControlCandidate;
 }
 
 export interface MatchLeftControlsInput {
@@ -76,7 +78,7 @@ const MAX_AMBIGUOUS_CANDIDATES = 3;
 
 /**
  * Read a control's display title from note frontmatter.
- * Checks `title` first (returning null when explicitly blank), then `name`.
+ * Checks `title` first (returning null when explicitly blank), then `name`, then names such as `control_name`.
  * Never falls back to a file path or file name.
  */
 export function extractControlTitle(frontmatter: Record<string, unknown> | undefined | null): string | null {
@@ -87,8 +89,13 @@ export function extractControlTitle(frontmatter: Record<string, unknown> | undef
 	if ('name' in frontmatter) {
 		return cleanTitle(frontmatter.name);
 	}
-	return null;
+	// A source headed `Control Name` keeps that name as `control_name`. Only words
+	// that mean the entry itself count, so `family_name` or `owner_name` never do.
+	const key = Object.keys(frontmatter).find((candidate) => ENTRY_TITLE_KEY.test(candidate));
+	return key ? cleanTitle(frontmatter[key]) : null;
 }
+
+const ENTRY_TITLE_KEY = /^(?:title|name|(?:control|subcontrol|requirement|subcategory|safeguard|practice|clause|policy)[ _-]?(?:title|name))$/i;
 
 function cleanTitle(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
@@ -349,6 +356,8 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 		resolvedLeftCuries.add(left.control.curie);
 	}
 
+	const similarByCurie = new Map<string, LeftControlCandidate>();
+
 	// Tier 3: control numbers differ only by zero padding, punctuation, or case, but titles differ.
 	// Never suggest a control that already had a note before this run under this reason alone.
 	for (const left of indexedLeft) {
@@ -362,7 +371,11 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 		if (unclaimedNumSources.length === 0) continue;
 		// If any unclaimed control with this normalized number already existed before this run,
 		// choose silence: suggesting a replacement by number alone could mislead on shifted numbers.
-		if (unclaimedNumSources.some((s) => s.control.existedBeforeRun)) continue;
+		// A repeated refresh looks the same as a shift, so name the control and say so.
+		if (unclaimedNumSources.some((s) => s.control.existedBeforeRun)) {
+			if (allNumSources.length === 1) similarByCurie.set(left.control.curie, toCandidate(allNumSources[0].control));
+			continue;
+		}
 		const unresolvedLeftsForNum = (leftByNum.get(left.normNum) ?? [])
 			.filter((l) => !resolvedLeftCuries.has(l.control.curie));
 		if (unresolvedLeftsForNum.length > 1) {
@@ -406,6 +419,7 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 			path: left.path,
 			title: cleanTitle(left.title),
 			status: 'none',
+			...(similarByCurie.has(left.curie) ? { similar: similarByCurie.get(left.curie) } : {}),
 		});
 	}
 
@@ -428,7 +442,7 @@ export const LEFT_CONTROLS_HEADING = 'Controls no longer in the source';
 export const LEFT_CONTROLS_GUIDANCE =
 	'Nothing was moved, edited, or deleted. Your existing notes, evidence links, and coverage totals stay as they are. '
 	+ 'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
-	+ '"Evidence: link evidence to a control" for each document that still applies.';
+	+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.';
 
 export function leftControlsNotCheckedText(hasRefusalEntries: boolean): string {
 	if (hasRefusalEntries) {
@@ -482,6 +496,12 @@ export function leftControlMultipleText(entry: LeftControlEntry, includePaths = 
 
 export const LEFT_CONTROL_NONE_TEXT = 'No likely match was found in the updated source.';
 
+export function leftControlNoneText(entry: LeftControlEntry): string {
+	return entry.similar
+		? `${formatControlLabel(entry.similar)} has the same number written differently, but it was already in your vault before this refresh. Crosswalker cannot tell whether it replaced this control. Compare both notes.`
+		: LEFT_CONTROL_NONE_TEXT;
+}
+
 /** Format left-control results for `cw import`, using the same plain wording as the plugin UI. */
 export function formatLeftControlsCliLines(
 	entries: readonly LeftControlEntry[],
@@ -511,7 +531,7 @@ export function formatLeftControlsCliLines(
 		} else if (entry.status === 'multiple') {
 			lines.push(`  ${leftControlMultipleText(entry, true)}`);
 		} else {
-			lines.push(`  ${LEFT_CONTROL_NONE_TEXT}`);
+			lines.push(`  ${leftControlNoneText(entry)}`);
 		}
 	}
 	if (entries.length > limit) {

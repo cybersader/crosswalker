@@ -650,7 +650,7 @@ async function runImport(
 	);
 	const leftLines = formatLeftControlsCliLines(
 		outcome.leftControls ?? [],
-		outcome.orphansChecked,
+		refreshSetId ? outcome.orphansChecked : undefined,
 	);
 	for (const line of leftLines) io.out(line);
 	return 0;

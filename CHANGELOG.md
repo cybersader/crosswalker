@@ -17,15 +17,13 @@ If a publisher removed or renumbered a control, refreshing a mapping table used 
 - The separate file is written and checked before the table changes. If that fails, or the file is damaged or belongs to another set, the refresh stops and the table is untouched.
 - Mappings you never reviewed or added anything to still leave the table as before.
 
-### Added: list controls that left the source with possible matches on refresh (2026-12-24)
+### Added: a refresh lists the controls that left the source and what may have replaced them (2026-12-24)
 
-When you refresh a framework and controls leave the source, Crosswalker now lists each missing control alongside a possible one-to-one match and the reason, in the same plain wording in both the import results screen and `cw import`.
+When a publisher renames `A-1` to `A-01`, your notes and evidence stay on the old control. After a refresh, the results screen and `cw import` now list each control that left the source, with a possible match and the reason. In the plugin you can open both notes from the list. Nothing is moved, edited or deleted, and coverage totals stay the same: you compare the wording and copy across what still applies.
 
-- Matches are suggested only when one control that left pairs uniquely with one control in the updated source: same title with a number differing only by zero padding, punctuation, or case; same title with a new number; or a matching normalized number where the titles differ (which warns you that the titles differ and never suggests a control that already had a note before the run).
-- Blank titles and titles shared by several controls are ignored for title-only matching. When several controls could match, Crosswalker names up to three and says it cannot tell. When none match, it says so.
-- When a new control is refused because an older control in the same set already uses the same file name, Crosswalker still refuses the overwrite and now lists that old and new pair with instructions to move the old note aside and refresh.
-- In the plugin results screen, each entry includes buttons to open the old note and the possible match, and shows 20 controls at a time with a button to reveal the rest. `cw import` prints up to 20 plus a remaining count without changing exit codes.
-- Nothing is moved, edited, or deleted automatically. Your old notes, evidence links, and coverage totals stay untouched until you compare the wording, copy your notes by hand, and use **Evidence: link evidence to a control** for each document that still applies.
+- A match is suggested only when one old control pairs with one control in the new source, by the same title, the same number written differently, or both. If the titles differ, it says so.
+- If several controls could match, it names up to three and says it cannot tell. If none do, it says that.
+- If the new control needs the old one's file name, it is still refused. The list now shows both and what to do.
 
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 

@@ -108,6 +108,8 @@ describe('left-controls normalizers', () => {
 		expect(extractControlTitle({ name: 'Account management' })).toBe('Account management');
 		expect(extractControlTitle({ title: '   ', name: 'Ignored when title is explicitly blank' })).toBeNull();
 		expect(extractControlTitle({})).toBeNull();
+		expect(extractControlTitle({ control_name: 'Access policy' })).toBe('Access policy');
+		expect(extractControlTitle({ family_name: 'Access', owner_name: 'IT', control_owner: 'IT' })).toBeNull();
 	});
 });
 
@@ -216,6 +218,8 @@ describe('matchLeftControls (pure matcher)', () => {
 
 		expect(entries[0].status).toBe('none');
 		expect(entries[0].match).toBeUndefined();
+		// A second refresh looks the same, so it names the control instead of claiming there is none.
+		expect(formatLeftControlsCliLines(entries, true).join('\n')).toContain('policy:A-2 (Existing Different Control) has the same number written differently, but it was already in your vault');
 	});
 
 	it('chooses silence on split and merge rather than guessing a one-to-one replacement', () => {
