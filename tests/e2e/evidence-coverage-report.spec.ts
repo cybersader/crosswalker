@@ -132,7 +132,8 @@ describe('Evidence coverage in a two-framework vault', () => {
 		expect(section(text, 'Summary')).toContain('| Fully covered | 1 | 25% |');
 		expect(section(text, 'Links that did not count')).toContain(`[[${link}]] | \`different-control-reviewed\` | This link was approved for a different control`);
 		await browser.executeObsidian(async ({ app }) => {
-			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' } });
+			// Obsidian draws only the visible part of a long note, so open it at the section.
+			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' }, eState: { subpath: '#Links that did not count' } });
 		});
 		await browser.waitUntil(() => browser.execute(() => {
 			const cell = Array.from(document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .markdown-preview-view td')).find(el => el.innerText.includes('approved for a different control'));
