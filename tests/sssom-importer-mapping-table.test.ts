@@ -155,7 +155,7 @@ describe('review follows the claim, not its occurrence number', () => {
 			expect(result).toMatchObject({ rowsDropped: dropped.length, reviewsDropped: 0, reviewsKept: lost, reviewCarried: reviewed.length - lost - Number(after.includes(changed)) });
 			if (lost) {
 				expect(result.summary[0]).toBe(
-					`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+					`1 mapping you worked on is no longer in the source. Crosswalker kept it, with your reviews, notes and fields, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
 				);
 				const kept = parseRemovedReviews(written.get(COMPANION)!, first.generation!.importSetId!, COMPANION);
 				expect(kept.errors).toEqual([]);
@@ -213,7 +213,7 @@ describe('importSssom with mappingForm table', () => {
 		expect(parseMappingTable(written.get(TABLE)!).rows[0].extra).toEqual(extra);
 		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 1, reviewCarried: 0, removedReviewsPath: COMPANION });
 		expect(result.summary[0]).toBe(
-			`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${COMPANION}: demo-a:X-2 to demo-b:Y-2. If a control was renumbered, review the new mapping and copy anything you still need.`,
+			`1 mapping you worked on is no longer in the source. Crosswalker kept it, with your reviews, notes and fields, in ${COMPANION}: demo-a:X-2 to demo-b:Y-2. If a control was renumbered, review the new mapping and copy anything you still need.`,
 		);
 		expect(result.summary.join(' ')).not.toMatch(/custom value/i);
 	});
@@ -230,7 +230,7 @@ describe('importSssom with mappingForm table', () => {
 		const result = await importSssom(app, source('0.7', '0.6'), null, null, { ...options, importSet: { id: first.generation!.importSetId! } });
 		expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 2, reviewCarried: 0, removedReviewsPath: COMPANION });
 		expect(result.summary[0]).toBe(
-			`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+			`2 mappings you worked on are no longer in the source. Crosswalker kept them, with your reviews, notes and fields, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
 		);
 		const saved = parseMappingTable(written.get(TABLE)!).rows;
 		expect(saved.map(row => row.confidence).sort()).toEqual(['0.6', '0.7']);
@@ -254,7 +254,7 @@ describe('importSssom with mappingForm table', () => {
 			expect(result.generation?.errors).toEqual([]);
 			expect(result).toMatchObject({ rowsDropped: 2, reviewsDropped: 0, reviewsKept: 2, reviewCarried: 0, removedReviewsPath: COMPANION });
 			expect(result.summary[0]).toBe(
-				`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+				`2 mappings you worked on are no longer in the source. Crosswalker kept them, with your reviews, notes and fields, in ${COMPANION}: demo-a:X-1 to demo-b:Y-1, demo-a:X-1 to demo-b:Y-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
 			);
 			expect(result.summary.join(' ')).not.toMatch(/reset/i);
 			const text = written.get(TABLE)!;

@@ -60,7 +60,7 @@ function formatGenerationErrors(errors: readonly GenerationError[] | undefined):
 /** What a table run wrote, in one line: file, rows, and on refresh the review carry. */
 function tableOutcomeText(result: SssomImportResult): string {
 	const refresh = result.reviewCarried !== undefined || result.rowsDropped !== undefined;
-	const kept = result.reviewsKept ? `, ${plural(result.reviewsKept, 'reviewed mapping')} kept` : '';
+	const kept = result.reviewsKept ? `, ${plural(result.reviewsKept, 'mapping')} you worked on kept` : '';
 	return `Wrote 1 mapping table, ${plural(result.rowsWritten ?? 0, 'row')}${result.tablePath ? `, at ${result.tablePath}` : ''}.${
 		refresh ? ` ${plural(result.reviewCarried ?? 0, 'review')} carried, ${plural(result.rowsDropped ?? 0, 'row')} dropped${kept}.` : ''}`;
 }

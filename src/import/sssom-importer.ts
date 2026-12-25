@@ -90,6 +90,7 @@ import {
 	removedFromLabel,
 	removedReviewsPathFor,
 	restoreRemovedReviews,
+	restoredReviewsSummary,
 	sortRemovedCandidates,
 	writeRemovedReviewsFile,
 	type RemovedReviewEntry,
@@ -1022,6 +1023,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 	if (merged) {
 		const { carried, dropped } = merged;
 		result.summary.unshift(...reviewResetSummary(merged.resets, 'table'));
+		result.summary.unshift(...restoredReviewsSummary(restoredCount));
 		if (keptCandidates.length > 0 && companionPath) {
 			result.summary.unshift(...keptReviewsSummary(keptCandidates, companionPath));
 			result.removedReviewsPath = companionPath;

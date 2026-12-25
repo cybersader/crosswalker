@@ -121,7 +121,9 @@ export function serializeRemovedReviews(header: RemovedReviewsHeader, entries: r
 	return `${lines.join('\n')}\n${body}\n`;
 }
 
-export function parseRemovedReviews(tsv: string, expectedImportSetId: string, path: string): ParsedRemovedReviews {
+export function parseRemovedReviews(text: string, expectedImportSetId: string, path: string): ParsedRemovedReviews {
+	// People open this file in a spreadsheet, which may save Windows line endings.
+	const tsv = text.replace(/\r\n/g, '\n');
 	const errors: string[] = [];
 	const header: RemovedReviewsHeader = { crosswalker_format: REMOVED_REVIEWS_FORMAT, import_set: '' };
 	let offset = 0;
@@ -412,13 +414,19 @@ export async function writeRemovedReviewsFile(
 	return { created };
 }
 
-/** Plain-language summary naming kept removed reviews, up to three examples, path, and next step. */
+/** Name the kept mappings, up to three of them, the file and the next step. A kept row may hold only notes or fields. */
 export function keptReviewsSummary(kept: readonly Pick<MappingTableRow, 'subject_id' | 'object_id'>[], companionPath: string): string[] {
 	if (kept.length === 0) return [];
-	const examples = kept.slice(0, 3).map((row) => `${row.subject_id} to ${row.object_id}`);
+	const examples = kept.slice(0, 3).map((row) => `${row.subject_id} to ${row.object_id}`).join(', ');
 	const more = kept.length > 3 ? ` and ${kept.length - 3} more` : '';
-	if (kept.length === 1) {
-		return [`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${companionPath}: ${examples[0]}. If a control was renumbered, review the new mapping and copy anything you still need.`];
-	}
-	return [`${kept.length} reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${companionPath}: ${examples.join(', ')}${more}. If a control was renumbered, review the new mapping and copy anything you still need.`];
+	const [what, them] = kept.length === 1 ? ['1 mapping you worked on is', 'it'] : [`${kept.length} mappings you worked on are`, 'them'];
+	return [`${what} no longer in the source. Crosswalker kept ${them}, with your reviews, notes and fields, in ${companionPath}: ${examples}${more}. If a control was renumbered, review the new mapping and copy anything you still need.`];
+}
+
+/** An approval that reappears must never do so silently. */
+export function restoredReviewsSummary(count: number): string[] {
+	if (!count) return [];
+	return [count === 1
+		? '1 mapping you worked on is in the source again, unchanged. Crosswalker restored your earlier review, notes and fields.'
+		: `${count} mappings you worked on are in the source again, unchanged. Crosswalker restored your earlier reviews, notes and fields.`];
 }

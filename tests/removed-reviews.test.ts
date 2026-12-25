@@ -218,9 +218,12 @@ describe('removed-reviews companion file on mapping table refresh (#310)', () =>
 			removed_from: 'https://example.test/demo-map',
 		});
 
+		// A spreadsheet may save the file with Windows line endings.
+		expect(parseRemovedReviews(companionText!.replace(/\n/g, '\r\n'), setId, COMPANION)).toEqual(companion);
+
 		// Message names count, example, file path, next step; no old warning, no em dash or middle dot.
 		expect(refreshed.summary[0]).toBe(
-			`1 reviewed mapping is no longer in the source. Crosswalker kept it, with its review, in ${COMPANION}: demo-a:A-1 to demo-b:B-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
+			`1 mapping you worked on is no longer in the source. Crosswalker kept it, with your reviews, notes and fields, in ${COMPANION}: demo-a:A-1 to demo-b:B-1. If a control was renumbered, review the new mapping and copy anything you still need.`,
 		);
 		expect(refreshed.summary.join('\n')).not.toMatch(/Warning:|had a review decision|\u2014|·|•/);
 	});
@@ -244,7 +247,7 @@ describe('removed-reviews companion file on mapping table refresh (#310)', () =>
 		expect(refreshed.rowsDropped).toBe(2);
 		expect(refreshed.reviewsDropped).toBe(0);
 		expect(refreshed.reviewsKept).toBe(2);
-		expect(refreshed.summary[0]).toContain(`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}:`);
+		expect(refreshed.summary[0]).toContain(`2 mappings you worked on are no longer in the source. Crosswalker kept them, with your reviews, notes and fields, in ${COMPANION}:`);
 
 		const after = parseMappingTable(written.get(TABLE)!);
 		expect(after.rows.every((row) => !row.review_status && !row.reviewer)).toBe(true);
@@ -384,7 +387,7 @@ describe('removed-reviews companion file on mapping table refresh (#310)', () =>
 		const r2 = await importSssom(app, sssom([ROW_A01]), null, null, { ...opts, importSet: { id: setId } });
 		expect(r2.generation?.success).toBe(true);
 		expect(r2.reviewsKept).toBe(4);
-		expect(r2.summary[0]).toContain('4 reviewed mappings are no longer in the source.');
+		expect(r2.summary[0]).toContain('4 mappings you worked on are no longer in the source.');
 		expect(r2.summary[0]).toContain('and 1 more.');
 
 		const companion = parseRemovedReviews(written.get(COMPANION)!, setId, COMPANION);
@@ -453,6 +456,7 @@ describe('removed-reviews companion file on mapping table refresh (#310)', () =>
 		const returned = await importSssom(app, sssom([ROW_A1, ROW_A2, rowA3Changed]), null, null, { ...opts, importSet: { id: setId } });
 		expect(returned.generation?.success).toBe(true);
 		expect(returned.reviewsRestored).toBe(1);
+		expect(returned.summary.join('\n')).toContain('1 mapping you worked on is in the source again, unchanged. Crosswalker restored your earlier review, notes and fields.');
 
 		// Order proof: table write happened BEFORE companion prune.
 		const tableModifyIdx = ops.indexOf(`modify ${TABLE}`);

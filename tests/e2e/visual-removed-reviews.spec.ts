@@ -144,8 +144,8 @@ describe('Mapping table refresh keeps removed reviews (visual E2E)', function ()
 		// Wait for the results screen and verify exact wording.
 		await browser.$('.crosswalker-results-summary').waitForDisplayed({ timeout: 20_000 });
 		const summaryText = await browser.$('.crosswalker-results-summary').getText();
-		expect(summaryText).toContain('2 reviewed mappings kept');
-		expect(summaryText).toContain(`2 reviewed mappings are no longer in the source. Crosswalker kept them, with their reviews, in ${COMPANION}:`);
+		expect(summaryText).toContain('2 mappings you worked on kept');
+		expect(summaryText).toContain(`2 mappings you worked on are no longer in the source. Crosswalker kept them, with your reviews, notes and fields, in ${COMPANION}:`);
 		expect(summaryText).toContain('demo-a:A-1 to demo-b:B-1');
 		expect(summaryText).toContain('demo-a:A-2 to demo-b:B-2');
 		expect(summaryText).toContain('If a control was renumbered, review the new mapping and copy anything you still need.');
