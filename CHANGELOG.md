@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: checking a framework stack for a refresh always gives an answer (2026-12-25)
+
+When you review a framework stack, **Check for refresh** could appear to do nothing if you selected it while the files were still being counted. The answer now stays when the count finishes, and the row says that it is checking.
+
 ### Fixed: an approval counts only for the control that was reviewed (2026-12-24)
 
 If you pointed an approved evidence link at a different control without approving it again, the coverage report counted the new control as covered, although nobody had reviewed the evidence for it. Such a link now counts for neither control. The report and the evidence view say it was approved for a different control.
