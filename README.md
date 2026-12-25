@@ -23,7 +23,7 @@ Built for compliance and GRC teams working with NIST CSF 2.0, SP 800-53, MITRE A
 
 [Documentation](https://crosswalker.io/), [Quick start](#quick-start), [Framework downloads](https://crosswalker.io/reference/framework-data-sources/)
 
-> **Prerelease.** This README describes the current `main` branch, including any work newer than the latest downloadable GitHub prerelease (`0.1.8`). See [Status](#status) before choosing a build. Try it in a test vault first.
+> **Prerelease.** This README describes the current `main` branch, including any work newer than the latest downloadable GitHub prerelease (`0.1.9`). See [Status](#status) before choosing a build. Try it in a test vault first.
 
 ## What you can do
 
@@ -45,7 +45,7 @@ Built for compliance and GRC teams working with NIST CSF 2.0, SP 800-53, MITRE A
 
 Requires **Obsidian 1.10.0 or newer**. Enable the built-in **Bases** plugin for query views. Desktop is verified (including real Obsidian 1.16.2 end-to-end tests); mobile use is not yet verified.
 
-1. Download `main.js`, `manifest.json` and `styles.css` from a [GitHub release](https://github.com/cybersader/crosswalker/releases) (latest published prerelease: `0.1.8`), or build current `main` from source.
+1. Download `main.js`, `manifest.json` and `styles.css` from a [GitHub release](https://github.com/cybersader/crosswalker/releases) (latest published prerelease: `0.1.9`), or build current `main` from source.
 2. Put them in your vault's `.obsidian/plugins/crosswalker/` folder.
 3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
@@ -90,7 +90,7 @@ Scripts and agents can work with explicit files, recipes and execution receipts;
 
 ## Status
 
-**Status last verified: 2026-12-24** for the released version, against the published [0.1.8 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.8) and the [CHANGELOG](CHANGELOG.md). It includes linked recommended framework defaults, NIST OSCAL 1.2.3 exports, validated exports of standard crosswalk mapping files, portable `.stack.json` files, run history, audit packages and their command line routes (`cw runs`, `cw package`, `cw stack build --receipt-out`). Changes merged after 2026-12-24 are only in current `main`.
+**Status last verified: 2026-12-25** for the released version, against the published [0.1.9 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.9) and the [CHANGELOG](CHANGELOG.md). It includes linked recommended framework defaults, NIST OSCAL 1.2.3 exports, validated exports of standard crosswalk mapping files, portable `.stack.json` files, run history, audit packages and their command line routes (`cw runs`, `cw package`, `cw stack build --receipt-out`). Changes merged after 2026-12-24 are only in current `main`.
 
 Active work is now in `v0.1-RC` (desktop verification is green; bundle-size optimization and remaining manual/mobile release checks are in progress; Obsidian Community Plugins store submission is on hold / optional for now). Broader framework-version migration and a community sharing registry are **planned**, not current promises. See the [roadmap](https://crosswalker.io/reference/roadmap/) for direction and [CHANGELOG](CHANGELOG.md) for delivered changes.
 
