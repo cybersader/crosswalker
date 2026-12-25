@@ -37,6 +37,7 @@ import {
 import type { GenerationError, GenerationResult } from '../types/config';
 import type { MappingForm } from '../generation/import-set-block';
 import { refreshFormText, renderMappingFormChoice } from './mapping-form-choice';
+import { REMOVED_REVIEWS_SUFFIX } from '../mappings/removed-reviews';
 
 /**
  * AM-8. One row error, as a user can read it.
@@ -59,8 +60,9 @@ function formatGenerationErrors(errors: readonly GenerationError[] | undefined):
 /** What a table run wrote, in one line: file, rows, and on refresh the review carry. */
 function tableOutcomeText(result: SssomImportResult): string {
 	const refresh = result.reviewCarried !== undefined || result.rowsDropped !== undefined;
+	const kept = result.reviewsKept ? `, ${plural(result.reviewsKept, 'mapping')} you worked on kept` : '';
 	return `Wrote 1 mapping table, ${plural(result.rowsWritten ?? 0, 'row')}${result.tablePath ? `, at ${result.tablePath}` : ''}.${
-		refresh ? ` ${plural(result.reviewCarried ?? 0, 'review')} carried, ${plural(result.rowsDropped ?? 0, 'row')} dropped.` : ''}`;
+		refresh ? ` ${plural(result.reviewCarried ?? 0, 'review')} carried, ${plural(result.rowsDropped ?? 0, 'row')} dropped${kept}.` : ''}`;
 }
 
 /**
@@ -228,7 +230,7 @@ export class SssomImportModal extends Modal {
 		// A typed table never is a crosswalk mapping file or Crosswalker's own
 		// stored mapping table, so those are left out of its list.
 		const tsvFiles = this.app.vault.getFiles().filter((f: TFile) => this.typed
-			? f.path.endsWith('.tsv') && !f.path.endsWith('.sssom.tsv') && !f.path.endsWith('.mapping-table.tsv')
+			? f.path.endsWith('.tsv') && !f.path.endsWith('.sssom.tsv') && !f.path.endsWith('.mapping-table.tsv') && !f.path.endsWith(REMOVED_REVIEWS_SUFFIX)
 			: f.path.endsWith('.sssom.tsv') || f.path.endsWith('.tsv'));
 		if (tsvFiles.length === 0) {
 			new Notice(this.typed

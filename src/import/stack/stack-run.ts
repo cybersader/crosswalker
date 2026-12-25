@@ -56,6 +56,8 @@ export interface CompletedMapping {
 	reviewCarried?: number;
 	/** Table refresh only: rows the new source no longer produces. */
 	rowsDropped?: number;
+	/** Table refresh only: removed rows with user work kept in the companion file. */
+	reviewsKept?: number;
 	upToDate?: number;
 	duplicateRowsSkipped?: number;
 	sheetSkips?: { sheet: string; reason: string }[];
@@ -108,7 +110,8 @@ export async function reconnectMappings(
 		if (!outcome.generation?.success) throw new Error(`${item.label} could not reconnect. Check the mapping source and vault permissions, then try again.`);
 		refreshed.push(form === 'table'
 			? { ...item, form, noteCount: 0, rowCount: outcome.rowsWritten ?? 0, upToDate: 0,
-				reviewCarried: outcome.reviewCarried ?? 0, rowsDropped: outcome.rowsDropped ?? 0, unresolved: outcome.summary }
+				reviewCarried: outcome.reviewCarried ?? 0, rowsDropped: outcome.rowsDropped ?? 0,
+				...(outcome.reviewsKept ? { reviewsKept: outcome.reviewsKept } : {}), unresolved: outcome.summary }
 			: { ...item, form, noteCount: (outcome.generation.created.length + (outcome.generation.updated?.length ?? 0) + (outcome.generation.upToDate?.length ?? 0)), upToDate: (outcome.generation.upToDate?.length ?? 0), unresolved: outcome.summary });
 	}
 	return refreshed;
@@ -192,7 +195,7 @@ export async function importMappingSlots(
 		if (!refresh && added.length !== 1) throw new Error(`${mapping.label} was written but its new import set could not be confirmed. Wait for vault indexing, then inspect the mapping ${form === 'table' ? 'table' : 'notes'} before retrying.`);
 		const counts = form === 'table'
 			? { form, noteCount: 0, rowCount: outcome.rowsWritten ?? (refresh ? 0 : added[0].rowCount), upToDate: 0,
-				...(refresh ? { reviewCarried: outcome.reviewCarried ?? 0, rowsDropped: outcome.rowsDropped ?? 0 } : {}) }
+				...(refresh ? { reviewCarried: outcome.reviewCarried ?? 0, rowsDropped: outcome.rowsDropped ?? 0, ...(outcome.reviewsKept ? { reviewsKept: outcome.reviewsKept } : {}) } : {}) }
 			: { form, noteCount: refresh ? (outcome.generation.created.length + (outcome.generation.updated?.length ?? 0) + (outcome.generation.upToDate?.length ?? 0)) : recordCountOf(added[0]),
 				upToDate: (outcome.generation.upToDate?.length ?? 0) };
 		const record: CompletedMapping = { id: mapping.id, label: mapping.label, setId: refresh ? refresh.setId! : added[0].id,

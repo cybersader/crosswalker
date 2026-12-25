@@ -1198,7 +1198,8 @@ export class StackSetupModal extends Modal {
 				row.dataset.mappingForm = 'table';
 				row.createDiv({ cls: 'crosswalker-stack-muted', text: `1 mapping table, ${plural(rows, 'row')} · Set ${item.setId}` });
 				if (item.reviewCarried !== undefined || item.rowsDropped !== undefined) {
-					row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(item.reviewCarried ?? 0, 'review')} carried, ${plural(item.rowsDropped ?? 0, 'row')} dropped` });
+					const kept = item.reviewsKept ? `, ${plural(item.reviewsKept, 'mapping')} you worked on kept` : '';
+					row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(item.reviewCarried ?? 0, 'review')} carried, ${plural(item.rowsDropped ?? 0, 'row')} dropped${kept}` });
 				}
 			} else {
 				const count = this.discoveredCounts.get(item.setId) ?? item.noteCount;

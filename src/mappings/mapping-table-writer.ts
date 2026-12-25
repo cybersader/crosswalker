@@ -33,7 +33,7 @@ export interface MappingTableWritePlan {
 }
 
 /** Custom fields are preserved separately and do not count as reviews. */
-const REVIEW_COLUMNS = ['review_status', 'reviewer', 'notes'] as const;
+export const REVIEW_COLUMNS = ['review_status', 'reviewer', 'notes'] as const;
 
 function slugStem(value: string): string {
 	return value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -78,6 +78,22 @@ function alignCopies(old: MappingTableRow[], incoming: MappingTableRow[]): Mappi
 	return exact.map(row => row ?? rest[i++]);
 }
 
+/** Strictest refresh matching key (`content` level): release, endpoints, relationship, negation, and all evidence. */
+export function refreshContentKey(row: MappingTableRow, defaultSetId?: string): string {
+	const fallback = normalizeMappingSetId(defaultSetId);
+	const [why, confidence, provider] = mappingEvidence(row);
+	return JSON.stringify([
+		normalizeMappingSetId(row.mapping_set_id) || fallback,
+		row.subject_id,
+		row.object_id,
+		row.predicate_id,
+		row.predicate_modifier === 'NOT' ? 'NOT' : '',
+		why,
+		provider,
+		confidence,
+	]);
+}
+
 /** A row id is an address in one snapshot, not proof of continuity. Reserve
  * exact claims and evidence first, then relax confidence, provider and finally
  * justification for unique matches. Last, a single old
@@ -93,15 +109,19 @@ export function matchRefreshRows(next: MappingTableRow[], existing: MappingTable
 		if (!unmatched.size || !remaining.size) break;
 		const groups = new Map<string, { old: MappingTableRow[]; incoming: MappingTableRow[] }>();
 		function group(row: MappingTableRow) {
-			const fields = [normalizeMappingSetId(row.mapping_set_id) || fallback, row.subject_id, row.object_id];
-			if (level !== 'pair') fields.push(row.predicate_id, row.predicate_modifier === 'NOT' ? 'NOT' : '');
-			if (level !== 'pair' && level !== 'relationship') {
-				const [why, confidence, provider] = mappingEvidence(row);
-				fields.push(why);
-				if (level !== 'justification') fields.push(provider);
-				if (level === 'content') fields.push(confidence);
+			let key: string;
+			if (level === 'content') {
+				key = refreshContentKey(row, fallback);
+			} else {
+				const fields = [normalizeMappingSetId(row.mapping_set_id) || fallback, row.subject_id, row.object_id];
+				if (level !== 'pair') fields.push(row.predicate_id, row.predicate_modifier === 'NOT' ? 'NOT' : '');
+				if (level !== 'pair' && level !== 'relationship') {
+					const [why, , provider] = mappingEvidence(row);
+					fields.push(why);
+					if (level !== 'justification') fields.push(provider);
+				}
+				key = JSON.stringify(fields);
 			}
-			const key = JSON.stringify(fields);
 			let bucket = groups.get(key);
 			if (!bucket) {
 				bucket = { old: [], incoming: [] };
@@ -159,8 +179,10 @@ export function mergeReviewColumns(
 		return merged;
 	});
 	let reviewsDropped = 0;
-	for (const row of remaining.values()) if (hasMappingReview(row.review_status)) reviewsDropped++;
-	return { rows, carried, dropped: remaining.size, reviewsDropped, resets };
+	const droppedRows = [...remaining.values()];
+	const unmatchedIncomingIds = new Set(next.filter((row) => !matches.has(row.row_id)).map((row) => row.row_id));
+	for (const row of droppedRows) if (hasMappingReview(row.review_status)) reviewsDropped++;
+	return { rows, carried, dropped: remaining.size, reviewsDropped, resets, droppedRows, unmatchedIncomingIds };
 }
 
 /** UTF-8 byte length without TextEncoder, which some test runtimes lack. */

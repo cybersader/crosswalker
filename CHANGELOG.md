@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: refreshing a mapping table keeps your work on mappings that left the source (2026-12-24)
+
+If a publisher removed or renumbered a control, refreshing a mapping table used to delete your review of it and show only a count. Now any mapping you worked on is moved to a separate file beside the table, `<table name>.removed-reviews.tsv`, with your review, notes and fields, the date and the release it left. You can open it in a spreadsheet. The results name the file and up to three of the mappings.
+
+- These rows no longer count as mappings. They are not in totals, exports, queries, the graph or the review view.
+- If the same mapping comes back unchanged, so does your work, and the results say so. A renumbered control or a changed relationship never gets the old approval.
+- The separate file is written and checked before the table changes. If that fails, or the file is damaged or belongs to another set, the refresh stops and the table is untouched.
+- Mappings you never reviewed or added anything to still leave the table as before.
+
 ### Fixed: a simple control list imports when a column holds only numbers or dates (2026-12-24)
 
 A spreadsheet with columns such as `id`, `Rank` and `Title` now imports as one note per control with `cw import` and in the wizard's live mapping workbench. Before, plain numbers like `3` and `4` were read as control identifiers. The file was then refused with errors about mapping fields, or with a message that no layout could be worked out. If the titles were long, the import went ahead but also created links from each rank to a CIS Control that the file never mentioned. Those links stay in your vault until you remove them, and the next refresh of the list names them.
