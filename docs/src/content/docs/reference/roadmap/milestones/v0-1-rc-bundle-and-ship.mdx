@@ -50,6 +50,7 @@ tags: [milestone, v0-1, release, bundle, community-plugins]
 ## Open questions
 
 - [ ] Changing one source cell rewrites every note in the set, because each note records a fingerprint of the whole source file. Decide whether the release criterion means one note's content (met) or one file rewritten (would need a per-row fingerprint or a separate place for the file fingerprint).
+- [x] 2026-12-24: `0.1.9` follows `0.1.8` as a tester prerelease, because `0.1.8` deletes reviews when a mapping table is refreshed and counts an approval for a control nobody reviewed. The owner approved publishing it the same day, once the download is tested in an empty vault.
 - [x] 2026-12-24: `0.1.8` replaces the unpublished `0.1.7` as the [tester prerelease candidate](/development/release-inventory/#what-an-installer-gets), because it fixes lost edits during imports and updates the Excel reader. The owner approved publishing it the same day.
 - [x] 2026-12-16: `0.1.7` was the [tester prerelease candidate](/development/release-inventory/#what-an-installer-gets) following `0.1.6`. This version choice does not close the exporter milestone or authorize publication.
 - [x] 2026-12-11: Community directory submission is optional and on hold, not a launch blocker. If resumed, submit through `obsidianmd/obsidian-releases`.
