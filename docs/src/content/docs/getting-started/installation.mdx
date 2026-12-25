@@ -6,10 +6,12 @@ tags: [getting-started, obsidian-plugins]
 
 Back up your vault and try Crosswalker in a test vault first.
 
-**Status last verified:** 2026-12-24 against the published `0.1.8` files, which passed the download check and installed in an empty vault. BRAT was not rechecked.
+**Status last verified:** 2026-12-25 against the published `0.1.9` files, which passed the download check and installed in an empty vault. BRAT was not rechecked.
 
 :::caution[Which version should I install?]
-**The [0.1.8 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.8)** is the right choice for most people. It includes what these docs describe as of 2026-12-24.
+**The [0.1.9 download](https://github.com/cybersader/crosswalker/releases/tag/0.1.9)** is the right choice for most people. It includes what these docs describe as of 2026-12-25.
+
+**If you have `0.1.8`, update before you refresh a mapping table you have reviewed.** That version deletes your reviews of mappings the publisher removed or renumbered.
 
 **[Build from the current `main` branch](#from-source)** only for changes made since then. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) lists them under Unreleased. A source build can show the same version number as the download.
 :::
@@ -22,7 +24,7 @@ Use Obsidian **1.10.0 or newer**. This is the minimum declared by the plugin, no
 
 ## Manual installation
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.8 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.8).
+1. Download `main.js`, `manifest.json` and `styles.css` from the [0.1.9 prerelease](https://github.com/cybersader/crosswalker/releases/tag/0.1.9).
 2. Create `.obsidian/plugins/crosswalker/` inside your vault and copy all three files into it.
 3. Reload Obsidian and enable **Crosswalker** under **Settings > Community plugins**.
 
@@ -39,7 +41,7 @@ The check compares the tag, GitHub's signed build record and the file checksums.
 ## Prerelease installation through BRAT
 
 1. Install and enable the BRAT community plugin in Obsidian.
-2. In BRAT, add `cybersader/crosswalker` as a beta plugin. Select `0.1.8` if prompted for a version.
+2. In BRAT, add `cybersader/crosswalker` as a beta plugin. Select `0.1.9` if prompted for a version.
 3. Enable **Crosswalker** under **Settings > Community plugins**.
 
 BRAT installs a published prerelease, not the latest source code. If it can't find the prerelease, use [manual installation](#manual-installation).
