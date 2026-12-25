@@ -80,6 +80,7 @@ export class StackSetupModal extends Modal {
 	private runWarnings: string[] = [];
 	private skipped = 0;
 	private pendingFrameworkLinks: Array<{ slot: ReturnType<typeof frameworkSlots>[number]; fill: StackCandidate; file: TFile; setId: string; folder: string }> = [];
+	private refreshAnswers = new Map<string, { text: string; open?: () => void }>();
 	private stackPlan: StackPlan | null = null;
 	private counting = false;
 	private frameworkCounts = new Map<string, { notes: number; edges: number; folders: number; exact: boolean; failed: boolean }>();
@@ -665,6 +666,7 @@ export class StackSetupModal extends Modal {
 
 	/** Count from the same parsed source and source-stage predicate used by generation. */
 	private async countReview(): Promise<void> {
+		this.refreshAnswers = new Map();
 		this.counting = true; this.stackPlan = null; this.render();
 		const start = performance.now();
 		this.frameworkCounts.clear(); this.mappingCounts.clear(); this.parsedFrameworks.clear();
@@ -828,6 +830,64 @@ export class StackSetupModal extends Modal {
 		});
 	}
 
+	/**
+	 * The answer belongs to the slot, never to the row that was clicked. Counting
+	 * files redraws every row, so an answer written into the clicked row vanished
+	 * when the count finished first, and the click looked dead.
+	 */
+	private async checkForRefresh(slot: StackCandidate['slot'], fill: StackCandidate): Promise<void> {
+		const answers = this.refreshAnswers;
+		const answer = (text: string, open?: () => void) => {
+			answers.set(slot.ontology, { text, open });
+			const row = Array.from(this.contentEl.querySelectorAll<HTMLElement>('.crosswalker-stack-result[data-slot]'))
+				.find((candidate) => candidate.dataset.slot === slot.ontology);
+			if (row && answers === this.refreshAnswers) this.drawRefreshAnswer(row, slot.ontology);
+		};
+		const file = this.sourceFiles.get(fill.source.path);
+		if (!file) return;
+		answer('Checking for an earlier import of this file.');
+		try {
+			if (await settleVaultIndex(this.app) > 0) {
+				answer('Vault index is still loading. Wait a moment, then check for refresh again.');
+				return;
+			}
+			const digest = computeSourceByteDigest(new Uint8Array(await this.app.vault.readBinary(file)));
+			const known = (await discoverImportSets(this.app)).filter((set) =>
+				set.sources.some((source) => source.sourceHash === digest));
+			if (!known.length) {
+				answer('No import set with this source fingerprint was found. Import as a new set.');
+				return;
+			}
+			const expectedHash = stackRecipeHash(slot, this.stackSelection.detail);
+			const matching = known.find((set) => !refreshRecipeProblem(
+				slot.entry.id, set.recipeIds, expectedHash, set.recipeHashes));
+			if (!matching) {
+				const closest = known.find((set) => set.recipeIds.includes(slot.entry.id)) ?? known[0];
+				answer(refreshRecipeProblem(slot.entry.id, closest.recipeIds, expectedHash, closest.recipeHashes) ?? '');
+				return;
+			}
+			answer(`Looks like set ${matching.id}. New set remains selected. Refresh requires choosing that set in Import structured data.`, () => {
+				this.close(); new ImportWizardModal(this.app, this.plugin, {
+					presetRecipeId: matching.recipeIds.find((id) => id === slot.entry.id)!, prefillFile: file,
+					sourceWhere: stackSourceWhere(slot.ontology, this.stackSelection.detail),
+					prefillBinding: { sheet: fill.table || null, headerRow: fill.headerRow, iterator: file.extension === 'json' ? fill.table : null },
+				}).open();
+			});
+		} catch {
+			answer('Could not check for an earlier import. Check that the source file is still in the vault, then try again.');
+		}
+	}
+
+	private drawRefreshAnswer(row: HTMLElement, slot: string): void {
+		row.querySelector('.crosswalker-stack-refresh-answer')?.remove();
+		const answer = this.refreshAnswers.get(slot);
+		if (!answer) return;
+		const box = row.createDiv({ cls: 'crosswalker-stack-refresh-answer' });
+		box.createDiv({ cls: 'crosswalker-stack-refresh-offer', text: answer.text });
+		const { open } = answer;
+		if (open) new Setting(box).addButton((next) => next.setButtonText('Open import wizard to refresh').onClick(open));
+	}
+
 	private renderReview(root: HTMLElement): void {
 		root.createEl('h2', { text: 'Review before import' });
 		root.createEl('p', { text: this.revisiting ? 'Check each source and import-set choice. Refresh is never selected automatically.'
@@ -866,36 +926,9 @@ export class StackSetupModal extends Modal {
 			}
 			if (!fill) continue;
 			row.createDiv({ cls: 'crosswalker-stack-muted', text: 'Import set: New set' });
-			new Setting(row).addButton((button) => button.setButtonText('Check for refresh').onClick(async () => {
-				const file = this.sourceFiles.get(fill.source.path);
-				if (!file) return;
-				if (await settleVaultIndex(this.app) > 0) {
-					row.createDiv({ cls: 'crosswalker-stack-warning', text: 'Vault index is still loading. Wait a moment, then check for refresh again.' });
-					return;
-				}
-				const digest = computeSourceByteDigest(new Uint8Array(await this.app.vault.readBinary(file)));
-				const known = (await discoverImportSets(this.app)).filter((set) =>
-					set.sources.some((source) => source.sourceHash === digest));
-				const offer = row.querySelector('.crosswalker-stack-refresh-offer') ?? row.createDiv({ cls: 'crosswalker-stack-refresh-offer' });
-				if (known.length) {
-					const expectedHash = stackRecipeHash(slot, this.stackSelection.detail);
-					const matching = known.find((set) => !refreshRecipeProblem(
-						slot.entry.id, set.recipeIds, expectedHash, set.recipeHashes));
-					const closest = known.find((set) => set.recipeIds.includes(slot.entry.id)) ?? known[0];
-					const mismatch = refreshRecipeProblem(
-						slot.entry.id, closest.recipeIds, expectedHash, closest.recipeHashes);
-					offer.textContent = matching
-						? `Looks like set ${matching.id}. New set remains selected. Refresh requires choosing that set in Import structured data.`
-						: mismatch ?? '';
-					if (matching) new Setting(row).addButton((next) => next.setButtonText('Open import wizard to refresh').onClick(() => {
-						this.close(); new ImportWizardModal(this.app, this.plugin, {
-								presetRecipeId: matching.recipeIds.find((id) => id === slot.entry.id)!, prefillFile: file,
-							sourceWhere: stackSourceWhere(slot.ontology, this.stackSelection.detail),
-							prefillBinding: { sheet: fill.table || null, headerRow: fill.headerRow, iterator: file.extension === 'json' ? fill.table : null },
-						}).open();
-					}));
-				} else offer.textContent = 'No import set with this source fingerprint was found. Import as a new set.';
-			}));
+			new Setting(row).addButton((button) => button.setButtonText('Check for refresh')
+				.onClick(() => { void this.checkForRefresh(slot, fill); }));
+			this.drawRefreshAnswer(row, slot.ontology);
 		}
 		for (const mapping of activeMappings(this.stackSelection)) {
 			const row = scroll.createDiv({ cls: 'crosswalker-stack-result', attr: { 'data-mapping': mapping.id } });

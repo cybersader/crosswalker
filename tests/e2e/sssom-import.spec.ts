@@ -327,7 +327,8 @@ describe('Crosswalker plugin — v0.1.6 Phase 2 SSSOM import (E2E)', function ()
 		expect(refreshed.success).toBe(true);
 		expect(refreshed.errors).toEqual([]);
 		expect(refreshed.summary).toEqual([]);
-		const after = await readFrontmatterMatching(pair, '.md');
+		// By name: the set's record sits in the same folder under a random id, and can sort first.
+		const after = await readFrontmatterMatching(pair, edge.path!.split('/').pop()!);
 		expect(after.path).toBe(edge.path);
 		expect(after.frontmatter?.object_note).toBe('[[P2-sssom/target/Nested/Beta|Beta]]');
 		expect(await readEdge(after.path!)).toContain('[[P2-sssom/source/Deep/Alpha|Alpha]] is_equivalent_to [[P2-sssom/target/Nested/Beta|Beta]]');

@@ -231,19 +231,29 @@ describe('First run: synthetic framework stack', function () {
 		await browser.waitUntil(async () => (await browser.executeObsidian(() =>
 			Array.from(document.querySelectorAll('.crosswalker-stack-result[data-slot]')).every((row) => row.textContent?.includes('Recognized')))),
 		{ timeout: 20_000 });
+		// Click while files are still being counted. The count redraws every row, and
+		// used to throw the answer away with the row that was clicked.
 		await button('Next: review');
+		const early = await browser.executeObsidian(() => {
+			const rows = Array.from(document.querySelectorAll('.crosswalker-stack-result[data-slot]'));
+			const counting = rows.some((row) => row.textContent?.includes('Counting files...'));
+			for (const row of rows) Array.from(row.querySelectorAll('button')).find((candidate) => candidate.textContent?.trim() === 'Check for refresh')?.click();
+			return { counting, rows: rows.length };
+		});
+		console.log(`[refresh-while-counting] ${JSON.stringify(early)}`);
+		expect(early.rows).toBe(3);
+		await browser.waitUntil(async () => !(await browser.executeObsidian(() => document.querySelector('.crosswalker-stack-modal')?.textContent ?? '')).includes('Counting files...'),
+			{ timeout: 20_000, timeoutMsg: 'Counting did not finish' });
 		const again = await browser.executeObsidian(() => document.querySelector('.crosswalker-stack-modal')?.textContent ?? '');
 		expect(again.match(/Import set: New set/g)).toHaveLength(3);
 		for (let index = 0; index < 3; index++) {
-			await browser.executeObsidian((_obs, offset) => {
-				const rows = document.querySelectorAll('.crosswalker-stack-result[data-slot]');
-				Array.from(rows[offset].querySelectorAll('button'))
-					.find((candidate) => candidate.textContent?.trim() === 'Check for refresh')?.click();
-			}, index);
 			await browser.waitUntil(async () => (await browser.executeObsidian((_obs, offset) => {
 				const rows = document.querySelectorAll('.crosswalker-stack-result[data-slot]');
 				return (rows[offset].querySelector('.crosswalker-stack-refresh-offer')?.textContent ?? '').includes('Looks like set');
-			}, index)), { timeout: 15_000, timeoutMsg: 'Refresh offer was not shown for unchanged source' });
+			}, index)), { timeout: 15_000, timeoutMsg: 'Refresh offer was not shown for unchanged source' }).catch(async (error) => {
+				const shown = await browser.executeObsidian((_obs, offset) => document.querySelectorAll('.crosswalker-stack-result[data-slot]')[offset].textContent, index);
+				throw new Error(`${(error as Error).message}. The window said: ${shown}`);
+			});
 		}
 		const offers = await browser.executeObsidian(() => Array.from(
 			document.querySelectorAll('.crosswalker-stack-result[data-slot]')).map((row) => row.textContent ?? ''));
