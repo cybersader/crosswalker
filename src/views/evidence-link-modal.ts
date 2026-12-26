@@ -5,6 +5,7 @@
  * document by those names, never as "subject" and "object", so the direction
  * that decides whether coverage works cannot be entered backwards.
  */
+import { isGeneratedGroup } from '../utils/generated-group';
 import { plural } from '../utils/plural';
 
 import {
@@ -126,6 +127,8 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 		}
 		if (typeof fm.curie !== 'string' || fm.curie === '') continue;
 		if (fm.kind === 'junction-note' || fm.kind === 'crosswalk-edge') continue;
+		// Evidence approved against a group note would count toward no control.
+		if (isGeneratedGroup(fm)) continue;
 		out.push({
 			path: file.path,
 			title: typeof fm.title === 'string' && fm.title ? fm.title : file.basename,

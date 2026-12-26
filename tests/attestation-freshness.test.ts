@@ -416,9 +416,9 @@ describe('the view cannot double-count', () => {
 });
 
 describe('the schema version moved so every sidecar rebuilds', () => {
-	it('is tier2-sqlite-v6', () => {
+	it('is tier2-sqlite-v7', () => {
 		// The freshness view changed shape. A sidecar left on v5 would answer
 		// with the old ladder and no subject_baseline column at all.
-		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v6');
+		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v7');
 	});
 });

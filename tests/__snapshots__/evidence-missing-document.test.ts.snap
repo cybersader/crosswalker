@@ -95,9 +95,9 @@ Generated **2026-12-12T12:00:00.000Z**.
 
 ## Controls with no valid evidence
 
-| Control | Valid links |
+| Control | Links that did not count |
 |---|---:|
-| [[Frameworks/nist-800-53/nist-800-53:AC-2.md\\|nist-800-53:AC-2]] | 0 |
+| [[Frameworks/nist-800-53/nist-800-53:AC-2.md\\|nist-800-53:AC-2]] | 1 |
 
 ## Partially covered
 
@@ -129,7 +129,7 @@ No links point at a control that a later release says was replaced.
 
 ## Links that did not count
 
-Each of these names a control in this framework but was not counted. The reason names what to change.
+Each of these belongs to this framework but was not counted. The reason names what to change.
 
 | Reason | Links |
 |---|---:|

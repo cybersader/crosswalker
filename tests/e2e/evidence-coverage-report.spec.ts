@@ -50,7 +50,7 @@ function expectCoverage(text: string) {
 	const gaps = section(text, 'Controls with no valid evidence');
 	expect(gaps?.split('\n').slice(2).sort()).toEqual([
 		`| [[${root}/Damaged.md\\|alpha:AC-3]] | 0 |`,
-		`| [[${root}/Pending.md\\|alpha:AC-2]] | 0 |`,
+		`| [[${root}/Pending.md\\|alpha:AC-2]] | 1 |`,
 	]);
 }
 

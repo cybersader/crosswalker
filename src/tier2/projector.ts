@@ -22,6 +22,7 @@
  * keyed on vault_path / curie).
  */
 
+import { isGeneratedGroup } from '../utils/generated-group';
 import { App, parseYaml, TFile } from 'obsidian';
 import { DebugLog } from '../utils/debug';
 import { extractTier1Curie } from '../validation/validator';
@@ -750,8 +751,8 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 	sink.push({
 		sql: `
 			INSERT OR REPLACE INTO concepts
-				(ontology_id, curie, vault_path, source_hash, import_set_id, title, review_cid, review_wording_cid, review_scope_cid, review_housekeeping_cid, parent_curie, status, imported_at, modified_at)
-			VALUES ($ontology_id, $curie, $vault_path, $source_hash, $import_set_id, $title, $review_cid, $review_wording_cid, $review_scope_cid, $review_housekeeping_cid, $parent_curie, $status, $imported_at, $modified_at)
+				(ontology_id, curie, vault_path, source_hash, import_set_id, title, review_cid, review_wording_cid, review_scope_cid, review_housekeeping_cid, parent_curie, is_group, status, imported_at, modified_at)
+			VALUES ($ontology_id, $curie, $vault_path, $source_hash, $import_set_id, $title, $review_cid, $review_wording_cid, $review_scope_cid, $review_housekeeping_cid, $parent_curie, $is_group, $status, $imported_at, $modified_at)
 		`,
 		bind: {
 			$ontology_id: ontologyId,
@@ -765,6 +766,7 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 			$review_scope_cid: reviewGroups?.scope ?? null,
 			$review_housekeeping_cid: reviewGroups?.housekeeping ?? null,
 			$parent_curie: parentCurie,
+			$is_group: isGeneratedGroup(fm) ? 1 : 0,
 			$status: status,
 			$imported_at: importedAt,
 			$modified_at: modifiedAt,

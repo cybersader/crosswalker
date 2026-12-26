@@ -23,7 +23,7 @@ A [Schema Contract](/concepts/terminology/#schema-contract) defines what counts 
 | [Stack file](/concepts/terminology/#stack-file), a workspace build plan, `spec/stack.schema.json` | `https://crosswalker.dev/spec/stack/v0` | `v0` in `$id` and required `stack` | `src/import/stack/stack-file-contract.ts` | No freeze recorded |
 | [Execution Record](/concepts/terminology/#execution-record), a run receipt, `spec/execution-record.schema.json` | `https://crosswalker.dev/spec/execution-record.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
 | [Package Manifest](/concepts/terminology/#package-manifest), a file inventory, `spec/package-manifest.schema.json` | `https://crosswalker.dev/spec/package-manifest.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
-| [Tier 2](/concepts/terminology/#projection), the rebuildable SQLite index, `src/tier2/schema.sql` | No JSON `$id` | `tier2-sqlite-v6` in SQL header and `TIER2_SCHEMA_VERSION`; stored under `schema_meta` key `schema_version` | `src/tier2/migrations.ts` | Evolving cache |
+| [Tier 2](/concepts/terminology/#projection), the rebuildable SQLite index, `src/tier2/schema.sql` | No JSON `$id` | `tier2-sqlite-v7` in SQL header and `TIER2_SCHEMA_VERSION`; stored under `schema_meta` key `schema_version` | `src/tier2/migrations.ts` | Evolving cache |
 
 ## Rules for changing a contract
 
