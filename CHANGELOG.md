@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: a new import recognizes each control by its ID column, not its title (2026-12-26)
+
+If your list had a "Control ID" and a "Control Name" column, Crosswalker named each note by its title and also used the title to recognize the control. Rewording a title and refreshing made a second control with no evidence, and your evidence stayed on the old note. New imports now recognize each control by its ID. Notes are still named by title: when a title changes, the note is renamed, its links follow, and what you wrote stays in it.
+
+- **Your existing imports do not change.** The choice is recorded when a list is first imported. Lists imported before this version, built-in and saved recipes, stacks and mapping files keep recognizing their controls as they did.
+- The wizard shows the choice as **Recognize each control by**, where you choose columns and again on review, and you can change it. It picks a column only when the header clearly names the control's own ID, at least 90% of rows have a value and at least 90% of the values differ.
+- A row that repeats an ID or leaves it blank is refused by name. The review lists those rows before anything is written.
+- A refresh stops before writing if your file no longer has the recorded column, and names the column it expected.
+- After a title changes, the coverage report asks you to look at that control's evidence again, as it does for any change to a control. The link does not count until you do.
+- `cw import` makes the same choice. Use `--identity-column` to name a column, or `--identity-column none` to use note names.
+- Version 0.1.9 and earlier cannot refresh a list imported this way. They say to update Crosswalker and change nothing.
+
 ### Fixed: the coverage report counts controls, not Crosswalker's own group notes (2026-12-25)
 
 **Your coverage percentage may change, usually upward.** The notes Crosswalker makes to group controls were counted as controls with no evidence. That covers folder and category notes, and families or categories that a recommended recipe adds because the source has no row for them. A list of 12 controls could show 19, so full evidence for every control read as 63.2%. Only entries that come from your source count now. If the source has its own row for a family, that family still counts.
