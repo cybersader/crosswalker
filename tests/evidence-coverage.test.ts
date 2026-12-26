@@ -19,6 +19,7 @@ import {
 	checkEvidenceDocuments,
 	conceptsWithoutValidEvidence,
 	diagnoseExcludedJunctions,
+	listCountedUnusableDates,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	evidenceForControl,
@@ -133,6 +134,34 @@ describe('evidence coverage anti-join', () => {
 			summary: { web_only_links: [{ site: 'example.org' }] }, links: [{ path: 'web', reason: null }],
 		});
 		expect(resolve).not.toHaveBeenCalled();
+	});
+
+	it('leaves the group notes Crosswalker made out of the total, and says so on a link to one', async () => {
+		addConcept(db, `${ONTOLOGY}:AC-1`);
+		addConcept(db, `${ONTOLOGY}:hub/ac`);
+		db.exec("UPDATE concepts SET is_group = 1 WHERE curie LIKE '%hub/ac'");
+		addJunction(db, 'control');
+		addJunction(db, 'group', { subject_curie: `${ONTOLOGY}:hub/ac` });
+		expect(await evidenceCoverageSummary(db, ONTOLOGY)).toMatchObject({ total_concepts: 1, covered: 1, uncovered: 0, excluded_junctions: 1 });
+		expect((await diagnoseExcludedJunctions(db)).map((link) => [link.vault_path, link.reason])).toEqual([['group', 'subject-is-a-group']]);
+		expect(await evidenceForControl(db, `${ONTOLOGY}:hub/ac`, () => 'present')).toBeNull();
+	});
+
+	it('names counted dates it cannot use instead of guessing, and keeps the total', async () => {
+		addConcept(db, `${ONTOLOGY}:AC-1`);
+		addJunction(db, 'fine', { review_date: new Date().toISOString(), expires_at: '2999-12-31' });
+		addJunction(db, 'words', { expires_at: '31 Dec 2020' });
+		addJunction(db, 'slashes', { review_date: '3/1/2019' });
+		addJunction(db, 'future', { review_date: '2999-01-01T00:00:00Z' });
+		addJunction(db, 'early', { expires_at: '12/31/2999' });
+		expect((await evidenceCoverageSummary(db, ONTOLOGY)).covered).toBe(1);
+		expect(await listCountedUnusableDates(db, ONTOLOGY)).toEqual([
+			{ vault_path: 'future', subject_curie: `${ONTOLOGY}:AC-1`, problem: 'review date “2999-01-01T00:00:00Z”, which is in the future' },
+			{ vault_path: 'slashes', subject_curie: `${ONTOLOGY}:AC-1`, problem: 'review date “3/1/2019”' },
+			{ vault_path: 'words', subject_curie: `${ONTOLOGY}:AC-1`, problem: 'expiry date “31 Dec 2020”' },
+		]);
+		const [early] = await diagnoseExcludedJunctions(db);
+		expect(early).toMatchObject({ vault_path: 'early', reason: 'expired', date_problem: 'expiry date “12/31/2999”' });
 	});
 
 	it('reports a control that has no evidence at all', async () => {

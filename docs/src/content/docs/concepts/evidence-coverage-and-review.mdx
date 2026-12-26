@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-25 for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
+**Status last verified:** 2026-12-25 for the control total and dates (`tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Check one control
 
@@ -17,7 +17,7 @@ Use the [Evidence for a control saved query](/features/saved-queries/#check-evid
 
 ## Read the report before counting links
 
-Choose the framework if prompted. The report starts with **every indexed [concept](/concepts/terminology/#core-terms) in the selected framework**, including those with no matching link. Check the total against your audit scope. The report calls every concept a control, even if you imported other kinds of entries.
+Choose the framework if prompted. The report starts with **every entry imported for the selected framework**, including those with no matching link. It leaves out the folder and group notes Crosswalker makes for navigation (`kind: hub` or `kind: facet`). Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. Withdrawn controls and controls that left the source on a refresh are still in the total (source: `src/tier2/schema.sql`, `framework_entries`).
 
 | Report result | What the qualifying links say |
 | --- | --- |
@@ -65,10 +65,10 @@ A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily
 | Identity | `subject_curie` matches the control's [CURIE](/concepts/terminology/#curie), its stable identifier. Matching the note name or link text is not enough. |
 | Approval | `status` is the text `approved`, not a list such as `[approved]`. The report does not require a named reviewer. |
 | Extent | `coverage` is the text `full` or `partial`. Lists, `none` and `n/a` do not count. |
-| Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. |
+| Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. Write dates like `2026-12-31`. Crosswalker compares dates as text, so `31 Dec 2020` never expires. A counted link with such a date is listed under **Dates to fix**. |
 | Control reviewed | If the approval recorded a control, it is the one the link names now. |
 | Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Coverage that cannot be checked**. |
-| Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address still counts without a lookup. |
+| Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address, or as a file, app or email address outside the vault, still counts without a lookup. The report says how many. |
 
 With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. The report gives the total for each exclusion reason and lists up to 500 examples per reason, including changed links in the same limit. The separate unreadable list also shows a total and up to 500 examples (source: `src/views/evidence-report.ts`). If more remain, fix the listed links and run the report again. `no-review-decision` means the status is blank or missing: open the link and review it. `coverage-not-asserted` means the link does not claim full or partial coverage (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
 

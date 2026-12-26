@@ -93,6 +93,37 @@ describe('links from other frameworks', () => {
 	});
 });
 
+describe('wording that must not round, guess or hide', () => {
+	const link = (over: Partial<ExcludedJunction>): ExcludedJunction => ({
+		vault_path: 'L.md', subject: 's', subject_curie: 'AC-2', predicate: 'has_evidence', reason: 'expired', subject_baseline: 'match', change_kind: null, ...over,
+	});
+	it('never shows 100% while a control is missing, or 0% while one is covered', () => {
+		const base = input();
+		const share = (covered: number) => renderEvidenceReport(input({ summary: { ...base.summary, total_concepts: 4000, covered, uncovered: 4000 - covered } }));
+		expect(share(3999)).toContain('| Fully covered | 3999 | 99.9% |\n| Partially covered | 0 | 0% |\n| No valid evidence | 1 | 0.1% |');
+		expect(share(4000)).toContain('| Fully covered | 4000 | 100% |');
+	});
+
+	it('does not call evidence expired when its date could not be read', () => {
+		const md = renderEvidenceReport(input({ excluded: [link({ date_problem: 'expiry date “12/31/2099”' })] }));
+		expect(md).toContain('Crosswalker could not use the expiry date “12/31/2099”');
+		expect(md).not.toContain('is past its expiry date');
+	});
+
+	it('shows which gaps already have evidence waiting', () => {
+		const md = renderEvidenceReport(input({ excluded: [link({ reason: 'not-approved' }), link({ reason: 'expired' })] }));
+		expect(md).toMatch(/\| Control \| Links that did not count \|\n\|---\|---:\|\n\| .*AC-2.* \| 2 \|/);
+	});
+
+	it('warns about counted dates and evidence it cannot check', () => {
+		const md = renderEvidenceReport(input({ unusableDates: [{ vault_path: 'D.md', subject_curie: 'AC-1', problem: 'expiry date “TBD”' }], outsideVault: ['Mail.md'] }));
+		expect(md).toContain('1 counted link has a date Crosswalker cannot use');
+		expect(md).toContain('| [[D.md]] | AC-1 | expiry date “TBD” |');
+		expect(md).toContain('1 counted link points to a file, app or email address outside the vault');
+		expect(md).toContain('- [[Mail.md]]');
+	});
+});
+
 describe('the report states its own provenance', () => {
 	it('says when it was generated', () => {
 		expect(renderEvidenceReport(input())).toContain('2026-08-21T12:00:00.000Z');

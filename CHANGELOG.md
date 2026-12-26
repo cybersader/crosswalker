@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: the coverage report counts controls, not Crosswalker's own group notes (2026-12-25)
+
+**Your coverage percentage may go up.** The notes Crosswalker makes to group controls, such as one per family or category, were counted as controls with no evidence. A list of 12 controls could show 19, so full evidence for every control read as 63.2%. Only the framework's own entries count now. An evidence link that points at a group note is listed with what to do.
+
+The report also says more plainly what it cannot check. None of these change what counts:
+
+- **Dates it cannot use.** Dates are compared as text, so evidence that expired on "31 Dec 2020" still counted without a word, and a date like "12/31/2099" was called expired. Counted links with such dates are now listed, and the reason no longer claims the evidence is out of date when the date could not be read. Write dates like `2026-12-31`.
+- **Evidence outside the vault.** Links to a file, app or email address count without a check. The report now says how many.
+- **Gaps with evidence waiting.** The list of controls with no valid evidence shows how many links did not count, so you can tell a review backlog from a real gap.
+- **Rounding.** 1,999 of 2,000 no longer shows as 100%.
+
 ### Changed: the coverage report shows how much of its total can be checked (2026-12-25)
 
 Some approvals did not record what the control said when it was reviewed, so Crosswalker cannot tell whether the control has changed since. They still count, but the report used to warn about links, not controls. You could read "75% fully covered" without knowing that most of it rested on those approvals. If any control depends on them, the summary now shows the smaller number beside the total, and a list names each control and what it would drop to without them.

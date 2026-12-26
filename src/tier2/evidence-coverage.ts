@@ -197,6 +197,8 @@ export function dateProblem(reviewDate: string, expiry: string, now = Date.now()
 	return null;
 }
 
+const storedText = (value: unknown) => typeof value === 'string' ? value : '';
+
 /** One counted link whose date cannot be used, so nobody knows if it is out of date. */
 export interface UnusableDate { vault_path: string; subject_curie: string; problem: string }
 
@@ -212,7 +214,7 @@ export async function listCountedUnusableDates(
 		rowMode: 'array', returnValue: 'resultRows',
 	});
 	return rows.flatMap((r) => {
-		const problem = dateProblem(String(r[2] ?? ''), String(r[3] ?? ''), now);
+		const problem = dateProblem(storedText(r[2]), storedText(r[3]), now);
 		return problem ? [{ vault_path: String(r[0]), subject_curie: String(r[1]), problem }] : [];
 	});
 }
@@ -664,7 +666,7 @@ export async function diagnoseExcludedJunctions(
 		};
 		if (r[7]) row.different_control = true;
 		row.frameworks = JSON.parse(String(r[8])) as string[];
-		const problem = dateProblem(String(r[9] ?? ''), String(r[10] ?? ''));
+		const problem = dateProblem(storedText(r[9]), storedText(r[10]));
 		if (problem) row.date_problem = problem;
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
