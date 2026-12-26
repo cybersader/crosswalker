@@ -110,7 +110,7 @@ function editBlock(files: Map<string, string>, name: string, change: (block: Rec
 function approve(files: Map<string, string>, name: string, extra: Row = {}, path = `Evidence/${name}.md`): void {
 	const props = fm(files, name);
 	files.set(path, `---\n${yaml.dump({
-		kind: 'junction-note', curie: `cwk:${name.replace(/ /g, '-')}`, subject: '[[somewhere else entirely]]', subject_curie: props.curie,
+		kind: 'junction-note', _crosswalker: { producer: { kind: 'plugin-engine' } }, curie: `cwk:${name.replace(/ /g, '-')}`, subject: '[[somewhere else entirely]]', subject_curie: props.curie,
 		predicate: 'has_evidence', object: '[[Log]]', coverage: 'full', status: 'approved',
 		reviewed_against: { curie: props.curie, review_cid: props._crosswalker.review_cid }, ...extra,
 	})}---\n`);

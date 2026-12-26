@@ -136,7 +136,7 @@ const note = (files: Map<string, string>, name: string) => yaml.load(/^---\n([\s
 
 function approve(files: Map<string, string>, name: string): void {
 	const { curie, _crosswalker: { review_cid } } = note(files, name);
-	files.set(`Evidence/${name}.md`, `---\n${yaml.dump({ kind: 'junction-note', curie: `cwk:${name.replace(' ', '-')}`, subject: 's', object: 'o', subject_curie: curie, predicate: 'has_evidence', coverage: 'full', status: 'approved', reviewed_against: { curie, review_cid } })}---\n`);
+	files.set(`Evidence/${name}.md`, `---\n${yaml.dump({ kind: 'junction-note', _crosswalker: { producer: { kind: 'plugin-engine' } }, curie: `cwk:${name.replace(' ', '-')}`, subject: 's', object: 'o', subject_curie: curie, predicate: 'has_evidence', coverage: 'full', status: 'approved', reviewed_against: { curie, review_cid } })}---\n`);
 }
 
 describe('choosing tracking details in the wizard', () => {
