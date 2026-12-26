@@ -4712,10 +4712,10 @@ export class ImportFlow {
 		// These exact headers name a control even when nothing is recorded, so
 		// "Note name" alone would be untrue.
 		const builtIn = ['id', 'control_id', 'code'].find((column) => columns.includes(column));
-		const setting = new Setting(container)
+		new Setting(container.createDiv({ cls: 'crosswalker-identity-column' }))
 			.setName('Recognize each control by')
 			.setDesc(this.identityColumn
-				? `If you reword a title in your file and import it again, Crosswalker finds the same control by its ${this.identityColumn}, so your evidence and approvals stay with it. This does not change how notes are named.`
+				? `If you reword a title in your file and import it again, Crosswalker finds the same control by its ${this.identityColumn}, so your evidence stays with it for you to check against the new wording. This does not change how notes are named.`
 				: builtIn
 					? `Rows that leave "${builtIn}" blank are recognized by their note name, so rewording one of those titles later makes a new control and leaves its evidence behind.`
 					: 'If you reword a title in your file and import it again, Crosswalker treats it as a new control and your evidence stays on the old note. Choose a column whose values never change, such as a control ID.')
@@ -4729,7 +4729,6 @@ export class ImportFlow {
 					this.renderStep();
 				});
 			});
-		setting.settingEl.addClass('crosswalker-identity-column');
 		const unsuitable = this.identityColumn ? undefined : this.identitySuggestion?.unsuitable[0];
 		if (unsuitable) {
 			container.createEl('p', {

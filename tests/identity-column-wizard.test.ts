@@ -3,6 +3,11 @@
  * what it says, and that the review counts the notes the import really makes.
  * Invented data only.
  */
+import { TextDecoder, TextEncoder } from 'node:util';
+Object.assign(globalThis, { TextDecoder, TextEncoder });
+
+jest.mock('obsidian', () => ({ ...jest.requireActual('./__mocks__/obsidian'), setIcon: jest.fn() }));
+
 import { TFile, TFolder } from 'obsidian';
 import { ImportFlow } from '../src/import/import-wizard';
 import { DEFAULT_SETTINGS } from '../src/settings/settings-data';
@@ -34,13 +39,40 @@ const debug = {
 } as unknown as DebugLog;
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const obsidianModule = require('obsidian') as { Notice: new (message: string) => unknown };
-const RealNotice = obsidianModule.Notice;
+const obsidianModule = require('obsidian') as { Notice: unknown; Setting: unknown };
+const { Notice: RealNotice, Setting: RealSetting } = obsidianModule;
 const notices: string[] = [];
 beforeAll(() => {
-	obsidianModule.Notice = class { constructor(message: string) { notices.push(message); } } as unknown as typeof RealNotice;
+	obsidianModule.Notice = class { constructor(message: string) { notices.push(message); } };
+	// Enough of Obsidian's Setting to read its words and use its dropdown.
+	obsidianModule.Setting = class {
+		constructor(private readonly host: HTMLElement) {}
+		setName(text: string) { this.host.append(`${text} `); return this; }
+		setDesc(text: string) { this.host.append(`${text} `); return this; }
+		addDropdown(build: (dropdown: unknown) => void) {
+			const select = document.createElement('select');
+			this.host.append(select);
+			const dropdown = {
+				addOption(value: string, label: string) { select.append(new Option(label, value)); return dropdown; },
+				setValue(value: string) { select.value = value; return dropdown; },
+				onChange(run: (value: string) => void) { select.addEventListener('change', () => run(select.value)); return dropdown; },
+			};
+			build(dropdown);
+			return this;
+		}
+	};
+	Object.assign(HTMLElement.prototype, {
+		createEl(this: HTMLElement, tag: string, options: { cls?: string; text?: string } = {}) {
+			const el = document.createElement(tag);
+			if (options.cls) el.className = options.cls;
+			if (options.text !== undefined) el.textContent = options.text;
+			this.append(el);
+			return el;
+		},
+		createDiv(this: any, options: object = {}) { return this.createEl('div', options); },
+	});
 });
-afterAll(() => { obsidianModule.Notice = RealNotice; });
+afterAll(() => { Object.assign(obsidianModule, { Notice: RealNotice, Setting: RealSetting }); });
 beforeEach(() => { notices.length = 0; });
 
 function makeVault() {
@@ -85,7 +117,11 @@ async function open(vault: ReturnType<typeof makeVault>, lines: string[], settin
 	inner.waitForMetadataResolve = jest.fn(async () => undefined);
 	inner.renderGenerationResults = jest.fn();
 	flow.sourceType = 'csv';
-	flow.sourceFile = new File([lines.join('\n') + '\n'], 'mine.csv');
+	const bytes = new TextEncoder().encode(lines.join('\n') + '\n');
+	flow.sourceFile = {
+		name: 'mine.csv', type: 'text/csv', size: bytes.byteLength,
+		arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+	} as unknown as File;
 	flow.overwriteMode = 'replace';
 	expect(await flow.parseSourceFile()).toBe(true);
 	for (const info of flow.columnInfos) {
@@ -111,7 +147,7 @@ describe('recognizing controls by an ID column in the wizard', () => {
 		await inner.doGenerate();
 		expect(names(vault.files)).toEqual(['Rule 1.md', 'Rule 2.md', 'Rule 3.md']);
 		const text = [...vault.files].find(([path]) => path.endsWith('/Rule 1.md'))![1];
-		expect(text).toContain('curie: mine:AC-1');
+		expect(text).toContain('curie: "mine:AC-1"');
 		expect(text).toContain('identity_column: Control ID');
 	});
 
@@ -182,8 +218,8 @@ describe('recognizing controls by an ID column in the wizard', () => {
 		expect(inner.snapshotDraft()).not.toHaveProperty('identityColumn');
 		const box = document.createElement('div');
 		inner.renderIdentityChoice(box);
-		const select = box.querySelector('select');
-		if (!select) return; // The test stand-in for Setting may not build real controls.
+		const select = box.querySelector('select')!;
+		expect([...select.options].map((option) => option.text)).toEqual(['Control ID', 'Control Name', 'Note name']);
 		select.value = '';
 		select.dispatchEvent(new Event('change'));
 		expect(inner.snapshotDraft().identityColumn).toBeNull();

@@ -35,7 +35,8 @@ function concepts(vault: string): Array<{ file: string; curie: string; block: Re
 	return [...readTree(vault)].flatMap(([file, bytes]) => {
 		const match = file.startsWith('F/') ? /^---\n([\s\S]*?)\n---/.exec(bytes.toString()) : null;
 		const fm = match ? yaml.load(match[1]) as Record<string, any> : null;
-		return fm?.control_id || fm?.['Control ID'] ? [{ file, curie: fm.curie as string, block: fm._crosswalker.import_set }] : [];
+		// Only a note made from a source row carries its place in the source.
+		return fm?.source_order ? [{ file, curie: fm.curie as string, block: fm._crosswalker.import_set }] : [];
 	});
 }
 const curies = (vault: string): string[] => concepts(vault).map((note) => note.curie).sort();
