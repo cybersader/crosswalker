@@ -440,7 +440,7 @@ export function formatControlLabel(control: { curie: string; title?: string | nu
 export const LEFT_CONTROLS_HEADING = 'Controls no longer in the source';
 
 export const LEFT_CONTROLS_GUIDANCE =
-	'Nothing was moved, edited, or deleted. Your existing notes, evidence links, and coverage totals stay as they are. '
+	'Nothing was moved, edited, or deleted. The notes listed here and their evidence links stay as they are. '
 	+ 'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
 	+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.';
 
