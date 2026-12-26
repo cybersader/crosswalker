@@ -11,6 +11,7 @@ import { runCli, defaultRecipeEntry, installDeterminism } from '../../cli/crossw
 import { DEFAULT_SETTINGS } from '../../src/settings/settings-data';
 import { RECIPE_REGISTRY } from '../../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../../src/import/run-recognized-import';
+import { suggestIdentityColumn } from '../../src/import/identity-column-choice';
 import { managedContentEquivalent } from '../../src/generation/managed-equivalence';
 import type { DebugLog } from '../../src/utils/debug';
 import { REPO, captureIo, installByteFile, readTree, tempDir } from './helpers';
@@ -113,7 +114,11 @@ describe('cw import parity with the plugin import path', () => {
 			const entry = defaultRecipeEntry(parsedData, ONTOLOGY, DESTINATION, debug);
 			const outcome = await runRecognizedImport(memory.app, {
 				app: memory.app, settings: DEFAULT_SETTINGS, debug, runProjection: null, precomputeClosure: null,
-			} as never, { ...request, entry, parsedData, destination: DESTINATION });
+			} as never, {
+				...request, entry, parsedData, destination: DESTINATION,
+				// The wizard's starting choice for a new list.
+				identityColumn: (await suggestIdentityColumn(parsedData)).column!,
+			});
 			expect(outcome.errors).toEqual([]);
 			expect(outcome.ok).toBe(true);
 		} finally {

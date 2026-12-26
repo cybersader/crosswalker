@@ -16,7 +16,7 @@ import { captureThemes } from './helpers/capture-themes';
 import { closeImportWizard, openImportWizard } from './helpers/wizard-modal';
 import { requireFrontmatterIndexed } from './helpers/vault-readiness';
 
-const ROOT = 'Ontologies/team-controls';
+const ROOT = 'Frameworks/team-controls';
 const EVIDENCE = 'IdentityEvidence';
 const REPORT = 'Reports/Evidence coverage - team-controls.md';
 const HEADER = 'Control ID,Control Name,Owner';
@@ -159,6 +159,8 @@ describe('A list recognized by its ID column', function () {
 		const text = await wizardText();
 		expect(text).toContain('Row 29, "Approve access", repeats the Control ID "AC-1" from row 1.');
 		expect(text).toContain('Row 30, "Back up files", has no Control ID.');
+		expect(text).toContain('All 28 previewed rows match');
+		expect(text).toContain('24 more notes');
 		await show('.crosswalker-refused-rows', 'identity-column-refused');
 		await closeImportWizard();
 		expect(await controls()).toEqual({});
@@ -172,7 +174,7 @@ describe('A list recognized by its ID column', function () {
 		await show('.crosswalker-identity-column', 'identity-column-review');
 		await next('Generate notes');
 		await generate();
-		await requireFrontmatterIndexed({ pathPrefixes: TITLES.map((title) => `${ROOT}/${title}.md`), expectedCount: 4, requireKeys: ['_crosswalker'], timeoutMs: 40_000 });
+		await requireFrontmatterIndexed({ pathPrefixes: TITLES.map((title) => `${ROOT}/${title}.md`), expectedCount: 4, requireKeys: ['_crosswalker'] });
 		expect(await controls()).toEqual(Object.fromEntries(TITLES.map((title, i) => [title, `team-controls:AC-${i + 1}`])));
 		await closeImportWizard();
 
@@ -207,7 +209,7 @@ describe('A list recognized by its ID column', function () {
 		// Still four controls and the evidence is on AC-1, waiting for a second look.
 		const changed = await coverage();
 		expect(changed).toMatch(/\| \*\*Total\*\* \| \*\*4\*\*/);
-		expect(changed).toContain('| [[Ontologies/team-controls/Review access every quarter.md\\|team-controls:AC-1]] | 1 |');
+		expect(changed).toContain('| [[Frameworks/team-controls/Review access every quarter.md\\|team-controls:AC-1]] | 1 |');
 		expect(changed).toContain('The control changed after this link was approved.');
 		await browser.executeObsidian(async ({ app }) => {
 			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' } });

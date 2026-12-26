@@ -2539,7 +2539,7 @@ export class ImportFlow {
 
 		// (b) Shape-map recap table (moved here from step 4) — WHAT.
 		container.createEl('h4', { text: 'Your shape map' });
-		const recap = buildShapeMapRecap(this.workbench.getMapping(), this.parsedData?.rowCount ?? 0);
+		const recap = buildShapeMapRecap(this.workbench.getMapping(), this.importedRowCount());
 		const table = container.createEl('table', { cls: 'crosswalker-shape-map' });
 		const thead = table.createEl('thead').createEl('tr');
 		for (const h of ['From your file', 'Becomes', 'Count']) thead.createEl('th', { text: h });
@@ -2567,7 +2567,7 @@ export class ImportFlow {
 			valueRow.createSpan({ text: value.toLocaleString() });
 			card.createEl('div', { text: label, cls: 'crosswalker-stat-label' });
 		};
-		const noteCount = (this.parsedData?.rowCount ?? 0) - this.refusedRows().length;
+		const noteCount = this.importedRowCount();
 		let folders = 0;
 		let links = 0;
 		if (preview) {
@@ -2607,8 +2607,8 @@ export class ImportFlow {
 	 */
 	private renderPlanLine(container: HTMLElement): void {
 		if (!this.workbench || !this.parsedData) return;
-		const rows = isEagerRows(this.parsedData.rows) ? (this.parsedData.rows as Record<string, unknown>[]) : [];
-		const plan = computePlan(this.workbench.getMapping(), rows, this.parsedData.rowCount);
+		const rows = this.importedRows();
+		const plan = computePlan(this.workbench.getMapping(), rows, this.importedRowCount());
 		const fmt = (p: { count: number; exact: boolean }, label: string): string =>
 			`${p.exact ? '' : '~'}${p.count.toLocaleString()} ${label}`;
 		const parts = [
@@ -3920,7 +3920,11 @@ export class ImportFlow {
 	}
 
 	/** Summary banner + expandable per-row details for render() deviations. */
-	private renderDeviationBanner(container: HTMLElement, perRow: PreviewRowNotes[], totalSourceRows: number) {
+	private renderDeviationBanner(container: HTMLElement, allRows: PreviewRowNotes[], sourceRows: number) {
+		// Rows the import refuses are listed on their own; they match nothing here.
+		const refused = new Set(this.refusedRows().map((row) => row.row));
+		const perRow = allRows.filter((row) => !refused.has(row.row));
+		const totalSourceRows = sourceRows - refused.size;
 		if (perRow.length === 0) return;
 		const summary = summarizeRenderNotes(perRow, totalSourceRows);
 
@@ -3978,14 +3982,12 @@ export class ImportFlow {
 		};
 		line(0, '📁', `${this.currentOutputPath() || 'output'}/`);
 
-		const sampleRows = this.parsedData && Array.isArray(this.parsedData.rows)
-			? (this.parsedData.rows as Record<string, unknown>[]).slice(0, 50)
-			: [];
+		const sampleRows = this.importedRows().slice(0, 50);
 		const hierarchy = (config.mapping?.hierarchy ?? []).slice().sort((a, b) => a.level - b.level);
 
 		if (hierarchy.length === 0) {
 			for (const row of sampleRows.slice(0, 4)) line(1, '📄', this.sampleFilename(row));
-			if (sampleRows.length > 4) line(1, '⋯', `${(this.parsedData?.rowCount ?? sampleRows.length) - 4} more notes`, true);
+			if (sampleRows.length > 4) line(1, '⋯', `${this.importedRowCount() - 4} more notes`, true);
 			if (sampleRows.length === 0) line(1, '📄', '(no rows)', true);
 			return;
 		}
@@ -4773,6 +4775,18 @@ export class ImportFlow {
 		const refreshing = this.refreshTargetSet();
 		if (!(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
 		return this.identityRefusals.get(this.candidateIdentities(refreshing ?? undefined)) ?? [];
+	}
+
+	/** The loaded rows that will become notes, for every figure and sample the review shows. */
+	private importedRows(): Record<string, unknown>[] {
+		if (!this.parsedData || !isEagerRows(this.parsedData.rows)) return [];
+		const refused = new Set(this.refusedRows().map((row) => row.row));
+		const rows = this.parsedData.rows as Record<string, unknown>[];
+		return refused.size === 0 ? rows : rows.filter((_, index) => !refused.has(index + 1));
+	}
+
+	private importedRowCount(): number {
+		return (this.parsedData?.rowCount ?? 0) - this.refusedRows().length;
 	}
 
 	async validateCurrentStep(): Promise<boolean> {
