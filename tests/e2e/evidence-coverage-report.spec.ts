@@ -88,6 +88,10 @@ describe('Evidence coverage in a two-framework vault', () => {
 		expect(section(text, 'Links that could not be read')).toContain('Restore the `object` property.');
 		expect(section(text, 'Controls covered only by web links')).toMatch(/alpha:AC-4.*Web link\.md.*example\.org/);
 		expect(section(text, 'Outside this framework')).toBe('- 1 link counts toward beta.');
+		// Nobody recorded what these two controls said when they were approved.
+		expect(section(text, 'Summary')).toContain('2 controls rely on approvals Crosswalker cannot check');
+		expect(section(text, 'Summary')).toContain('| Fully covered | 2 | 50% | 0 |');
+		expect(section(text, 'Coverage that cannot be checked')?.match(/Fully covered \| No valid evidence/g)).toHaveLength(2);
 		await browser.executeObsidian(async ({ app }) => {
 			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' } });
 		});

@@ -27,6 +27,7 @@ import {
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	evidenceForControl,
+	linkPlace,
 	listUnbaselinedValidJunctions,
 } from '../src/tier2/evidence-coverage';
 
@@ -279,6 +280,59 @@ describe('a changed subject invalidates the claim without breaking the link', ()
 		expect((await evidenceCoverageByConcept(db, ONTOLOGY))[0].valid_count).toBe(0);
 		expect(await listUnbaselinedValidJunctions(db)).toEqual([]);
 		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['different-control-reviewed']);
+	});
+});
+
+describe('a report says how much of its total it can check, for its own framework only', () => {
+	let db: TestDb;
+	beforeEach(async () => { db = createTestDb(); await applyMigrations(db as any); });
+	afterEach(() => db.close());
+	const checked = (curie: string) => ({ subject_curie: curie, reviewed_against_curie: curie, reviewed_against_cid: CID_OLD });
+	const id = (n: number) => `${ONTOLOGY}:AC-${n}`;
+
+	it('keeps the total and names each control that depends on an approval with nothing to compare', async () => {
+		for (const n of [1, 2, 3, 4, 5]) addConcept(db, id(n));
+		addJunction(db, 'checked', checked(id(1)));
+		addJunction(db, 'unchecked', { subject_curie: id(2) });
+		// A checked approval carries the control, so the unchecked one beside it is not a risk.
+		addJunction(db, 'both-a', checked(id(3)));
+		addJunction(db, 'both-b', { subject_curie: id(3) });
+		// Only the partial claim can be checked, so full coverage is the part that cannot.
+		addJunction(db, 'drop-a', { ...checked(id(4)), coverage: 'partial' });
+		addJunction(db, 'drop-b', { subject_curie: id(4) });
+		const rows = await evidenceCoverageByConcept(db, ONTOLOGY);
+		expect(rows.map((row) => [row.coverage_state, row.checkable_state])).toEqual([
+			['covered', undefined], ['covered', 'uncovered'], ['covered', undefined], ['covered', 'partial'], ['uncovered', undefined],
+		]);
+		expect(await evidenceCoverageSummary(db, ONTOLOGY)).toMatchObject({ covered: 4, uncovered: 1, unbaselined_valid_junctions: 3 });
+	});
+
+	it('checks an approval against this framework, and never without a fingerprint on both sides', async () => {
+		// Two frameworks share an ID but not the text. The approval matches only the first.
+		addConcept(db, 'x:1', CID_OLD, 'aaa');
+		addConcept(db, 'x:1', CID_NEW, 'zzz');
+		addJunction(db, 'shared', checked('x:1'));
+		addConcept(db, id(1), null);
+		addJunction(db, 'unhashed', checked(id(1)));
+		const state = async (framework: string) => (await evidenceCoverageByConcept(db, framework)).map((row) => [row.coverage_state, row.checkable_state]);
+		expect(await state('aaa')).toEqual([['covered', undefined]]);
+		expect(await state('zzz')).toEqual([['covered', 'uncovered']]);
+		expect(await state(ONTOLOGY)).toEqual([['covered', 'uncovered']]);
+	});
+
+	it('leaves out links that belong to another framework and keeps links that match none', async () => {
+		addConcept(db, AC1);
+		addConcept(db, 'beta:B-1', CID_OLD, 'beta');
+		addJunction(db, 'mine', checked(AC1));
+		addJunction(db, 'theirs-unchecked', { subject_curie: 'beta:B-1' });
+		addJunction(db, 'theirs-expired', { subject_curie: 'beta:B-1', expires_at: '2020-01-01T00:00:00Z' });
+		addJunction(db, 'nobodys', { subject_curie: 'beta:TYPO' });
+		expect(await evidenceCoverageSummary(db, ONTOLOGY)).toMatchObject({ covered: 1, excluded_junctions: 1, unbaselined_valid_junctions: 0 });
+		expect(await evidenceCoverageSummary(db, 'beta')).toMatchObject({ covered: 1, excluded_junctions: 2, unbaselined_valid_junctions: 1 });
+		const excluded = await diagnoseExcludedJunctions(db);
+		expect(excluded.map((link) => [link.vault_path, linkPlace(link, ONTOLOGY), linkPlace(link, 'beta')])).toEqual([
+			['nobodys', 'unmatched', 'unmatched'], ['theirs-expired', 'elsewhere', 'here'],
+		]);
 	});
 });
 

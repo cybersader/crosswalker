@@ -59,7 +59,7 @@ No links point at a control that a later release says was replaced.
 
 ## Links that did not count
 
-Every evidence link in the vault counted toward the numbers above.
+Every link that names a control in this framework counted toward the numbers above.
 "
 `;
 
@@ -81,14 +81,15 @@ Generated **2026-12-12T12:00:00.000Z**.
 
 ## Summary
 
-| | Controls | Share |
-|---|---:|---:|
-| Fully covered | 1 | 50% |
-| Partially covered | 0 | 0% |
-| No valid evidence | 1 | 50% |
-| **Total** | **2** | |
+| | Controls | Share | Counting only approvals that match the control today |
+|---|---:|---:|---:|
+| Fully covered | 1 | 50% | 0 |
+| Partially covered | 0 | 0% | 0 |
+| No valid evidence | 1 | 50% | 2 |
+| **Total** | **2** | |  |
 
-> [!important] 1 of the links counted above has no recorded review baseline. Their subjects may have changed since approval; Crosswalker cannot tell. See [[#Links with no review baseline]].
+> [!warning] 1 control relies on approvals Crosswalker cannot check
+> Crosswalker cannot tell whether it has changed since the evidence was approved. The approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.
 
 > [!important] 1 evidence link was set aside and did not count. See [[#Links that did not count]] before drawing conclusions from the numbers above.
 
@@ -103,6 +104,14 @@ Generated **2026-12-12T12:00:00.000Z**.
 These controls have valid evidence, but none of it claims to cover the control fully.
 
 None.
+
+## Coverage that cannot be checked
+
+Without the approvals listed under [[#Links with no review baseline]], these controls would drop to the result on the right. Review them first. The **What to do** column there says how to make each approval checkable.
+
+| Control | Shown as | Without those approvals |
+|---|---|---|
+| [[Frameworks/nist-800-53/nist-800-53:AC-1.md\\|nist-800-53:AC-1]] | Fully covered | No valid evidence |
 
 ## Links with no review baseline
 
@@ -120,7 +129,7 @@ No links point at a control that a later release says was replaced.
 
 ## Links that did not count
 
-Each of these exists in the vault but was not counted. The reason names what to change.
+Each of these names a control in this framework but was not counted. The reason names what to change.
 
 | Reason | Links |
 |---|---:|

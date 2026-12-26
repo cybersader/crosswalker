@@ -217,7 +217,7 @@ _crosswalker: {}
 		expect(text.split('## Summary')[0]).toMatch(/\[!warning\] Incomplete coverage[^#]*nist:AC-1/);
 		expect(text.split('## Links that could not be read')[1]).toContain(`[[link.md]]`);
 		expect(text).toContain(`Restore the \`${field}\` property`);
-		expect(text).not.toContain('Every evidence link in the vault counted');
+		expect(text).not.toContain('Every link that names a control in this framework counted');
 		const other = await report('cis');
 		expect(other).toContain('| Fully covered | 1 | 100% |');
 		expect(other).toContain('1 control with coverage relies only on web links.');

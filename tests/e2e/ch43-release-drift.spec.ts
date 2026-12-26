@@ -716,7 +716,8 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		}
 		// The pre-feature link counts with a warning, not as a verified match.
 		const legacy = `[[${JUNCTIONS}/jn-${NO_BASELINE_ID}-pre-feature.md]]`;
-		expect(counted).toContain('1 of the links counted above has no recorded review baseline');
+		expect(counted).toContain('| Fully covered | 5 | 50% | 4 |');
+		expect(counted).toContain('1 control relies on approvals Crosswalker cannot check');
 		expect(counted.toLowerCase()).toContain('cannot tell');
 		expect(counted).toContain(`${legacy} | ${stamped[NO_BASELINE_ID].curie} | \`unrecorded\``);
 		expect(excluded).not.toContain(legacy);

@@ -169,7 +169,7 @@ describe('every way the evidence end of a link can be written or broken', () => 
 		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA policy.pdf|MFA policy.pdf]]');
 		const text = await report(db, vaultWith(['Policies/MFA policy.pdf']));
 		expect(text).toContain('| Fully covered | 1 |');
-		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 	});
 
 	it('keeps a control covered by its present document, and still lists the missing one', async () => {
@@ -295,8 +295,8 @@ describe('controls covered only by web links', () => {
 		const address = example.href;
 		addLink(db, 'Evidence/web.md', AC1, address);
 		const text = await report(db, vaultWith([]));
-		expect(text).toContain('| Fully covered | 1 | 100% |\n| Partially covered | 0 | 0% |\n| No valid evidence | 0 | 0% |');
-		expect(text).toContain(`| **Total** | **1** | |\n\n1 control with coverage relies only on web links. ${explanation}\n`);
+		expect(text).toContain('| Fully covered | 1 | 100% | 0 |\n| Partially covered | 0 | 0% | 0 |\n| No valid evidence | 0 | 0% | 1 |');
+		expect(text).toContain(`\n\n1 control with coverage relies only on web links. ${explanation}\n`);
 		expect(text).toContain(heading);
 		expect(text).toContain('| Control | Evidence links | Site |');
 		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
@@ -305,7 +305,7 @@ describe('controls covered only by web links', () => {
 		}
 		expect(text).toContain('Open an evidence link note to see the full address.');
 		expect(text).toContain('save a copy in the vault and link to that copy');
-		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 		expect(text).not.toContain('Some evidence could not be checked');
 	});
 
@@ -371,7 +371,7 @@ describe('controls covered only by web links', () => {
 		db.exec("UPDATE junction_notes SET coverage = 'partial' WHERE vault_path IN ('Evidence/b.md', 'Evidence/partial.md', 'Evidence/mixed.md')");
 		addLink(db, 'Evidence/vault.md', mixed, '[[MFA.pdf]]');
 		const text = await report(db, vaultWith(['MFA.pdf']));
-		expect(text).toContain('| Fully covered | 2 | 50% |\n| Partially covered | 1 | 25% |\n| No valid evidence | 1 | 25% |\n| **Total** | **4** | |');
+		expect(text).toContain('| Fully covered | 2 | 50% | 0 |\n| Partially covered | 1 | 25% | 0 |\n| No valid evidence | 1 | 25% | 4 |\n| **Total** | **4** | |');
 		expect(text).toContain(`| ${control(partial)} | 1 |`);
 		expect(text).toContain(`| ${control(gap)} | 0 |`);
 		expect(text).toContain(`2 controls with coverage rely only on web links. ${explanation}`);
@@ -407,7 +407,7 @@ describe('controls covered only by web links', () => {
 		const text = await report(db, vaultWith([]));
 		expect(text).toContain('2 links count toward other');
 		expect(text).not.toContain('outside-1.md');
-		expect(text).toContain('Every evidence link in the vault counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 		expect(text).toContain(heading);
 		expect(text).toMatchSnapshot();
 	});
@@ -427,7 +427,7 @@ describe('controls covered only by web links', () => {
 		addLink(db, 'Evidence/web.md', AC1, object);
 		db.exec("UPDATE junction_notes SET coverage = 'partial'");
 		const text = await report(db, vaultWith([]));
-		expect(text).toContain('| Fully covered | 0 | 0% |\n| Partially covered | 1 | 100% |');
+		expect(text).toContain('| Partially covered | 1 | 100% |');
 		expect(text).toContain(`1 control with coverage relies only on web links. ${explanation}`);
 		expect(text).toContain(`| ${control(AC1)} | [[Evidence/web.md]] | \`intranet.example\` |`);
 	});
