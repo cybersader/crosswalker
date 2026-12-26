@@ -480,6 +480,7 @@ describe('both generation paths and both file name patterns', () => {
 				{ id: 'A-2', title: 'Access enforcement' },
 				{ id: 'A-3', title: 'Audit logging' },
 				{ id: 'A-4', title: 'Retired control' },
+				{ id: 'Z-1', title: 'Unchanged control' },
 			];
 			const first = await runPath(pathKind, vault.app, v1, '{id}.md', 'new');
 			expect(first.errors).toEqual([]);
@@ -497,6 +498,7 @@ describe('both generation paths and both file name patterns', () => {
 				{ id: 'A-01', title: 'Account management' },
 				{ id: 'B-2', title: 'Access enforcement' },
 				{ id: 'A-03', title: 'Security event logging' },
+				{ id: 'Z-1', title: 'Unchanged control' },
 			];
 			const second = await runPath(pathKind, vault.app, v2, '{id}.md', setRef);
 			expect(second.errors).toEqual([]);

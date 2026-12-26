@@ -11,8 +11,6 @@
  */
 
 import type { App, TFile } from 'obsidian';
-import { readImportSetRecipe, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
-import type { Recipe } from '../render';
 import { isGeneratedGroup } from '../utils/generated-group';
 import {
 	ExistingNoteReadError,
@@ -23,7 +21,6 @@ import {
 	writeNoteIfUnchanged,
 } from './existing-note';
 import { canonicalStringify } from './hash';
-import type { ImportSetReference } from './import-set';
 
 const MARK = 'removed_from_source';
 
@@ -112,64 +109,4 @@ export async function setRemovedMark(
 		if (write.code === 'removed-during-import') return 'unchanged';
 		if (attempt > 1) return 'refused';
 	}
-}
-
-/**
- * Does this run read and name source records as the import that wrote a note did?
- *
- * Failure mode prevented: a refresh whose recipe reads fewer levels, looks in
- * another list or names records by another template never meets some records under
- * the names their notes have. They are still in the file, and would look removed.
- *
- * Asked only where the recipe decides that: records nested in others, and records
- * without a note whose name came from the recipe and that no note has.
- */
-export class SourceReading {
-	private readonly byDigest = new Map<string, Promise<string | null>>();
-	private readonly own: string;
-
-	constructor(
-		private readonly app: App,
-		private readonly importSet: ImportSetReference,
-		recipe: Recipe,
-		private readonly ownDigest: string | undefined,
-		private readonly unknownName: boolean,
-	) {
-		this.own = readingOf(recipe);
-	}
-
-	async sameAs(frontmatter: Record<string, unknown> | null): Promise<boolean> {
-		const stamp = provenanceOf(frontmatter)?.recipe as { recipe_document_digest?: unknown } | undefined;
-		const digest = typeof stamp?.recipe_document_digest === 'string' ? stamp.recipe_document_digest : null;
-		if (digest !== null && digest === this.ownDigest) return true;
-		const nested = (reading: string): boolean => reading.startsWith('nested');
-		const theirs = digest === null ? null : await this.kept(digest);
-		if (theirs !== null && !nested(theirs) && !nested(this.own) && !this.unknownName) return true;
-		if (theirs !== null) return theirs === this.own;
-		// Nobody kept that recipe. A flat list with every record accounted for needs none.
-		return !nested(this.own) && !this.importSet.nest_identity && !this.importSet.outline_identity && !this.unknownName;
-	}
-
-	private kept(digest: string): Promise<string | null> {
-		let reading = this.byDigest.get(digest);
-		if (!reading) {
-			const files = vaultImportSetRecipeFiles(this.app);
-			reading = files ? readImportSetRecipe(files, this.importSet.id, digest)
-				.then((recipe) => recipe ? readingOf(recipe as unknown as Recipe) : null) : Promise.resolve(null);
-			this.byDigest.set(digest, reading);
-		}
-		return reading;
-	}
-}
-
-/** What decides which records a recipe meets and what it calls them. Filters are not part of it: what they drop is named. */
-function readingOf(recipe: Recipe): string {
-	const { nest, outline, joins } = recipe.source ?? {};
-	if (!nest?.length && !outline) {
-		return `flat ${canonicalStringify({ joins, name: recipe.target.layout.find((entry) => entry.mechanism === 'file')?.template })}`;
-	}
-	return `nested ${canonicalStringify({ outline, nest: nest?.map(({ level, id, identity, children, parent_key }) => ({
-		level, id, identity: identity ?? 'global', parent_key,
-		children: children && typeof children === 'object' ? { ...children, where: undefined } : children,
-	})) })}`;
 }

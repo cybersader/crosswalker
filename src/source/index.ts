@@ -152,9 +152,8 @@ async function resolveNestedSecondaryRows(
 	container: SourceContainer | undefined,
 	declaration: string,
 	budget: SourceStageBudget,
-	onLeftOut: (row: Row | null) => void,
 ): Promise<Row[]> {
-	const rows = await resolveSecondaryRows(from, container, declaration, () => onLeftOut(null));
+	const rows = await resolveSecondaryRows(from, container, declaration);
 	if (from.where === undefined || from.where === null) return rows;
 
 	const names = unionKeys(rows);
@@ -172,23 +171,11 @@ async function resolveNestedSecondaryRows(
 			kept.push(rows[index]);
 		} else {
 			tally.excluded += 1;
-			onLeftOut(rows[index]);
 		}
 	}
 	assertAdmittedSomething(compiled, tally);
 	return kept;
 }
-
-/**
- * Told about EVERY source record the stage emits no row for, so a caller can tell
- * a record that left the source from one that is still there and only left out.
- * Null stands for records that are in the source and cannot be named: from then
- * on, nothing may be concluded from a record not being heard of.
- *
- * `joined` gives the row as it would have been emitted. `where` runs before the
- * joins, and a joined field can be what names the record.
- */
-export type OnLeftOut = (row: Row | null, sourceRowNumber: number, joined: () => Promise<Row>) => void | Promise<void>;
 
 /**
  * Prepare the source stage for one generation run.
@@ -200,10 +187,7 @@ export type OnLeftOut = (row: Row | null, sourceRowNumber: number, joined: () =>
 export async function prepareSourceStage(
 	parsedData: ParsedData,
 	source: SourceStageDeclaration | undefined,
-	options: {
-		budget?: SourceStageBudget;
-		onLeftOut?: OnLeftOut;
-	} = {},
+	options: { budget?: SourceStageBudget } = {},
 ): Promise<SourceStage> {
 	const nest = source?.nest;
 	const outline = source?.outline;
@@ -250,20 +234,17 @@ export async function prepareSourceStage(
 			nest,
 			(template, row) => renderTemplate(template, row),
 			{
-				resolve: (from, declaration, onLeftOut) => resolveNestedSecondaryRows(
+				resolve: (from, declaration) => resolveNestedSecondaryRows(
 					from,
 					parsedData.container,
 					declaration,
 					budget,
-					onLeftOut,
 				),
 			},
 		);
 		expectedRowCount = expansion.rows.length;
 		countsByLevel = expansion.countsByLevel;
 		unparented = expansion.unparented;
-		for (const row of expansion.leftOut) await options.onLeftOut?.(row, 0, async () => row);
-		if (expansion.unnamed) await options.onLeftOut?.(null, 0, async () => ({}));
 		const columns = unionKeys(expansion.rows, [...parsedData.columns, '_cw']);
 		stageData = { ...parsedData, rows: expansion.rows, rowCount: expansion.rows.length, columns };
 	}
@@ -308,7 +289,7 @@ export async function prepareSourceStage(
 	const tally: WhereTally = { examined: 0, admitted: 0, excluded: 0 };
 	const rowNumbers = new WeakMap<object, number>();
 
-	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined, options.onLeftOut);
+	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined);
 
 	return {
 		active: true,
@@ -367,7 +348,6 @@ async function* shapeRows(
 	buffered: Row[],
 	iterator: Iterator<Row> | AsyncIterator<Row> | null,
 	reparentOutline: boolean,
-	onLeftOut?: OnLeftOut,
 ): AsyncIterable<Row> {
 	let excludedAncestors: Array<{ level: string; path: string[] }> = [];
 	const shape = async function* (row: Row, sourceRowNumber: number) {
@@ -389,7 +369,6 @@ async function* shapeRows(
 				tally.excluded += 1;
 				const lineage = lineageOf(row);
 				if (lineage) excludedAncestors.push({ level: lineage.level, path: lineage.path });
-				await onLeftOut?.(row, sourceRowNumber, () => applyJoins(row, joins, sourceRowNumber));
 				return;
 			}
 		}

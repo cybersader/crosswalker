@@ -24,38 +24,56 @@ The answer was **"Leave out, list apart (Recommended)"**, described as:
 
 | Question | Decision | Rejected alternative |
 |---|---|---|
-| When does a control leave the total? | After a refresh that confirmed it read the whole source, and only if the control is not in the file at all. | Whenever the import no longer produces its note. |
-| When does it come back? | As soon as any run sees it in the file, even a run with errors or one that skips existing notes. | Only after another complete refresh. |
+| When does a control leave the total? | After a refresh that confirmed it read the whole source, and only if the control's own ID is nowhere in the file. | Whenever the import no longer produces its note. |
+| When does it come back? | As soon as any run makes its note or finds its ID in the file, even a run with errors or one that skips existing notes. | Only after another complete refresh. |
 | Where is that remembered? | One line in the control's own note: `_crosswalker.removed_from_source: true`. | A record per [import set](/concepts/terminology/#import-set), or a comparison made by the report. |
 | What about folder and category notes? | They are not controls. The results list the ones no longer in use under their own heading. | Call them controls, or hide them. |
 
-## Not produced is not the same as gone
+## The rule: ask the file
 
 Being wrong in one direction costs more than in the other. A control kept by mistake lowers the percentage, and someone looks into it. A control taken out by mistake raises it, and nobody does.
 
-The refresh already knew which of its notes the import no longer produces. That is not proof that the publisher removed the control, because an import can meet a record and give it no note.
+A refresh knows which notes the import no longer makes. That is not proof that the publisher removed the control. The import may have filtered it, shown it inside another note, named it another way or refused its row.
 
-**So an absence counts as evidence only while every record in the source has been named for certain.** One record without a certain name could be any of the controls that seem to be missing, and then the run takes nothing out. The first version of this change asked the question the other way round. It listed the cases it knew, and an independent review found two more that took present controls out of the total.
+**So Crosswalker looks for the control's ID in the file.** It looks in every cell as it is read, before any filter or recipe step. That includes nested lists and the other sheets or lists the recipe reads. A control may leave the total only if all of this holds:
 
-| A record the source holds | Is it named? |
+1. The run read the whole source without errors, and nothing in it was unreadable.
+2. The control's own ID is not the value of any cell. A cell that only mentions it keeps the control, because that is the safe mistake.
+3. Looking is proven to work here. The run met at least one control this set already had, and the same lookup found every one of them.
+4. The recipe that wrote this control's note takes its name from a single value, and this run read every table that recipe reads. A control named only by its row number, such as `row-2`, does not qualify.
+
+Values are compared the way names are made. If a recipe takes `GV.OC-03` out of "GV.OC-03: Text of the outcome", so does the lookup. A control that is named by its place, such as a part inside a control, is gone when any ID on the way to it is gone.
+
+### Why accounting was dropped
+
+The first two versions of this change inferred absence instead. They tried to name every record that an import could meet without giving it a note, and to stop when one could not be named. Reviewers kept finding another way for a record to disappear: a filter on a joined list, a name that only a join supplies, a template that changed between refreshes. The same bookkeeping also failed the other way. A heading row without an ID, which several built-in recipes filter out, meant that no control could ever leave. A list of the ways to vanish has no end. A question put to the file does.
+
+### Why conditions 3 and 4 are both needed
+
+Condition 3 catches names that are not in the file as such, for example "AC-1 - Review access" built from two columns. It is not enough. In a recipe that adds an optional second column to the ID, `AC-2` is a cell and is found, while `AC-2(1)` is made of two. If a filter drops the enhancements, everything the run met is found, and an enhancement that is still in the file would look gone.
+
+A CSV file adds one more trap. A quotation mark that is closed a few rows too late puts whole rows inside one cell, and the parser reports nothing wrong. In CSV files the lookup therefore also reads the fields inside a cell with several lines.
+
+### What each built-in recipe allows
+
+We imported an invented file in the shape of each recipe, dropped one control and refreshed. In all of them the control left the total.
+
+| Framework | Recipes |
 |---|---|
-| Dropped by the row filter (`source.where`) | Yes, by the name its note would have. If a joined field gives that name, the join is made first. |
-| Dropped by the filter on a joined list (`children.where`), and everything below it | Yes, with its full place in the hierarchy |
-| Shown as a section of another note, or carried as values only | Yes |
-| A child whose parent is not in the file | Yes, if its own ID is enough. No, if its place is part of its identity. |
-| Known only by its row number, or its name template came out blank | No |
-| A bare value where a record belongs, or a list under a field the recipe does not read | No |
-| Rows swallowed by an unclosed quote in a CSV file | No |
-| Read by a recipe with other levels, lists or name templates than the import that wrote the note | No, for the notes that import wrote |
-| Refused, or in a run with any error | The run takes nothing out |
+| NIST CSF 2.0 | `nist-csf-2-flat`, `nist-csf-2-linked`, `nist-csf-2-cprt`, `nist-csf-2-cprt-linked`, `nist-csf-2-cprt-hierarchical` |
+| NIST 800-53 | `nist-800-53-linked`, `nist-800-53-r5-flat`, `nist-800-53-r5-nested` |
+| CIS Controls | `cis-controls-v8-flat`, `cis-controls-v8-controls`, `cis-controls-v8-1-safeguards` |
+| CRI Profile | `cri-profile-v2-2-flat`, `cri-profile-v2-2-nested` |
+| MITRE | `mitre-attack-technique-flat`, `mitre-attack-technique-linked`, `mitre-attack-mitigation-flat`, `mitre-d3fend-flat`, `mitre-d3fend-linked`, `mitre-f3-technique-flat`, `mitre-f3-technique-linked` |
+| SCF | `scf-2026-flat` |
 
-A control that is named but has no note keeps counting and is listed under **Controls this import leaves out**. It also loses its mark if an earlier refresh had taken it out.
+### Where a removed control cannot leave
 
-### Where a removed control can never leave
-
-Some imports always hold a record without a certain name. Examples are a list without IDs whose rows are known by position, and a hierarchy where a child is named by its place and its parent is always missing. There, controls that left the source stay in the total. The results say so each time: "This import could not match every record in your file to a control, so a control listed as still counting may still be in the file." We prefer that to a percentage that is too high.
-
-The same holds for nested notes whose recipe copy is gone from `_crosswalker/import-sets`, because nothing says how they were named.
+- **Names made of several values, or with fixed text around them**, such as `{id} - {title}` or `CTRL-{ref}`. The results say each time that Crosswalker could not look for the controls by ID.
+- **Rows without an ID.** They are named by their position, which is not in the file. While such a row is still imported, no other control of that list can leave either.
+- **A list in which every control changed at once.** Nothing the set had is met again, so looking is not proven to work.
+- **Notes whose recipe copy is gone** from `_crosswalker/import-sets`, unless the set recorded an ID column.
+- **An ID that another column still has.** Small numbers are likely to do this. The results list the control under **Controls this import leaves out**.
 
 ## Why the record sits in the note
 
@@ -80,12 +98,13 @@ The cost is that a refresh now edits the note of a control that left. The result
 - **Withdrawn controls that the publisher still lists** stay in the total. That is a separate question.
 - **Nothing carries evidence or notes from an old control to a new one.** The refresh results can suggest a match, as before. If a person recorded a [replacement mapping](/concepts/evidence-coverage-and-review/#when-a-framework-changes), the report shows it.
 - **Version 0.1.9 with Skip existing.** It does not rewrite existing notes, so a control it sees again keeps the line until this version refreshes the set.
-- **Another sheet or list of the same file.** The source is the table the person chose. Crosswalker does not look for a control in the tables they did not choose.
+- **Another sheet or list of the same file.** The source is the table the person chose, with the tables its recipe reads. Crosswalker does not look in the others.
+- **A blanked or replaced ID.** The old ID is no longer in the list, so that control leaves. If its row has a new ID, it counts as a new control.
 - **A file with only new controls** looks like a list that lost the others. Crosswalker cannot tell the two apart, so the results name every control it took out.
 - **CSV export, saved queries and mapping review** still include the notes of removed controls, because they work on notes. Mapping files are out of scope.
 - **Version 0.1.9's `cw validate`** reports the new line as an unknown property.
 
-Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `PresentControls` in the same file, `src/source/nest.ts`, `src/source/index.ts`, `src/tier2/schema.sql`, `tests/removed-controls.test.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
+Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `src/generation/source-lookup.ts`, `src/tier2/schema.sql`, `tests/removed-controls.test.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
 
 ## Related
 

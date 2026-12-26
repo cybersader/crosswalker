@@ -14,38 +14,19 @@ export interface LineageObject {
 
 export interface NestExpansion {
 	rows: Row[];
-	/**
-	 * Every record that got no row, with the lineage it would have had: a section
-	 * of another note, carried values only, filtered out, below a filtered record,
-	 * or naming a parent that is not there.
-	 */
-	leftOut: Row[];
-	/** The source holds a record that cannot be named, so `leftOut` is not all of them. */
-	unnamed: boolean;
 	countsByLevel: Record<string, number>;
 	unparented: Record<string, number>;
 }
 
 export interface NestSecondaryResolver {
-	/** `onLeftOut` hears of each record the collection holds and this does not return; null when it is no record. */
-	resolve(from: JoinFromDeclaration, declaration: string, onLeftOut: (row: Row | null) => void): Promise<Row[]>;
+	resolve(from: JoinFromDeclaration, declaration: string): Promise<Row[]>;
 }
 
 interface SecondaryGrouping {
 	byParent: Map<string, Row[]>;
 	keys: Array<string | null>;
 	matched: Set<string>;
-	/** Records `children.where` dropped, and every record that has not found its parent yet. */
-	dropped: Map<string, Row[]>;
-	unplaced: Set<Row>;
 }
-
-/**
- * How a record is walked. `emit` gives rows. The other two only name records that
- * get none: `left` keeps its place in the hierarchy, `unplaced` has no parent to
- * be placed under. Neither may fail an import that would otherwise succeed.
- */
-type WalkMode = 'emit' | 'left' | 'unplaced';
 
 /**
  * Expand nested source records into one row per note-bearing record.
@@ -61,7 +42,6 @@ export async function expandNestedRows(
 	secondary: NestSecondaryResolver,
 ): Promise<NestExpansion> {
 	const joinedChildren = new Map<number, SecondaryGrouping>();
-	let unnamed = false;
 
 	// A joined collection is read exactly once per declared level, then retained as
 	// an insertion-ordered grouping for every parent at that level.
@@ -77,11 +57,7 @@ export async function expandNestedRows(
 		}
 
 		const declaration = `source.nest.${levelIndex}.children`;
-		const droppedRows: Row[] = [];
-		const secondaryRows = await secondary.resolve(entry.children as JoinFromDeclaration, declaration, (row) => {
-			if (row) droppedRows.push(row);
-			else unnamed = true;
-		});
+		const secondaryRows = await secondary.resolve(entry.children as JoinFromDeclaration, declaration);
 		const byParent = new Map<string, Row[]>();
 		const keys: Array<string | null> = [];
 		for (let rowIndex = 0; rowIndex < secondaryRows.length; rowIndex++) {
@@ -102,22 +78,10 @@ export async function expandNestedRows(
 			if (bucket) bucket.push(row);
 			else byParent.set(key, [row]);
 		}
-		const dropped = new Map<string, Row[]>();
-		for (const row of droppedRows) {
-			let key: string;
-			// A key nobody can read leaves the record without a parent, never the import without rows.
-			try { key = normalizeKey(row[next.parent_key], { declaration, expression: next.parent_key, row: 0, side: 'secondary' }); } catch { continue; }
-			const bucket = dropped.get(key);
-			if (bucket) bucket.push(row);
-			else dropped.set(key, [row]);
-		}
-		joinedChildren.set(levelIndex, { byParent, keys, matched: new Set<string>(), dropped, unplaced: new Set([...secondaryRows, ...droppedRows]) });
+		joinedChildren.set(levelIndex, { byParent, keys, matched: new Set<string>() });
 	}
 
 	const rows: Row[] = [];
-	const leftOut: Row[] = [];
-	/** Levels whose inline child list no record had, although records hold other lists of records. */
-	const inline = new Map<number, { present: boolean; otherLists: boolean }>();
 	const countsByLevel: Record<string, number> = {};
 	const unparented: Record<string, number> = {};
 
@@ -127,24 +91,15 @@ export async function expandNestedRows(
 		ancestorPath: string[],
 		ancestorValues: Record<string, Record<string, unknown>>,
 		nearestOutput?: Row,
-		mode: WalkMode = 'emit',
 	): void => {
 		const entry = nest[levelIndex];
-		if (!entry) {
-			// The level above lists records and no level reads them.
-			unnamed = true;
-			return;
-		}
+		if (!entry) return;
 
 		let id: string;
 		try {
 			id = String(renderIdTemplate(entry.id, record)).trim();
 		} catch {
 			id = '';
-		}
-		if (mode !== 'emit' && (!id || '_cw' in record || (mode === 'unplaced' && entry.identity === 'path'))) {
-			unnamed = true;
-			return;
 		}
 		if (!id) {
 			throw new SourceStageError(
@@ -153,7 +108,7 @@ export async function expandNestedRows(
 			);
 		}
 
-		if (mode === 'emit') countsByLevel[entry.level] = (countsByLevel[entry.level] ?? 0) + 1;
+		countsByLevel[entry.level] = (countsByLevel[entry.level] ?? 0) + 1;
 		const path = [...ancestorPath, id];
 		const carried = carryRecord(entry, record, id);
 		const ancestors = cloneAncestors(ancestorValues);
@@ -174,15 +129,10 @@ export async function expandNestedRows(
 		const emitted: Row = { ...record, _cw: lineage };
 		if (typeof entry.children === 'string') delete emitted[entry.children];
 		let childOutput = nearestOutput;
-		if (mode !== 'emit') {
-			leftOut.push(emitted);
-		} else if (entry.leaf === 'section') {
-			leftOut.push(emitted);
+		if (entry.leaf === 'section') {
 			if (nearestOutput) attachSection(nearestOutput, emitted);
 			childOutput = emitted;
-		} else if (entry.leaf === 'none') {
-			leftOut.push(emitted);
-		} else {
+		} else if (entry.leaf !== 'none') {
 			rows.push(emitted);
 			childOutput = emitted;
 		}
@@ -190,30 +140,20 @@ export async function expandNestedRows(
 		let children: Row[] = [];
 		if (typeof entry.children === 'string') {
 			const value = record[entry.children];
-			const seen = inline.get(levelIndex) ?? { present: false, otherLists: false };
-			inline.set(levelIndex, seen);
-			seen.present ||= entry.children in record;
-			seen.otherLists ||= Object.values(record).some((other) => Array.isArray(other) && other.some(isRecord));
 			if (value === undefined || value === null || Array.isArray(value) && value.length === 0) return;
 			if (!Array.isArray(value)) {
-				if (mode === 'emit' && typeof value === 'object') {
+				if (typeof value === 'object') {
 					throw new SourceStageError(
 						`Nest level "${entry.level}" expects "${entry.children}" to be a list of records; found an object at path ${formatPath(path)}.`,
 						{ declaration: `source.nest.${levelIndex}.children` },
 					);
 				}
-				if (typeof value !== 'string' || value.trim() !== '') unnamed = true;
 				return;
 			}
-			children = value.filter(isRecord);
-			// A value in place of a record, such as a bare ID, is still something the source lists.
-			if (value.some((child) => child !== null && !isRecord(child))) unnamed = true;
+			children = value.filter((child): child is Row => child !== null && typeof child === 'object' && !Array.isArray(child));
 		} else if (entry.children && typeof entry.children === 'object') {
 			const grouping = joinedChildren.get(levelIndex);
-			if (!grouping) {
-				unnamed = true;
-				return;
-			}
+			if (!grouping) return;
 			const parentKey = normalizeKey(id, {
 				declaration: `source.nest.${levelIndex}.children`,
 				expression: entry.id,
@@ -221,15 +161,12 @@ export async function expandNestedRows(
 				side: 'primary',
 			});
 			children = grouping.byParent.get(parentKey) ?? [];
-			if (mode === 'emit' && children.length > 0) grouping.matched.add(parentKey);
-			const filtered = grouping.dropped.get(parentKey) ?? [];
-			for (const child of [...children, ...filtered]) grouping.unplaced.delete(child);
-			for (const child of filtered) walk(child, levelIndex + 1, path, ancestors, undefined, mode === 'emit' ? 'left' : mode);
+			if (children.length > 0) grouping.matched.add(parentKey);
 		} else {
 			return;
 		}
 
-		for (const child of children) walk(child, levelIndex + 1, path, ancestors, childOutput, mode);
+		for (const child of children) walk(child, levelIndex + 1, path, ancestors, childOutput);
 	};
 
 	for (const row of levelZeroRows) walk(row, 0, [], {});
@@ -243,19 +180,7 @@ export async function expandNestedRows(
 		if (count > 0) unparented[childLevel] = count;
 	}
 
-	// Shallowest level first: naming a record also places its own children.
-	for (const [levelIndex, grouping] of joinedChildren) {
-		for (const row of [...grouping.unplaced]) walk(row, levelIndex + 1, [], {}, undefined, 'unplaced');
-	}
-	// No record has the list this recipe reads, and records do hold other lists:
-	// that is what a renamed field looks like, so nothing says its records are gone.
-	for (const { present, otherLists } of inline.values()) if (!present && otherLists) unnamed = true;
-
-	return { rows, leftOut, unnamed, countsByLevel, unparented };
-}
-
-function isRecord(value: unknown): value is Row {
-	return value !== null && typeof value === 'object' && !Array.isArray(value);
+	return { rows, countsByLevel, unparented };
 }
 
 function attachSection(host: Row, section: Row): void {

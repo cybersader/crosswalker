@@ -136,14 +136,16 @@ Suppose your list has four controls, all with approved evidence, and the publish
 | `AC-1` comes back with a changed requirement | Counts it again. Its evidence needs another look. |
 | `AC-1` gets a new ID | Counts the new control and lists the old one apart. The refresh results can suggest the match. |
 
-- **Only a complete refresh can take a control out.** If a row fails, or the file holds a record Crosswalker cannot match to a control, every control stays in the total. That includes a row known only by its position, rows swallowed by an unclosed quote, and a level the recipe no longer reads. The results say which it was sure about. A control that Crosswalker recognizes in the file again counts again even then.
-- **Some imports can never let a control leave.** If a list always holds a record without an ID of its own, controls that left it keep counting, and the results say so each time. Give every row an ID to change that.
-- **A filter does not take a control out.** If the control is still in your file and your import leaves it out, shows it as a section of another note or finds no parent for it, it still counts. The results list it under **Controls this import leaves out**.
+- **Only a complete refresh can take a control out.** If a row fails or part of the file cannot be read, every control stays in the total. A control that is in the file again counts again even then.
+- **Its ID must be gone from the file.** Crosswalker looks for the control's own ID in every cell of the table you import and of the tables its recipe reads. If another column still has that ID in a cell of its own, the control keeps counting.
+- **Some names cannot be looked up.** If notes are named by several values together, such as `AC-1 - Review access`, a row has no ID of its own, or every control in the list changed at once, controls keep counting and the results say so. An import that [recognizes controls by an ID column](/concepts/import-ownership-and-refresh/#recognize-controls-by-an-id-column) does not have the first problem.
+- **A blanked or replaced ID counts as removed**, because the old ID is no longer in the list.
+- **A filter does not take a control out.** If its ID is still in your file and your import makes no note for it, it still counts. That covers a filtered row, and a control shown as a section of another note. The results list it under **Controls this import leaves out**.
 - **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others, whether you replace or skip existing notes. Refresh with the full list to put them back.
 - **Existing vaults change at their next complete refresh**, not when you update Crosswalker.
 - **The evidence link window does not offer these controls**, because a new link would not count.
 
-Crosswalker records this as one line, `removed_from_source: true`, in the `_crosswalker` block of the control's note. Versions 0.1.9 and earlier ignore it and keep counting the control. If one of them replaces the note because the control is back, the line goes away. Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `src/tier2/evidence-coverage.ts`.
+Crosswalker records this as one line, `removed_from_source: true`, in the `_crosswalker` block of the control's note. Versions 0.1.9 and earlier ignore it and keep counting the control. If one of them replaces the note because the control is back, the line goes away. Sources: `src/generation/removed-controls.ts`, `src/generation/source-lookup.ts`, `src/tier2/evidence-coverage.ts`.
 
 ### Changes that do not affect approvals
 

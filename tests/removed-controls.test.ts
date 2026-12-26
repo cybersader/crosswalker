@@ -83,8 +83,8 @@ function vault() {
 		write: (file: string, text: string) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text); },
 		note: (id: string, base = 'Set') => `${base}/${id}.md`,
 		marked: () => (v.app.vault.getMarkdownFiles() as { path: string }[]).map((file) => file.path).filter((file) => v.read(file).includes(MARK)).sort(),
-		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe; container?: SourceContainer; template?: string; unreadable?: string[] } = {}): Promise<GenerationResult> {
-			const data: ParsedData = { columns: Object.keys(rows[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length, ...(opts.container ? { container: opts.container } : {}), ...(opts.unreadable ? { unreadable: opts.unreadable } : {}) };
+		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe; container?: SourceContainer; template?: string } = {}): Promise<GenerationResult> {
+			const data: ParsedData = { columns: Object.keys(rows[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length, ...(opts.container ? { container: opts.container } : {}) };
 			const shared = { basePath: opts.base ?? 'Set', importSet: opts.set === 'new' ? 'new' as const : { id: opts.set ?? SET }, overwriteMode: opts.mode ?? 'replace' as const, createFolders: true };
 			const use = opts.recipe ?? recipe(opts.where);
 			return entry === 'recipe' ? generateFromRecipe(v.app, data, use, shared)
@@ -287,10 +287,10 @@ describe.each<Entry>(['wizard', 'recipe'])('a refresh through the %s entry point
 });
 
 /**
- * An absence is evidence only while every record the source holds was named. Each
- * case drops a record in a different place, and first shows what is still provable.
+ * A control left only if its own ID is nowhere in the file, and only where looking
+ * is proven to work. Each case loses a note in another way.
  */
-describe('records the source holds and the import gives no note', () => {
+describe('a control without a note is looked up in the file by its ID', () => {
 	type Level = Record<string, unknown>;
 	const nested = (...nest: Level[]): Recipe => ({
 		recipe: 'mine',
@@ -301,150 +301,240 @@ describe('records the source holds and the import gives no note', () => {
 	const PART: Level = { level: 'part', id: '{id}' };
 	const joined = (where?: string, part: Level = PART): Recipe => nested(
 		{ ...CONTROL, children: { sheet: 'Parts', ...(where ? { where } : {}) } }, { ...part, parent_key: 'control' });
-	const parts = (...rows: Row[]) => ({ kind: 'workbook' as const, sheetNames: ['Parts'], readSheet: async () => rows });
+	const sheets = (tables: Record<string, Row[]>) => ({ kind: 'workbook' as const, sheetNames: Object.keys(tables), readSheet: async (name: string) => tables[name] });
+	const parts = (...rows: Row[]) => sheets({ Parts: rows });
 	const part = (id: string, status = 'active', control = 'C1') => ({ id, control, status });
 	const C1 = [{ id: 'C1' }];
 	const left = (result: GenerationResult) => ({
 		gone: (result.leftControls ?? []).map((control) => control.doubt ? `${control.curie} ${control.doubt}` : control.curie),
-		leftOut: (result.otherLeft?.leftOut ?? []).map((control) => control.curie),
+		inFile: (result.otherLeft?.leftOut ?? []).map((control) => control.curie),
 	});
+	/** A flat list whose notes are named by a template, as lists without a recorded ID column are. */
+	const byName = (template: string, source: Record<string, unknown> = {}): Recipe => ({
+		recipe: 'mine', source: { ontology: 'mine', levels: ['control'], ...source },
+		target: { layout: [{ level: 'control', mechanism: 'file', template: `${template}.md` }] },
+	} as unknown as Recipe);
+	const sets = new WeakMap<object, string>();
+	const flat = async (v: ReturnType<typeof vault>, rows: Row[], template: string, source?: Record<string, unknown>, container?: SourceContainer) => {
+		const result = await v.refresh('wizard', rows, { recipe: byName(template, source), template: `${template}.md`, container, set: sets.get(v) ?? 'new' });
+		sets.set(v, result.importSetId!);
+		expect(result).toMatchObject({ errors: [], orphansChecked: true });
+		return left(result);
+	};
 
 	async function start(rows: Row[], use: Recipe, container?: SourceContainer) {
 		const v = vault();
 		const first = await v.refresh('recipe', rows, { recipe: use, set: 'new', container });
 		expect(first.errors).toEqual([]);
-		return { v, again: (next: Row[], recipe: Recipe, container?: SourceContainer) => v.refresh('recipe', next, { recipe, set: first.importSetId, container }) };
+		return { v, again: async (next: Row[], recipe: Recipe, container?: SourceContainer) => {
+			const result = await v.refresh('recipe', next, { recipe, set: first.importSetId, container });
+			expect(result).toMatchObject({ errors: [], orphansChecked: true });
+			return left(result);
+		} };
 	}
 
-	it('names a joined child that children.where drops, and one that comes back behind it', async () => {
-		const all = [part('P1'), part('P2'), part('P3')];
-		const { v, again } = await start(C1, joined(), parts(...all));
-		const filtered = await again(C1, joined("status = 'active'"), parts(part('P1'), part('P2', 'draft')));
-		expect(left(filtered)).toEqual({ gone: ['mine:P3'], leftOut: ['mine:P2'] });
+	it('finds a joined child that children.where drops, and one that comes back behind it', async () => {
+		const { v, again } = await start(C1, joined(), parts(part('P1'), part('P2'), part('P3')));
+		expect(await again(C1, joined("status = 'active'"), parts(part('P1'), part('P2', 'draft')))).toEqual({ gone: ['mine:P3'], inFile: ['mine:P2'] });
 		expect(v.marked()).toEqual(['Set/P3.md']);
 		await again(C1, joined("status = 'active'"), parts(part('P1'), part('P2', 'draft'), part('P3', 'draft')));
 		expect(v.marked()).toEqual([]);
 	});
 
-	it('names everything below a dropped record, by its place where that is its identity', async () => {
-		const deep = (where?: string) => nested(
-			{ ...CONTROL, children: { sheet: 'Parts', ...(where ? { where } : {}) } },
-			{ ...PART, parent_key: 'control', identity: 'path', children: 'points', leaf: 'none' }, { level: 'point', id: '{id}', identity: 'path' });
-		const rows = [{ ...part('P1'), points: [{ id: 'a' }] }, { ...part('P2', 'draft'), points: [{ id: 'b' }] }];
-		const { v, again } = await start(C1, deep(), parts(...rows));
-		const filtered = await again(C1, deep("status = 'active'"), parts(...rows));
-		expect(left(filtered)).toMatchObject({ gone: [] });
-		expect(filtered.otherLeft!.leftOut).toHaveLength(1);
-		expect(v.marked()).toEqual([]);
-	});
-
-	it('names a child whose parent is not there when its ID is enough, and clears its mark', async () => {
+	it('finds a child whose parent is not there, and clears its mark', async () => {
 		const { v, again } = await start(C1, joined(), parts(part('P1'), part('P2'), part('P3')));
 		await again(C1, joined(), parts(part('P1'), part('P3')));
 		expect(v.marked()).toEqual(['Set/P2.md']);
-		const back = await again(C1, joined(), parts(part('P1'), part('P2', 'active', 'C9')));
-		expect(left(back)).toEqual({ gone: ['mine:P3'], leftOut: ['mine:P2'] });
+		expect(await again(C1, joined(), parts(part('P1'), part('P2', 'active', 'C9')))).toEqual({ gone: ['mine:P3'], inFile: ['mine:P2'] });
 		expect(v.marked()).toEqual(['Set/P3.md']);
 	});
 
-	it('claims nothing while a child could be any of them, not even about one an earlier refresh took out', async () => {
-		const byPath = joined(undefined, { ...PART, identity: 'path' });
-		const { v, again } = await start(C1, byPath, parts(part('P1'), part('P2'), part('P3')));
-		await again(C1, byPath, parts(part('P1'), part('P3')));
-		const [taken] = v.marked();
-		const unclear = await again(C1, byPath, parts(part('P1'), part('P2', 'active', 'C9')));
-		expect(unclear.orphansChecked).toBe(true);
-		expect(v.marked()).toEqual([taken]);
-		expect(unclear.leftControls!.map((control) => control.doubt).sort()).toEqual(['earlier', 'unmatched']);
-		const { heading, guidance } = leftControlsIntro(unclear.leftControls!);
-		expect(heading).toBe('Controls that may have left the source');
-		expect(guidance).not.toContain('recorded');
-		expect(guidance).toContain('This import could not match every record in your file to a control');
-		expect(leftControlDoubtText(unclear.leftControls!.find((control) => control.doubt === 'earlier')!)).toContain('could not tell whether it is back');
+	it('looks up every ID on the way to a control named by its place', async () => {
+		const rows = (...controls: [string, ...string[]][]) => controls.map(([id, ...ids]) => ({ id, parts: ids.map((part) => ({ id: part })) }));
+		const byPlace = { ...nested({ ...CONTROL, children: 'parts' }, { ...PART, identity: 'path' }), target: { layout: [{ level: 'control', mechanism: 'file', template: '{_cw.path|join(-)|fs-safe}.md' }] } } as unknown as Recipe;
+		const { v, again } = await start(rows(['C1', 'a/1 x', 'b'], ['C2', 'a/1 x', 'c']), byPlace);
+		// `a/1 x` is still a value, but C2 is not, so nothing can be at C2 any more. `b` is gone everywhere.
+		const { gone, inFile } = await again(rows(['C1', 'a/1 x']), byPlace);
+		expect([gone.length, inFile, v.marked().length]).toEqual([4, [], 4]);
+		expect(gone.some((name) => name.includes(' '))).toBe(false);
 	});
 
-	it('keeps a control that a recipe now shows inside its parent note', async () => {
+	it('finds a control that a recipe now shows inside its parent note', async () => {
 		const inline = (leaf?: 'section') => ({ ...nested({ ...CONTROL, children: 'parts' }, { ...PART, ...(leaf ? { leaf } : {}) }),
 			...(leaf ? { target: { layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }, { level: 'part', mechanism: 'heading', level_depth: 2, template: '{id}' }] } } : {}) } as Recipe);
 		const { v, again } = await start([{ id: 'C1', parts: [{ id: 'P1' }, { id: 'P2' }] }], inline());
-		expect(left(await again([{ id: 'C1', parts: [{ id: 'P1' }] }], inline('section')))).toEqual({ gone: ['mine:P2'], leftOut: ['mine:P1'] });
+		expect(await again([{ id: 'C1', parts: [{ id: 'P1' }] }], inline('section'))).toEqual({ gone: ['mine:P2'], inFile: ['mine:P1'] });
 		expect(v.marked()).toEqual(['Set/P2.md']);
 	});
 
-	it.each<[string, Row[], Recipe | null]>([
-		['a list holds a bare value instead of a record', [{ id: 'C1', parts: [{ id: 'P1' }, 'P2'] }], null],
-		['the list is a bare value', [{ id: 'C1', parts: 'P1, P2' }], null],
-		['the field with the list has another name now', [{ id: 'C1', statements: [{ id: 'P1' }, { id: 'P2' }] }], null],
-		['the recipe no longer reads that level', [{ id: 'C1', parts: [{ id: 'P1' }, { id: 'P2' }] }], nested(CONTROL)],
-		['the recipe reads no levels at all', [{ id: 'C1', parts: [{ id: 'P1' }, { id: 'P2' }] }], recipeWithoutLevels()],
-		['the recipe names that level another way', [{ id: 'C1', parts: [{ id: 'P1', code: 'X1' }] }], { ...nested({ ...CONTROL, children: 'parts' }, { ...PART, id: '{code}' }), target: { layout: [{ level: 'control', mechanism: 'file', template: '{code|optional}{id}.md' }] } } as Recipe],
-	])('takes nothing out when %s', async (_case, rows, use) => {
+	it.each<[string, Row, Recipe | null]>([
+		['a list holds bare IDs instead of records', { parts: [{ id: 'P1' }, 'P2'] }, null],
+		['the field with the list has another name now', { statements: [{ id: 'P1' }, { id: 'P2' }] }, null],
+		['the recipe no longer reads that level', { parts: [{ id: 'P1' }, { id: 'P2' }] }, nested(CONTROL)],
+		['the recipe reads no levels at all', { parts: [{ id: 'P1' }, { id: 'P2' }] }, recipeWithoutLevels()],
+		['the recipe names that level another way', { parts: [{ id: 'P1', code: 'X1' }, { id: 'P2', code: 'X2' }] },
+			{ ...nested({ ...CONTROL, children: 'parts' }, { ...PART, id: '{code}' }), target: { layout: [{ level: 'control', mechanism: 'file', template: '{code|optional}{id}.md' }] } } as Recipe],
+	])('finds them when %s', async (_case, fields, use) => {
 		const both = nested({ ...CONTROL, children: 'parts' }, PART);
 		const { v, again } = await start([{ id: 'C1', parts: [{ id: 'P1' }, { id: 'P2' }] }], both);
-		const result = await again(rows, use ?? both);
-		expect(result).toMatchObject({ errors: [], orphansChecked: true });
-		expect(result.leftControls!.length).toBeGreaterThan(0);
-		expect(result.leftControls!.every((control) => control.doubt === 'unmatched')).toBe(true);
+		const { gone, inFile } = await again([{ id: 'C1', ...fields }], use ?? both);
+		expect([gone, inFile.includes('mine:P2'), v.marked()]).toEqual([[], true, []]);
+	});
+
+	it('still takes out a control when no record has the list below it (case 6)', async () => {
+		const three = nested({ ...CONTROL, children: 'parts' }, { ...PART, children: 'points' }, { level: 'point', id: '{id}' });
+		const row = (id: string) => ({ id, props: [{ name: 'label', value: `Label of ${id}` }] });
+		const { v, again } = await start([row('C1'), row('C2')], three);
+		expect(await again([row('C1')], three)).toEqual({ gone: ['mine:C2'], inFile: [] });
+		expect(v.marked()).toEqual(['Set/C2.md']);
+	});
+
+	it('claims nothing about a table this run did not read', async () => {
+		const { v, again } = await start(C1, joined(), parts(part('P1'), part('P2')));
+		expect((await again(C1, nested(CONTROL), parts(part('P1')))).gone).toEqual(['mine:P1 unproven', 'mine:P2 unproven']);
 		expect(v.marked()).toEqual([]);
 	});
 
-	it('still takes out a whole level that is really gone', async () => {
-		const both = nested({ ...CONTROL, children: 'parts' }, PART);
-		const { v, again } = await start([{ id: 'C1', parts: [{ id: 'P1' }] }], both);
-		await again([{ id: 'C1', parts: [] }], both);
-		expect(v.marked()).toEqual(['Set/P1.md']);
+	const REFS = [1, 2, 3].map((n) => ({ ref: `r${n}`, title: `Rule ${n}`, keep: 'yes' }));
+
+	it('knows a control by its old name after the recipe names controls another way (case 1)', async () => {
+		const v = vault();
+		await flat(v, REFS, '{ref}');
+		expect(await flat(v, REFS, '{title}')).toEqual({ gone: [], inFile: ['mine:r1', 'mine:r2', 'mine:r3'] });
+		expect(v.marked()).toEqual([]);
 	});
 
-	it('names a filtered row by the field a join gives it, and never by its position', async () => {
+	it.each(['{ref} - {title}', 'CTRL-{ref}', '{ref}{title|optional}'])('claims nothing about names like %s, filtered or not (case 2)', async (template) => {
+		const blank = [REFS[0], { ...REFS[1], ref: '', keep: 'no' }, REFS[2]];
+		for (const where of [undefined, "keep = 'yes'"]) {
+			const v = vault();
+			await flat(v, REFS, template);
+			const { gone } = await flat(v, blank, template, where ? { where } : {});
+			expect(gone).toHaveLength(1);
+			expect(gone[0]).toContain(' unproven');
+			// Nor after the recipe that made them was replaced by a simple one.
+			await flat(v, [{ ...REFS[0], title: 'x' }, { ...REFS[1], title: 'y', keep: 'no' }], '{ref}', where ? { where } : {});
+			await flat(v, [{ ...REFS[0], title: 'x' }, { ...REFS[1], title: 'y', keep: 'no' }], '{ref}', { where: "keep = 'yes'" });
+			expect(v.marked()).toEqual([]);
+		}
+	});
+
+	it('claims nothing about a control known only by its position, nor beside one', async () => {
+		const row = (note: string, code = '', keep = 'yes') => ({ ...(code ? { code } : {}), note, keep });
+		const beside = await start([row('a', 'A'), row('b'), row('c', 'C')], byName('{note}'));
+		expect((await beside.again([row('a', 'A'), row('b')], byName('{note}'))).gone).toEqual(['mine:C unproven']);
+		const filtered = await start([row('a', 'A'), row('b'), row('c', 'C')], byName('{note}'));
+		expect((await filtered.again([row('a', 'A'), row('b', '', 'no'), row('c', 'C')], byName('{note}', { where: "keep = 'yes'" }))).gone).toEqual(['mine:row-2 unproven']);
+		expect([...beside.v.marked(), ...filtered.v.marked()]).toEqual([]);
+	});
+
+	it('says plainly that it could not look', async () => {
 		const v = vault();
-		const rows = [1, 2, 3].map((n) => ({ ref: `r${n}`, title: `Rule ${n}`, keep: 'yes' }));
-		const extra = { kind: 'workbook' as const, sheetNames: ['Extra'], readSheet: async () => [1, 2, 3].map((n) => ({ key: `r${n}`, ext_id: `EXT-${n}` })) };
-		const use = (where?: string): Recipe => ({ ...recipe(where), source: { ontology: 'mine', levels: ['control'], ...(where ? { where } : {}),
-			joins: { extra: { from: { sheet: 'Extra' }, on: { primary: 'ref', secondary: 'key' }, cardinality: 'one' } } },
-		target: { layout: [{ level: 'control', mechanism: 'file', template: '{extra.ext_id}.md' }] } } as unknown as Recipe);
-		const run = (next: Row[], where?: string, container = extra) => v.refresh('wizard', next, { recipe: use(where), container, template: '{extra.ext_id}.md' });
-		expect((await run(rows)).created).toEqual([1, 2, 3].map((n) => `Set/EXT-${n}.md`));
-		// EXT-2 is filtered out. EXT-3 is really gone.
-		expect(left(await run([rows[0], { ...rows[1], keep: 'no' }], "keep = 'yes'"))).toEqual({ gone: ['mine:EXT-3'], leftOut: ['mine:EXT-2'] });
+		await v.refresh('wizard', REFS, { recipe: byName('CTRL-{ref}'), template: 'CTRL-{ref}.md' });
+		const { leftControls } = await v.refresh('wizard', REFS.slice(1), { recipe: byName('CTRL-{ref}'), template: 'CTRL-{ref}.md' });
+		const { heading, guidance } = leftControlsIntro(leftControls!);
+		expect(heading).toBe('Controls that may have left the source');
+		expect(guidance).toContain('Crosswalker could not look for every one of these controls in your file by its ID');
+		expect(guidance).not.toContain('recorded');
+		expect(leftControlDoubtText(leftControls![0])).toBe('It still counts in the coverage report.');
+	});
+
+	it('reads a name out of the part of a cell the recipe takes it from', async () => {
+		const v = vault();
+		const row = (n: number) => ({ Subcategory: `GV.OC-0${n}: Text of ${n}`, keep: n === 2 ? 'no' : 'yes' });
+		await flat(v, [row(1), row(2), row(3)], '{Subcategory|split(:,0)|fs-safe}');
+		expect(await flat(v, [row(1), row(2)], '{Subcategory|split(:,0)|fs-safe}', { where: "keep = 'yes'" })).toEqual({ gone: ['mine:GV.OC-03'], inFile: ['mine:GV.OC-02'] });
+	});
+
+	it('is not stopped by filtered banner rows without an ID, or by a join that has no key for them (cases 4 and 5)', async () => {
+		const v = vault();
+		const joins = { extra: { from: { sheet: 'Extra' }, on: { primary: 'ref', secondary: 'key' }, cardinality: 'one' } };
+		const extra = sheets({ Extra: [{ key: 'r1', note: 'x' }] });
+		const banner = { ref: '', title: 'A heading', keep: 'no' };
+		await flat(v, [banner, ...REFS], '{ref}', { where: "keep = 'yes'", joins }, extra);
+		expect(await flat(v, [banner, REFS[0], REFS[2]], '{ref}', { where: "keep = 'yes'", joins }, extra)).toEqual({ gone: ['mine:r2'], inFile: [] });
+		expect(v.marked()).toEqual(['Set/r2.md']);
+	});
+
+	it('looks in the sheet a joined name comes from', async () => {
+		const v = vault();
+		const source = (where?: string) => ({ ...(where ? { where } : {}), joins: { extra: { from: { sheet: 'Extra' }, on: { primary: 'ref', secondary: 'key' }, cardinality: 'one' } } });
+		const extra = (...ns: number[]) => sheets({ Extra: ns.map((n) => ({ key: `r${n}`, ext_id: `EXT-${n}` })) });
+		await flat(v, REFS, '{extra.ext_id}', source(), extra(1, 2, 3));
+		expect(await flat(v, [REFS[0], { ...REFS[1], keep: 'no' }], '{extra.ext_id}', source("keep = 'yes'"), extra(1, 2))).toEqual({ gone: ['mine:EXT-3'], inFile: ['mine:EXT-2'] });
 		expect(v.marked()).toEqual(['Set/EXT-3.md']);
-		// Nothing joins to this row any more, so it could be either of the others.
-		const unnamed = await run([rows[0], { ref: 'r9', title: 'Rule 9', keep: 'no' }], "keep = 'yes'");
-		expect(left(unnamed).gone).toEqual(['mine:EXT-2 unmatched', 'mine:EXT-3 earlier']);
-		expect(v.marked()).toEqual(['Set/EXT-3.md']);
 	});
 
-	it('does not trust a name the recipe would have given differently before', async () => {
+	it.each<Entry>(['wizard', 'recipe'])('lets a control go when its ID is blanked or replaced (case 7, %s)', async (entry) => {
 		const v = vault();
-		const rows = ['One', 'Two', 'Three'].map((title, i) => ({ title, ref: `r${i + 1}`, keep: 'yes' }));
-		const named = (field: string, where?: string): Recipe => ({ ...recipe(where), target: { layout: [{ level: 'control', mechanism: 'file', template: `{${field}}.md` }] } } as Recipe);
-		await v.refresh('wizard', rows, { recipe: named('title'), template: '{title}.md' });
-		const result = await v.refresh('wizard', [rows[0], { ...rows[1], keep: 'no' }], { recipe: named('ref', "keep = 'yes'"), template: '{ref}.md' });
-		expect(result.leftControls!.every((control) => control.doubt === 'unmatched')).toBe(true);
-		expect(v.marked()).toEqual([]);
+		await v.refresh(entry, LIST);
+		const result = await v.refresh(entry, [{ ...LIST[0], id: 'AC-10' }, ...LIST.slice(1)]);
+		expect(left(result)).toEqual({ gone: ['mine:AC-1'], inFile: [] });
 	});
 
-	it.each<Entry>(['wizard', 'recipe'])('proves nothing from a row known only by its position (%s)', async (entry) => {
-		const v = vault();
-		const use = { ...recipe(), target: { layout: [{ level: 'control', mechanism: 'file', template: '{note}.md' }] } } as Recipe;
-		const row = (code: string, note: string) => ({ ...(code ? { code } : {}), note });
-		await v.refresh(entry, [row('A', 'a'), row('B', 'b')], { recipe: use, template: '{code}.md' });
-		const result = await v.refresh(entry, [row('A', 'a'), row('', 'c')], { recipe: use, template: '{code}.md' });
-		expect([result.errors, result.leftControls]).toEqual([[], [expect.objectContaining({ curie: 'mine:B', doubt: 'unmatched' })]]);
-		expect(v.marked()).toEqual([]);
-	});
-
-	it.each([['a comma-separated file', 'id,title\nAC-1,One\nAC-2,"Two\nAC-3,Three\n'], ['a streamed one', 'id,title\nAC-1,One\nAC-2,"Two\nAC-3,Three\n'], ['a list of records', '[{"id":"AC-1"},"AC-2"]']])('notices what the parser could not read in %s', async (name, text) => {
-		const file = new File([text], 'list');
-		const data = name === 'a list of records' ? await parseJSONFile(file) : name === 'a streamed one' ? streamOf(file) : await parseCSVFile(file);
-		const rows: Row[] = [];
-		for await (const row of data.rows as AsyncIterable<Row>) rows.push(row);
-		expect(data.unreadable?.length).toBeGreaterThan(0);
+	it('keeps a control whose ID only another column still has, and one it had taken out before', async () => {
 		const v = vault();
 		await v.refresh('recipe', LIST);
-		const result = await v.refresh('recipe', rows.map((row) => ({ ...LIST[0], ...row })), { unreadable: data.unreadable });
-		expect(result).toMatchObject({ errors: [], orphansChecked: true });
-		expect(result.leftControls!.every((control) => control.doubt === 'unmatched')).toBe(true);
+		await v.refresh('recipe', without('AC-1'));
+		expect(v.marked()).toEqual([v.note('AC-1')]);
+		const result = await v.refresh('recipe', LIST.slice(1).map((row) => ({ ...row, level: 'AC-1' })));
+		expect(left(result)).toEqual({ gone: [], inFile: ['mine:AC-1'] });
 		expect(v.marked()).toEqual([]);
+	});
+
+	it('proves nothing from a file with none of the controls it had', async () => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		const result = await v.refresh('recipe', [{ ...LIST[0], id: 'ZZ-1' }]);
+		expect(left(result).gone).toHaveLength(4);
+		expect(left(result).gone.every((name) => name.endsWith(' unproven'))).toBe(true);
+		expect(v.marked()).toEqual([]);
+	});
+
+	it.each(['IDs of any shape', 'names of any script'])('finds %s in the raw cells', async (kind) => {
+		const ids = kind === 'IDs of any shape' ? ['A.1 (2)/b', ' spaced  out ', 'nist:AC 2', '10', 'x..0123456789', 'Übung'] : ['アクセス', '監査', 'Доступ', 'a:b'];
+		const v = vault();
+		const rows = ids.map((ref, i) => ({ ref, keep: i === 0 ? 'yes' : 'no' }));
+		await flat(v, rows, '{ref|name-safe}');
+		expect((await flat(v, rows, '{ref|name-safe}', { where: "keep = 'yes'" })).inFile).toHaveLength(ids.length - 1);
+		expect((await flat(v, rows.slice(0, 1), '{ref|name-safe}')).gone).toHaveLength(ids.length - 1);
+		expect(v.marked()).toHaveLength(ids.length - 1);
+	});
+
+	const FILES: [string, string, string][] = [
+		['a quote is never closed', 'id,title\nAC-1,One\nAC-2,"Two\nAC-3,Three\nAC-4,Four\n', 'AC-3'],
+		['a quote is closed some rows later', 'id,title\nAC-1,One\nAC-2,"Two\nAC-3,Three"\nAC-4,Four\n', 'AC-3'],
+		['a quote in the header is never closed', 'id,"title\nAC-1,One\nAC-2,Two\n', 'AC-1'],
+		['a quote in the header is closed later', 'id,"title\nAC-1,"One"\nAC-2,Two\nAC-3,Three\nAC-4,Four\n', 'AC-1'],
+		['there are no rows', 'id,title\n', 'AC-1'],
+	];
+	it.each(FILES.flatMap(([name, text, hidden]) => [false, true].map((streaming) => [name, streaming ? 'streamed' : 'whole', text, hidden] as const)))('takes nothing out when %s (%s, case 3)', async (_name, how, text, hidden) => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		const file = new File([text], 'list.csv');
+		const data = how === 'streamed' ? streamOf(file) : await parseCSVFile(file);
+		const use = { ...recipe(), target: { layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }] } } as Recipe;
+		await generateFromRecipe(v.app, data, use, { basePath: 'Set', importSet: { id: SET }, overwriteMode: 'replace', createFolders: true });
+		expect(v.marked()).not.toContain(v.note(hidden));
+	});
+
+	it('takes nothing out when a list holds something that is no record', async () => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		const data = await parseJSONFile(new File([JSON.stringify([LIST[0], 'AC-2'])], 'list.json'));
+		const result = await generateFromRecipe(v.app, data, recipe(), { basePath: 'Set', importSet: { id: SET }, overwriteMode: 'replace', createFolders: true });
+		expect(left(result).gone.every((name) => name.endsWith(' unreadable'))).toBe(true);
+		expect(v.marked()).toEqual([]);
+	});
+
+	it('reads a stream once and holds none of it', async () => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		let read = 0;
+		const rows = { async *[Symbol.asyncIterator]() { for (const row of [{ ...LIST[0], level: 'extra' }, ...LIST.slice(1, 3)]) { read += 1; yield row; } } };
+		const result = await generateFromRecipe(v.app, { columns: Object.keys(LIST[0]), rows, rowCount: -1 }, recipe("level = 'basic'"), { basePath: 'Set', importSet: { id: SET }, overwriteMode: 'replace', createFolders: true });
+		expect(left(result)).toEqual({ gone: ['mine:AC-4'], inFile: ['mine:AC-1'] });
+		expect(read).toBe(3);
 	});
 });
 

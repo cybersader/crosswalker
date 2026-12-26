@@ -14,8 +14,9 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - **Existing vaults change only after their next complete refresh.** Updating Crosswalker changes nothing by itself. This applies to every kind of framework refresh: the wizard, recipes, stacks, Run again and `cw`. Mapping files are not affected.
 - **Your notes and evidence stay where they are.** Crosswalker adds one line to the control's note, in its own `_crosswalker` block. If the control comes back, the line goes away and the control counts again. Its approval counts too, if the control is unchanged.
-- **A refresh takes a control out only when it recognized every record in your file.** If a row has an error, no ID of its own, or an unclosed quote that swallows the rows after it, everything keeps counting and the results say so. If your list always has such rows, controls never leave the total.
-- **A control that is still in your file keeps counting** when it is filtered out, shown as a section of another note or has no parent to go under. The results list those as **Controls this import leaves out**.
+- **A control leaves only when its ID is nowhere in your file.** Crosswalker looks in every cell, before any filter. A control that is filtered out, or shown as a section of another note, keeps counting. So does one whose ID another column still has. The results list those as **Controls this import leaves out**.
+- **When Crosswalker cannot be sure, everything keeps counting** and the results say so. That happens when a row has an error, part of the file cannot be read, notes are named by several values together such as "AC-1 - Review access", a row has no ID of its own, or every control in the list changed at once. All built-in framework recipes can be checked.
+- If the publisher blanks or replaces a control's ID, the old control leaves the total.
 - **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others.
 - A change to a control that left the source is no longer offered as a wording, scope or housekeeping change to review or dismiss.
 - The refresh results no longer call folder and category notes controls. The ones an import no longer needs have their own short list.

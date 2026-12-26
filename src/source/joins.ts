@@ -332,8 +332,6 @@ export async function resolveSecondaryRows(
 	from: JoinFromDeclaration | undefined,
 	container: SourceContainer | undefined,
 	declaration: string,
-	/** The collection holds an item that is no record, so no row stands for it. */
-	onSkipped?: () => void,
 ): Promise<Row[]> {
 	const hasSheet = typeof from?.sheet === 'string' && from.sheet.length > 0;
 	const hasIterator = typeof from?.iterator === 'string' && from.iterator.length > 0;
@@ -410,9 +408,7 @@ export async function resolveSecondaryRows(
 	const iterator = from!.iterator as string;
 	try {
 		const root = await container.readDocument();
-		const { rows, skippedNonObjects } = toSourceRows(iterateJsonPath(root, iterator));
-		if (skippedNonObjects > 0) onSkipped?.();
-		return rows;
+		return toSourceRows(iterateJsonPath(root, iterator)).rows;
 	} catch (err) {
 		throw new SourceStageError(`iterator "${iterator}" could not be resolved`, {
 			declaration,

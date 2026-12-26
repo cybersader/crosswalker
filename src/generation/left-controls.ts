@@ -69,16 +69,16 @@ export interface LeftControlEntry {
 }
 
 /**
- * `unmatched`: a record in the source could not be matched to a control, so it may
- * be this one. `unchecked`: the run had errors. `unrecorded`: it left, and its note
- * could not be marked. Those three still count. `earlier`: an earlier refresh took
+ * `unproven`: its ID cannot be looked up in the file, so not finding it says nothing.
+ * `unreadable`: part of the file could not be read. `unchecked`: the run had errors. `unrecorded`: it left, and its note
+ * could not be marked. Those still count. `earlier`: an earlier refresh took
  * it out, and this one cannot tell whether it is back.
  */
-export type LeftControlDoubt = 'unmatched' | 'unchecked' | 'unrecorded' | 'earlier';
+export type LeftControlDoubt = 'unproven' | 'unreadable' | 'unchecked' | 'unrecorded' | 'earlier';
 
 /** Notes the run did not make again for a reason other than a control leaving the source. */
 export interface OtherLeftNotes {
-	/** Controls the source still has, which this import filters out or folds into another note. */
+	/** Controls whose IDs are in the source, although this run made no note for them. */
 	leftOut?: { curie: string; path: string; title: string | null }[];
 	/** Notes Crosswalker made to group controls and no longer makes. Never controls. */
 	groups?: { path: string }[];
@@ -455,7 +455,8 @@ export function formatControlLabel(control: { curie: string; title?: string | nu
 export const LEFT_CONTROLS_HEADING = 'Controls no longer in the source';
 
 const DOUBT_TEXT: Record<LeftControlDoubt, string> = {
-	unmatched: 'It still counts in the coverage report.',
+	unproven: 'It still counts in the coverage report.',
+	unreadable: 'It still counts in the coverage report.',
 	unchecked: 'This run could not check whether it left the source, so it still counts in the coverage report.',
 	unrecorded: 'Crosswalker could not record this in its note, so it still counts in the coverage report.',
 	earlier: 'An earlier refresh took it out of the coverage report. This run could not tell whether it is back.',
@@ -475,20 +476,22 @@ export function leftControlsIntro(entries: readonly LeftControlEntry[]): { headi
 		guidance: [
 			'Nothing was moved or deleted, and your own text, properties and evidence links stay as they are.',
 			...(recorded > 0 ? [`Crosswalker recorded in ${all ? 'each' : 'the'} note that its control left the source. The coverage report no longer counts these controls${all ? ' and' : ', unless the list says otherwise, and'} shows them separately.`] : []),
-			...(entries.some((entry) => entry.doubt === 'unmatched') ? [UNMATCHED_TEXT] : []),
+			...(entries.some((entry) => entry.doubt === 'unreadable') ? [UNREADABLE_TEXT] : []),
+			...(entries.some((entry) => entry.doubt === 'unproven') ? [UNPROVEN_TEXT] : []),
 			'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
 			+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.',
 		].join(' '),
 	};
 }
 
-const UNMATCHED_TEXT = 'This import could not match every record in your file to a control, so a control listed as still counting may still be in the file.';
+const UNREADABLE_TEXT = 'Part of your file could not be read, for example because a quotation mark is never closed, so a control that seems to be missing may still be in it.';
+const UNPROVEN_TEXT = 'Crosswalker could not look for every one of these controls in your file by its ID, so one listed as still counting may still be in it.';
 
 /** The other notes a run did not make again, ready to show under their own headings. */
 export function otherLeftSections({ leftOut = [], groups = [] }: OtherLeftNotes): { heading: string; guidance: string; noun: string; items: { label?: string; path: string }[] }[] {
 	return [{
 		heading: 'Controls this import leaves out',
-		guidance: 'These controls are still in your file. This import filters them out, shows them inside another note or finds no parent to put them under, so their own notes were not updated. They still count in the coverage report.',
+		guidance: 'The IDs of these controls are still in your file, but this import made no notes for them. It may filter them out, show them inside another note, or find the ID only in another column. They still count in the coverage report.',
 		noun: 'control',
 		items: leftOut.map((control) => ({ label: formatControlLabel(control), path: control.path })),
 	}, {
