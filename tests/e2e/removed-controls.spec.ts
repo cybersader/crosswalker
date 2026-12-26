@@ -83,6 +83,7 @@ describe('A control the publisher removed', function () {
 			await app.workspace.getLeaf(false).openFile(app.workspace.getActiveFile()!, { state: { mode: 'preview' } });
 		});
 		await browser.$('.workspace-leaf.mod-active .markdown-preview-view table').waitForDisplayed();
+		await browser.execute(() => Array.from(document.querySelectorAll('.workspace-leaf.mod-active .markdown-preview-view h2')).find((el) => el.textContent === 'Summary')?.scrollIntoView({ block: 'start' }));
 		await captureThemes('removed-controls-report');
 		// The links in the report open the real notes.
 		await browser.waitUntil(() => browser.execute(() => {
