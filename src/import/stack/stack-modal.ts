@@ -11,6 +11,7 @@ import { ImportWizardModal, recognizedDestination, refreshRootProblem } from '..
 import { parseRecognizedSource, runRecognizedImport } from '../run-recognized-import';
 import { capConflictLines } from '../../generation/managed-body';
 import { approvalChangeLines } from '../../generation/approval-changes';
+import { removedControlsText } from '../../generation/left-controls';
 import { applyHeaderAliases } from '../recipe-registry';
 import { prepareSourceStage } from '../../source';
 import { parseSssomTsv } from '../sssom-parser';
@@ -68,7 +69,7 @@ export class StackSetupModal extends Modal {
 	private indexing = false;
 	private error = '';
 	private largeSources = new Set<string>();
-	private completed: { label: string; written: number; upToDate: number; crosswalkLinks: number; crosswalkLinksUpToDate: number; setId: string | null; folder: string; warnings: string[]; conflicts?: string[]; approvals?: string[] }[] = [];
+	private completed: { label: string; written: number; upToDate: number; crosswalkLinks: number; crosswalkLinksUpToDate: number; setId: string | null; folder: string; warnings: string[]; conflicts?: string[]; coverage?: string[] }[] = [];
 	private discoveredSets: number | null = null;
 	private mappingSets: CompletedMapping[] = [];
 	private discoveredCounts = new Map<string, number>();
@@ -1081,7 +1082,7 @@ export class StackSetupModal extends Modal {
 					break;
 				}
 				this.completed.push({ label: slot.entry.label, written: outcome.created + outcome.updated, upToDate: outcome.upToDate, crosswalkLinks: outcome.crosswalkEdges ?? 0, crosswalkLinksUpToDate: outcome.crosswalkLinksUpToDate ?? 0, setId: outcome.importSetId, folder: outcome.destination, warnings: outcome.warnings, conflicts: outcome.conflicts,
-					...(outcome.approvalChanges ? { approvals: approvalChangeLines(outcome.approvalChanges) } : {}) });
+					coverage: [removedControlsText(outcome.leftControls ?? []) ?? [], outcome.approvalChanges ? approvalChangeLines(outcome.approvalChanges) : []].flat() });
 				if (!await checkpointFrameworkOutcome(outcome, sourceDigest, recipeDigest, file.name,
 					(fact) => this.recordFact(slot.entry.id, fact, false)))
 					this.runWarnings.push(`${slot.entry.label} was imported, but its set could not be confirmed yet. Wait for vault indexing, then run again later to record it.`);
@@ -1222,7 +1223,7 @@ export class StackSetupModal extends Modal {
 			const count = item.setId ? this.discoveredCounts.get(item.setId) : undefined;
 			row.createDiv({ cls: 'crosswalker-stack-muted', text: `${count ?? 'Count pending'} ${count === 1 ? 'note' : 'notes'} · Set ${item.setId}` });
 			for (const message of item.warnings.slice(0, 5)) row.createDiv({ cls: 'crosswalker-stack-warning', text: `${message}. Check the source row and recipe layout before refreshing.` });
-			for (const message of item.approvals ?? []) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
+			for (const message of item.coverage ?? []) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
 			for (const message of capConflictLines(item.conflicts ?? [])) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
 			if (item.warnings.length > 5) row.createDiv({ cls: 'crosswalker-stack-warning', text: `${item.warnings.length - 5} more warnings. Check the source rows and recipe layout before refreshing.` });
 		}

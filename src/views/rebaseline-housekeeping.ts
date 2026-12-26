@@ -73,7 +73,8 @@ export async function resolveHousekeepingRebaselineCandidates(
 					-- path (the report renders links, and a link is a path), but what
 					-- is written is checked against this before it is written.
 					j.curie,
-					j.subject_curie
+					j.subject_curie,
+					c.is_removed
 				FROM junction_notes_with_freshness j
 				LEFT JOIN concepts c
 				  ON c.rowid = (
@@ -99,6 +100,9 @@ export async function resolveHousekeepingRebaselineCandidates(
 		const subjectCurie = typeof row[4] === 'string' ? row[4].trim() : '';
 		if (row[10] && subjectCurie !== row[10]) {
 			throw new Error(`${path} was approved for ${subjectCurie}, but now points at a different control. Check the evidence against that control and approve the link again.`);
+		}
+		if (row[11]) {
+			throw new Error(`${path} names ${subjectCurie}, which is no longer in its source. There is no current control to record a baseline for, and the link does not count.`);
 		}
 		const reviewCid = typeof row[5] === 'string' ? row[5].trim() : '';
 		const reviewGroups = readReviewGroupCids({

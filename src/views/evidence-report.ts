@@ -29,11 +29,13 @@ import {
 	type EvidenceCoverageSummary,
 	type ExcludedJunction,
 	type ExclusionReason,
+	type RemovedControl,
 	type ReviewChangeKind,
 	type SupersededSubject,
 	type UnbaselinedJunction,
 	type UnusableDate,
 } from '../tier2/evidence-coverage';
+import { parseEvidenceTarget } from '../tier2/evidence-documents';
 import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
 
 /** Everything the renderer needs. Assembled by the command; never fetched here. */
@@ -42,6 +44,8 @@ export interface EvidenceReportInput {
 	summary: EvidenceCoverageSummary;
 	rows: EvidenceCoverageRow[];
 	excluded: ExcludedJunction[];
+	/** Controls the source no longer has. Not in the totals, and listed apart with their evidence. */
+	removed?: readonly RemovedControl[];
 	outsideFramework?: ReadonlyMap<string, number>;
 	unreadableLinks?: readonly UnreadableLink[];
 	/**
@@ -86,7 +90,9 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 	'subject-is-a-group':
 		'The link points at a note Crosswalker made to group controls, not at a control from your source. Link the evidence to each control it supports.',
 	'subject-superseded':
-		'The control this link points at is no longer in the index, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
+		'The control this link points at is no longer in the vault or no longer in its source, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
+	'control-removed':
+		'The control is no longer in its source, so neither it nor this link counts. Keep the link as a record, or link the evidence to a control that is still in the list.',
 	'subject-not-a-known-concept':
 		'The link points at something that is not an imported control. A link written the wrong way round lands here.',
 	'no-review-decision': 'No review decision yet. Open the link and review it.',
@@ -192,6 +198,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	const partial = rows.filter((r) => r.coverage_state === 'partial');
 	const webOnly = rows.filter((r) => r.web_only_links?.length);
 	const uncheckable = rows.filter((r) => r.checkable_state);
+	const removed = input.removed ?? [];
 
 	const out: string[] = [];
 
@@ -207,13 +214,14 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	const unreadable = input.unreadableLinks ?? [];
 	if (unreadable.length) {
 		const selected = new Set(rows.map(row => row.curie));
+		const gone = new Set(removed.map(control => control.curie));
 		const local = new Set<string>();
 		let outside = 0;
 		let unknown = false;
 		for (const { subject_curie: id } of unreadable) {
 			if (!id) unknown = true;
 			else if (selected.has(id)) local.add(id);
-			else outside++;
+			else if (!gone.has(id)) outside++;
 		}
 		if (local.size || unknown) {
 			out.push('> [!warning] Incomplete coverage report');
@@ -262,6 +270,15 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push(`| **Total** | **${summary.total_concepts}** | |${extra('')}`);
 	out.push('');
 
+	if (removed.length > 0) {
+		const n = removed.length;
+		out.push(
+			`${n} ${n === 1 ? 'control is' : 'controls are'} not in this total because ${n === 1 ? 'it is' : 'they are'} no longer in the source. `
+			+ 'See [[#Controls no longer in the source]].',
+			'',
+		);
+	}
+
 	if (uncheckable.length > 0) {
 		const n = uncheckable.length;
 		out.push(
@@ -300,10 +317,10 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	if (summary.total_concepts === 0) {
 		// An empty ontology and a broken query look identical in a table of
 		// zeroes, so say which one this is.
-		out.push(
-			'No controls were found for this ontology in the index. '
-			+ 'That means nothing has been imported under this name, not that nothing is covered.',
-		);
+		out.push(removed.length > 0
+			? 'Every control imported under this name has left its source, so there is nothing to cover.'
+			: 'No controls were found for this ontology in the index. '
+				+ 'That means nothing has been imported under this name, not that nothing is covered.');
 		out.push('');
 	}
 
@@ -338,7 +355,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	// ---- Gaps -------------------------------------------------------------
 	out.push('## Controls with no valid evidence');
 	out.push('');
-	if (gaps.length === 0) {
+	if (summary.total_concepts === 0) {
+		out.push('There are no controls to check.');
+	} else if (gaps.length === 0) {
 		out.push('Every control has at least one valid evidence link.');
 	} else {
 		// “Valid links: 0” says nothing here. A control with evidence waiting for
@@ -350,6 +369,18 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		if (gaps.length > limit) out.push('', `_${gaps.length - limit} more not listed (showing the first ${limit})._`);
 	}
 	out.push('');
+
+	if (removed.length > 0) {
+		out.push('## Controls no longer in the source', '',
+			'A complete refresh did not find these controls in the source, so they and their evidence do not count above. '
+			+ 'Their notes and evidence links are still in the vault. If a control comes back, the next refresh counts it again.', '',
+			'| Control | Evidence link | Document |', '|---|---|---|');
+		const lines = removed.flatMap((control) => control.links.length === 0 ? [`| ${controlLink(control)} | None | |`]
+			: control.links.map((link) => `| ${controlLink(control)} | [[${cell(link.vault_path)}]] | ${documentCell(link.object)} |`));
+		out.push(...lines.slice(0, limit));
+		if (lines.length > limit) out.push('', `_${lines.length - limit} more not listed (showing the first ${limit})._`);
+		out.push('');
+	}
 
 	// ---- Partial ----------------------------------------------------------
 	out.push('## Partially covered');
@@ -450,7 +481,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			out.push('No links point at a control that a later release says was replaced.');
 		} else {
 			out.push(
-				'This list covers every framework in the vault. The control these links were approved against is no longer in the index, and a '
+				'This list covers every framework in the vault. The control these links were approved against is no longer in the vault or no longer in its source, and a '
 				+ 'later release says it was replaced. Crosswalker lists the replacements it was '
 				+ 'told about; it does not move your evidence. Deciding which replacement this '
 				+ 'evidence belongs to, and whether it still holds, is a review.',
@@ -516,8 +547,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		// changed and ordinary tables. A review backlog cannot hide a missing file.
 		const examples = renderReasonTotals(out, excluded, limit);
 
-		// A link approved for another control is not a change to compare or dismiss.
-		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control;
+		// A link approved for another control, or for one that left its source, is not
+		// a change to compare or dismiss.
+		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && !item.control_removed;
 		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
 		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
 		const ordinary = examples.filter(item => !isChange(item));
@@ -634,7 +666,13 @@ function renderChangedJunctionTable(out: string[], rows: ExcludedJunction[]): vo
 	}
 }
 
-function controlLink(row: EvidenceCoverageRow): string {
+/** The document a link names. A web address is never copied into a report. */
+function documentCell(object: string): string {
+	const target = parseEvidenceTarget(object);
+	return target.kind === 'vault' ? `[[${cell(target.linkpath)}]]` : target.kind === 'empty' ? 'None named' : 'Outside the vault';
+}
+
+function controlLink(row: Pick<EvidenceCoverageRow, 'title' | 'curie' | 'vault_path'>): string {
 	const label = row.title && row.title !== row.curie ? `${row.title} (${row.curie})` : row.curie;
 	return `[[${cell(row.vault_path)}\\|${cell(label)}]]`;
 }

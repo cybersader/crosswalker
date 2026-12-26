@@ -102,7 +102,7 @@ Sharing an engine does not mean every command exists in both hosts. The [parity 
 
 [Projection](/concepts/terminology/#projection) copies facts from the vault into a disposable index. The plugin opens `@sqlite.org/sqlite-wasm` in a dedicated worker. Its database lives in per-vault, browser-private storage (the Origin Private File System, or OPFS), **not** in the vault root. If the worker or persistent storage is unavailable, the plugin uses main-thread memory. [Settings](/reference/settings/#advanced) shows the active mode (`src/tier2/sidecar.ts`, `worker-source.ts`, `src/settings/settings-tab.ts`).
 
-1. **Open.** If the schema version is missing or differs from `tier2-sqlite-v7` (`src/tier2/migrations.ts`), Crosswalker drops and recreates the index tables. `openTier2()` in `src/main.ts` requests a full projection after a rebuild even when routine startup refresh is off.
+1. **Open.** If the schema version is missing or differs from `tier2-sqlite-v8` (`src/tier2/migrations.ts`), Crosswalker drops and recreates the index tables. `openTier2()` in `src/main.ts` requests a full projection after a rebuild even when routine startup refresh is off.
 2. **Read.** `src/tier2/projector.ts` reads the properties of every note that carries a `_crosswalker` provenance block, including review fields such as `reviewer` and `review_status`, plus mapping table rows. Only a complete, error-free full pass may prune rows for records it did not find. A vault still being indexed is not an empty vault.
 3. **Invalidate.** After projecting mappings or pruning rows, the projector clears cached graph walks (the *closure cache*) and their depth markers globally. It does not selectively invalidate only the affected paths.
 

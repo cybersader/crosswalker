@@ -18,7 +18,7 @@ import {
 	extractControlTitle,
 	formatLeftControlsCliLines,
 	LEFT_CONTROL_NONE_TEXT,
-	LEFT_CONTROLS_GUIDANCE,
+	leftControlsIntro,
 	leftControlMultipleText,
 	leftControlReasonText,
 	matchLeftControls,
@@ -369,19 +369,6 @@ describe('matchLeftControls (pure matcher)', () => {
 		expect(leftControlReasonText(entries[0])).toContain('not created yet');
 	});
 
-	it('never matches hub notes against source controls', () => {
-		const entries = matchLeftControls({
-			leftControls: [
-				{ curie: 'policy:hub-ac', path: 'Frameworks/AC/AC.md', title: 'Access Control', isHub: true },
-			],
-			sourceControls: [
-				{ curie: 'policy:AC-1', path: 'Frameworks/AC-1.md', title: 'Access Control', existedBeforeRun: false },
-			],
-		});
-
-		expect(entries[0].status).toBe('none');
-	});
-
 	it('matches 2,000 controls quickly without quadratic behavior', () => {
 		const leftControls: LeftControlInput[] = [];
 		const sourceControls: SourceControlInput[] = [];
@@ -420,7 +407,7 @@ describe('matchLeftControls (pure matcher)', () => {
 		});
 		const lines = formatLeftControlsCliLines(entries, true);
 		const joined = lines.join('\n');
-		expect(joined).toContain(LEFT_CONTROLS_GUIDANCE);
+		expect(joined).toContain(leftControlsIntro(entries).guidance);
 		expect(joined).toContain('Possible match: policy:A-01');
 		expect(joined).toContain(LEFT_CONTROL_NONE_TEXT);
 		expect(joined).not.toMatch(/orphan|CURIE|—|·|•/i);
@@ -486,13 +473,14 @@ describe('both generation paths and both file name patterns', () => {
 	}
 
 	for (const pathKind of ['generateNotes', 'generateFromRecipe'] as const) {
-		it(`${pathKind} (named by id): lists controls that left with possible matches and leaves old notes byte-identical`, async () => {
+		it(`${pathKind} (named by id): lists controls that left with possible matches and adds only its own record to old notes`, async () => {
 			const vault = makeVault();
 			const v1: Row[] = [
 				{ id: 'A-1', title: 'Account management' },
 				{ id: 'A-2', title: 'Access enforcement' },
 				{ id: 'A-3', title: 'Audit logging' },
 				{ id: 'A-4', title: 'Retired control' },
+				{ id: 'Z-1', title: 'Unchanged control' },
 			];
 			const first = await runPath(pathKind, vault.app, v1, '{id}.md', 'new');
 			expect(first.errors).toEqual([]);
@@ -510,6 +498,7 @@ describe('both generation paths and both file name patterns', () => {
 				{ id: 'A-01', title: 'Account management' },
 				{ id: 'B-2', title: 'Access enforcement' },
 				{ id: 'A-03', title: 'Security event logging' },
+				{ id: 'Z-1', title: 'Unchanged control' },
 			];
 			const second = await runPath(pathKind, vault.app, v2, '{id}.md', setRef);
 			expect(second.errors).toEqual([]);
@@ -537,8 +526,9 @@ describe('both generation paths and both file name patterns', () => {
 				status: 'none',
 			});
 
-			// Old note and evidence note must be byte-identical.
-			expect(vault.files.get(oldPath)).toBe(editedOld);
+			// One line in the old note, and nothing in the evidence note.
+			const recorded = editedOld.replace('_crosswalker:\n', '_crosswalker:\n  removed_from_source: true\n');
+			expect(vault.files.get(oldPath)).toBe(recorded);
 			expect(vault.files.get(evidencePath)).toBe(evidenceContent);
 
 			// Repeating the refresh gives the same answer for reasons 1 and 2, and stays silent for reason 3.
@@ -547,7 +537,7 @@ describe('both generation paths and both file name patterns', () => {
 			expect(thirdByCurie.get('policy:A-1')?.match?.curie).toBe('policy:A-01');
 			expect(thirdByCurie.get('policy:A-2')?.match?.curie).toBe('policy:B-2');
 			expect(thirdByCurie.get('policy:A-3')?.status).toBe('none');
-			expect(vault.files.get(oldPath)).toBe(editedOld);
+			expect(vault.files.get(oldPath)).toBe(recorded);
 		});
 
 		it(`${pathKind} (named by title): keeps refusing same-file-name overwrite, leaves orphansChecked false, and lists the structured pair`, async () => {
@@ -589,6 +579,7 @@ describe('both generation paths and both file name patterns', () => {
 						path: null,
 						title: 'Account management',
 					},
+					doubt: 'unchecked',
 				},
 			]);
 		});
@@ -664,7 +655,7 @@ describe('ImportFlow results screen for controls that left', () => {
 			leftControls,
 		});
 
-		expect(texts).toContain(LEFT_CONTROLS_GUIDANCE);
+		expect(texts).toContain(leftControlsIntro(leftControls).guidance);
 		expect(texts).toContain('policy:A-1 (Account management)');
 		expect(texts).toContain('Possible match: policy:A-01 (Account management)');
 		expect(texts).toContain('Show remaining 3 controls');

@@ -3,7 +3,7 @@
  *
  * Covers:
  * - Id-named refresh listing controls that left with possible matches in the same
- *   plain words as the plugin, while leaving old notes byte-identical (exit 0).
+ *   plain words as the plugin, adding only the removed mark to old notes (exit 0).
  * - Title-named same-file-name refusal listing the old and new pair while keeping
  *   exit code 1 and never printing "none" when missing controls were not checked.
  * - Limiting CLI output to 20 entries plus a remaining count.
@@ -27,7 +27,7 @@ function writeCsv(dir: string, name: string, rows: Array<{ id: string; title: st
 }
 
 describe('cw import controls that left the source', () => {
-	it('lists renumbered, retitled, and removed controls while keeping old notes byte-identical', async () => {
+	it('lists renumbered, retitled, and removed controls and adds only its own record to old notes', async () => {
 		const work = tempDir('cw-left-controls-id');
 		const vault = path.join(work, 'vault');
 		fs.mkdirSync(vault, { recursive: true });
@@ -70,7 +70,7 @@ describe('cw import controls that left the source', () => {
 		expect(code2).toBe(0);
 		const output = second.out.join('\n');
 		expect(output).toContain('Controls no longer in the source (4):');
-		expect(output).toContain('Nothing was moved, edited, or deleted.');
+		expect(output).toContain('Nothing was moved or deleted, and your own text, properties and evidence links stay as they are.');
 		expect(output).toContain('Evidence: link evidence to a control');
 		expect(output).toContain('policy:A-1 (Access Control Policy)');
 		expect(output).toContain('Possible match: policy:A-01 (Access Control Policy)');
@@ -83,8 +83,8 @@ describe('cw import controls that left the source', () => {
 		expect(output).toContain('No likely match was found in the updated source.');
 		expect(output).not.toMatch(/orphan|—|·|•/i);
 
-		// Old note stayed byte-identical.
-		expect(fs.readFileSync(altOldA1, 'utf8')).toBe(editedBytes);
+		// One line in the old note.
+		expect(fs.readFileSync(altOldA1, 'utf8')).toBe(editedBytes.replace('_crosswalker:\n', '_crosswalker:\n  removed_from_source: true\n'));
 	}, 60000);
 
 	it('lists same-file-name refusals on title-named recipes without changing exit code 1', async () => {
@@ -133,7 +133,8 @@ describe('cw import controls that left the source', () => {
 		expect(code2).toBe(1);
 		const errOut = second.err.join('\n');
 		expect(errOut).toContain('Missing controls were not checked across the whole set');
-		expect(errOut).toContain('Controls no longer in the source (1):');
+		expect(errOut).toContain('Controls that may have left the source (1):');
+		expect(errOut).not.toContain('recorded in each note');
 		expect(errOut).toContain('policy:A-1 (Account Management)');
 		expect(errOut).toContain('Possible match: policy:A-01 (Account Management) (not created yet)');
 		expect(errOut).toContain('same file name');
@@ -172,3 +173,29 @@ describe('cw import controls that left the source', () => {
 		expect(bulletLines).toHaveLength(20);
 	}, 60000);
 });
+
+it('lists a group note that is no longer needed apart from the controls, and never marks it', async () => {
+	const work = tempDir('cw-left-groups');
+	const vault = path.join(work, 'vault');
+	fs.mkdirSync(vault, { recursive: true });
+	const write = (rows: string[]) => {
+		const file = path.join(work, 'owned.csv');
+		fs.writeFileSync(file, ['Control ID,Control Name,Description,Owner', ...rows].join('\n') + '\n', 'utf8');
+		return file;
+	};
+	const rows = ['AC-1,Review access,Review access every quarter.,dana', ...['AC-2,Remove leavers', 'AC-3,Lock screens'].map((row) => `${row},Done without exception.,sam`)];
+	const first = captureIo();
+	expect(await runCli(['import', '--vault', vault, '--source', write(rows), '--ontology', 'mine', '--destination', 'Set', '--deterministic'], first.io)).toBe(0);
+	expect(fs.existsSync(path.join(vault, 'Set/sam.md'))).toBe(true);
+	const setId = /Set id: (iset-[a-z0-9]+)\./.exec(first.out.join('\n'))![1];
+	const second = captureIo();
+	expect(await runCli(['import', '--vault', vault, '--source', write(rows.slice(1)), '--set', setId, '--ontology', 'mine', '--deterministic'], second.io)).toBe(0);
+	const output = second.out.join('\n');
+	const [controls, groups] = output.split(/Group notes no longer in use \(\d+\):/);
+	expect(controls).toContain('Controls no longer in the source (1):');
+	expect(controls).toContain('mine:AC-1 (Review access)');
+	expect(controls).not.toContain('sam.md');
+	expect(groups).toContain('They are not controls');
+	const [, kept] = /^- (.+\.md)$/m.exec(groups)!;
+	expect(fs.readFileSync(path.join(vault, kept), 'utf8')).not.toContain('removed_from_source');
+}, 60000);

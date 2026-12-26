@@ -6,6 +6,7 @@
  * that decides whether coverage works cannot be entered backwards.
  */
 import { isGeneratedGroup } from '../utils/generated-group';
+import { isRemovedFromSource } from '../generation/removed-controls';
 import { plural } from '../utils/plural';
 
 import {
@@ -86,6 +87,8 @@ export interface ControlCandidateScan {
 	 * refusal rather than a reason to offer a different control.
 	 */
 	unreadable: string[];
+	/** Paths of controls that are no longer in their source. Evidence for one would count nowhere. */
+	removed: string[];
 }
 
 /**
@@ -114,6 +117,7 @@ export interface ControlCandidateScan {
 export async function scanControlCandidates(app: App): Promise<ControlCandidateScan> {
 	const out: ControlCandidate[] = [];
 	const unreadable: string[] = [];
+	const removed: string[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
 		let fm = app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
 		if (!fm) {
@@ -129,6 +133,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 		if (fm.kind === 'junction-note' || fm.kind === 'crosswalk-edge') continue;
 		// Evidence approved against a group note would count toward no control.
 		if (isGeneratedGroup(fm)) continue;
+		if (isRemovedFromSource(fm)) { removed.push(file.path); continue; }
 		out.push({
 			path: file.path,
 			title: typeof fm.title === 'string' && fm.title ? fm.title : file.basename,
@@ -138,7 +143,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 		});
 	}
 	out.sort((a, b) => a.path.localeCompare(b.path));
-	return { controls: out, unreadable };
+	return { controls: out, unreadable, removed };
 }
 
 /**
@@ -539,6 +544,7 @@ function linkFallbackResolves(index: LinkFallbackIndex, linkPath: string, target
 export class EvidenceLinkModal extends Modal {
 	private controls: ControlCandidate[] = [];
 	private unreadableControls = new Set<string>();
+	private removedControls = new Set<string>();
 	private control: ControlCandidate | null = null;
 	private evidencePath = '';
 	private coverage: EvidenceCoverage = FORM_DEFAULT_COVERAGE;
@@ -659,6 +665,7 @@ export class EvidenceLinkModal extends Modal {
 		const scan = await scanControlCandidates(this.app);
 		this.controls = scan.controls;
 		this.unreadableControls = new Set(scan.unreadable);
+		this.removedControls = new Set(scan.removed);
 		this.renderForm();
 	}
 
@@ -682,6 +689,17 @@ export class EvidenceLinkModal extends Modal {
 			return;
 		}
 
+		// The same reasoning for a control that left its source: evidence for it
+		// would not count, and offering the first control in the list instead would
+		// attach the document to the wrong one.
+		if (invokedFrom && this.removedControls.has(invokedFrom)) {
+			contentEl.createEl('p', {
+				text: `The control you opened this from (${invokedFrom}) is no longer in its source, so evidence linked to it would not count in the coverage report. `
+					+ 'Open a control that is still in the list, then run this command again. To change an existing link, open that link\'s note.',
+			});
+			return;
+		}
+
 		if (this.controls.length === 0) {
 			const unindexed = countUnindexedMarkdownFiles(this.deps.app);
 			contentEl.createEl('p', {
@@ -701,6 +719,13 @@ export class EvidenceLinkModal extends Modal {
 			contentEl.createEl('p', {
 				text: `${plural(this.unreadableControls.size, 'note')} could not be read, so this list may be short. `
 					+ 'If the control you want is missing, fix that note\'s properties and run this command again.',
+			});
+		}
+
+		if (this.removedControls.size > 0) {
+			const n = this.removedControls.size;
+			contentEl.createEl('p', {
+				text: `${plural(n, 'control')} ${n === 1 ? 'is' : 'are'} not offered here, because ${n === 1 ? 'it is' : 'they are'} no longer in the source and evidence for ${n === 1 ? 'it' : 'them'} would not count.`,
 			});
 		}
 

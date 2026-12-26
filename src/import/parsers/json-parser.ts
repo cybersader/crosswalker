@@ -68,6 +68,7 @@ export async function parseJSONFile(file: File, options: JSONParseOptions = {}):
 		rows: result.rows,
 		rowCount: result.rows.length,
 		skippedNonObjects: result.skippedNonObjects,
+		...(result.skippedNonObjects > 0 ? { unreadable: ['items that are not records'] } : {}),
 		sourceByteDigest,
 		// Ch 46 source contract 4.2: `source.joins` locates a secondary
 		// collection in a SIBLING ARRAY OF THIS SAME DOCUMENT. Lazy on purpose,

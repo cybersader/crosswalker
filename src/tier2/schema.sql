@@ -1,6 +1,6 @@
 -- ================================================================
 -- Crosswalker Tier 2 sidecar — sqlite-wasm projection of Tier 1
--- Schema version: tier2-sqlite-v7
+-- Schema version: tier2-sqlite-v8
 --
 -- Per spec/tier1.schema.json + v0.1 schema spec §7.
 -- This file is the canonical DDL. migrations.ts duplicates its executable
@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS concepts (
   -- 1 for a note Crosswalker generated to group entries (`isGeneratedGroup`).
   -- It is navigation, never an entry of the source.
   is_group       INTEGER NOT NULL DEFAULT 0,
+  -- 1 when a refresh confirmed the control is no longer in its source
+  -- (`isRemovedFromSource`). Its note and evidence stay, outside the totals.
+  is_removed     INTEGER NOT NULL DEFAULT 0,
   -- Lifecycle
   status         TEXT NOT NULL DEFAULT 'active',
   -- Timestamps
@@ -148,11 +151,11 @@ CREATE INDEX IF NOT EXISTS idx_junction_object_curie  ON junction_notes(object_c
 CREATE INDEX IF NOT EXISTS idx_junction_status  ON junction_notes(status);
 
 -- ----------------------------------------------------------------
--- What a coverage total may count: the framework's own entries, without the
--- group notes Crosswalker generated beside them.
+-- What a coverage total may count: the framework's own current entries, without
+-- the group notes Crosswalker generated beside them or the entries that left it.
 -- ----------------------------------------------------------------
 CREATE VIEW IF NOT EXISTS framework_entries AS
-SELECT * FROM concepts WHERE is_group = 0;
+SELECT * FROM concepts WHERE is_group = 0 AND is_removed = 0;
 
 -- ----------------------------------------------------------------
 -- Junction notes with computed freshness (view)

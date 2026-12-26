@@ -8,7 +8,7 @@
  *   reason, plain guidance, open-note buttons, and "Show remaining" pagination.
  * - Captures light and dark screenshots to `test-screenshots/`.
  * - Verifies clicking both open buttons opens both real notes, and that the
- *   old note stayed byte-identical.
+ *   old note gained only the line that says its control left the source.
  */
 
 import { browser } from '@wdio/globals';
@@ -233,7 +233,7 @@ describe('Controls that left the source — visual and live flow', function () {
 		// Verify rendered items and pagination count (20 shown + Show remaining 2 controls).
 		const summary = await browser.executeObsidian(() => {
 			const modal = document.querySelector('.crosswalker-wizard-modal')!;
-			const items = modal.querySelectorAll('.crosswalker-left-control-item');
+			const items = modal.querySelectorAll('.crosswalker-left-controls-list:not(.crosswalker-other-left) .crosswalker-left-control-item');
 			const moreBtn = modal.querySelector<HTMLButtonElement>('.crosswalker-left-controls-more-btn');
 			return {
 				text: modal.textContent ?? '',
@@ -244,7 +244,7 @@ describe('Controls that left the source — visual and live flow', function () {
 		expect(summary.itemCount).toBe(20);
 		expect(summary.moreLabel).toBe('Show remaining 2 controls');
 		expect(summary.text).toContain('Controls no longer in the source');
-		expect(summary.text).toContain('Nothing was moved, edited, or deleted.');
+		expect(summary.text).toContain('Nothing was moved or deleted, and your own text, properties and evidence links stay as they are.');
 		expect(summary.text).toContain('Evidence: link evidence to a control');
 		expect(summary.text).toContain('A-1 (Access Control Policy)');
 		expect(summary.text).toContain('Possible match:');
@@ -268,7 +268,7 @@ describe('Controls that left the source — visual and live flow', function () {
 		});
 		await browser.pause(200);
 		const afterExpand = await browser.executeObsidian(() => ({
-			itemCount: document.querySelectorAll('.crosswalker-wizard-modal .crosswalker-left-control-item').length,
+			itemCount: document.querySelectorAll('.crosswalker-wizard-modal .crosswalker-left-controls-list:not(.crosswalker-other-left) .crosswalker-left-control-item').length,
 			moreExists: !!document.querySelector('.crosswalker-wizard-modal .crosswalker-left-controls-more-btn'),
 		}));
 		expect(afterExpand.itemCount).toBe(22);
@@ -295,12 +295,12 @@ describe('Controls that left the source — visual and live flow', function () {
 		expect(notices).toContain('Opened A-1 in a tab behind this window.');
 		expect(openPaths.some((p) => p.endsWith('/A-01.md') || p === `${ROOT}/A-01.md`)).toBe(true);
 
-		// 7. Verify A-1.md stayed byte-identical.
+		// 7. Verify A-1.md gained one line and nothing else.
 		const afterBytes = await browser.executeObsidian(async ({ app }, p) => {
 			const file = app.vault.getAbstractFileByPath(p);
 			// @ts-expect-error TFile
 			return file ? app.vault.read(file) : null;
 		}, a1Info!.path);
-		expect(afterBytes).toBe(a1Info!.edited);
+		expect(afterBytes).toBe(a1Info!.edited.replace('_crosswalker:\n', '_crosswalker:\n  removed_from_source: true\n'));
 	});
 });

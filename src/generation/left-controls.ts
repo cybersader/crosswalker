@@ -4,8 +4,9 @@ import { plural } from '../utils/plural';
  * Pure matching and plain-language formatting for controls that left the source
  * during a framework refresh.
  *
- * Read-only by design: this module never modifies notes, evidence links, or
- * coverage totals. Every suggestion is phrased as a possibility for a person
+ * Read-only by design: this module never modifies notes or evidence links (the
+ * engine records that a control left; see removed-controls.ts). Every suggestion
+ * is phrased as a possibility for a person
  * to verify by reading both notes.
  */
 
@@ -13,8 +14,6 @@ export interface LeftControlInput {
 	curie: string;
 	path: string;
 	title?: string | null;
-	/** Generated folder/facet index notes are never matched against source controls. */
-	isHub?: boolean;
 }
 
 export interface SourceControlInput {
@@ -65,6 +64,24 @@ export interface LeftControlEntry {
 	candidateCount?: number;
 	/** No match is suggested, but this control has the same number and was here before the run. */
 	similar?: LeftControlCandidate;
+	/** Why this run cannot say the control left the source and was taken out of coverage. Absent when it can. */
+	doubt?: LeftControlDoubt;
+}
+
+/**
+ * `unproven`: its ID cannot be looked up in the file, so not finding it says nothing.
+ * `unreadable`: part of the file could not be read. `unchecked`: the run had errors. `unrecorded`: it left, and its note
+ * could not be marked. Those still count. `earlier`: an earlier refresh took
+ * it out, and this one cannot tell whether it is back.
+ */
+export type LeftControlDoubt = 'unproven' | 'unreadable' | 'unchecked' | 'unrecorded' | 'earlier';
+
+/** Notes the run did not make again for a reason other than a control leaving the source. */
+export interface OtherLeftNotes {
+	/** Controls whose IDs are in the source, although this run made no note for them. */
+	leftOut?: { curie: string; path: string; title: string | null }[];
+	/** Notes Crosswalker made to group controls and no longer makes. Never controls. */
+	groups?: { path: string }[];
 }
 
 export interface MatchLeftControlsInput {
@@ -237,8 +254,6 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 		leftControls.push(left);
 	}
 
-	const matchableLeft = leftControls.filter((c) => !c.isHub);
-
 	// Precompute normalized keys and maps once for O(N) lookups.
 	interface IndexedLeft {
 		control: LeftControlInput;
@@ -251,7 +266,7 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 		normNum: string | null;
 	}
 
-	const indexedLeft: IndexedLeft[] = matchableLeft.map((control) => ({
+	const indexedLeft: IndexedLeft[] = leftControls.map((control) => ({
 		control,
 		normTitle: normalizeTitle(control.title),
 		normNum: normalizeControlNumber(control.curie),
@@ -411,7 +426,7 @@ export function matchLeftControls(input: MatchLeftControlsInput): LeftControlEnt
 		}
 	}
 
-	// Remaining left controls (including hubs and controls with no likely match).
+	// Remaining left controls, with no likely match.
 	for (const left of leftControls) {
 		if (entriesByCurie.has(left.curie)) continue;
 		entriesByCurie.set(left.curie, {
@@ -439,10 +454,54 @@ export function formatControlLabel(control: { curie: string; title?: string | nu
 
 export const LEFT_CONTROLS_HEADING = 'Controls no longer in the source';
 
-export const LEFT_CONTROLS_GUIDANCE =
-	'Nothing was moved, edited, or deleted. The notes listed here and their evidence links stay as they are. '
-	+ 'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
-	+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.';
+const DOUBT_TEXT: Record<LeftControlDoubt, string> = {
+	unproven: 'It still counts in the coverage report.',
+	unreadable: 'It still counts in the coverage report.',
+	unchecked: 'This run could not check whether it left the source, so it still counts in the coverage report.',
+	unrecorded: 'Crosswalker could not record this in its note, so it still counts in the coverage report.',
+	earlier: 'An earlier refresh took it out of the coverage report. This run could not tell whether it is back.',
+};
+
+/** Said only of a control the guidance does not already describe. */
+export function leftControlDoubtText(entry: LeftControlEntry): string | null {
+	return entry.doubt ? DOUBT_TEXT[entry.doubt] : null;
+}
+
+/** The heading and the explanation, in the words that are true of THIS list. */
+export function leftControlsIntro(entries: readonly LeftControlEntry[]): { heading: string; guidance: string } {
+	const recorded = entries.filter((entry) => !entry.doubt).length;
+	const all = recorded === entries.length;
+	return {
+		heading: recorded > 0 ? LEFT_CONTROLS_HEADING : 'Controls that may have left the source',
+		guidance: [
+			'Nothing was moved or deleted, and your own text, properties and evidence links stay as they are.',
+			...(recorded > 0 ? [`Crosswalker recorded in ${all ? 'each' : 'the'} note that its control left the source. The coverage report no longer counts these controls${all ? ' and' : ', unless the list says otherwise, and'} shows them separately.`] : []),
+			...(entries.some((entry) => entry.doubt === 'unreadable') ? [UNREADABLE_TEXT] : []),
+			...(entries.some((entry) => entry.doubt === 'unproven') ? [UNPROVEN_TEXT] : []),
+			'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
+			+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.',
+		].join(' '),
+	};
+}
+
+const UNREADABLE_TEXT = 'Part of your file could not be read, for example because a quotation mark is never closed, so a control that seems to be missing may still be in it.';
+const UNPROVEN_TEXT = 'Crosswalker could not look for every one of these controls in your file by its ID, so one listed as still counting may still be in it.';
+
+/** The other notes a run did not make again, ready to show under their own headings. */
+export function otherLeftSections({ leftOut = [], groups = [] }: OtherLeftNotes): { heading: string; guidance: string; noun: string; items: { label?: string; path: string }[] }[] {
+	return [{
+		heading: 'Controls this import leaves out',
+		guidance: 'The IDs of these controls are still in your file, but this import made no notes for them. It may filter them out, show them inside another note, or find the ID only in another column. They still count in the coverage report.',
+		noun: 'control',
+		items: leftOut.map((control) => ({ label: formatControlLabel(control), path: control.path })),
+	}, {
+		heading: 'Group notes no longer in use',
+		guidance: 'Crosswalker made these notes to group controls. They are not controls, and this import no longer needs them. '
+			+ 'They were kept in case you wrote in them. Delete any you do not need.',
+		noun: 'note',
+		items: groups,
+	}].filter((section) => section.items.length > 0);
+}
 
 export function leftControlsNotCheckedText(hasRefusalEntries: boolean): string {
 	if (hasRefusalEntries) {
@@ -451,8 +510,17 @@ export function leftControlsNotCheckedText(hasRefusalEntries: boolean): string {
 	return 'Missing controls were not checked because this run could not confirm it read the whole source, so Crosswalker cannot say whether any notes left the source.';
 }
 
-export function leftControlsSummaryText(count: number, sectionHint = ''): string {
-	return `No longer in the source: ${plural(count, 'note')}. Nothing was moved or deleted.${sectionHint}`;
+export function leftControlsSummaryText(count: number, confirmed = true): string {
+	return confirmed ? `No longer in the source: ${plural(count, 'note')}. Nothing was moved or deleted.`
+		: `May have left the source: ${plural(count, 'note')}. Nothing was moved or deleted.`;
+}
+
+/** One line for a surface that shows no list. Null when this run confirmed none. */
+export function removedControlsText(entries: readonly LeftControlEntry[]): string | null {
+	const count = entries.filter((entry) => !entry.doubt).length;
+	if (count === 0) return null;
+	const them = count === 1 ? 'it' : 'them';
+	return `${plural(count, 'control')} left the source. The coverage report no longer counts ${them} and lists ${them} separately.`;
 }
 
 export function leftControlReasonText(entry: LeftControlEntry): string {
@@ -506,19 +574,32 @@ export function leftControlNoneText(entry: LeftControlEntry): string {
 export function formatLeftControlsCliLines(
 	entries: readonly LeftControlEntry[],
 	orphansChecked: boolean | undefined,
+	other: OtherLeftNotes = {},
 	limit = LEFT_CONTROLS_DISPLAY_LIMIT,
 ): string[] {
 	const lines: string[] = [];
 	if (orphansChecked === false) {
 		lines.push(leftControlsNotCheckedText(entries.length > 0));
 	}
-	if (entries.length === 0) return lines;
+	if (entries.length > 0) lines.push(...leftControlLines(entries, limit));
+	for (const { heading, guidance, noun, items } of otherLeftSections(other)) {
+		lines.push('', `${heading} (${items.length}):`, guidance);
+		for (const item of items.slice(0, limit)) lines.push(item.label ? `- ${item.label} [${item.path}]` : `- ${item.path}`);
+		if (items.length > limit) lines.push(`And ${plural(items.length - limit, `more ${noun}`)}.`);
+	}
+	return lines;
+}
 
+function leftControlLines(entries: readonly LeftControlEntry[], limit: number): string[] {
+	const lines: string[] = [];
 	lines.push('');
-	lines.push(`${LEFT_CONTROLS_HEADING} (${entries.length}):`);
-	lines.push(LEFT_CONTROLS_GUIDANCE);
+	const { heading, guidance } = leftControlsIntro(entries);
+	lines.push(`${heading} (${entries.length}):`);
+	lines.push(guidance);
 	for (const entry of entries.slice(0, limit)) {
 		lines.push(`- ${formatControlLabel(entry)} [${entry.path}]`);
+		const doubt = leftControlDoubtText(entry);
+		if (doubt) lines.push(`  ${doubt}`);
 		if (entry.status === 'match' && entry.match) {
 			const matchLocation = entry.match.path
 				? ` [${entry.match.path}]`
@@ -536,7 +617,7 @@ export function formatLeftControlsCliLines(
 	}
 	if (entries.length > limit) {
 		const remaining = entries.length - limit;
-		lines.push(`And ${remaining} more ${remaining === 1 ? 'control' : 'controls'} no longer in the source.`);
+		lines.push(`And ${plural(remaining, 'more control')}${heading === LEFT_CONTROLS_HEADING ? ' no longer in the source' : ''}.`);
 	}
 	return lines;
 }

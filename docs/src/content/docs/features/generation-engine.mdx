@@ -6,7 +6,7 @@ tags: [import, architecture]
 
 **Generate** writes the folders, Markdown notes, properties and links you chose in the [import wizard](/features/import-wizard/). To keep your assessment through a refresh, put it in a property the import does not manage or write it below the last generated section's end marker.
 
-**Status last verified:** 2026-12-12 against `src/generation/generation-engine.ts`, `src/generation/frontmatter-merge.ts`, `src/generation/existing-note.ts` and `src/generation/managed-body.ts`. Edits made during an import were checked 2026-12-23 against `tests/h3-guarded-note-writes.test.ts`.
+**Status last verified:** 2026-12-12 against `src/generation/generation-engine.ts`, `src/generation/frontmatter-merge.ts`, `src/generation/existing-note.ts` and `src/generation/managed-body.ts`. Edits made during an import were checked 2026-12-23 against `tests/h3-guarded-note-writes.test.ts`, and controls missing from the source 2026-12-26 against `tests/removed-controls.test.ts`.
 
 ## Column roles
 
@@ -77,7 +77,7 @@ You can keep working while an import runs. If you or a sync edit a note the impo
 
 ## If a control disappears or an import fails
 
-- **Missing from the source:** A complete refresh reports [orphaned notes](/concepts/terminology/#import-set), notes the set owns but the import no longer produces. It does not delete them. Check your filters before deciding whether to remove them.
+- **Missing from the source:** A complete refresh reports [orphaned notes](/concepts/terminology/#import-set), notes the set owns but the import no longer produces. It does not delete them. A control that is confirmed gone from the file is [left out of coverage and listed apart](/concepts/evidence-coverage-and-review/#when-a-control-leaves-the-source). One that is only filtered out still counts. Check your filters before deciding whether to remove notes.
 - **Duplicate or conflicting identity:** Crosswalker reports ambiguous identities. It refuses a later row that repeats an identity or output path, and refuses to take over a control owned by another set. Check the IDs and naming rules, then confirm the intended set.
 - **Different control at the expected path:** Even within the same import set, Crosswalker refuses the row if the note records another control's CURIE. Follow the [message about which notes to move](/concepts/import-ownership-and-refresh/#the-note-belongs-to-a-different-control) before refreshing again.
 - **Blocked destination:** Crosswalker refuses to overwrite an unrelated note or one whose properties it cannot read. Choose a different destination for a new import, or fix the reported note's properties before retrying.

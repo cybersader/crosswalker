@@ -808,10 +808,9 @@ function curiesUnder(files: Map<string, string>, root: string): string[] {
 /** Everything the results screen draws for one result, as a user would read it. */
 function renderResults(
 	result: Parameters<ImportFlow['renderGenerationResults']>[0],
-	sectionLevels: readonly string[] = [],
 ): string[] {
 	const { flow, texts } = makeFlow({});
-	flow.renderGenerationResults(result, sectionLevels);
+	flow.renderGenerationResults(result);
 	return texts;
 }
 
@@ -829,10 +828,28 @@ describe('section-fold orphan summary', () => {
 		],
 	};
 
-	it('B8 names one section level in the conditional sentence', () => {
-		expect(renderResults(result, ['part'])).toContain(
-			'No longer in the source: 3 notes. Nothing was moved or deleted. Some may be part notes that this recipe now folds into their parent notes as sections.',
-		);
+	it('B8 lists folded controls apart from those that left the source', () => {
+		const leftOut = result.orphans.map((orphan) => ({ ...orphan, title: null }));
+		const texts = renderResults({ ...result, otherLeft: { leftOut } });
+		expect(texts).toContain('Controls this import leaves out');
+		expect(texts.join(' ')).toContain('They still count in the coverage report.');
+		expect(texts.join(' ')).not.toMatch(/no longer in the source/i);
+	});
+
+	it('never calls a note unchanged when its control was counted again', () => {
+		const texts = renderResults({ ...result, orphans: [], conflicts: [
+			{ path: 'Out/p1.md', code: 'legacy-body-differs', detail: 'x', backInSource: true },
+		] });
+		expect(texts).toContain('Notes not updated, except to count their controls again');
+		expect(texts).toContain('⚠️ 1 note was not updated, except to count its control again.');
+		expect(texts.join(' ')).not.toMatch(/left unchanged/i);
+	});
+
+	it('says controls may have left when the run could not tell', () => {
+		const texts = renderResults({ ...result, leftControls: result.orphans.map((orphan) => ({ ...orphan, status: 'none' as const, doubt: 'unproven' as const })) });
+		expect(texts).toContain('Controls that may have left the source');
+		expect(texts).toContain('May have left the source: 3 notes. Nothing was moved or deleted.');
+		expect(texts.join(' ')).not.toMatch(/recorded in/);
 	});
 
 	it('separates notes left alone from notes imported without their links (CW-H3)', () => {
@@ -851,12 +868,6 @@ describe('section-fold orphan summary', () => {
 		expect(left).toBeGreaterThan(-1);
 		expect(texts[left + 1]).toMatch(/^Out\/p1\.md: .*Your version was kept/);
 		expect(texts[partial + 1]).toMatch(/^Out\/p2\.md: .*Import again to update them\.$/);
-	});
-
-	it('names two section levels in nest order with plain-English or', () => {
-		expect(renderResults(result, ['part', 'subpart'])).toContain(
-			'No longer in the source: 3 notes. Nothing was moved or deleted. Some may be part or subpart notes that this recipe now folds into their parent notes as sections.',
-		);
 	});
 });
 

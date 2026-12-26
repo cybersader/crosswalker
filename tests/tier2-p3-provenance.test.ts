@@ -55,7 +55,7 @@ describe('Tier 2 v4 import-set, identity, and mapping-set provenance', () => {
 		// Version moved to v6 when recipe-group review hashes landed (Ch 43).
 		// The v4 ownership guarantees this test covers are unaffected: every
 		// version bump drops and rebuilds, so they are re-asserted below.
-		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v7');
+		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v8');
 		for (const table of ['concepts', 'mappings', 'junction_notes']) {
 			expect(rows(db, `SELECT name FROM pragma_table_info('${table}') ORDER BY cid`)).toContainEqual(['import_set_id']);
 		}

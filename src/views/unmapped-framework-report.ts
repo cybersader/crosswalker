@@ -1,6 +1,7 @@
 import type { App } from 'obsidian';
 import { readVaultTree, type ReadVaultTreeResult } from '../export/vault-reader';
 import { discoverImportSets, requireVaultIndexed } from '../generation/import-set';
+import { isRemovedFromSource } from '../generation/removed-controls';
 import { composeQuery } from './query-composer';
 import { identityFactsFromFrontmatter, inUnderscoreFolder } from './workspace-view-helpers';
 
@@ -15,11 +16,13 @@ export function unmappedFrameworkEntries(tree: ReadVaultTreeResult): FrameworkCo
 		throw new Error(`Coverage is incomplete: ${first.path} (${first.reason}). Resolve the skipped input and run the report again.`);
 	}
 	const entries = new Map<string, { framework: string; entry: UnmappedEntry }>();
+	const removed = new Set<string>();
 	for (const row of [...tree.concepts, ...tree.hubs]) {
 		const { ontologyId, producerKind } = identityFactsFromFrontmatter(row.frontmatter);
 		if (!producerKind?.trim() || !ontologyId || inUnderscoreFolder(row.path)) continue;
 		if (entries.has(row.curie)) throw new Error(`Two framework notes claim ${row.curie}. Resolve the duplicate identifier and run the report again.`);
 		entries.set(row.curie, { framework: ontologyId, entry: { id: row.curie, path: row.path, kind: row.kind, missingCounterpart: false } });
+		if (isRemovedFromSource(row.frontmatter)) removed.add(row.curie);
 	}
 	const mapped = new Set<string>();
 	for (const edge of tree.crosswalkEdges) {
@@ -37,6 +40,9 @@ export function unmappedFrameworkEntries(tree: ReadVaultTreeResult): FrameworkCo
 		{ entries: ids(entries.keys()), endpoints: ids(mapped) }).map(row => row.id));
 	const groups = new Map<string, FrameworkCoverage>();
 	for (const { framework, entry } of entries.values()) {
+		// A control that left its source needs no mapping. Its existing ones still
+		// count for the entry on the other side.
+		if (removed.has(entry.id)) continue;
 		let g = groups.get(framework);
 		if (!g) { g = { framework, total: 0, mapped: 0, unmapped: [] }; groups.set(framework, g); }
 		g.total++;

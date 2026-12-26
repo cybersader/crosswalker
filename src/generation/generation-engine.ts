@@ -83,6 +83,9 @@ import {
 } from './identity-column';
 import { recordableTrackingColumns, requirementScope } from './tracking-columns';
 import { ApprovalChangeLog } from './approval-changes';
+import { hasRemovedMark, setRemovedMark } from './removed-controls';
+import { SourceLookup } from './source-lookup';
+import { isGeneratedGroup } from '../utils/generated-group';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
 	computeConceptCid,
@@ -143,6 +146,7 @@ import {
 import {
 	extractControlTitle,
 	matchLeftControls,
+	type LeftControlDoubt,
 	type LeftControlInput,
 	type SameFilenameRefusal,
 	type SourceControlInput,
@@ -923,9 +927,10 @@ export async function generateNotes(
 		// would be exactly the silent, shape-dependent degradation the whole
 		// loudness contract exists to prevent. A legacy config carries no canonical
 		// source shaping, but this run may add the wizard's sourceWhere override above.
+		const lookup = await SourceLookup.open(app, importSet, ownedIdentityIndex, recipe, recipeDocumentDigestFor(recipe), sanitizeFileName, mapping.filename?.template);
 		let sourceStage: SourceStage;
 		try {
-			sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source);
+			sourceStage = await prepareSourceStage(lookup.watch(await identityReplayData(parsedData)), recipe.source);
 		} catch (stageErr) {
 			if (!(stageErr instanceof SourceStageError)) throw stageErr;
 			result.errors.push({ row: stageErr.row ?? 0, message: stageErr.message, declaration: stageErr.declaration });
@@ -1567,15 +1572,19 @@ export async function generateNotes(
 				.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 			if (orphans.length > 0) result.orphans = orphans;
 		}
-		await populateLeftControls(
+		await settleLeftControls(
 			app,
 			result,
 			recipeNoteKind,
 			ownedIdentityIndex,
+			importSet.id,
 			orphans,
 			syncEnrichedControlPaths(sourceControls, enrichRecords),
-			sourceCuriesSeen,
-			sameFilenameRefusals,
+			curieOrigins,
+			lookup,
+			sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie) && !lookup.has(refusal.oldCurie)),
+			options.executionRecorder,
+			debug,
 		);
 		await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
@@ -3843,9 +3852,10 @@ export async function generateFromRecipe(
 	//
 	// A recipe declaring no source shaping gets its own `parsedData.rows`
 	// reference back untouched and never enters the jsonata module at all.
+	const lookup = await SourceLookup.open(app, importSet, ownedIdentityIndex, recipe, recipeDocumentDigestFor(recipe), sanitizeFileName);
 	let sourceStage: SourceStage;
 	try {
-		sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source);
+		sourceStage = await prepareSourceStage(lookup.watch(await identityReplayData(parsedData)), recipe.source);
 	} catch (stageErr) {
 		if (stageErr instanceof SourceStageError) {
 			// Preflight failure. row 0 matches the existing `Ambiguous identity`
@@ -4656,15 +4666,19 @@ export async function generateFromRecipe(
 			.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 		if (orphans.length > 0) result.orphans = orphans;
 	}
-	await populateLeftControls(
+	await settleLeftControls(
 		app,
 		result,
 		recipeNoteKind,
 		ownedIdentityIndex,
+		importSet.id,
 		orphans,
 		syncEnrichedControlPaths(sourceControls, enrichRecords),
-		sourceCuriesSeen,
-		sameFilenameRefusals,
+		curieOrigins,
+		lookup,
+		sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie) && !lookup.has(refusal.oldCurie)),
+		options.executionRecorder,
+		debug,
 	);
 	await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
@@ -4962,44 +4976,91 @@ function syncEnrichedControlPaths(
 }
 
 /**
- * Shared by both generation paths: pair controls that left this set (including
- * controls stopped by a same-file-name identity mismatch) with possible matches
- * from every control this run saw in the source. Read-only.
+ * Shared by both generation paths, once every note is written: keep each control's
+ * record of whether it is still in the source, and report the ones without a note
+ * this time, paired with possible matches from every control this run saw
+ * (including controls stopped by a same-file-name identity mismatch).
+ *
+ * The two directions ask for different proof. A control that is met, or whose ID is
+ * in the file, loses the mark in any run. One gets it only when the run confirmed it
+ * read the whole source and its ID is provably not there, because a wrong mark
+ * raises the coverage percentage.
  */
-async function populateLeftControls(
+async function settleLeftControls(
 	app: App,
 	result: GenerationResult,
 	recipeNoteKind: string,
 	ownedIdentityIndex: IdentityIndex,
+	importSetId: string,
+	/** Empty unless the run confirmed it read the whole source. */
 	orphans: readonly { curie: string; path: string }[],
 	sourceControls: readonly SourceControlInput[],
-	sourceCuriesSeen: ReadonlySet<string>,
+	origins: ReadonlyMap<string, ProducedCurieOrigin>,
+	lookup: SourceLookup,
 	sameFilenameRefusals: readonly SameFilenameRefusal[],
+	executionRecorder: ExecutionRecorder | undefined,
+	debug: DebugLog | undefined,
 ): Promise<void> {
 	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
-	const filteredRefusals = sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie));
-	if (orphans.length === 0 && filteredRefusals.length === 0) return;
+	const setMark = async (curie: string, file: TFile, removed: boolean): Promise<void> => {
+		// The notes are already written, so a problem here never fails the run.
+		const outcome = await setRemovedMark(app, file, { curie, importSetId }, removed,
+			(next, frontmatter, previous) => recordNoteWrite(app, executionRecorder, file.path, 'updated', next, frontmatter, previous),
+		).catch((error: unknown) => {
+			debug?.warn('generation', 'removed-mark-failed', `Could not update ${file.path}`, { path: file.path, error: String(error) });
+			return 'refused' as const;
+		});
+		if (outcome === 'unchanged') return;
+		if (outcome === 'refused') {
+			recordConflict(result, debug, file.path, curie, 'removed-mark-not-written', (removed
+				? 'This control left the source, but Crosswalker could not record that in its note, so it still counts in the coverage report.'
+				: 'This control is in the source again, but Crosswalker could not record that in its note, so the coverage report still leaves it out.')
+				+ ' Check the note\'s properties, then import again.');
+			return;
+		}
+		result.skipped = result.skipped.filter((path) => path !== file.path);
+		result.updated.push(file.path);
+		if (!removed) for (const conflict of result.conflicts ?? []) if (conflict.path === file.path && !conflict.imported) conflict.backInSource = true;
+		debug?.info('generation', 'removed-mark', `${removed ? 'Left' : 'Back in'} the source: ${file.path}`, { path: file.path, curie, removed });
+	};
 
+	// A note this run wrote, or found identical to what it would write, has no mark.
+	const current = new Set([...result.created, ...result.updated, ...result.upToDate]);
+	await forEachConcurrent(ownedIdentityIndex.curies(), DEFAULT_CONCURRENCY, async (curie) => {
+		const file = ownedIdentityIndex.get(curie);
+		if (file && !current.has(file.path) && (origins.has(curie) || lookup.has(curie))) await setMark(curie, file, false);
+	});
+
+	const works = lookup.works([...origins].flatMap(([curie, origin]) => origin.kind === 'row' ? [curie] : []));
+	const doubts = new Map<string, LeftControlDoubt>();
 	const leftInputs: LeftControlInput[] = [];
 	for (const orphan of orphans) {
 		const file = ownedIdentityIndex.get(orphan.curie);
-		let title: string | null = null;
-		let isHub = false;
-		if (file) {
-			const observed = await readFrontmatterForRun(app, file);
-			if (observed.state === 'ok') {
-				title = extractControlTitle(observed.frontmatter);
-				isHub = observed.frontmatter.kind === 'hub';
-			}
+		const observed = file ? await readFrontmatterForRun(app, file) : null;
+		const frontmatter = observed?.state === 'ok' ? observed.frontmatter : null;
+		const control = { curie: orphan.curie, path: orphan.path, title: extractControlTitle(frontmatter) };
+		if (frontmatter && isGeneratedGroup(frontmatter)) {
+			((result.otherLeft ??= {}).groups ??= []).push({ path: orphan.path });
+		} else if (lookup.has(orphan.curie)) {
+			((result.otherLeft ??= {}).leftOut ??= []).push(control);
+		} else {
+			if (lookup.unreadable) doubts.set(orphan.curie, 'unreadable');
+			else if (!works || !lookup.couldFind(orphan.curie)) doubts.set(orphan.curie, 'unproven');
+			else if (file) await setMark(orphan.curie, file, true);
+			leftInputs.push(control);
 		}
-		leftInputs.push({ curie: orphan.curie, path: orphan.path, title, isHub });
 	}
 
-	const entries = matchLeftControls({
-		leftControls: leftInputs,
-		sourceControls,
-		sameFilenameRefusals: filteredRefusals,
-	});
+	if (leftInputs.length === 0 && sameFilenameRefusals.length === 0) return;
+	const entries = matchLeftControls({ leftControls: leftInputs, sourceControls, sameFilenameRefusals });
+	for (const entry of entries) {
+		const file = ownedIdentityIndex.get(entry.curie);
+		const doubt = doubts.get(entry.curie) ?? (result.orphansChecked ? undefined : 'unchecked');
+		if (file && await hasRemovedMark(app, file)) {
+			// Taken out by an earlier refresh. This one cannot say whether it is back.
+			if (doubt) entry.doubt = 'earlier';
+		} else entry.doubt = doubt ?? 'unrecorded';
+	}
 	if (entries.length > 0) result.leftControls = entries;
 }
 

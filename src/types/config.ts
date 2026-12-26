@@ -225,6 +225,12 @@ export interface ParsedData {
 	 */
 	sourceByteDigest?: string;
 	/**
+	 * What the parser met and could not turn into rows, one entry each. Not empty
+	 * means the rows are not everything the source holds. Shared by every copy of
+	 * this object, because a streaming parser fills it as rows are read.
+	 */
+	unreadable?: string[];
+	/**
 	 * The container the PRIMARY collection was read out of, so `source.joins`
 	 * can locate a secondary collection inside the SAME source bytes (Ch 46
 	 * source contract 4.2). Absent means no container was recorded, and a
@@ -481,17 +487,20 @@ export interface GenerationResult {
 	moved?: Array<{ curie: string; from: string; to: string }>;
 	/**
 	 * Identities previously produced by this recipe that a complete, successful
-	 * run no longer produced. Orphans are kept by default, flagged for review,
-	 * and excluded from coverage counts. Deletion requires a separate confirmed
+	 * run no longer produced. Orphans are kept and flagged for review; the controls
+	 * among them that left the source are marked, so coverage does not count them.
+	 * Deletion requires a separate confirmed
 	 * action and is never performed by generation.
 	 */
 	orphans?: Array<{ curie: string; path: string }>;
 	/**
 	 * Controls owned by this set that left the source (or were stopped by a
 	 * same-file-name conflict), paired with possible one-to-one matches from the
-	 * current source. Read-only reporting; nothing is moved or altered.
+	 * current source. Their notes are never moved, and nothing a person wrote changes.
 	 */
 	leftControls?: import('../generation/left-controls').LeftControlEntry[];
+	/** Controls the source still has but this run gives no note, and group notes it no longer makes. */
+	otherLeft?: import('../generation/left-controls').OtherLeftNotes;
 	/** What this refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: import('../generation/approval-changes').ApprovalChanges;
 	/**
@@ -571,6 +580,8 @@ export interface GenerationConflict {
 	code: string;
 	detail: string;
 	imported?: true;
+	/** Nothing was imported into the note, except the record that its control is back in the source. */
+	backInSource?: true;
 }
 
 export interface GenerationError {

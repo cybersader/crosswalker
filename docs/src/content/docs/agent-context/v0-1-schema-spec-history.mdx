@@ -988,7 +988,7 @@ Consider the other thing.
 | Flip | Result |
 |---|---|
 | section to note | That level's rows are emitted and mint CURIEs under the identity scheme pinned at mint; the host region is rebuilt without the sections; zero orphans. |
-| note to section | The run claims no CURIE at that level, so the notes written earlier are reported by the existing orphan pass, kept on disk, and never deleted. The wizard adds: `Some may be <levels> notes that this recipe now folds into their parent notes as sections.` with every section level named in nest order (source: `src/import/import-wizard.ts`). |
+| note to section | The run claims no CURIE at that level, so the notes written earlier are reported by the existing orphan pass, kept on disk, and never deleted. Since 2026-12-26 the results list a control that is now a section under **Controls this import leaves out**, because it is still in the source and still counts in coverage (source: `src/generation/left-controls.ts`). |
 | `none` to section, or back | Host body rebuilt; no identity effect. |
 
 **Diagnostics.** Nine codes: eight blocking and one warning (source: `src/import/recipe-document.ts`):

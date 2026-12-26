@@ -21,6 +21,8 @@ export interface MinimalVaultNode {
 	ontologyId?: string;
 	/** `_crosswalker.recipe.id`, used only to choose the best display label/action. */
 	recipeId?: string;
+	/** True for a control that is no longer in its source. */
+	removed?: boolean;
 	/** Number of frontmatter wikilinks in this note. */
 	linkCount?: number;
 	/** The note's full `curie`, used only for example ids in the copied summary. */
@@ -37,6 +39,8 @@ export interface InstalledOntologySummary {
 	/** User-facing label, when a bundled recipe recognizes the identity. */
 	name: string;
 	noteCount: number;
+	/** Of those notes, controls that are no longer in the source. Absent when there are none. */
+	removedCount?: number;
 	linkCount: number;
 	/** One exact bundled recipe id, when the generated notes name one. */
 	recipeId?: string;
@@ -120,6 +124,7 @@ function summarizeOntologyNotes(
 	interface MutableSummary {
 		id: string;
 		noteCount: number;
+		removedCount: number;
 		linkCount: number;
 		recipeIds: Set<string>;
 		notesWithParent: number;
@@ -139,12 +144,13 @@ function summarizeOntologyNotes(
 		let group = groups.get(id);
 		if (!group) {
 			group = {
-				id, noteCount: 0, linkCount: 0, recipeIds: new Set<string>(),
+				id, noteCount: 0, removedCount: 0, linkCount: 0, recipeIds: new Set<string>(),
 				notesWithParent: 0, keys: new Map<string, number>(), folder: null, sampleIds: [],
 			};
 			groups.set(id, group);
 		}
 		group.noteCount += 1;
+		if (node.removed) group.removedCount += 1;
 		group.linkCount += node.linkCount ?? 0;
 		if (node.recipeId) group.recipeIds.add(node.recipeId);
 		if (node.hasParent) group.notesWithParent += 1;
@@ -163,6 +169,7 @@ function summarizeOntologyNotes(
 				id: group.id,
 				name: recipe?.label ?? group.id,
 				noteCount: group.noteCount,
+				...(group.removedCount > 0 ? { removedCount: group.removedCount } : {}),
 				linkCount: group.linkCount,
 				...(recipeId ? { recipeId } : {}),
 				notesWithParent: group.notesWithParent,
@@ -198,6 +205,7 @@ export function frameworkSummaryText(summary: InstalledOntologySummary): string 
 	if (summary.recipeId) lines.push(`Recipe: ${summary.recipeId}`);
 	lines.push(`Folder: ${summary.folder ? summary.folder : '(vault root)'}`);
 	lines.push(`Notes: ${n(summary.noteCount)}`);
+	if (summary.removedCount) lines.push(`Controls no longer in the source: ${n(summary.removedCount)}`);
 	lines.push(`Notes with a parent: ${n(summary.notesWithParent)}`);
 	lines.push(`Links in note properties: ${n(summary.linkCount)}`);
 	lines.push(`Crosswalks to or from this framework: ${n(summary.crosswalkCount)}`);

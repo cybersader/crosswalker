@@ -10,7 +10,7 @@ import {
 } from '../generation/import-set';
 import { evidenceJunctionFolder, outputRootPath } from '../settings/folder-settings';
 import type { GenerationError, ImportRecipe, ParsedData } from '../types/config';
-import type { LeftControlEntry } from '../generation/left-controls';
+import type { LeftControlEntry, OtherLeftNotes } from '../generation/left-controls';
 import type { ApprovalChanges } from '../generation/approval-changes';
 import { recognizedDestination } from './import-wizard';
 import { MappingWorkbench } from './workbench';
@@ -87,6 +87,8 @@ export interface RecognizedImportOutcome {
 	conflicts?: string[];
 	/** Controls owned by this set that left the source, paired with possible matches. */
 	leftControls?: LeftControlEntry[];
+	/** Controls this import leaves out, and group notes it no longer makes. */
+	otherLeft?: OtherLeftNotes;
 	/** What a refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: ApprovalChanges;
 	/** False when the run could not confirm it read the whole source to check for missing controls. */
@@ -409,6 +411,7 @@ export async function runRecognizedImport(
 			warnings: visibleGenerationWarnings(result.warnings ?? [], req.entry, parsedData.rows),
 			...(result.conflicts?.length ? { conflicts: result.conflicts.map(conflictLine) } : {}),
 			...(result.leftControls?.length ? { leftControls: result.leftControls } : {}),
+			...(result.otherLeft ? { otherLeft: result.otherLeft } : {}),
 			...(result.approvalChanges ? { approvalChanges: result.approvalChanges } : {}),
 			...(result.orphansChecked !== undefined ? { orphansChecked: result.orphansChecked } : {}),
 			parsedRowCount: parsedData.rowCount,

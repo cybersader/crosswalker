@@ -62,6 +62,8 @@ export type AddressStamp = {
 	 * that records only the set keeps its old meaning: no recorded identity.
 	 */
 	curie?: string | null;
+	/** Digest of the recipe that wrote the note, which says how its control was named. */
+	recipeDigest?: string;
 } | 'unreadable';
 
 export interface IdentityIndex {
@@ -246,7 +248,9 @@ export async function buildIdentityIndex(app: App, options: BuildIdentityIndexOp
 		// AM-14. Recorded for every Crosswalker note, curie or not: a note with no
 		// curie still occupies an address, and adopting it would cross exactly the
 		// same boundary as adopting one that has a curie.
-		stampByPath.set(file.path, { importSetId, curie: readString(fm.curie) });
+		const recipeBlock = (provenance as { recipe?: { recipe_document_digest?: unknown } }).recipe;
+		const recipeDigest = readString(recipeBlock?.recipe_document_digest);
+		stampByPath.set(file.path, { importSetId, curie: readString(fm.curie), ...(recipeDigest ? { recipeDigest } : {}) });
 
 		if (options.importSetId !== undefined) {
 			if (importSetId !== options.importSetId) continue;

@@ -50,6 +50,7 @@ export async function parseCSV(
 	return new Promise((resolve, reject) => {
 		const rows: Record<string, unknown>[] = [];
 		let headers: string[] = [];
+		const unreadable: string[] = [];
 		let rowCount = 0;
 
 		// PapaParse config - use type assertion due to complex overload types
@@ -60,7 +61,8 @@ export async function parseCSV(
 			dynamicTyping: false, // Keep as strings, we handle type conversion
 			transformHeader: (header: string) => header.trim(),
 
-			step: opts.streaming ? (results: { data: unknown; meta: { cursor?: number } }) => {
+			step: opts.streaming ? (results: { data: unknown; errors?: { type?: string; message: string }[]; meta: { cursor?: number } }) => {
+				unreadable.push(...swallowedRows(results.errors));
 				rowCount++;
 				if (results.data) {
 					rows.push(results.data as Record<string, unknown>);
@@ -75,7 +77,8 @@ export async function parseCSV(
 				}
 			} : undefined,
 
-			complete: (results: { data: unknown[]; meta: { fields?: string[] } }) => {
+			complete: (results: { data: unknown[]; errors?: { type?: string; message: string }[]; meta: { fields?: string[] } }) => {
+				unreadable.push(...swallowedRows(results.errors));
 				// In non-streaming mode, results.data contains all rows
 				if (!opts.streaming && results.data) {
 					rows.push(...(results.data as Record<string, unknown>[]));
@@ -93,6 +96,7 @@ export async function parseCSV(
 					columns: headers,
 					rows: rows,
 					rowCount: rows.length,
+					...(unreadable.length > 0 ? { unreadable } : {}),
 					// A CSV file IS one collection: there is no second thing for
 					// `source.joins` to name. Declared, not omitted, so the source
 					// stage refuses a join with the format reason rather than a
@@ -131,6 +135,7 @@ export async function parseCSVFile(
 	return new Promise((resolve, reject) => {
 		const rows: Record<string, unknown>[] = [];
 		let headers: string[] = [];
+		const unreadable: string[] = [];
 		let rowCount = 0;
 		const fileSize = sourceBytes.byteLength;
 
@@ -143,7 +148,8 @@ export async function parseCSVFile(
 			skipEmptyLines: opts.skipEmptyRows,
 			dynamicTyping: false,
 
-			step: opts.streaming ? (results: { data: unknown; meta: { cursor?: number } }) => {
+			step: opts.streaming ? (results: { data: unknown; errors?: { type?: string; message: string }[]; meta: { cursor?: number } }) => {
+				unreadable.push(...swallowedRows(results.errors));
 				rowCount++;
 				if (results.data) {
 					rows.push(results.data as Record<string, unknown>);
@@ -161,7 +167,8 @@ export async function parseCSVFile(
 				}
 			} : undefined,
 
-			complete: (results: { data: unknown[]; meta: { fields?: string[] } }) => {
+			complete: (results: { data: unknown[]; errors?: { type?: string; message: string }[]; meta: { fields?: string[] } }) => {
+				unreadable.push(...swallowedRows(results.errors));
 				if (!opts.streaming && results.data) {
 					rows.push(...(results.data as Record<string, unknown>[]));
 					rowCount = rows.length;
@@ -200,6 +207,7 @@ export async function parseCSVFile(
 					columns: headers,
 					rows: rows,
 					rowCount: rows.length,
+					...(unreadable.length > 0 ? { unreadable } : {}),
 					sourceByteDigest,
 					// A CSV file IS one collection: there is no second thing for
 					// `source.joins` to name. Declared, not omitted, so the source
@@ -217,6 +225,15 @@ export async function parseCSVFile(
 		// Parse the decoded form of the same captured bytes that were hashed.
 		(Papa.parse as (input: string, config: object) => void)(content, config);
 	});
+}
+
+/**
+ * A quote that is never closed takes every following row into one cell, and
+ * PapaParse still hands the rest over as a good parse. Other parse errors keep
+ * their row.
+ */
+function swallowedRows(errors: readonly { type?: string; message: string }[] | undefined): string[] {
+	return (errors ?? []).filter((error) => error.type === 'Quotes').map((error) => error.message);
 }
 
 /** Non-empty values `analyzeColumns` keeps per column. Detection depends on it. */
@@ -310,7 +327,9 @@ function detectColumnType(values: any[]): ColumnInfo['detectedType'] {
  */
 export function parseCSVFileStream(
 	file: File,
-	options: CSVParserOptions = {}
+	options: CSVParserOptions = {},
+	/** Shared with every reopened read, so a caller holding the first one hears of the last. */
+	unreadable: string[] = [],
 ): ParsedData {
 	const opts = { ...DEFAULT_OPTIONS, ...options };
 	const HIGH_WATER = 100;
@@ -331,8 +350,9 @@ export function parseCSVFileStream(
 		skipEmptyLines: opts.skipEmptyRows,
 		dynamicTyping: false,
 
-		step: (results: { data: unknown; meta?: { cursor?: number; fields?: string[] } }, p: { pause: () => void; resume: () => void }) => {
+		step: (results: { data: unknown; errors?: { type?: string; message: string }[]; meta?: { cursor?: number; fields?: string[] } }, p: { pause: () => void; resume: () => void }) => {
 			parser = p;
+			unreadable.push(...swallowedRows(results.errors));
 			if (results.data) {
 				const raw = results.data as Record<string, unknown>;
 				// Trim whitespace from header keys lazily on first pull
@@ -433,8 +453,9 @@ export function parseCSVFileStream(
 		rows,                     // AsyncIterable
 		// A planning clone inherits these still-empty columns. The reopened reader
 		// fills its own headers; this array fills when the live rows are consumed.
-		reopenRows: () => parseCSVFileStream(file, options).rows as AsyncIterable<Record<string, any>>,
+		reopenRows: () => parseCSVFileStream(file, options, unreadable).rows as AsyncIterable<Record<string, any>>,
 		rowCount: -1,             // unknown until parse completes
+		unreadable,
 		container: { kind: 'flat' },
 	};
 }
