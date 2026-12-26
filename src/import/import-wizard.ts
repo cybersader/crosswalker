@@ -1,13 +1,12 @@
 import { plural } from '../utils/plural';
 import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
 import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
-import { headsRequirement, suggestTrackingColumns } from './tracking-column-choice';
+import { suggestTrackingColumns } from './tracking-column-choice';
 import { recordableTrackingColumns, trackedHeaders } from '../generation/tracking-columns';
 import {
 	AFFECTED_CONTROLS_DISPLAY_LIMIT, AFFECTED_CONTROLS_HEADING, affectedGuidance, affectedSummaryText,
 	columnsUnclearText, trackingChangeText, unreadLinksText, type ApprovalChanges,
 } from '../generation/approval-changes';
-import { statesBothEnds } from '../generation/curie';
 import { ColumnPicker } from '../ui/column-picker';
 import { App, Modal, Scope, Setting, Notice, normalizePath, setIcon, TFile, TFolder } from 'obsidian';
 import CrosswalkerPlugin from '../main';
@@ -4735,8 +4734,8 @@ export class ImportFlow {
 
 	/** Of these columns, the ones that may be tracking details: never the ID, title or body. */
 	private trackable(columns: readonly string[]): string[] {
-		if (!this.parsedData || !this.isOwnFlatList() || statesBothEnds(this.parsedData.columns)) return [];
-		return recordableTrackingColumns(columns.filter((column) => !headsRequirement(column)), this.parsedData.columns,
+		if (!this.parsedData || !this.isOwnFlatList()) return [];
+		return recordableTrackingColumns(columns, this.parsedData.columns,
 			this.identityRecipeInputs()?.recipe ?? { target: { layout: [] } }, this.newSetIdentityColumn());
 	}
 
@@ -4791,8 +4790,8 @@ export class ImportFlow {
 			say('Crosswalker cannot tell which columns are tracking details for this import, because its notes record different lists or a damaged one. This refresh counts every column as part of the requirement, so approved evidence may need another look.', 'crosswalker-warning');
 		} else if (refreshing.tracking_columns) {
 			say(`Changes to these columns do not affect approvals: ${refreshing.tracking_columns.join(', ')}, as chosen when this was first imported.`);
-			const { missing } = trackedHeaders(refreshing.tracking_columns, this.parsedData?.columns ?? []);
-			if (missing.length > 0) say(`Your file has no column named ${missing.map((column) => `"${column}"`).join(' or ')}. If you removed it, approvals are not affected. If you renamed it, change the name back before you refresh, because a new column counts as part of the requirement and every approval would need another look.`);
+			const { missing } = trackedHeaders(refreshing.tracking_columns, this.parsedData?.columns ?? [], { target: { layout: [] } }, refreshing.identity_column);
+			if (missing.length > 0) say(`Crosswalker could not find exactly one column named ${missing.map((column) => `"${column}"`).join(' or ')} in your file. If you removed it, approvals are not affected. If you renamed it, or the file has it twice, put back a single column with that name before you refresh, because a new column counts as part of the requirement and every approval would need another look.`);
 		} else if (this.trackable(this.trackingSuggestion).length > 0) {
 			say('This import counts every column as part of the requirement, so changing an owner or a review date also means its evidence needs another look.');
 		}

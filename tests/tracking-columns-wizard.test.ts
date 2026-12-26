@@ -217,7 +217,7 @@ describe('choosing tracking details in the wizard', () => {
 		const renamed = await open(vault, [HEADER.replace('Owner', 'Control Owner'), ...ROWS]);
 		await renamed.inner.prepareStep3();
 		renamed.inner.importSetChoice = { id };
-		expect(review(renamed.inner)).toContain('Your file has no column named "Owner"');
+		expect(review(renamed.inner)).toContain('could not find exactly one column named "Owner"');
 	});
 
 	it('pages a long list of affected controls', async () => {

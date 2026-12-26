@@ -10,6 +10,7 @@
 
 import { parseYaml, type App, type TFile } from 'obsidian';
 import type { Recipe } from '../render';
+import { parseTemplateSegments } from '../render/template';
 import { EVIDENCE_REVIEW_DAYS } from '../tier2/migrations';
 import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
 import { plural } from '../utils/plural';
@@ -45,6 +46,7 @@ export interface ApprovalChanges {
 
 type Properties = Record<string, unknown>;
 const asObject = (value: unknown): Properties => value && typeof value === 'object' && !Array.isArray(value) ? value as Properties : {};
+const asList = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 const text = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
 
 /** Reading notes Obsidian has not indexed is bounded, so this can never hold a refresh up for long. */
@@ -60,8 +62,8 @@ export class ApprovalChangeLog {
 	private trackingOnly = 0;
 	private readonly changed = new Map<string, { before: string; title: string | null; path: string }>();
 
-	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target'>) {
-		const { headers, missing } = trackedHeaders(set.tracking_columns, columns);
+	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target' | 'source'>) {
+		const { headers, missing } = trackedHeaders(set.tracking_columns, columns, recipe, set.identity_column);
 		this.tracked = headers;
 		this.missing = missing;
 		const { layout, also_emit: emit } = recipe.target;
@@ -70,8 +72,15 @@ export class ApprovalChangeLog {
 		};
 		for (const [key, template] of Object.entries(emit?.frontmatter?.managed ?? {})) watch(template, (note) => note[key]);
 		for (const [key, link] of Object.entries(emit?.frontmatter?.managed_links ?? {})) watch(link.template, (note) => note[key]);
-		for (const template of emit?.tags ?? []) watch(template, (note) => note.tags);
-		for (const level of layout) if (level.mechanism === 'folder') watch(level.template, (note) => asObject(note._crosswalker).layout_values);
+		// Several columns share the tag list and the folder levels, so each column is
+		// read by its own part: the text before the value, and the level's name.
+		for (const template of emit?.tags ?? []) {
+			const [first] = parseTemplateSegments(template);
+			if (first?.kind === 'lit') watch(template, (note) => asList(note.tags).filter((tag) => typeof tag === 'string' && tag.startsWith(first.text)));
+		}
+		for (const level of layout) {
+			if (level.mechanism === 'folder') watch(level.template, (note) => asList(asObject(note._crosswalker).layout_values).filter((value) => asObject(value).level === level.level));
+		}
 	}
 
 	/** One existing note this run rewrote. */
@@ -166,8 +175,8 @@ function countedBefore(link: Properties, curie: string, reviewCid: string, now: 
 		: typeof value === 'number' ? String(value) : typeof value === 'string' && value !== '' ? value : null;
 	const second = (time: number): string => new Date(time).toISOString().replace(/\.\d+Z$/, 'Z');
 	const [expires, reviewed] = [date(link.expires_at), date(link.review_date)];
-	// A link without Crosswalker's own record is never indexed, so it never counted.
-	return !!link._crosswalker && link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'
+	// A link without Crosswalker's own record, its ID or either end is never indexed, so it never counted.
+	return !!link._crosswalker && !!text(link.curie) && !!link.subject && !!link.object && link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'
 		&& (link.coverage === 'full' || link.coverage === 'partial')
 		&& text(against.curie) === curie && against.review_cid === reviewCid
 		&& !(expires !== null && expires < second(now))
@@ -201,8 +210,8 @@ export function affectedGuidance({ reason, missingColumns }: NonNullable<Approva
 	return [
 		...(reason === 'every-column' ? ['This import counts every column in the file as part of the requirement.'] : []),
 		...(missingColumns.length > 0 ? [
-			`Your file has no column named ${missingColumns.map((column) => `"${column}"`).join(' or ')}. If you renamed it, Crosswalker counts the new column as part of the requirement. `
-			+ 'Change the name back and refresh again, and approvals that lapsed only for that reason count again.',
+			`Crosswalker could not find exactly one column named ${missingColumns.map((column) => `"${column}"`).join(' or ')} in your file. If you renamed it, or the file has it twice, it counts as part of the requirement. `
+			+ 'Put back a single column with that name and refresh again, and approvals that lapsed only for that reason count again.',
 		] : []),
 		NEXT_STEP,
 	];

@@ -81,4 +81,19 @@ describe('cw import with tracking columns', () => {
 		expect(await refused('--tracking-columns', 'Control ID,Requirement')).toContain('"Control ID" and "Requirement" name or describe');
 		expect((await cw(byHand, LIST, '--set', String(controls(byHand)[0].block.import_set.id), '--tracking-columns', 'Owner')).err).toContain('remove --tracking-columns');
 	});
+
+	it('names only the tracking column that changed, when both are also tags', async () => {
+		const vault = tempDir('tracking-tags');
+		const list = 'Control ID,Control Name,Requirement,Owner,Status\nAC-1,Review access,Review it monthly.,IT,Done\nAC-2,Lock doors,Lock them.,HR,Open\n';
+		await cw(vault, list);
+		expect(recorded(vault)).toEqual(['Owner', 'Status']);
+		const { out } = await cw(vault, list.replace(',IT,', ',Legal,'), '--set', String(controls(vault)[0].block.import_set.id));
+		expect(out).toContain('Only tracking details changed on 1 control (Owner). This');
+	});
+
+	it('refuses tracking columns for a mapping file, and a list that names none', async () => {
+		const mapping = 'name,subject_curie,predicate_id,object_curie,subject_id,object_id,Owner\nm,a:1,is_equivalent_to,b:1,a:1,b:1,IT\n';
+		expect((await cw(tempDir('tracking-mapping'), mapping, '--tracking-columns', 'Owner')).err).toContain('This file holds mappings or nested records');
+		expect((await cw(tempDir('tracking-empty'), LIST, '--tracking-columns', ',')).err).toContain('names no column');
+	});
 });

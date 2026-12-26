@@ -180,7 +180,7 @@ describe('when the file\'s columns change', () => {
 		const result = await run(app, renamed, { importSet: { id } });
 		expect(NAMES.some((name) => stands(files, name))).toBe(false);
 		expect(result.approvalChanges?.affected).toMatchObject({ links: 4, missingColumns: ['Owner'] });
-		expect(approvalChangeLines(result.approvalChanges!).join('\n')).toContain('no column named "Owner"');
+		expect(approvalChangeLines(result.approvalChanges!).join('\n')).toContain('could not find exactly one column named "Owner"');
 
 		await run(app, LIST, { importSet: { id } });
 		expect(NAMES.every((name) => stands(files, name))).toBe(true);
@@ -190,13 +190,26 @@ describe('when the file\'s columns change', () => {
 	});
 
 	it('leaves a column out only when it is sure which one was meant', () => {
-		expect(trackedHeaders(['Owner'], ['OWNER', 'owner '])).toEqual({ headers: new Set(), missing: ['Owner'] });
-		expect(trackedHeaders(['Owner'], ['Owner', 'OWNER']).headers).toEqual(new Set(['Owner']));
-		expect(trackedHeaders(['Owner'], ['Control Owner'])).toEqual({ headers: new Set(), missing: ['Owner'] });
+		const tracked = (columns: string[]) => trackedHeaders(['Owner'], columns, RECIPE, 'Control ID');
+		expect(tracked(['OWNER', 'owner '])).toEqual({ headers: new Set(), missing: ['Owner'] });
+		expect(tracked(['Owner', 'OWNER']).headers).toEqual(new Set(['Owner']));
+		expect(tracked(['Control Owner'])).toEqual({ headers: new Set(), missing: ['Owner'] });
 	});
 });
 
 describe('when the record cannot be trusted', () => {
+	it.each(['Requirement', 'Control Name', 'Control ID'])('never tracks %s, even when every note lists it', async (column) => {
+		const { app, files, id } = await imported();
+		for (const name of NAMES) editBlock(files, name, (set) => { set.tracking_columns = [...TRACKING, column]; });
+		const columns = Object.keys(LIST[0]);
+		expect(trackedHeaders([...TRACKING, column], columns, RECIPE, 'Control ID').headers).toEqual(new Set(TRACKING));
+		const result = await run(app, edited({ 1: { Requirement: 'Something else entirely.', Owner: 'Facilities' } }), { importSet: { id } });
+		expect(stands(files, NAMES[0])).toBe(false);
+		expect(NAMES.slice(1).every((name) => stands(files, name))).toBe(true);
+		expect(result.approvalChanges).toMatchObject({ affected: { links: 1 } });
+		expect(result.approvalChanges?.tracking).toBeUndefined();
+	});
+
 	it.each<[string, (set: Record<string, any>) => void]>([
 		['a different list', (set) => { set.tracking_columns = ['Owner']; }],
 		['no list', (set) => { delete set.tracking_columns; }],
@@ -317,6 +330,8 @@ describe('which approvals a refresh counts', () => {
 		add('stale', { review_date: day(-200) });
 		add('no baseline', { reviewed_against: undefined });
 		add('no Crosswalker record', { _crosswalker: undefined });
+		add('no ID', { curie: undefined });
+		add('no document', { object: undefined });
 		add('already changed', { reviewed_against: { curie: 'mine:AC-1', review_cid: `sha256-${'0'.repeat(64)}` } });
 		add('approved for another control', { reviewed_against: { curie: 'mine:AC-9', review_cid: block(vault.files, name).review_cid } });
 		add('of another control', { subject_curie: 'mine:AC-9' });
@@ -407,7 +422,7 @@ describe('suggesting tracking columns', () => {
 		['Applicability', ['Yes', 'No']], ['Priority', ['P1', 'P2']], ['Baseline', ['Low', 'High']], ['Severity', ['High']], ['Notes', ['Ask Dana']], ['Comments', ['']],
 		['Status', ['Active', 'Withdrawn']], ['Status', ['Done', 'Deprecated']], ['Control Status', ['Superseded by AC-3', 'Done']], ['Status', ['Retired']], ['Status', ['Replaced', 'Done']],
 		['Status', ['', '']], ['Status', ['Final', 'Draft']], ['Status', ['Not applicable', 'Done']], ['Implementation Status', ['See the requirement text']],
-		['Owner', ['Customer', 'Provider', 'Shared']], ['Owner', ['The system owner must review access every quarter and record the result in the log.']], ['Owner', ['Annually']],
+		['Owner', ['Customer', 'Provider', 'Shared']], ['Owner', ['Dana', 'Cloud Provider']], ['Control Owner', ['Customer-Managed']], ['Owner', ['Third Party']], ['Owner', ['Organization-Defined']], ['Owner', ['The system owner must review access every quarter and record the result in the log.']], ['Owner', ['Annually']],
 		['Responsibility', PEOPLE], ['Owner Approval Required', ['Yes']], ['Reviewer Requirements', ['Two people']], ['Description', ['Review access']], ['Requirement', ['Review access']],
 		['Propriétaire', PEOPLE], ['Владелец Owner', PEOPLE], ['Reviewed', ['Yes', 'No']], ['Updated', DATES], ['Date', DATES],
 	])('never starts on "%s" holding %j', async (header, values) => {

@@ -8,8 +8,7 @@
 
 import { statesBothEnds } from '../generation/curie';
 import type { ParsedData } from '../types/config';
-import { CONCEPT_NOUNS } from './detection';
-import { compactHeader, headsOwnId } from './identity-column-choice';
+import { compactHeader } from './identity-column-choice';
 
 type Kind = 'person' | 'date' | 'status';
 
@@ -26,7 +25,7 @@ const FREQUENCY_RE = /\b(?:(?:bi|semi)?-?annual(?:ly)?|years?|yearly|quarters?|q
 /** So is the word that a requirement no longer applies. */
 const WITHDRAWN_RE = /\b(?:withdrawn|deprecated|retired|superseded|replaced|obsolete|removed|rescinded|revoked)\b/i;
 /** And so is which side of a contract must meet it. */
-const SHARED_DUTY_RE = /^(?:customer|provider|shared|vendor|supplier|csp|inherited|hybrid|common)$/i;
+const SHARED_DUTY_RE = /\b(?:customers?|providers?|shared|vendors?|suppliers?|csp|inherited|hybrid|common|(?:3rd|third)[- ]part(?:y|ies)|tenants?|organi[sz]ation[- ]defined)\b/i;
 const DATE_RE = new RegExp([
 	String.raw`\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ][\d:.]+\s*(?:Z|[-+]\d{2}:?\d{2})?)?`,
 	String.raw`\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})`,
@@ -70,11 +69,4 @@ export async function suggestTrackingColumns(data: ParsedData): Promise<string[]
 	}
 	// A blank owner or date still says what it is for. A blank status does not.
 	return candidates.filter((candidate) => candidate.fits && (candidate.filled || candidate.kind !== 'status')).map((candidate) => candidate.column);
-}
-
-const REQUIREMENT_RE = new RegExp(`^(?:curie|title|name|(?:${CONCEPT_NOUNS})?(?:title|name|description|statement|text|wording)|${CONCEPT_NOUNS})$`);
-
-/** The header names, identifies or words the control itself, so it can never be a tracking detail. */
-export function headsRequirement(header: string): boolean {
-	return headsOwnId(header) || REQUIREMENT_RE.test(compactHeader(header));
 }

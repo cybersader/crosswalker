@@ -38,8 +38,8 @@ import {
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
-import { headsRequirement, suggestTrackingColumns } from '../src/import/tracking-column-choice';
-import { recordableTrackingColumns } from '../src/generation/tracking-columns';
+import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
+import { recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
 import { approvalChangeLines } from '../src/generation/approval-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
@@ -613,13 +613,17 @@ async function newTrackingColumns(
 	}
 	if (named === undefined) return recordableTrackingColumns(await suggestTrackingColumns(data), data.columns, recipe(), identityColumn);
 	if (named === 'none' && !data.columns.includes(named)) return [];
+	if (!takesTrackingColumns(data.columns, recipe())) {
+		throw new CliError('--tracking-columns is for a flat list of controls. This file holds mappings or nested records, which have no tracking columns; remove --tracking-columns.');
+	}
 	const columns = data.columns.includes(named) ? [named] : headerList(named);
+	if (columns.length === 0) throw new CliError('--tracking-columns names no column. Pass column headers, for example --tracking-columns "Owner,Last Reviewed", or none.');
 	const unknown = columns.filter((column) => !data.columns.includes(column));
 	if (unknown.length > 0) {
 		throw new CliError(`The file has no column headed ${unknown.map((column) => `"${column}"`).join(' or ')}. Its columns are: ${data.columns.join(', ')}. Pass some of them separated by commas, or none.`);
 	}
 	const allowed = recordableTrackingColumns(columns, data.columns, recipe(), identityColumn);
-	const refused = columns.filter((column) => headsRequirement(column) || !allowed.includes(column));
+	const refused = columns.filter((column) => !allowed.includes(column));
 	if (refused.length > 0) {
 		throw new CliError(`${refused.map((column) => `"${column}"`).join(' and ')} ${refused.length === 1 ? 'names or describes' : 'name or describe'} the control itself, so a change there must cancel an approval. Leave ${refused.length === 1 ? 'it' : 'them'} out of --tracking-columns.`);
 	}
