@@ -407,14 +407,18 @@ export function reviewCidCanonicalInput(record: ConceptIdentityRecord): string {
  * approval time and is later compared against.
  *
  * Same input record as `computeConceptCid` (the RAW pre-render source row), so
- * the two hashes describe the same content and differ only in tolerance. The
+ * the two hashes describe the same content and differ only in tolerance, unless
+ * the set recorded tracking columns. The
  * `curie` is inside the hash on purpose: the concept identity a reviewer read
  * is part of what they read, so a CURIE change is a content change.
  *
  * SCOPE IS THE WHOLE ROW (contract fork F4), not a description column. Which
  * fields a reviewer read is not knowable and is recipe-dependent; guessing it
- * silently exempts material changes. The named extension point is an optional
- * recipe-declared `review_scope` field list, additive, later.
+ * silently exempts material changes. The one exception is not a guess: a set can
+ * record the columns its importer confirmed as tracking details
+ * (`import_set.tracking_columns`, 2026-12-26), and the caller leaves them out of
+ * the scope it passes here (`requirementScope`). A recipe-declared `review_scope`
+ * remains possible later.
  */
 export function computeReviewCid(record: ConceptIdentityRecord): string {
 	return toSha256Cid(sha256Hex(reviewCidCanonicalInput(record)));

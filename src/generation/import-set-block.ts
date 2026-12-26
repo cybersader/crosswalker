@@ -11,6 +11,8 @@
  * No `obsidian` import here, not even a type.
  */
 
+import { readTrackingColumns } from './tracking-columns';
+
 export const IMPORT_SET_ID_PATTERN = /^iset-[a-z0-9]{6}$/;
 export const IMPORT_SET_SCHEMES = ['endpoint-v1', 'set-qualified-v1'] as const;
 export type ImportSetScheme = typeof IMPORT_SET_SCHEMES[number];
@@ -88,6 +90,9 @@ export interface ImportSetBlockFacts {
 	outlineIdentity: OutlineIdentityPin | null;
 	/** The source header that names each entry; set exactly when derivation is declared-column-v1. */
 	identityColumn: string | null;
+	/** The source headers that only track upkeep, or null. Damage is a fact here, never a refusal. */
+	trackingColumns: string[] | null;
+	trackingColumnsDamaged: boolean;
 }
 
 export interface ValidateImportSetBlockOptions {
@@ -146,6 +151,7 @@ export function validateImportSetBlock(
 			[where],
 		);
 	}
+	const tracking = readTrackingColumns(raw.tracking_columns);
 	return {
 		id,
 		scheme,
@@ -157,6 +163,8 @@ export function validateImportSetBlock(
 		nestIdentity: readNestIdentity(raw.nest_identity, where),
 		outlineIdentity: readOutlineIdentity(raw.outline_identity, where),
 		identityColumn: readIdentityColumn(raw.identity_column, derivation, where),
+		trackingColumns: tracking.columns,
+		trackingColumnsDamaged: tracking.damaged,
 	};
 }
 

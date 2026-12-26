@@ -1,0 +1,236 @@
+/**
+ * approval-changes.ts: what a refresh did to the approvals people had recorded.
+ *
+ * Failure mode prevented: a refresh that makes approved evidence stop counting and
+ * says nothing. The person then finds out from a lower coverage number, or not at all.
+ *
+ * It only reads, and only looks at evidence links when a control's requirement
+ * changed. A problem while looking is reported and never fails the refresh.
+ */
+
+import { parseYaml, type App, type TFile } from 'obsidian';
+import type { Recipe } from '../render';
+import { EVIDENCE_REVIEW_DAYS } from '../tier2/migrations';
+import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
+import { plural } from '../utils/plural';
+import { canonicalStringify } from './hash';
+import type { ImportSetReference } from './import-set';
+import { extractControlTitle, formatControlLabel } from './left-controls';
+import { templateColumns, trackedHeaders } from './tracking-columns';
+
+export interface AffectedControl {
+	curie: string;
+	title: string | null;
+	path: string;
+	/** Approved links to this control that counted until now. */
+	links: number;
+}
+
+export interface ApprovalChanges {
+	/** Controls where nothing but tracking columns changed, and which of those columns did. */
+	tracking?: { count: number; columns: string[] };
+	affected?: {
+		links: number;
+		controls: AffectedControl[];
+		/** What the fingerprint covers in this set, so the cause can be named truthfully. */
+		reason: 'requirement' | 'every-column' | 'unclear-columns';
+		/** Recorded tracking columns this file does not have. A renamed one counts as a change. */
+		missingColumns: string[];
+	};
+	/** Notes that might be evidence links but could not be read. */
+	unread?: number;
+	/** The set's notes disagree about its tracking columns, or a record is damaged. */
+	columnsUnclear?: true;
+}
+
+type Properties = Record<string, unknown>;
+const asObject = (value: unknown): Properties => value && typeof value === 'object' && !Array.isArray(value) ? value as Properties : {};
+const text = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+
+/** Reading notes Obsidian has not indexed is bounded, so this can never hold a refresh up for long. */
+const READ_BUDGET_MS = 2000;
+
+/** What one run changed, collected as its notes are written. */
+export class ApprovalChangeLog {
+	/** This file's spelling of the set's tracking columns. */
+	readonly tracked: ReadonlySet<string>;
+	private readonly missing: string[];
+	private readonly outputs: Array<{ column: string; read: (properties: Properties) => unknown }> = [];
+	private readonly changedColumns = new Set<string>();
+	private trackingOnly = 0;
+	private readonly changed = new Map<string, { before: string; title: string | null; path: string }>();
+
+	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target'>) {
+		const { headers, missing } = trackedHeaders(set.tracking_columns, columns);
+		this.tracked = headers;
+		this.missing = missing;
+		const { layout, also_emit: emit } = recipe.target;
+		const watch = (template: string, read: (properties: Properties) => unknown): void => {
+			for (const column of new Set(templateColumns(template))) if (headers.has(column)) this.outputs.push({ column, read });
+		};
+		for (const [key, template] of Object.entries(emit?.frontmatter?.managed ?? {})) watch(template, (note) => note[key]);
+		for (const [key, link] of Object.entries(emit?.frontmatter?.managed_links ?? {})) watch(link.template, (note) => note[key]);
+		for (const template of emit?.tags ?? []) watch(template, (note) => note.tags);
+		for (const level of layout) if (level.mechanism === 'folder') watch(level.template, (note) => asObject(note._crosswalker).layout_values);
+	}
+
+	/** One existing note this run rewrote. */
+	record(curie: string, path: string, previous: Properties, next: Properties): void {
+		if (next.kind === 'junction-note' || next.kind === 'crosswalk-edge') return;
+		const [before, after] = [asObject(previous._crosswalker), asObject(next._crosswalker)];
+		if (typeof before.review_cid !== 'string') return;
+		if (before.review_cid !== after.review_cid) {
+			this.changed.set(curie, { before: before.review_cid, title: extractControlTitle(next), path });
+			return;
+		}
+		if (before.concept_cid === after.concept_cid) return;
+		// The exact fingerprint also moves for formatting, such as a doubled space in
+		// the requirement. Only a tracking value that really differs is reported.
+		const columns = this.outputs.filter(({ read }) => canonicalStringify(read(previous)) !== canonicalStringify(read(next)));
+		if (columns.length === 0) return;
+		this.trackingOnly += 1;
+		for (const { column } of columns) this.changedColumns.add(column);
+	}
+
+	/** Look up the approvals the changed controls had. Undefined when there is nothing to say. */
+	async finish(app: App, written: Iterable<string>, moved: ReadonlyArray<{ curie: string; path: string }> = []): Promise<ApprovalChanges | undefined> {
+		const out: ApprovalChanges = {};
+		if (this.trackingOnly > 0) out.tracking = { count: this.trackingOnly, columns: [...this.tracked].filter((column) => this.changedColumns.has(column)) };
+		if (this.set.trackingColumnsUnclear) out.columnsUnclear = true;
+		if (this.changed.size > 0) {
+			for (const { curie, path } of moved) {
+				const control = this.changed.get(curie);
+				if (control) control.path = path;
+			}
+			const { links, unread } = await this.countApprovals(app, new Set(written));
+			const controls = [...links].map(([curie, count]) => {
+				const { title, path } = this.changed.get(curie)!;
+				return { curie, title, path, links: count };
+			}).sort((a, b) => a.curie.localeCompare(b.curie, undefined, { numeric: true }));
+			if (controls.length > 0) {
+				out.affected = {
+					links: controls.reduce((sum, control) => sum + control.links, 0),
+					controls,
+					reason: this.set.trackingColumnsUnclear ? 'unclear-columns' : this.set.tracking_columns ? 'requirement' : 'every-column',
+					missingColumns: this.missing,
+				};
+			}
+			if (unread > 0) out.unread = unread;
+		}
+		return Object.keys(out).length > 0 ? out : undefined;
+	}
+
+	private async countApprovals(app: App, written: ReadonlySet<string>): Promise<{ links: Map<string, number>; unread: number }> {
+		const links = new Map<string, number>();
+		let unread = 0;
+		const deadline = Date.now() + READ_BUDGET_MS;
+		const now = Date.now();
+		for (const file of app.vault.getMarkdownFiles()) {
+			if (written.has(file.path)) continue;
+			const cache = app.metadataCache.getFileCache(file);
+			let properties: Properties | undefined = cache?.frontmatter;
+			if (!cache) {
+				const read = Date.now() < deadline ? await readUnindexedLink(app, file) : 'unread';
+				if (read === 'unread') { unread += 1; continue; }
+				properties = read ?? undefined;
+			}
+			if (properties?.kind !== 'junction-note') continue;
+			const curie = text(properties.subject_curie);
+			const control = this.changed.get(curie);
+			if (control && countedBefore(properties, curie, control.before, now)) links.set(curie, (links.get(curie) ?? 0) + 1);
+		}
+		return { links, unread };
+	}
+}
+
+/** A note Obsidian has not indexed: its properties if it is an evidence link, null if not, or that it could not be read. */
+async function readUnindexedLink(app: App, file: TFile): Promise<Properties | null | 'unread'> {
+	try {
+		const content = await app.vault.cachedRead(file);
+		const block = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1];
+		if (!block?.includes('junction-note')) return null;
+		return asObject(parseYaml(block));
+	} catch {
+		return 'unread';
+	}
+}
+
+/**
+ * Did this link count until now? The same conditions the coverage report applies
+ * (`VALID_JUNCTION_CONDITIONS` in evidence-coverage.ts), except that it does not
+ * look for the evidence document. Dates are compared as text, as they are there.
+ */
+function countedBefore(link: Properties, curie: string, reviewCid: string, now: number): boolean {
+	const against = asObject(link.reviewed_against);
+	const date = (value: unknown): string | null => value === undefined || value === null || value === '' ? null
+		: value instanceof Date ? value.toISOString() : String(value as string);
+	const second = (time: number): string => new Date(time).toISOString().replace(/\.\d+Z$/, 'Z');
+	const [expires, reviewed] = [date(link.expires_at), date(link.review_date)];
+	return link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'
+		&& (link.coverage === 'full' || link.coverage === 'partial')
+		&& text(against.curie) === curie && against.review_cid === reviewCid
+		&& !(expires !== null && expires < second(now))
+		&& !(reviewed !== null && reviewed < second(now - EVIDENCE_REVIEW_DAYS * 86_400_000));
+}
+
+// ============================================================================
+// Shared wording (the results screen and `cw import`)
+// ============================================================================
+
+export const AFFECTED_CONTROLS_DISPLAY_LIMIT = 20;
+export const AFFECTED_CONTROLS_HEADING = 'Evidence that needs another look';
+
+const NEXT_STEP = 'Read each control again. If the evidence still supports it, run "Evidence: link evidence to a control", choose the same control and evidence, and turn on Approve again. '
+	+ 'Until then these links do not count in the coverage report.';
+
+export function trackingChangeText({ count, columns }: NonNullable<ApprovalChanges['tracking']>): string {
+	return `Only tracking details changed on ${plural(count, 'control')} (${columns.join(', ')}). This does not affect approvals.`;
+}
+
+export function affectedSummaryText({ links, controls, reason }: NonNullable<ApprovalChanges['affected']>): string {
+	const where = plural(controls.length, 'control');
+	return `${plural(links, 'approved evidence link')} ${links === 1 ? 'needs' : 'need'} another look because `
+		+ (reason === 'requirement' ? `the requirement changed on ${where}`
+			: reason === 'every-column' ? `${where} changed in your file`
+				: `Crosswalker could not tell which columns are tracking details on ${where}`);
+}
+
+/** Why it happened, where that is not obvious, and what to do. */
+export function affectedGuidance({ reason, missingColumns }: NonNullable<ApprovalChanges['affected']>): string[] {
+	return [
+		...(reason === 'every-column' ? ['This import counts every column in the file as part of the requirement.'] : []),
+		...(missingColumns.length > 0 ? [
+			`Your file has no column named ${missingColumns.map((column) => `"${column}"`).join(' or ')}. If you renamed it, Crosswalker counts the new column as part of the requirement. `
+			+ 'Change the name back and refresh again, and approvals that lapsed only for that reason count again.',
+		] : []),
+		NEXT_STEP,
+	];
+}
+
+export function columnsUnclearText(): string {
+	return 'Crosswalker could not tell which columns are tracking details for this import, because its notes record different lists or a damaged one. '
+		+ 'It counted every column as part of the requirement. To choose tracking details again, import the file as a new set.';
+}
+
+export function unreadLinksText(unread: number): string {
+	return `${plural(unread, 'note')} could not be read yet, so more approvals may be affected. Wait a moment, then run "Evidence: create coverage report" to see every link that no longer counts.`;
+}
+
+/** The lines `cw import` prints. */
+export function approvalChangeLines(changes: ApprovalChanges, limit = AFFECTED_CONTROLS_DISPLAY_LIMIT): string[] {
+	const lines: string[] = [];
+	if (changes.columnsUnclear) lines.push(columnsUnclearText());
+	if (changes.tracking) lines.push(trackingChangeText(changes.tracking));
+	const { affected } = changes;
+	if (affected) {
+		lines.push(`${affectedSummaryText(affected)}:`);
+		for (const control of affected.controls.slice(0, limit)) {
+			lines.push(`- ${formatControlLabel(control)} [${control.path}]${control.links > 1 ? `, ${plural(control.links, 'link')}` : ''}`);
+		}
+		const rest = affected.controls.length - limit;
+		if (rest > 0) lines.push(`And ${plural(rest, 'more control')}. In Obsidian, "Evidence: create coverage report" lists the links that no longer count.`);
+		lines.push(...affectedGuidance(affected));
+	}
+	if (changes.unread) lines.push(unreadLinksText(changes.unread));
+	return lines;
+}

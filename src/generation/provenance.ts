@@ -127,6 +127,9 @@ export function buildProvenance(input: ProvenanceInput, pluginVersion: string): 
 			// The source column that names each entry, beside the derivation that reads
 			// it. Re-stamped unchanged on refresh.
 			...(input.importSet.identity_column ? { identity_column: input.importSet.identity_column } : {}),
+			// The columns that only track upkeep. Omitted when there are none, so every
+			// other set writes the block it always wrote.
+			...(input.importSet.tracking_columns?.length ? { tracking_columns: [...input.importSet.tracking_columns] } : {}),
 			// Nested level identity is another set-level identity rule. A refresh
 			// re-stamps the map unchanged so an edited recipe cannot re-identify a level.
 			...(input.importSet.nest_identity ? { nest_identity: { ...input.importSet.nest_identity } } : {}),

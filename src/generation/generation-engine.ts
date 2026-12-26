@@ -81,6 +81,8 @@ import {
 	repeatedIdentityMessage,
 	type RefusedRow,
 } from './identity-column';
+import { recordableTrackingColumns, requirementScope } from './tracking-columns';
+import { ApprovalChangeLog } from './approval-changes';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
 	computeConceptCid,
@@ -203,6 +205,12 @@ export interface GenerationOptions {
 	 * set records it; a refresh reads the set's own record and ignores this.
 	 */
 	identityColumn?: string;
+
+	/**
+	 * Source headers that only track upkeep, for a NEW set of a flat list. The set
+	 * records them; a refresh reads the set's own record and ignores this.
+	 */
+	trackingColumns?: readonly string[];
 
 	/** How to handle existing files */
 	overwriteMode: 'skip' | 'replace' | 'error';
@@ -758,7 +766,9 @@ export async function generateNotes(
 		// Never derive this id from recipe/source/path: all are allowed to change on
 		// a legitimate refresh, while the import set must remain the same.
 		const importSet = await resolveImportSet(app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline,
-			undefined, undefined, recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn);
+			undefined, undefined, recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
+			recipeNoteKind === 'crosswalk-edge' ? undefined
+				: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn));
 		// Same as the recipe entry: callers (the wizard's Run again record) need
 		// the set this run wrote into, by minted id.
 		result.importSetId = importSet.id;
@@ -848,6 +858,7 @@ export async function generateNotes(
 		// identities enrichment implies, which have no row.
 		const curieOrigins = new Map<string, ProducedCurieOrigin>();
 		const inFlight = new RowsInFlight(!!importSet.identity_column);
+		const approvalLog = new ApprovalChangeLog(importSet, sourceColumns(parsedData), recipe);
 		const rowTakenOverImplied = new Map<string, string>();
 		const sourceOrderStamper = new SourceOrderStamper();
 
@@ -1013,6 +1024,8 @@ export async function generateNotes(
 						provenanceRecipeId,
 						importSet,
 						parsedData.sourceByteDigest,
+						undefined,
+						approvalLog.tracked,
 					);
 					let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 					if (recipeNoteKind === 'crosswalk-edge') {
@@ -1040,6 +1053,7 @@ export async function generateNotes(
 								importSet,
 								parsedData.sourceByteDigest,
 								legacyAdoption.curie,
+								approvalLog.tracked,
 							);
 						}
 					}
@@ -1363,6 +1377,7 @@ export async function generateNotes(
 						writtenText = write.text;
 						if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 						(changed ? result.updated : result.upToDate).push(writePath);
+						if (changed) approvalLog.record(noteData.curie, writePath, write.merged.previous, noteData.frontmatter);
 						debug?.info(
 							'generation',
 							changed ? 'file-replaced' : 'file-unchanged',
@@ -1562,6 +1577,7 @@ export async function generateNotes(
 			sourceCuriesSeen,
 			sameFilenameRefusals,
 		);
+		await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
 		recordConflictWarnings(options.executionRecorder, result);
 		await applyDeclaredCrosswalks(
@@ -2337,6 +2353,8 @@ function buildNoteDataViaRender(
 	importSet?: ImportSetReference,
 	sourceHash?: string,
 	curieOverride?: string,
+	/** Columns left out of the fingerprint an approval is compared with. */
+	trackedColumns: ReadonlySet<string> = new Set(),
 ): { path: string; frontmatter: Record<string, any>; body: string; sourceRow: number; curie: string; tags: string[]; layoutValues: LayoutValue[] } {
 	// 1. Build a CURIE for this row, under the derivation THIS SET IS PINNED TO.
 	//
@@ -2493,6 +2511,7 @@ function buildNoteDataViaRender(
 	//    (concept_cid: pre-render identity hash of (curie, row); recipe.hash:
 	//    hash of the effective recipe target — see src/generation/hash.ts's
 	//    doc comments for the exact, load-bearing field-set definitions).
+	const reviewRecord = { curie, scope: requirementScope(sourceScope, trackedColumns) };
 	frontmatter._crosswalker = buildProvenance(
 		{
 			sourceFile: options.sourceFileName,
@@ -2508,8 +2527,8 @@ function buildNoteDataViaRender(
 			// The same record, hashed with cosmetic differences folded away, so an
 			// attestation can tell a rewritten control from a re-typeset one.
 			// A SECOND hash: concept_cid is untouched, byte for byte.
-			reviewCid: computeReviewCid({ curie, scope: sourceScope }),
-			reviewGroups: computeReviewGroupCids({ curie, scope: sourceScope }, recipe),
+			reviewCid: computeReviewCid(reviewRecord),
+			reviewGroups: computeReviewGroupCids(reviewRecord, recipe),
 			// SchemaVer 1.8.0: the folder levels' values, so an export rebuilds
 			// them from the note instead of parsing its path.
 			layoutValues,
@@ -3575,6 +3594,8 @@ export interface RecipeImportOptions {
 	importSet?: ImportSetOption;
 	/** See `GenerationOptions.identityColumn`. */
 	identityColumn?: string;
+	/** See `GenerationOptions.trackingColumns`. */
+	trackingColumns?: readonly string[];
 	/** Producing framework set for a declared crosswalk edge run; stamped after resolution. */
 	producerSetId?: string;
 	/**
@@ -3721,6 +3742,8 @@ export async function generateFromRecipe(
 		app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline, undefined,
 		options.mappingConversion ? { conversion: options.mappingConversion } : undefined,
 		recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
+		recipeNoteKind === 'crosswalk-edge' ? undefined
+			: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn),
 	);
 	const importSet = options.producerSetId
 		? { ...resolvedImportSet, parent_set: options.producerSetId }
@@ -3898,6 +3921,7 @@ export async function generateFromRecipe(
 	// claimants. Same guard, same reason, as the wizard path above.
 	const curieOrigins = new Map<string, ProducedCurieOrigin>();
 	const inFlight = new RowsInFlight(!!importSet.identity_column);
+	const approvalLog = new ApprovalChangeLog(importSet, sourceColumns(parsedData), recipe);
 	// A row can supersede an observed implied note only at that note's address.
 	const rowTakenOverImplied = new Map<string, string>();
 	// Ch 43 re-attestation: review fingerprints of concepts produced by THIS run,
@@ -4234,7 +4258,7 @@ export async function generateFromRecipe(
 				if (aliases.length > 0) frontmatter.aliases = aliases;
 			}
 			const identityScope = identityScopeForNoteKind(address.frontmatter.kind, sourceScope, scope);
-			const reviewRecord = { curie, scope: identityScope };
+			const reviewRecord = { curie, scope: requirementScope(identityScope, approvalLog.tracked) };
 			const reviewCid = computeReviewCid(reviewRecord);
 			const reviewGroups = computeReviewGroupCids(reviewRecord, recipe);
 			// An imported evidence link records what its subject looked like at
@@ -4480,6 +4504,7 @@ export async function generateFromRecipe(
 				writtenText = write.text;
 				if (changed && reviewReset) recordReviewReset(result.mappingReviewResets ??= { count: 0, examples: [] }, reviewReset);
 				(changed ? result.updated : result.upToDate).push(writePath);
+				if (changed) approvalLog.record(curie, writePath, write.merged.previous, frontmatter);
 			} else {
 				const content = buildNoteContent(frontmatter, body);
 				writtenText = content;
@@ -4641,6 +4666,7 @@ export async function generateFromRecipe(
 		sourceCuriesSeen,
 		sameFilenameRefusals,
 	);
+	await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
 	recordConflictWarnings(options.executionRecorder, result);
 	await applyDeclaredCrosswalks(
@@ -4975,6 +5001,25 @@ async function populateLeftControls(
 		sameFilenameRefusals: filteredRefusals,
 	});
 	if (entries.length > 0) result.leftControls = entries;
+}
+
+/** The notes are already written, so a problem while looking for approvals never fails the run. */
+async function reportApprovalChanges(
+	app: App, log: ApprovalChangeLog, moved: readonly EnrichRecord[], result: GenerationResult, debug?: DebugLog,
+): Promise<void> {
+	try {
+		const changes = await log.finish(app, [...result.created, ...result.updated, ...result.upToDate], moved);
+		if (changes) result.approvalChanges = changes;
+	} catch (error) {
+		(result.warnings ??= []).push({ row: 0, message: 'Crosswalker could not check which approvals this refresh affects. Run "Evidence: create coverage report" to see every link that no longer counts' });
+		debug?.warn('generation', 'approval-check-failed', 'Could not check which approvals this refresh affects', { error: String(error) });
+	}
+}
+
+/** The file's headers, or its rows' own keys when a caller passed none. */
+function sourceColumns(parsedData: ParsedData): readonly string[] {
+	return parsedData.columns.length > 0 || !Array.isArray(parsedData.rows)
+		? parsedData.columns : [...new Set(parsedData.rows.flatMap((row) => Object.keys(row)))];
 }
 
 /** A frontmatter value that is a list of strings, or null. */
@@ -7640,9 +7685,7 @@ function identityColumnPinProblem(recipe: Recipe, importSet: ImportSetReference,
 	if (recipe.source?.nest || recipe.source?.outline) {
 		return `This import recognizes each control by its "${column}" column, which a source with nested levels does not have. Nothing was changed. Import this file as a new set.`;
 	}
-	const rows = parsedData.rows;
-	return identityColumnProblem(column, parsedData.columns.length > 0 || !Array.isArray(rows)
-		? parsedData.columns : [...new Set(rows.flatMap((row) => Object.keys(row)))]);
+	return identityColumnProblem(column, sourceColumns(parsedData));
 }
 
 /**
