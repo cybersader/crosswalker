@@ -113,6 +113,13 @@ export interface EvidenceCoverageRow {
 	/** Of those, the ones asserting `coverage: partial`. */
 	partial_count: number;
 	coverage_state: CoverageState;
+	/**
+	 * What the state would be if only approvals recorded against the control as
+	 * it is now counted. Present only when that differs: the stated coverage then
+	 * rests on approvals Crosswalker cannot check. The state itself never changes
+	 * for this (2026-12-16 ruling: they count, visibly).
+	 */
+	checkable_state?: CoverageState;
 	/** Only when every counting link (full or partial) is a web link. Never carry the full URL into a report. */
 	web_only_links?: { vault_path: string; site: string | null }[];
 }
@@ -124,7 +131,7 @@ export interface EvidenceCoverageSummary {
 	covered: number;
 	partial: number;
 	uncovered: number;
-	/** Junctions excluded for any reason — the number a reader should ask about. */
+	/** Excluded links for this ontology or for no known control. Never another framework's. */
 	excluded_junctions: number;
 	/**
 	 * Valid links that carry no usable review baseline: no `reviewed_against`
@@ -184,6 +191,8 @@ export interface UnbaselinedJunction {
 export interface ExcludedJunction {
 	/** The approval names another control, even when `reason` is something else. */
 	different_control?: true;
+	/** Frameworks holding the control this link names. Empty when none does. */
+	frameworks?: string[];
 	vault_path: string;
 	subject: string;
 	subject_curie: string | null;
@@ -349,7 +358,7 @@ const SUCCESSOR_EDGE_EXISTS = `
 `;
 
 /** Row shape returned by the grouped coverage query, before state derivation. */
-type RawCoverageRow = [string, string, string, number, number, number, string | null];
+type RawCoverageRow = [string, string, string, number, number, number, string | null, number, number];
 
 /** Derive the reported state. `full` evidence outranks `partial`; absence is absence. */
 function deriveState(fullCount: number, validCount: number): CoverageState {
@@ -380,7 +389,9 @@ export async function evidenceCoverageByConcept(
 				COUNT(j.vault_path) AS valid_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'full' THEN 1 ELSE 0 END), 0) AS full_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'partial' THEN 1 ELSE 0 END), 0) AS partial_count,
-				${documents?.webSites.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths
+				${documents?.webSites.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths,
+				COALESCE(SUM(j.subject_baseline = 'match'), 0) AS checkable_count,
+				COALESCE(SUM(j.subject_baseline = 'match' AND j.coverage = 'full'), 0) AS checkable_full
 			FROM concepts c
 			LEFT JOIN junction_notes_with_freshness j
 				ON j.subject_curie = c.curie
@@ -405,6 +416,8 @@ export async function evidenceCoverageByConcept(
 			partial_count: Number(r[5]),
 			coverage_state: deriveState(Number(r[4]), Number(r[3])),
 		};
+		const checkable = deriveState(Number(r[8]), Number(r[7]));
+		if (checkable !== row.coverage_state) row.checkable_state = checkable;
 		// Use the exact links counted here: one can expire during the document
 		// check. A partial vault link rules out web-only coverage even alongside
 		// a full web link. The site can be unknown even when a web link counts.
@@ -428,6 +441,13 @@ export async function conceptsWithoutValidEvidence(
 	documents?: EvidenceDocumentCheck,
 ): Promise<EvidenceCoverageRow[]> {
 	return (await evidenceCoverageByConcept(dbLike, ontologyId, documents)).filter((row) => row.valid_count === 0);
+}
+
+/** Whose report an excluded link belongs in. A link naming no known control
+ * could be meant for any framework, so every report shows it, set apart. */
+export function linkPlace(link: ExcludedJunction, ontologyId: string): 'here' | 'elsewhere' | 'unmatched' {
+	if (!link.frameworks || link.frameworks.includes(ontologyId)) return 'here';
+	return link.frameworks.length ? 'elsewhere' : 'unmatched';
 }
 
 /**
@@ -457,8 +477,8 @@ export async function evidenceCoverageSummary(
 		covered,
 		partial,
 		uncovered,
-		excluded_junctions: (await diagnoseExcludedJunctions(db, documents)).length,
-		unbaselined_valid_junctions: (await listUnbaselinedValidJunctions(db, documents)).length,
+		excluded_junctions: (await diagnoseExcludedJunctions(db, documents)).filter((link) => linkPlace(link, ontologyId) !== 'elsewhere').length,
+		unbaselined_valid_junctions: (await listUnbaselinedValidJunctions(db, documents, ontologyId)).length,
 	};
 }
 
@@ -479,6 +499,7 @@ export async function evidenceCoverageSummary(
 export async function listUnbaselinedValidJunctions(
 	dbLike: Tier2DbLike,
 	documents?: EvidenceDocumentCheck,
+	ontologyId?: string,
 ): Promise<UnbaselinedJunction[]> {
 	const db = asTier2Db(dbLike);
 	const rows = await db.exec({
@@ -488,11 +509,12 @@ export async function listUnbaselinedValidJunctions(
 			WHERE ${VALID_JUNCTION_CONDITIONS}
 				AND j.subject_curie IS NOT NULL
 				AND j.subject_curie <> ''
-				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+				AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie
+					AND ($ontology IS NULL OR c.ontology_id = $ontology))
 				AND ${BASELINE_GAP}
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents), $ontology: ontologyId ?? null },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -563,7 +585,8 @@ export async function diagnoseExcludedJunctions(
 						THEN 'evidence-set-aside'
 					ELSE 'stale'
 				END AS reason,
-				${DIFFERENT_CONTROL_REVIEWED} AS different_control
+				${DIFFERENT_CONTROL_REVIEWED} AS different_control,
+				(SELECT json_group_array(c.ontology_id) FROM concepts c WHERE c.curie = j.subject_curie) AS frameworks
 			FROM junction_notes_with_freshness j
 			-- NOT NULL is still NULL. Include unknown eligibility as well as false.
 			WHERE (
@@ -591,6 +614,7 @@ export async function diagnoseExcludedJunctions(
 			reason: String(r[6]) as ExclusionReason,
 		};
 		if (r[7]) row.different_control = true;
+		row.frameworks = JSON.parse(String(r[8])) as string[];
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
 		if (String(r[6]) === 'evidence-set-aside') {

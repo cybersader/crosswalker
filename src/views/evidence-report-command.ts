@@ -262,7 +262,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
 		excluded,
 		outsideFramework: documents.outsideFramework,
-		unbaselined: await listUnbaselinedValidJunctions(db, documents),
+		unbaselined: await listUnbaselinedValidJunctions(db, documents, ontologyId),
 		superseded: await listSupersededSubjects(db, excluded),
 		unreadableLinks: refresh?.unreadableLinks,
 	};
