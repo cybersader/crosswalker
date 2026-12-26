@@ -32,6 +32,7 @@ import {
 	type ReviewChangeKind,
 	type SupersededSubject,
 	type UnbaselinedJunction,
+	type UnusableDate,
 } from '../tier2/evidence-coverage';
 import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
 
@@ -51,6 +52,10 @@ export interface EvidenceReportInput {
 	 * zero.
 	 */
 	unbaselined?: UnbaselinedJunction[];
+	/** Counted links whose dates cannot be used. */
+	unusableDates?: UnusableDate[];
+	/** Counted links to a file, app or email address outside the vault. */
+	outsideVault?: readonly string[];
 	/**
 	 * Superseded controls that attestations still point at, with the successor
 	 * candidates the vault asserts (Ch 43 section 7). Omitted by a caller that did
@@ -78,12 +83,14 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 		'The link does not use `has_evidence`, so it is not a claim that this evidence satisfies the control.',
 	'no-subject-identity':
 		'The link has no stable control identifier, so it cannot be matched to a control reliably.',
+	'subject-is-a-group':
+		'The link points at a note Crosswalker made to group controls, not at a control. Link the evidence to each control it supports.',
 	'subject-superseded':
 		'The control this link points at is no longer in the index, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
 	'subject-not-a-known-concept':
 		'The link points at something that is not an imported control. A link written the wrong way round lands here.',
 	'no-review-decision': 'No review decision yet. Open the link and review it.',
-	'not-approved': 'The status is not `approved`. Open the link and check the review decision.',
+	'not-approved': 'The status is not `approved`. It must be in lower case. Open the link and check the review decision.',
 	'coverage-not-asserted':
 		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
 	expired: 'The evidence is past its expiry date.',
@@ -98,13 +105,21 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 		'Crosswalker could not confirm that the evidence document exists, so this link was not counted. Wait for the vault to finish loading, then run the report again.',
 };
 
+/** “Past its expiry date” is untrue when the date could not be read at all. */
+export function exclusionHelp(reason: ExclusionReason, badDate?: string | null): string {
+	if (badDate && (reason === 'expired' || reason === 'stale')) {
+		return `Crosswalker could not use the ${badDate}, so it treated the evidence as out of date. Write dates like 2026-12-31.`;
+	}
+	return REASON_HELP[reason] ?? '';
+}
+
 /**
  * The explanation for one excluded link. For the evidence-document reasons it
  * also names what the link expected, because "the document is missing" is not
  * actionable until the reader knows which document.
  */
 function reasonHelp(item: ExcludedJunction): string {
-	const help = REASON_HELP[item.reason] ?? '';
+	const help = exclusionHelp(item.reason, item.date_problem);
 	if (!item.evidence_target) return help;
 	return `${help} Expected: \`${cell(item.evidence_target)}\`.`;
 }
@@ -134,7 +149,9 @@ function cell(value: string): string {
 /** Percentage of `total`, or a dash when there is nothing to divide by. */
 function percent(part: number, total: number): string {
 	if (total === 0) return '—';
-	return `${Math.round((part / total) * 1000) / 10}%`;
+	// Never round a gap away: 1,999 of 2,000 is not 100%, and 1 of 2,000 is not 0%.
+	const share = Math.round((part / total) * 1000) / 10;
+	return `${part < total ? Math.min(share, 99.9) : 100}%`.replace(/^0%$/, part ? '0.1%' : '0%');
 }
 
 /**
@@ -263,6 +280,23 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push('');
 	}
 
+	const dates = input.unusableDates ?? [];
+	if (dates.length > 0) {
+		out.push(
+			`> [!warning] ${dates.length} counted ${dates.length === 1 ? 'link has a date' : 'links have dates'} Crosswalker cannot use\n`
+			+ `> The evidence may be out of date. See [[#Dates to fix]].`,
+			'',
+		);
+	}
+	const outside = input.outsideVault ?? [];
+	if (outside.length > 0) {
+		out.push(
+			`${outside.length} counted ${outside.length === 1 ? 'link points' : 'links point'} to a file, app or email address outside the vault. `
+			+ 'Crosswalker cannot check whether the evidence is there. See [[#Evidence outside the vault]].',
+			'',
+		);
+	}
+
 	if (summary.total_concepts === 0) {
 		// An empty ontology and a broken query look identical in a table of
 		// zeroes, so say which one this is.
@@ -307,7 +341,13 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	if (gaps.length === 0) {
 		out.push('Every control has at least one valid evidence link.');
 	} else {
-		out.push(...renderConceptTable(gaps, limit));
+		// “Valid links: 0” says nothing here. A control with evidence waiting for
+		// review is a different job from one nobody has looked at.
+		const setAside = new Map<string, number>();
+		for (const link of excluded) if (link.subject_curie) setAside.set(link.subject_curie, (setAside.get(link.subject_curie) ?? 0) + 1);
+		out.push('| Control | Links that did not count |', '|---|---:|');
+		for (const row of gaps.slice(0, limit)) out.push(`| ${controlLink(row)} | ${setAside.get(row.curie) ?? 0} |`);
+		if (gaps.length > limit) out.push('', `_${gaps.length - limit} more not listed (showing the first ${limit})._`);
 	}
 	out.push('');
 
@@ -334,6 +374,23 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		);
 		out.push('');
 		out.push(...renderConceptTable(webOnly, limit, 'web'));
+		out.push('');
+	}
+
+	if (dates.length > 0) {
+		out.push('## Dates to fix', '',
+			'These links count, but Crosswalker could not tell whether the evidence is out of date. Write dates like 2026-12-31.', '',
+			'| Link | Control | Date |', '|---|---|---|');
+		for (const item of dates.slice(0, limit)) out.push(`| [[${cell(item.vault_path)}]] | ${cell(item.subject_curie)} | ${cell(item.problem)} |`);
+		if (dates.length > limit) out.push('', moreLinks(dates.length - limit));
+		out.push('');
+	}
+
+	if (outside.length > 0) {
+		out.push('## Evidence outside the vault', '',
+			'These links count. To let Crosswalker check that a document is present, save a copy in the vault and link to that copy.', '');
+		for (const link of outside.slice(0, limit)) out.push(`- [[${cell(link)}]]`);
+		if (outside.length > limit) out.push('', moreLinks(outside.length - limit));
 		out.push('');
 	}
 

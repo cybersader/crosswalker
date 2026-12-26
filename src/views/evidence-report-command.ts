@@ -22,6 +22,7 @@ import {
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	listSupersededSubjects,
+	listCountedUnusableDates,
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
@@ -53,7 +54,7 @@ export async function listOntologiesForReport(dbLike: Tier2DbLike): Promise<Onto
 		sql: `
 			SELECT o.id, o.name, COUNT(c.curie) AS concept_count
 			FROM ontologies o
-			LEFT JOIN concepts c ON c.ontology_id = o.id
+			LEFT JOIN framework_entries c ON c.ontology_id = o.id
 			GROUP BY o.id, o.name
 			ORDER BY o.id
 		`,
@@ -192,7 +193,7 @@ export function listEvidenceControls(deps: EvidenceViewDeps) {
 	return withFreshCoverage(deps, async db => {
 		const rows = await asTier2Db(db).exec({
 			sql: `SELECT c.curie, c.title, coalesce(nullif(o.name, ''), c.ontology_id)
-				FROM concepts c LEFT JOIN ontologies o ON o.id = c.ontology_id ORDER BY c.curie`, rowMode: 'array', returnValue: 'resultRows',
+				FROM framework_entries c LEFT JOIN ontologies o ON o.id = c.ontology_id ORDER BY c.curie`, rowMode: 'array', returnValue: 'resultRows',
 		});
 		return { controls: rows.filter(row => isTier1Curie(row[0])).map(row => ({ id: String(row[0]), title: String(row[1]), framework: String(row[2]) })) };
 	});
@@ -202,6 +203,8 @@ export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
 	return withFreshCoverage(deps, async (db, refresh) => {
 		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
 		if (!answer) {
+			const [group] = await asTier2Db(db).exec({ sql: 'SELECT 1 FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
+			if (group) return { message: `${control} is a note Crosswalker made to group controls, so it has no coverage of its own. Choose a control.` };
 			const excluded = await diagnoseExcludedJunctions(db, undefined, control);
 			const [replacement] = await listSupersededSubjects(db, excluded);
 			const successors = replacement?.successors.map(item => item.curie).join(', ');
@@ -264,6 +267,8 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents, ontologyId),
 		superseded: await listSupersededSubjects(db, excluded),
+		unusableDates: await listCountedUnusableDates(db, ontologyId, documents, now().getTime()),
+		outsideVault: documents.outsideVault,
 		unreadableLinks: refresh?.unreadableLinks,
 	};
 	const status = await checkedStatus(db, refresh);
