@@ -13,7 +13,8 @@ import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 import { removeFixtures } from './helpers/acceptance-vault';
 import { captureThemes } from './helpers/capture-themes';
-import { closeImportWizard, openImportWizard } from './helpers/wizard-modal';
+import { choose, coverageReport, generate, linkEvidence, next, readSource, show, WIZARD, wizardText } from './helpers/own-list-journey';
+import { closeImportWizard } from './helpers/wizard-modal';
 import { requireFrontmatterIndexed } from './helpers/vault-readiness';
 
 const ROOT = 'Frameworks/team-controls';
@@ -22,57 +23,9 @@ const REPORT = 'Reports/Evidence coverage - team-controls.md';
 const HEADER = 'Control ID,Control Name,Owner';
 const TITLES = ['Review access', 'Remove leavers', 'Lock screens', 'Encrypt laptops'];
 const list = (titles = TITLES) => [HEADER, ...titles.map((title, i) => `AC-${i + 1},${title},IT`)].join('\n');
-const WIZARD = '.crosswalker-wizard-modal';
-
-async function readSource(csv: string) {
-	expect(await openImportWizard()).toMatchObject({ opened: true });
-	await browser.execute((csv, wizard) => {
-		const input = document.querySelector<HTMLInputElement>(`${wizard} input[type=file]`)!;
-		const transfer = new DataTransfer();
-		transfer.items.add(new File([csv], 'team-controls.csv', { type: 'text/csv' }));
-		input.files = transfer.files;
-		input.dispatchEvent(new Event('change'));
-	}, csv, WIZARD);
-	await next('Recognize each control by');
-}
-
-async function next(expected: string) {
-	await browser.waitUntil(() => browser.execute((wizard) => {
-		const button = document.querySelector<HTMLButtonElement>(`${wizard} button.crosswalker-step-continue`);
-		if (!button || button.disabled) return false;
-		button.click();
-		return true;
-	}, WIZARD), { timeout: 20_000, timeoutMsg: 'The wizard offered no way forward' });
-	await browser.waitUntil(async () => (await wizardText()).includes(expected),
-		{ timeout: 30_000, timeoutMsg: `The wizard never showed "${expected}"` });
-}
-
-const wizardText = () => browser.execute((wizard) => document.querySelector<HTMLElement>(wizard)?.innerText ?? '', WIZARD);
-
-/** Bring one part of the wizard into view, then photograph both themes. */
-async function show(selector: string, name: string) {
-	await browser.execute((selector) => document.querySelector(selector)?.scrollIntoView({ block: 'center' }), `${WIZARD} ${selector}`);
-	await captureThemes(name);
-}
-
-async function choose(setting: string, value: string) {
-	await browser.execute((setting, value, wizard) => {
-		const item = Array.from(document.querySelectorAll<HTMLElement>(`${wizard} .setting-item`))
-			.find((el) => el.querySelector('.setting-item-name')?.textContent === setting);
-		const select = item?.querySelector('select');
-		if (!select) throw new Error(`No "${setting}" choice in the wizard`);
-		select.value = value;
-		select.dispatchEvent(new Event('change'));
-	}, setting, value, WIZARD);
-}
-
-async function generate() {
-	await browser.execute((wizard) => {
-		const button = Array.from(document.querySelectorAll<HTMLButtonElement>(`${wizard} button`)).find((el) => el.textContent === 'Generate');
-		if (!button) throw new Error('No Generate button');
-		button.click();
-	}, WIZARD);
-}
+const SOURCE = 'team-controls.csv';
+const LOG = `${EVIDENCE}/Access review log.md`;
+const coverage = () => coverageReport('team-controls');
 
 const controls = () => browser.executeObsidian(({ app }, root) => Object.fromEntries(app.vault.getMarkdownFiles()
 	.filter((file) => file.path.startsWith(`${root}/`) && app.metadataCache.getFileCache(file)?.frontmatter?.control_id)
@@ -83,54 +36,6 @@ const link = () => browser.executeObsidian(({ app }) => {
 		&& app.metadataCache.getFileCache(file)?.frontmatter?.subject_curie === 'team-controls:AC-1');
 	return file ? { path: file.path, fm: app.metadataCache.getFileCache(file)!.frontmatter as Record<string, any> } : null;
 });
-
-async function linkEvidence(control: string, again: boolean) {
-	await browser.executeObsidianCommand('crosswalker:link-evidence-to-control');
-	await browser.$('.modal-container .dropdown').waitForDisplayed();
-	const item = (name: string) => browser.execute((name) => Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'))
-		.find((el) => el.querySelector('.setting-item-name')?.textContent === name && el.offsetParent !== null)?.innerText ?? '', name);
-	await browser.execute((control, evidence) => {
-		const items = Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'));
-		const field = (name: string) => items.find((el) => el.querySelector('.setting-item-name')?.textContent === name)!;
-		const pick = field('Control').querySelector('select')!;
-		pick.value = control;
-		pick.dispatchEvent(new Event('change'));
-		const input = field('Evidence').querySelector('input')!;
-		input.value = evidence;
-		input.dispatchEvent(new Event('input'));
-		input.dispatchEvent(new Event('blur'));
-	}, control, `${EVIDENCE}/Access review log.md`);
-	if (again) {
-		await browser.waitUntil(async () => (await item('Approve again')) !== '', { timeout: 20_000, timeoutMsg: 'The window did not offer to approve again' });
-	}
-	await browser.execute((again) => {
-		const items = Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'));
-		const field = (name: string) => items.find((el) => el.querySelector('.setting-item-name')?.textContent === name)!;
-		if (again) field('Approve again').querySelector<HTMLElement>('.checkbox-container')!.click();
-		else for (const [name, value] of [['Coverage', 'full'], ['Status', 'approved']]) {
-			const select = field(name).querySelector('select')!;
-			select.value = value;
-			select.dispatchEvent(new Event('change'));
-		}
-	}, again);
-	if (!again) await captureThemes('identity-column-evidence-window');
-	await browser.execute(() => Array.from(document.querySelectorAll('.modal-container button')).find((el) => el.textContent === 'Create link')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-	await browser.waitUntil(() => browser.execute(() => !document.querySelector('.modal-container')), { timeout: 20_000, timeoutMsg: 'The evidence window did not close' });
-}
-
-async function coverage(): Promise<string> {
-	await removeFixtures(REPORT);
-	await browser.executeObsidianCommand('crosswalker:evidence-coverage-report');
-	await browser.waitUntil(() => browser.execute(() => {
-		// With one framework in the vault the report opens without asking.
-		const option = Array.from(document.querySelectorAll<HTMLElement>('.prompt .suggestion-item')).find((el) => el.innerText.startsWith('team-controls'));
-		option?.click();
-		return !!option || !document.querySelector('.prompt');
-	}), { timeout: 20_000, timeoutMsg: 'The report did not offer this list' });
-	await browser.waitUntil(() => browser.executeObsidian(({ app }, path) => app.workspace.getActiveFile()?.path === path, REPORT),
-		{ timeout: 30_000, timeoutMsg: 'The coverage report did not open' });
-	return browser.executeObsidian(({ app }, path) => app.vault.adapter.read(path), REPORT);
-}
 
 describe('A list recognized by its ID column', function () {
 	this.timeout(240_000);
@@ -153,7 +58,7 @@ describe('A list recognized by its ID column', function () {
 
 	it('names the rows it will refuse before anything is written', async () => {
 		const many = Array.from({ length: 24 }, (_, i) => `B-${i + 1},Rule ${i + 1},IT`).join('\n');
-		await readSource(`${list()}\n${many}\nAC-1,Approve access,IT\n,Back up files,IT`);
+		await readSource(`${list()}\n${many}\nAC-1,Approve access,IT\n,Back up files,IT`, SOURCE);
 		await next('Preview output');
 		await browser.waitUntil(async () => (await wizardText()).includes('2 rows will not become notes'), { timeout: 20_000 });
 		const text = await wizardText();
@@ -167,7 +72,7 @@ describe('A list recognized by its ID column', function () {
 	});
 
 	it('imports a list, keeps its evidence through a reworded title, and lets the person approve it again', async () => {
-		await readSource(list());
+		await readSource(list(), SOURCE);
 		expect(await browser.execute((wizard) => document.querySelector<HTMLSelectElement>(`${wizard} .crosswalker-identity-column select`)?.value, WIZARD)).toBe('column:Control ID');
 		await show('.crosswalker-identity-column', 'identity-column-choose');
 		await next('Preview output');
@@ -183,12 +88,12 @@ describe('A list recognized by its ID column', function () {
 			const file = app.vault.getFileByPath(path)!;
 			await app.vault.append(file, '\nWe review this list with every team lead.\n');
 		}, `${ROOT}/Review access.md`);
-		await linkEvidence(`${ROOT}/Review access.md`, false);
+		await linkEvidence(`${ROOT}/Review access.md`, LOG, false, 'identity-column-evidence-window');
 		await browser.waitUntil(async () => (await link()) !== null, { timeout: 20_000, timeoutMsg: 'The evidence link was not created' });
 		expect(await coverage()).toMatch(/\| Fully covered \| 1 \| 25%/);
 
 		// The publisher rewords one title. Refresh the same import.
-		await readSource(list(['Review access every quarter', ...TITLES.slice(1)]));
+		await readSource(list(['Review access every quarter', ...TITLES.slice(1)]), SOURCE);
 		await next('Preview output');
 		await next('Generate notes');
 		const setId = await browser.executeObsidian(({ app }, path) => app.metadataCache.getCache(path)!.frontmatter!._crosswalker.import_set.id as string, `${ROOT}/Review access.md`);
@@ -223,7 +128,7 @@ describe('A list recognized by its ID column', function () {
 		await browser.$('.workspace-leaf.mod-active .markdown-preview-view table').waitForDisplayed();
 		await captureThemes('identity-column-report');
 
-		await linkEvidence(`${ROOT}/Review access every quarter.md`, true);
+		await linkEvidence(`${ROOT}/Review access every quarter.md`, LOG, true);
 		const reviewed = await coverage();
 		expect(reviewed).toMatch(/\| Fully covered \| 1 \| 25%/);
 		expect(reviewed).toMatch(/\| \*\*Total\*\* \| \*\*4\*\*/);

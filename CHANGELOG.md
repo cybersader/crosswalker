@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: changing an owner or a review date no longer cancels approvals in new imports (2026-12-26)
+
+If you keep your own control list, giving a control a new owner or a new "Last Reviewed" date used to cancel every approval on it, and the import did not say so. A new import now lets you confirm which columns only track upkeep. Changing them updates the note, and evidence you approved still counts. Any other change to a control still means its evidence needs another look.
+
+- **Your existing imports do not change.** They count every column, and so do recipes, stacks, nested sources and mapping files.
+- The wizard shows the choice as **Tracking details**, where you choose columns and again on review. It starts with columns it clearly recognizes, such as Owner or Last Reviewed. You can remove any of them or add others, but not the ID, title or body column.
+- **Leave out a column that is part of the requirement.** A real change to a column you marked as a tracking detail will not cancel an approval.
+- **Every refresh now says what it did to approvals, including refreshes of older imports.** The results screen and `cw import` say how many approved evidence links need another look, name the controls and tell you what to do next. For imports with tracking details, they also say how many controls changed only in those.
+- If you rename a tracking column in your file, it counts as part of the requirement. The results name the missing column. Change it back and refresh, and those approvals count again.
+- `cw import` makes the same choice. Use `--tracking-columns "Owner,Last Reviewed"` to name the columns, or `none`.
+- Version 0.1.9 and earlier do not know about tracking details. If you refresh such an import with one, approvals may need another look. None is kept by mistake.
+
+### Fixed: the refresh results no longer say that coverage totals stay the same (2026-12-26)
+
+When controls left your source, the results screen and `cw import` said your coverage totals stay as they are. A refresh can change them, so that claim is gone.
+
 ### Changed: a new import recognizes each control by its ID column, not its title (2026-12-26)
 
 If your list had a "Control ID" and a "Control Name" column, Crosswalker named each note by its title and also used the title to recognize the control. Rewording a title and refreshing made a second control with no evidence, and your evidence stayed on the old note. New imports now recognize each control by its ID. Notes are still named by title: when a title changes, the note is renamed and what you wrote stays in it. Obsidian updates the links to it, and may ask you first: choose **Always update**.
