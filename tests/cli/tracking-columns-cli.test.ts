@@ -35,7 +35,7 @@ const recorded = (vault: string) => controls(vault)[0].block.import_set.tracking
 function approveAll(vault: string): void {
 	fs.mkdirSync(path.join(vault, 'Evidence'));
 	controls(vault).forEach(({ curie, block }, i) => fs.writeFileSync(path.join(vault, 'Evidence', `${i}.md`), `---\n${yaml.dump({
-		kind: 'junction-note', curie: `cwk:${i}`, subject: 's', object: 'o', subject_curie: curie, predicate: 'has_evidence', coverage: 'full', status: 'approved',
+		kind: 'junction-note', _crosswalker: { producer: { kind: 'plugin-engine' } }, curie: `cwk:${i}`, subject: 's', object: 'o', subject_curie: curie, predicate: 'has_evidence', coverage: 'full', status: 'approved',
 		reviewed_against: { curie, review_cid: block.review_cid },
 	})}---\n`));
 }

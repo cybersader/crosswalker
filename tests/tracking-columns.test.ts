@@ -316,6 +316,7 @@ describe('which approvals a refresh counts', () => {
 		add('expired', { expires_at: day(-1) });
 		add('stale', { review_date: day(-200) });
 		add('no baseline', { reviewed_against: undefined });
+		add('no Crosswalker record', { _crosswalker: undefined });
 		add('already changed', { reviewed_against: { curie: 'mine:AC-1', review_cid: `sha256-${'0'.repeat(64)}` } });
 		add('approved for another control', { reviewed_against: { curie: 'mine:AC-9', review_cid: block(vault.files, name).review_cid } });
 		add('of another control', { subject_curie: 'mine:AC-9' });
