@@ -30,12 +30,16 @@ import {
 	LEFT_CONTROLS_DISPLAY_LIMIT,
 	LEFT_CONTROLS_GUIDANCE,
 	LEFT_CONTROLS_HEADING,
+	LEFT_GROUPS_GUIDANCE,
+	LEFT_GROUPS_HEADING,
+	leftControlCountsText,
 	leftControlMultipleText,
 	leftControlNoneText,
 	leftControlReasonText,
 	leftControlsNotCheckedText,
 	leftControlsSummaryText,
 	type LeftControlEntry,
+	type LeftGroup,
 } from '../generation/left-controls';
 import { shorthandToSourceExpression } from '../source';
 import { findMatchingConfigs, ConfigMatch } from '../config/config-manager';
@@ -5329,9 +5333,13 @@ export class ImportFlow {
 				const orphanCount = result.orphans?.length ?? 0;
 				const orphansChecked = result.orphansChecked !== false;
 				const movedText = movedCount === 0 ? 'Nothing moved.' : `${movedCount} moved.`;
+				const groupCount = result.leftGroups?.length ?? 0;
 				const orphanText = !orphansChecked
 					? 'Orphans not checked.'
-					: (orphanCount === 0 ? 'No orphans.' : `${plural(orphanCount, 'orphan')}.`);
+					: (orphanCount === 0 ? 'No orphans.' : [
+						...(orphanCount > groupCount ? [`${plural(orphanCount - groupCount, 'orphan')}.`] : []),
+						...(groupCount > 0 ? [`${plural(groupCount, 'group note')} no longer in use.`] : []),
+					].join(' '));
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
 				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined;
@@ -5456,6 +5464,8 @@ export class ImportFlow {
 		orphans?: Array<{ curie: string; path: string }>;
 		/** Controls that left the source (or hit a same-file-name refusal), with possible matches. */
 		leftControls?: LeftControlEntry[];
+		/** Group notes this run no longer makes. */
+		leftGroups?: LeftGroup[];
 		/** What the refresh did to recorded approvals. Absent when there is nothing to say. */
 		approvalChanges?: ApprovalChanges;
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
@@ -5519,10 +5529,12 @@ export class ImportFlow {
 		if (approvals?.tracking) summary.createEl('p', { text: trackingChangeText(approvals.tracking) });
 		if (approvals?.affected) summary.createEl('p', { text: `⚠️ ${affectedSummaryText(approvals.affected)}.` });
 		if (approvals?.unread) summary.createEl('p', { text: unreadLinksText(approvals.unread) });
-		const orphans = result.orphans ?? [];
-		const leftControls: LeftControlEntry[] = result.leftControls?.length
-			? result.leftControls
-			: orphans.map((orphan) => ({ curie: orphan.curie, path: orphan.path, status: 'none' as const }));
+		const leftGroups = result.leftGroups ?? [];
+		// The engine describes the controls that left. A mapping or evidence recipe
+		// has none, only notes, and nothing may be claimed about their coverage.
+		const describesControls = !!result.leftControls?.length || leftGroups.length > 0;
+		const leftControls: LeftControlEntry[] = describesControls ? result.leftControls ?? []
+			: (result.orphans ?? []).map((orphan) => ({ curie: orphan.curie, path: orphan.path, status: 'none' as const }));
 		// AM-7. A missing-control count that was not computed is not zero. Detection is
 		// suppressed whenever the run cannot prove it read the whole source, and
 		// absence then looks like a clean result. Say so plainly instead.
@@ -5612,9 +5624,9 @@ export class ImportFlow {
 
 		// Controls no longer in the source (with possible matches)
 		if (leftControls.length > 0) {
-			contentEl.createEl('h4', { text: LEFT_CONTROLS_HEADING });
+			contentEl.createEl('h4', { text: describesControls ? LEFT_CONTROLS_HEADING : 'Notes no longer in the source' });
 			contentEl.createEl('p', {
-				text: LEFT_CONTROLS_GUIDANCE,
+				text: describesControls ? LEFT_CONTROLS_GUIDANCE : 'Nothing was moved, edited or deleted. Review these notes, and remove them yourself if they are gone for good.',
 				cls: 'setting-item-description',
 			});
 			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list' });
@@ -5628,6 +5640,8 @@ export class ImportFlow {
 				openOldBtn.addEventListener('click', () => { void this.openResultNote(entry.path); });
 
 				const detail = item.createDiv({ cls: 'crosswalker-left-control-match' });
+				const counts = leftControlCountsText(entry);
+				if (counts) detail.createEl('p', { text: counts, cls: 'crosswalker-left-control-reason' });
 				if (entry.status === 'match' && entry.match) {
 					const matchTarget = entry.match;
 					const matchRow = detail.createDiv({ cls: 'crosswalker-left-control-row' });
@@ -5665,6 +5679,18 @@ export class ImportFlow {
 			this.renderPaged(contentEl, leftControls, LEFT_CONTROLS_DISPLAY_LIMIT, appendLeftControlItem);
 		}
 
+		if (leftGroups.length > 0) {
+			contentEl.createEl('h4', { text: LEFT_GROUPS_HEADING });
+			contentEl.createEl('p', { text: LEFT_GROUPS_GUIDANCE, cls: 'setting-item-description' });
+			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list crosswalker-left-groups' });
+			this.renderPaged(contentEl, leftGroups, LEFT_CONTROLS_DISPLAY_LIMIT, (group) => {
+				const row = list.createDiv({ cls: 'crosswalker-left-control-item' }).createDiv({ cls: 'crosswalker-left-control-row' });
+				row.createDiv({ cls: 'crosswalker-left-control-info' }).createSpan({ text: group.path, cls: 'crosswalker-left-control-path' });
+				row.createEl('button', { text: 'Open note', cls: 'crosswalker-left-control-open' })
+					.addEventListener('click', () => { void this.openResultNote(group.path); });
+			}, 'note');
+		}
+
 		const linkOrphans = result.crosswalkEdges?.orphans ?? [];
 		if (linkOrphans.length > 0) {
 			contentEl.createEl('h4', { text: 'Crosswalk links no longer in the source' });
@@ -5693,13 +5719,13 @@ export class ImportFlow {
 	}
 
 	/** The first controls of a long list, then a button for the next ones. */
-	private renderPaged<T>(container: HTMLElement, items: readonly T[], limit: number, append: (item: T) => void): void {
+	private renderPaged<T>(container: HTMLElement, items: readonly T[], limit: number, append: (item: T) => void, noun = 'control'): void {
 		let shown = Math.min(limit, items.length);
 		items.slice(0, shown).forEach(append);
 		if (items.length <= shown) return;
 		const wrap = container.createDiv({ cls: 'crosswalker-left-controls-more' });
 		const label = (remaining: number): string => remaining <= limit
-			? `Show remaining ${plural(remaining, 'control')}`
+			? `Show remaining ${plural(remaining, noun)}`
 			: `Show ${limit} more (${remaining} remaining)`;
 		const button = wrap.createEl('button', { text: label(items.length - shown), cls: 'crosswalker-left-controls-more-btn' });
 		button.addEventListener('click', () => {

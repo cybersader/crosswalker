@@ -44,7 +44,7 @@ An import is not [atomic](https://www.sqlite.org/atomiccommit.html) (all or noth
 
 Two safeguards matter when reading the result:
 
-- **Import:** an [orphan](/concepts/terminology/#orphan) is an owned note no longer produced by the source. The generation engine reports these notes without deleting them. If `orphansChecked` is false, no list does **not** mean none were found (`src/generation/generation-engine.ts`).
+- **Import:** an [orphan](/concepts/terminology/#orphan) is an owned note no longer produced by the source. The generation engine reports these notes without deleting them, and records in a control's note when a complete run confirms the control left the source. If `orphansChecked` is false, no list does **not** mean none were found (`src/generation/generation-engine.ts`).
 - **Index:** only a complete, error-free full pass removes rows just because their files went unseen. If Obsidian has not indexed a note yet, the full pass reports an incomplete read. The coverage command stops on a failed refresh. Check the [report date](/concepts/evidence-coverage-and-review/#check-the-index-and-report-date) before using an older report (`src/tier2/projector.ts`, `src/views/evidence-report-command.ts`).
 
 ## Link integrity problems

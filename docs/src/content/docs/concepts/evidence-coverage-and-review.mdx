@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-26 for tracking details and what a refresh reports (`tests/tracking-columns.test.ts`, `tests/e2e/tracking-columns.spec.ts`), 2026-12-25 for the control total and dates (`tests/cli/coverage-total.test.ts`, `tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
+**Status last verified:** 2026-12-26 for controls that left the source (`tests/removed-controls.test.ts`, `tests/e2e/removed-controls.spec.ts`), for tracking details and what a refresh reports (`tests/tracking-columns.test.ts`, `tests/e2e/tracking-columns.spec.ts`), 2026-12-25 for the control total and dates (`tests/cli/coverage-total.test.ts`, `tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Check one control
 
@@ -17,7 +17,7 @@ Use the [Evidence for a control saved query](/features/saved-queries/#check-evid
 
 ## Read the report before counting links
 
-Choose the framework if prompted. The report starts with **every entry that came from the source of the selected framework**, including those with no matching link. It leaves out notes Crosswalker makes to group them: folder and category notes, and families or categories a recipe adds because the source has no row for them. A family with its own row in the source counts. Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. Withdrawn controls and controls that left the source on a refresh are still in the total (source: `src/utils/generated-group.ts`).
+Choose the framework if prompted. The report starts with **every entry that came from the source of the selected framework**, including those with no matching link. It leaves out notes Crosswalker makes to group them: folder and category notes, and families or categories a recipe adds because the source has no row for them. A family with its own row in the source counts. Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. A control that a refresh no longer found in the source is [left out and listed apart](#when-a-control-leaves-the-source). A withdrawn control that the publisher still lists is in the total (source: `src/utils/generated-group.ts`).
 
 | Report result | What the qualifying links say |
 | --- | --- |
@@ -124,7 +124,25 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 - **Link pointed at a different control:** the approval stays with the control that was reviewed. If the approval recorded that control and the link now names another, it counts for neither and the report says `different-control-reviewed`. Check the evidence against the new control, then turn on **Approve again** in the evidence link window. An approval that recorded no control cannot be checked this way (source: `src/tier2/evidence-coverage.ts`).
 - **Wording or scope changed:** review the policy against the new requirement and explicitly approve again if appropriate. Check dates separately.
 - **Housekeeping only:** if the change is immaterial, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline**. This updates fingerprints, not status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`).
-- **Split, merged or withdrawn:** a release-to-release [crosswalk](/concepts/terminology/#crosswalk) records replacements. If the old control is absent from the index, `superseded_by` or the inverse `supersedes` can flag `subject-superseded` and list candidates. Without a replacement mapping, the missing control is unknown. If still indexed, the old control retains its own link. **No approval moves automatically** (source: `src/tier2/evidence-coverage.ts`).
+- **Split, merged or withdrawn:** a release-to-release [crosswalk](/concepts/terminology/#crosswalk) records replacements. If the old control is absent from the index or no longer in its source, `superseded_by` or the inverse `supersedes` can flag `subject-superseded` and list candidates. Without a replacement mapping, the missing control is unknown. If still indexed, the old control retains its own link. **No approval moves automatically** (source: `src/tier2/evidence-coverage.ts`).
+
+### When a control leaves the source
+
+Suppose your list has four controls, all with approved evidence, and the publisher's next version lacks `AC-1`. After you refresh, the report says 3 of 3. **Controls no longer in the source** names `AC-1` and links its note, each evidence link and the document. Its links also appear under **Links that did not count** as `control-removed`. Nothing is deleted, and nothing moves to another control.
+
+| What happens next | The report |
+| --- | --- |
+| `AC-1` comes back unchanged and you refresh | Counts it again, with its approval |
+| `AC-1` comes back with a changed requirement | Counts it again. Its evidence needs another look. |
+| `AC-1` gets a new ID | Counts the new control and lists the old one apart. The refresh results can suggest the match. |
+
+- **Only a complete refresh can take a control out.** If a row fails, or the file holds records Crosswalker cannot place, every control stays in the total. A control that is in the file again counts again even then.
+- **A filter does not take a control out.** If the control is still in your file and your import leaves it out, or shows it as a section of another note, it still counts. The results say so.
+- **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others, whether you replace or skip existing notes. Refresh with the full list to put them back.
+- **Existing vaults change at their next complete refresh**, not when you update Crosswalker.
+- **The evidence link window does not offer these controls**, because a new link would not count.
+
+Crosswalker records this as one line, `removed_from_source: true`, in the `_crosswalker` block of the control's note. Versions 0.1.9 and earlier ignore it and keep counting the control. If one of them replaces the note because the control is back, the line goes away. Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `src/tier2/evidence-coverage.ts`.
 
 ### Changes that do not affect approvals
 
@@ -165,6 +183,7 @@ After a rebuild, check **Generated** and **Index last rebuilt**. The command ref
 ## Related
 
 - [Evidence workflow for GRC teams](/getting-started/grc-teams/#map-evidence-with-structured-metadata) and [link properties in Bases](/concepts/metadata-ecosystem/#typed-links-have-their-own-properties)
+- [Why controls that left the source are listed apart](/agent-context/zz-log/2026-12-26-removed-controls-synthesis/)
 - [Why approvals survive changes to tracking details](/agent-context/zz-log/2026-12-26-tracking-details-and-approvals-synthesis/)
 - [Why each relationship has its own note](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [why a release can require fresh approval](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
 - [Why index completeness matters](/agent-context/zz-log/2026-08-20-closure-cache-fix-and-what-it-means/) and [limits on audit assurance](/agent-context/zz-log/2026-08-21-org-rollout-readiness-synthesis/)

@@ -192,6 +192,7 @@ Provenance records how an item arrived. All record kinds require this **closed**
 | `import_set` | No | [Ownership object](#what-is-pinned-to-the-set-and-why) | Binds managed records to the set that owns them. |
 | `concept_cid` | No | Digest | Fingerprints concept identity and content independently of layout. |
 | `review_cid` | No | Digest | Fingerprints normalized content, without the set's `tracking_columns`, to distinguish substantive edits from cosmetic changes. |
+| `removed_from_source` | No | `true` only | Marks a concept note whose entry a complete refresh no longer found in the source. Coverage leaves it out and lists it apart. Never set for an entry that is still in the source but filtered out, folded into another note or refused. Producing the note again removes it. Absent means nothing was confirmed gone. |
 | `review_groups` | No | Object | Explains a changed review fingerprint; the same structure is used in `reviewed_against`. |
 | `review_groups.wording` | Yes | Digest | Covers source content projected into the body. |
 | `review_groups.scope` | Yes | Digest | Covers managed properties and links. |
@@ -668,7 +669,7 @@ In `junction_notes_with_freshness`, `change_kind` is `NULL` unless the reviewed 
 
 ### Schema-version migration
 
-`tier2-sqlite-v7` is the index version, independent of Tier 1 and recipe revisions. On mismatch, `src/tier2/migrations.ts` recreates the index tables. The caller must repopulate them from the canonical records. This is not a migration of the notes themselves. See [reading older data](/development/schema-evolution/#reading-older-data-today).
+`tier2-sqlite-v8` is the index version, independent of Tier 1 and recipe revisions. On mismatch, `src/tier2/migrations.ts` recreates the index tables. The caller must repopulate them from the canonical records. This is not a migration of the notes themselves. See [reading older data](/development/schema-evolution/#reading-older-data-today).
 
 ## Known gaps between descriptions and enforcement
 
@@ -704,6 +705,7 @@ Source: `spec/tier1.schema.json`, `$comment`.
 | 1.10.0 | 2026-12-10 | `execution_id` linking notes to runs |
 | 1.11.0 | 2026-12-26 | `declared-column-v1` derivation and `import_set.identity_column` |
 | 1.12.0 | 2026-12-26 | `import_set.tracking_columns` |
+| 1.13.0 | 2026-12-26 | `removed_from_source` on concept provenance |
 
 ### Recipe versions
 

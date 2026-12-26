@@ -584,6 +584,8 @@ export function describeConflict(code: string, detail: string): string {
 			return `This note changed while the import was running, for example an edit or a sync. ${detail}`;
 		case 'removed-during-import':
 			return `This note was moved, renamed or deleted while the import was running. ${detail}`;
+		case 'removed-mark-not-written':
+			return detail;
 		default:
 			return `Crosswalker could not read this note's body markers. ${detail} Restore the Crosswalker marker lines in the note, then import again.`;
 	}

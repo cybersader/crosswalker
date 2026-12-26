@@ -14,6 +14,8 @@ export interface LineageObject {
 
 export interface NestExpansion {
 	rows: Row[];
+	/** Records that got no row of their own: a section of another note, or carried values only. */
+	folded: Row[];
 	countsByLevel: Record<string, number>;
 	unparented: Record<string, number>;
 }
@@ -82,6 +84,7 @@ export async function expandNestedRows(
 	}
 
 	const rows: Row[] = [];
+	const folded: Row[] = [];
 	const countsByLevel: Record<string, number> = {};
 	const unparented: Record<string, number> = {};
 
@@ -129,6 +132,7 @@ export async function expandNestedRows(
 		const emitted: Row = { ...record, _cw: lineage };
 		if (typeof entry.children === 'string') delete emitted[entry.children];
 		let childOutput = nearestOutput;
+		if (entry.leaf === 'section' || entry.leaf === 'none') folded.push(emitted);
 		if (entry.leaf === 'section') {
 			if (nearestOutput) attachSection(nearestOutput, emitted);
 			childOutput = emitted;
@@ -180,7 +184,7 @@ export async function expandNestedRows(
 		if (count > 0) unparented[childLevel] = count;
 	}
 
-	return { rows, countsByLevel, unparented };
+	return { rows, folded, countsByLevel, unparented };
 }
 
 function attachSection(host: Row, section: Row): void {

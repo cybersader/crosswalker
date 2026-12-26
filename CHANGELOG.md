@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: controls that left your source no longer count in the coverage report (2026-12-26)
+
+**Your coverage percentage may change after your next refresh.** When a publisher removed a control from its list, the control stayed in your total forever. After a refresh that read the whole list, the report now counts only the controls still in it. With evidence approved for four controls, dropping one gives 3 of 3. A separate section, **Controls no longer in the source**, names each one and links its note, its evidence links and the documents.
+
+- **Existing vaults change only after their next complete refresh.** Updating Crosswalker changes nothing by itself. This applies to every kind of framework refresh: the wizard, recipes, stacks, Run again and `cw`. Mapping files are not affected.
+- **Your notes and evidence stay where they are.** Crosswalker adds one line to the control's note, in its own `_crosswalker` block. If the control comes back, the line goes away and the control counts again. Its approval counts too, if the control is unchanged.
+- **A refresh that could not check everything takes nothing out.** The same goes for a control that is still in your file but filtered out, or shown as a section of another note. The results say when a control still counts.
+- **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others.
+- The refresh results no longer call folder and category notes controls. The ones an import no longer needs have their own short list.
+- The window for linking evidence and the "Evidence for a control" query no longer offer controls that left the source. The Installed frameworks list and `cw frameworks` say how many there are, and the unmapped entries report leaves them out.
+- Version 0.1.9 and earlier ignore the new line and keep counting the control. Their `cw validate` reports the line as an unknown property.
+
 ### Changed: changing an owner or a review date no longer cancels approvals in new imports (2026-12-26)
 
 If you keep your own control list, giving a control a new owner or a new "Last Reviewed" date used to cancel every approval on it, and the import did not say so. A new import now lets you confirm which columns only track upkeep. Changing them updates the note, and evidence you approved still counts. Any other change to a control still means its evidence needs another look.

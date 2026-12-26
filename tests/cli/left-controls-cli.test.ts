@@ -3,7 +3,7 @@
  *
  * Covers:
  * - Id-named refresh listing controls that left with possible matches in the same
- *   plain words as the plugin, while leaving old notes byte-identical (exit 0).
+ *   plain words as the plugin, adding only the removed mark to old notes (exit 0).
  * - Title-named same-file-name refusal listing the old and new pair while keeping
  *   exit code 1 and never printing "none" when missing controls were not checked.
  * - Limiting CLI output to 20 entries plus a remaining count.
@@ -27,7 +27,7 @@ function writeCsv(dir: string, name: string, rows: Array<{ id: string; title: st
 }
 
 describe('cw import controls that left the source', () => {
-	it('lists renumbered, retitled, and removed controls while keeping old notes byte-identical', async () => {
+	it('lists renumbered, retitled, and removed controls and adds only its own record to old notes', async () => {
 		const work = tempDir('cw-left-controls-id');
 		const vault = path.join(work, 'vault');
 		fs.mkdirSync(vault, { recursive: true });
@@ -70,7 +70,7 @@ describe('cw import controls that left the source', () => {
 		expect(code2).toBe(0);
 		const output = second.out.join('\n');
 		expect(output).toContain('Controls no longer in the source (4):');
-		expect(output).toContain('Nothing was moved, edited, or deleted.');
+		expect(output).toContain('Nothing was moved or deleted, and your own text, properties and evidence links stay as they are.');
 		expect(output).toContain('Evidence: link evidence to a control');
 		expect(output).toContain('policy:A-1 (Access Control Policy)');
 		expect(output).toContain('Possible match: policy:A-01 (Access Control Policy)');
@@ -83,8 +83,8 @@ describe('cw import controls that left the source', () => {
 		expect(output).toContain('No likely match was found in the updated source.');
 		expect(output).not.toMatch(/orphan|—|·|•/i);
 
-		// Old note stayed byte-identical.
-		expect(fs.readFileSync(altOldA1, 'utf8')).toBe(editedBytes);
+		// One line in the old note.
+		expect(fs.readFileSync(altOldA1, 'utf8')).toBe(editedBytes.replace('_crosswalker:\n', '_crosswalker:\n  removed_from_source: true\n'));
 	}, 60000);
 
 	it('lists same-file-name refusals on title-named recipes without changing exit code 1', async () => {

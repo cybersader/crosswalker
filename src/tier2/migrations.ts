@@ -1,7 +1,7 @@
 /**
  * Tier 2 schema migrations.
  *
- * Tier 2 currently ships `tier2-sqlite-v7`. If a sidecar reports a different
+ * Tier 2 currently ships `tier2-sqlite-v8`. If a sidecar reports a different
  * schema_version (or no version at all), the simplest correct response
  * is to drop all tables and recreate from canonical Tier 1. The Tier 1
  * vault is the source of truth; the sidecar is a deletable projection.
@@ -15,16 +15,16 @@
 
 import { asTier2Db, type Tier2DbLike } from './db';
 
-export const TIER2_SCHEMA_VERSION = 'tier2-sqlite-v7';
+export const TIER2_SCHEMA_VERSION = 'tier2-sqlite-v8';
 export const EVIDENCE_REVIEW_DAYS = 180;
 
 /**
- * Bundled DDL for tier2-sqlite-v7. The canonical authoring surface is
+ * Bundled DDL for tier2-sqlite-v8. The canonical authoring surface is
  * src/tier2/schema.sql, but the plugin does not load .sql at runtime, so the
  * executable SQL is duplicated here. tests/tier2-schema-consistency.test.ts
  * compares both surfaces after removing comments and formatting.
  */
-export const TIER2_DDL_V7 = `
+export const TIER2_DDL_V8 = `
 PRAGMA foreign_keys = ON;
 PRAGMA synchronous = NORMAL;
 
@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS concepts (
   review_housekeeping_cid TEXT,
   parent_curie   TEXT,
   is_group       INTEGER NOT NULL DEFAULT 0,
+  is_removed     INTEGER NOT NULL DEFAULT 0,
   status         TEXT NOT NULL DEFAULT 'active',
   imported_at    TEXT NOT NULL,
   modified_at    TEXT NOT NULL,
@@ -134,7 +135,7 @@ CREATE INDEX IF NOT EXISTS idx_junction_object_curie  ON junction_notes(object_c
 CREATE INDEX IF NOT EXISTS idx_junction_status  ON junction_notes(status);
 
 CREATE VIEW IF NOT EXISTS framework_entries AS
-SELECT * FROM concepts WHERE is_group = 0;
+SELECT * FROM concepts WHERE is_group = 0 AND is_removed = 0;
 
 CREATE VIEW IF NOT EXISTS junction_notes_with_freshness AS
 SELECT
@@ -265,7 +266,7 @@ export async function applyMigrations(dbLike: Tier2DbLike): Promise<boolean> {
 
 	// Apply the current DDL. The constant is version-named on purpose: a stale
 	// reference must fail to compile rather than silently apply an old shape.
-	await db.exec(TIER2_DDL_V7);
+	await db.exec(TIER2_DDL_V8);
 
 	// Stamp the version. Deliberately NOT `projected_at`: the tables were just
 	// emptied, so nothing has been projected. Recording a projection timestamp

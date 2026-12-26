@@ -44,6 +44,9 @@
  *      content.
  *      The control approved must also be the control the link names now. If
  *      someone points the link elsewhere, the approval does not go with it.
+ *      The control must also still be in its source. One that a refresh
+ *      confirmed is gone leaves the total together with its evidence, and both
+ *      are listed apart (`listRemovedControls`).
  *   7. Its evidence document EXISTS (2026-12-12). The rollout decision requires
  *      both ends of a link to resolve. The document is an ordinary vault file
  *      with no row in the index, so this rule is checked against the host by
@@ -151,6 +154,7 @@ export type ExclusionReason =
 	| 'no-subject-identity'
 	| 'subject-is-a-group'
 	| 'subject-superseded'
+	| 'control-removed'
 	| 'subject-not-a-known-concept'
 	| 'no-review-decision'
 	| 'not-approved'
@@ -504,6 +508,33 @@ export async function conceptsWithoutValidEvidence(
 	return (await evidenceCoverageByConcept(dbLike, ontologyId, documents)).filter((row) => row.valid_count === 0);
 }
 
+/** One control that left its source, with every link that names it, whatever its review status. */
+export interface RemovedControl {
+	curie: string;
+	title: string;
+	vault_path: string;
+	links: { vault_path: string; object: string }[];
+}
+
+/** The controls a coverage total leaves out because their source no longer has them. */
+export async function listRemovedControls(dbLike: Tier2DbLike, ontologyId: string): Promise<RemovedControl[]> {
+	const rows = await asTier2Db(dbLike).exec({
+		sql: `SELECT c.curie, c.title, c.vault_path, j.vault_path, j.object
+			FROM concepts c LEFT JOIN junction_notes j ON j.subject_curie = c.curie
+			WHERE c.ontology_id = $ontology AND c.is_removed = 1 AND c.is_group = 0
+			ORDER BY c.curie, j.vault_path`,
+		bind: { $ontology: ontologyId },
+		rowMode: 'array', returnValue: 'resultRows',
+	});
+	const controls = new Map<string, RemovedControl>();
+	for (const [curie, title, path, link, object] of rows.map((row) => row.map(storedText))) {
+		const control = controls.get(curie) ?? { curie, title, vault_path: path, links: [] };
+		controls.set(curie, control);
+		if (link) control.links.push({ vault_path: link, object });
+	}
+	return [...controls.values()];
+}
+
 /** Whose report an excluded link belongs in. A link naming no known control
  * could be meant for any framework, so every report shows it, set apart. */
 export function linkPlace(link: ExcludedJunction, ontologyId: string): 'here' | 'elsewhere' | 'unmatched' {
@@ -631,11 +662,14 @@ export async function diagnoseExcludedJunctions(
 					WHEN j.predicate <> $predicate THEN 'predicate-not-canonical'
 					WHEN j.subject_curie IS NULL OR j.subject_curie = '' THEN 'no-subject-identity'
 					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
-						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie AND c.is_group = 1)
 						THEN 'subject-is-a-group'
 					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
 						AND EXISTS (${SUCCESSOR_EDGE_EXISTS})
 						THEN 'subject-superseded'
+					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
+						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+						THEN 'control-removed'
 					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
 						THEN 'subject-not-a-known-concept'
 					WHEN j.status IS NULL OR trim(j.status, char(9, 10, 13, 32)) = '' THEN 'no-review-decision'

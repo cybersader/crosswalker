@@ -83,6 +83,8 @@ import {
 } from './identity-column';
 import { recordableTrackingColumns, requirementScope } from './tracking-columns';
 import { ApprovalChangeLog } from './approval-changes';
+import { hasRemovedMark, setRemovedMark } from './removed-controls';
+import { isGeneratedGroup } from '../utils/generated-group';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
 	computeConceptCid,
@@ -851,7 +853,7 @@ export async function generateNotes(
 		const emittedPaths = new Set<string>();
 		const producedCuries = new Set<string>();
 		const sourceControls: SourceControlInput[] = [];
-		const sourceCuriesSeen = new Set<string>();
+		const present = new PresentControls();
 		const sameFilenameRefusals: SameFilenameRefusal[] = [];
 		// AM-27. Which ROW produced each curie, so the duplicate refusal can name
 		// both claimants. `producedCuries` alone cannot: it also carries the hub
@@ -917,6 +919,23 @@ export async function generateNotes(
 		const limit = Math.max(1, options.concurrency ?? DEFAULT_CONCURRENCY);
 		let completed = 0;
 
+		const curieOf = (row: Record<string, unknown>, rowNum: number): string => {
+			const filenameStem = deriveFilenameStem(row, mapping, rowNum);
+			return deriveRowCurie(
+				row,
+				curiePrefix,
+				basePrefix,
+				importSet,
+				recipe.source?.nest ?? recipe.source?.outline,
+				() => deriveRawFilenameStem(row, mapping, rowNum),
+				() => recipeNoteKind === 'crosswalk-edge'
+					? sssomEdgeCurie(row, importSet)
+					: readsDeclaredFacts(derivationOf(importSet))
+						? conceptLocalPart(row, importSet, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
+						: filenameStem,
+			);
+		};
+
 		// SOURCE STAGE, same spec-owned position as in generateFromRecipe. The
 		// wizard/workbench path accepts a full recipe through `recipeOverride`,
 		// so a declared predicate reaches here too. Ignoring it on this path
@@ -925,7 +944,7 @@ export async function generateNotes(
 		// source shaping, but this run may add the wizard's sourceWhere override above.
 		let sourceStage: SourceStage;
 		try {
-			sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source);
+			sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(curieOf) });
 		} catch (stageErr) {
 			if (!(stageErr instanceof SourceStageError)) throw stageErr;
 			result.errors.push({ row: stageErr.row ?? 0, message: stageErr.message, declaration: stageErr.declaration });
@@ -950,21 +969,8 @@ export async function generateNotes(
 				result.duration = Date.now() - startTime;
 				return result;
 			}
-			const collision = nestedIdentityCollision(nestedRows, (row, rowIndex) => {
-				const rowNum = sourceStage.sourceRowNumber(row, rowIndex);
-				const filenameStem = deriveFilenameStem(row, mapping, rowNum);
-				return deriveRowCurie(
-					row,
-					curiePrefix,
-					basePrefix,
-					importSet,
-					recipe.source?.nest ?? recipe.source?.outline,
-					() => deriveRawFilenameStem(row, mapping, rowNum),
-					() => readsDeclaredFacts(derivationOf(importSet))
-						? conceptLocalPart(row, importSet, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
-						: filenameStem,
-				);
-			}, !!recipe.source?.outline);
+			const collision = nestedIdentityCollision(nestedRows,
+				(row, rowIndex) => curieOf(row, sourceStage.sourceRowNumber(row, rowIndex)), !!recipe.source?.outline);
 			if (collision) {
 				result.errors.push({ row: 0, message: collision, declaration: recipe.source?.outline ? 'source.outline' : 'source.nest' });
 				result.success = false;
@@ -1007,6 +1013,9 @@ export async function generateNotes(
 				// source shaping is declared.
 				const rowNum = sourceStage.sourceRowNumber(row, idx); // 1-indexed for user display
 				try {
+					// Before anything can refuse the row: a control the import cannot
+					// write is still in the source.
+					present.add(curieOf(row, rowNum));
 					// v0.1.3: build path + base frontmatter via render(); body/link
 					// content still comes from the existing column-role logic for
 					// backward-compat.
@@ -1143,7 +1152,6 @@ export async function generateNotes(
 						reportAddressRefusal(result, debug, target.refusal, rowNum, noteData.curie);
 						return;
 					}
-					sourceCuriesSeen.add(noteData.curie);
 					inFlight.reserve(noteData.curie, rowNum, noteData.path);
 					let takingOverImplied = false;
 					let existingObserved: NoteFrontmatterRead | undefined;
@@ -1567,15 +1575,18 @@ export async function generateNotes(
 				.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 			if (orphans.length > 0) result.orphans = orphans;
 		}
-		await populateLeftControls(
+		await settleLeftControls(
 			app,
 			result,
 			recipeNoteKind,
 			ownedIdentityIndex,
+			importSet.id,
 			orphans,
 			syncEnrichedControlPaths(sourceControls, enrichRecords),
-			sourceCuriesSeen,
+			present,
 			sameFilenameRefusals,
+			options.executionRecorder,
+			debug,
 		);
 		await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
@@ -3833,6 +3844,30 @@ export async function generateFromRecipe(
 		ontologyId,
 	});
 
+	const present = new PresentControls();
+	const curieOf = (sourceScope: Record<string, unknown>, rowNum: number): string => {
+		const scope: Record<string, unknown> = recipeNoteKind === 'crosswalk-edge'
+			? {
+				...sourceScope,
+				mapping_set_id: normalizeMappingSetId(sourceScope.mapping_set_id),
+				predicate_modifier: normalizePredicateModifierInput(sourceScope.predicate_modifier),
+			}
+			: sourceScope;
+		return deriveRowCurie(
+			scope,
+			curiePrefix,
+			baseCuriePrefix,
+			importSet,
+			recipe.source?.nest ?? recipe.source?.outline,
+			() => `row-${rowNum}`,
+			() => recipeNoteKind === 'crosswalk-edge'
+				? sssomEdgeCurie(scope, importSet)
+				: options.curieLocalPart
+					? options.curieLocalPart(scope, rowNum, importSet)
+					: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
+		);
+	};
+
 	// SOURCE STAGE (Ch 46 source contract §2). Spec-owned position: source
 	// shaping runs BEFORE identity, curie minting, concept_cid and render(),
 	// because it decides what a row IS and therefore which notes exist.
@@ -3845,7 +3880,7 @@ export async function generateFromRecipe(
 	// reference back untouched and never enters the jsonata module at all.
 	let sourceStage: SourceStage;
 	try {
-		sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source);
+		sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(curieOf) });
 	} catch (stageErr) {
 		if (stageErr instanceof SourceStageError) {
 			// Preflight failure. row 0 matches the existing `Ambiguous identity`
@@ -3875,29 +3910,8 @@ export async function generateFromRecipe(
 			result.duration = Date.now() - startTime;
 			return result;
 		}
-		const collision = nestedIdentityCollision(nestedRows, (row, rowIndex) => {
-				const rowNum = sourceStage.sourceRowNumber(row, rowIndex);
-			const scope: Record<string, unknown> = recipeNoteKind === 'crosswalk-edge'
-				? {
-					...row,
-					mapping_set_id: normalizeMappingSetId(row.mapping_set_id),
-					predicate_modifier: normalizePredicateModifierInput(row.predicate_modifier),
-				}
-				: row;
-			return deriveRowCurie(
-				scope,
-				curiePrefix,
-				baseCuriePrefix,
-				importSet,
-				recipe.source?.nest ?? recipe.source?.outline,
-				() => `row-${rowNum}`,
-				() => recipeNoteKind === 'crosswalk-edge'
-					? sssomEdgeCurie(scope, importSet)
-					: options.curieLocalPart
-						? options.curieLocalPart(scope, rowNum, importSet)
-						: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
-			);
-		}, !!recipe.source?.outline);
+		const collision = nestedIdentityCollision(nestedRows,
+			(row, rowIndex) => curieOf(row, sourceStage.sourceRowNumber(row, rowIndex)), !!recipe.source?.outline);
 		if (collision) {
 			result.errors.push({ row: 0, message: collision, declaration: recipe.source?.outline ? 'source.outline' : 'source.nest' });
 			result.success = false;
@@ -3915,7 +3929,6 @@ export async function generateFromRecipe(
 	const emittedPaths = new Set<string>();
 	const producedCuries = new Set<string>();
 	const sourceControls: SourceControlInput[] = [];
-	const sourceCuriesSeen = new Set<string>();
 	const sameFilenameRefusals: SameFilenameRefusal[] = [];
 	// AM-27. Which row produced each curie, so the duplicate refusal can name both
 	// claimants. Same guard, same reason, as the wizard path above.
@@ -4072,19 +4085,10 @@ export async function generateFromRecipe(
 			// AM-28. The prefix travels with the row: a declared `curie` is honoured
 			// verbatim only when it already carries the prefix this run writes, and is
 			// refused by name otherwise, never stripped and re-prefixed.
-			const mintedCurie = deriveRowCurie(
-				scope,
-				curiePrefix,
-				baseCuriePrefix,
-				importSet,
-				recipe.source?.nest ?? recipe.source?.outline,
-				() => `row-${rowNum}`,
-				() => recipeNoteKind === 'crosswalk-edge'
-					? sssomEdgeCurie(scope, importSet)
-					: options.curieLocalPart
-						? options.curieLocalPart(scope, rowNum, importSet)
-						: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
-			);
+			const mintedCurie = curieOf(sourceScope, rowNum);
+			// Before anything can refuse the row: a control the import cannot write is
+			// still in the source.
+			present.add(mintedCurie);
 			let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 			if (recipeNoteKind === 'crosswalk-edge') {
 				const match = legacyCrosswalkAdoption(identityIndex, sourceScope, options.importSet, mintedCurie);
@@ -4211,7 +4215,6 @@ export async function generateFromRecipe(
 				reportAddressRefusal(result, debug, target.refusal, rowNum, curie);
 				return;
 			}
-			sourceCuriesSeen.add(curie);
 			inFlight.reserve(curie, rowNum, fullPath);
 			// The existing note's recorded identity, not its filename, establishes
 			// whether this is an implied-to-row transition. Moving that concept to
@@ -4656,15 +4659,18 @@ export async function generateFromRecipe(
 			.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 		if (orphans.length > 0) result.orphans = orphans;
 	}
-	await populateLeftControls(
+	await settleLeftControls(
 		app,
 		result,
 		recipeNoteKind,
 		ownedIdentityIndex,
+		importSet.id,
 		orphans,
 		syncEnrichedControlPaths(sourceControls, enrichRecords),
-		sourceCuriesSeen,
+		present,
 		sameFilenameRefusals,
+		options.executionRecorder,
+		debug,
 	);
 	await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 
@@ -4962,44 +4968,113 @@ function syncEnrichedControlPaths(
 }
 
 /**
- * Shared by both generation paths: pair controls that left this set (including
- * controls stopped by a same-file-name identity mismatch) with possible matches
- * from every control this run saw in the source. Read-only.
+ * Which controls the source holds, whether or not this run gave them a note. A
+ * control that is filtered out, folded into another note or refused is not one
+ * that left the source.
  */
-async function populateLeftControls(
+class PresentControls {
+	readonly curies = new Set<string>();
+	/** The source holds a record whose control cannot be named, so an absence proves nothing. */
+	unclear = false;
+
+	add(curie: string): void {
+		this.curies.add(curie);
+	}
+
+	leftOut(curieOf: (row: Record<string, unknown>, rowNum: number) => string) {
+		return (row: Record<string, unknown> | null, rowNum: number): void => {
+			if (row === null) {
+				this.unclear = true;
+				return;
+			}
+			try {
+				this.add(curieOf(row, rowNum));
+			} catch (error) {
+				// A row with a blank ID is no control this set could have recorded.
+				if (!(error instanceof BlankIdentityError)) this.unclear = true;
+			}
+		};
+	}
+}
+
+/**
+ * Shared by both generation paths, once every note is written: keep each control's
+ * record of whether it is still in the source, and report the ones that are not,
+ * paired with possible matches from every control this run saw (including controls
+ * stopped by a same-file-name identity mismatch).
+ *
+ * The two directions ask for different proof. A control seen in the source loses
+ * the mark in any run. One that was not seen gets it only when the run confirmed
+ * it read the whole source, because a wrong mark raises the coverage percentage.
+ */
+async function settleLeftControls(
 	app: App,
 	result: GenerationResult,
 	recipeNoteKind: string,
 	ownedIdentityIndex: IdentityIndex,
+	importSetId: string,
+	/** Empty unless the run confirmed it read the whole source. */
 	orphans: readonly { curie: string; path: string }[],
 	sourceControls: readonly SourceControlInput[],
-	sourceCuriesSeen: ReadonlySet<string>,
+	present: PresentControls,
 	sameFilenameRefusals: readonly SameFilenameRefusal[],
+	executionRecorder: ExecutionRecorder | undefined,
+	debug: DebugLog | undefined,
 ): Promise<void> {
 	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
-	const filteredRefusals = sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie));
-	if (orphans.length === 0 && filteredRefusals.length === 0) return;
+	const setMark = async (curie: string, file: TFile, removed: boolean): Promise<void> => {
+		// The notes are already written, so a problem here never fails the run.
+		const outcome = await setRemovedMark(app, file, { curie, importSetId }, removed,
+			(next, frontmatter, previous) => recordNoteWrite(app, executionRecorder, file.path, 'updated', next, frontmatter, previous),
+		).catch((error: unknown) => {
+			debug?.warn('generation', 'removed-mark-failed', `Could not update ${file.path}`, { path: file.path, error: String(error) });
+			return 'refused' as const;
+		});
+		if (outcome === 'unchanged') return;
+		if (outcome === 'refused') {
+			recordConflict(result, debug, file.path, curie, 'removed-mark-not-written', (removed
+				? 'This control left the source, but Crosswalker could not record that in its note, so it still counts in the coverage report.'
+				: 'This control is in the source again, but Crosswalker could not record that in its note, so the coverage report still leaves it out.')
+				+ ' Check the note\'s properties, then import again.');
+			return;
+		}
+		result.skipped = result.skipped.filter((path) => path !== file.path);
+		result.updated.push(file.path);
+		debug?.info('generation', 'removed-mark', `${removed ? 'Left' : 'Back in'} the source: ${file.path}`, { path: file.path, curie, removed });
+	};
+
+	// A note this run wrote, or found identical to what it would write, has no mark.
+	const current = new Set([...result.created, ...result.updated, ...result.upToDate]);
+	await forEachConcurrent(present.curies, DEFAULT_CONCURRENCY, async (curie) => {
+		const file = ownedIdentityIndex.get(curie);
+		if (file && !current.has(file.path)) await setMark(curie, file, false);
+	});
 
 	const leftInputs: LeftControlInput[] = [];
 	for (const orphan of orphans) {
 		const file = ownedIdentityIndex.get(orphan.curie);
-		let title: string | null = null;
-		let isHub = false;
-		if (file) {
-			const observed = await readFrontmatterForRun(app, file);
-			if (observed.state === 'ok') {
-				title = extractControlTitle(observed.frontmatter);
-				isHub = observed.frontmatter.kind === 'hub';
-			}
+		const observed = file ? await readFrontmatterForRun(app, file) : null;
+		const frontmatter = observed?.state === 'ok' ? observed.frontmatter : null;
+		if (frontmatter && isGeneratedGroup(frontmatter)) {
+			(result.leftGroups ??= []).push({ path: orphan.path });
+			continue;
 		}
-		leftInputs.push({ curie: orphan.curie, path: orphan.path, title, isHub });
+		if (file && !present.unclear && !present.curies.has(orphan.curie)) await setMark(orphan.curie, file, true);
+		leftInputs.push({ curie: orphan.curie, path: orphan.path, title: extractControlTitle(frontmatter) });
 	}
 
+	const filteredRefusals = sameFilenameRefusals.filter((refusal) => !present.curies.has(refusal.oldCurie));
+	if (leftInputs.length === 0 && filteredRefusals.length === 0) return;
 	const entries = matchLeftControls({
 		leftControls: leftInputs,
 		sourceControls,
 		sameFilenameRefusals: filteredRefusals,
 	});
+	for (const entry of entries) {
+		const file = ownedIdentityIndex.get(entry.curie);
+		if (file && await hasRemovedMark(app, file)) continue;
+		entry.stillCounts = present.curies.has(entry.curie) ? 'in-source' : 'unconfirmed';
+	}
 	if (entries.length > 0) result.leftControls = entries;
 }
 

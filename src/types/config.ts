@@ -481,17 +481,20 @@ export interface GenerationResult {
 	moved?: Array<{ curie: string; from: string; to: string }>;
 	/**
 	 * Identities previously produced by this recipe that a complete, successful
-	 * run no longer produced. Orphans are kept by default, flagged for review,
-	 * and excluded from coverage counts. Deletion requires a separate confirmed
+	 * run no longer produced. Orphans are kept and flagged for review; the controls
+	 * among them that left the source are marked, so coverage does not count them.
+	 * Deletion requires a separate confirmed
 	 * action and is never performed by generation.
 	 */
 	orphans?: Array<{ curie: string; path: string }>;
 	/**
 	 * Controls owned by this set that left the source (or were stopped by a
 	 * same-file-name conflict), paired with possible one-to-one matches from the
-	 * current source. Read-only reporting; nothing is moved or altered.
+	 * current source. Their notes are never moved, and nothing a person wrote changes.
 	 */
 	leftControls?: import('../generation/left-controls').LeftControlEntry[];
+	/** Notes Crosswalker made to group controls, which this run no longer makes. */
+	leftGroups?: import('../generation/left-controls').LeftGroup[];
 	/** What this refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: import('../generation/approval-changes').ApprovalChanges;
 	/**

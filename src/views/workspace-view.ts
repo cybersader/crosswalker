@@ -246,6 +246,7 @@ export class CrosswalkerWorkspaceView extends ItemView {
 				cls: 'crosswalker-workspace-ontology-count',
 				text: [
 					countLabel(summary.noteCount, 'note'),
+					...(summary.removedCount ? [`${countLabel(summary.removedCount, 'control')} no longer in the source`] : []),
 					countLabel(summary.linkCount, 'link'),
 					countLabel(summary.crosswalkCount ?? 0, 'crosswalk'),
 				].join(' · '),

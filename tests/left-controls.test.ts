@@ -369,19 +369,6 @@ describe('matchLeftControls (pure matcher)', () => {
 		expect(leftControlReasonText(entries[0])).toContain('not created yet');
 	});
 
-	it('never matches hub notes against source controls', () => {
-		const entries = matchLeftControls({
-			leftControls: [
-				{ curie: 'policy:hub-ac', path: 'Frameworks/AC/AC.md', title: 'Access Control', isHub: true },
-			],
-			sourceControls: [
-				{ curie: 'policy:AC-1', path: 'Frameworks/AC-1.md', title: 'Access Control', existedBeforeRun: false },
-			],
-		});
-
-		expect(entries[0].status).toBe('none');
-	});
-
 	it('matches 2,000 controls quickly without quadratic behavior', () => {
 		const leftControls: LeftControlInput[] = [];
 		const sourceControls: SourceControlInput[] = [];
@@ -486,7 +473,7 @@ describe('both generation paths and both file name patterns', () => {
 	}
 
 	for (const pathKind of ['generateNotes', 'generateFromRecipe'] as const) {
-		it(`${pathKind} (named by id): lists controls that left with possible matches and leaves old notes byte-identical`, async () => {
+		it(`${pathKind} (named by id): lists controls that left with possible matches and adds only its own record to old notes`, async () => {
 			const vault = makeVault();
 			const v1: Row[] = [
 				{ id: 'A-1', title: 'Account management' },
@@ -537,8 +524,9 @@ describe('both generation paths and both file name patterns', () => {
 				status: 'none',
 			});
 
-			// Old note and evidence note must be byte-identical.
-			expect(vault.files.get(oldPath)).toBe(editedOld);
+			// One line in the old note, and nothing in the evidence note.
+			const recorded = editedOld.replace('_crosswalker:\n', '_crosswalker:\n  removed_from_source: true\n');
+			expect(vault.files.get(oldPath)).toBe(recorded);
 			expect(vault.files.get(evidencePath)).toBe(evidenceContent);
 
 			// Repeating the refresh gives the same answer for reasons 1 and 2, and stays silent for reason 3.
@@ -547,7 +535,7 @@ describe('both generation paths and both file name patterns', () => {
 			expect(thirdByCurie.get('policy:A-1')?.match?.curie).toBe('policy:A-01');
 			expect(thirdByCurie.get('policy:A-2')?.match?.curie).toBe('policy:B-2');
 			expect(thirdByCurie.get('policy:A-3')?.status).toBe('none');
-			expect(vault.files.get(oldPath)).toBe(editedOld);
+			expect(vault.files.get(oldPath)).toBe(recorded);
 		});
 
 		it(`${pathKind} (named by title): keeps refusing same-file-name overwrite, leaves orphansChecked false, and lists the structured pair`, async () => {
@@ -589,6 +577,7 @@ describe('both generation paths and both file name patterns', () => {
 						path: null,
 						title: 'Account management',
 					},
+					stillCounts: 'unconfirmed',
 				},
 			]);
 		});

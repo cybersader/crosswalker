@@ -16,6 +16,7 @@
  */
 
 import type { App, TFile } from 'obsidian';
+import { isRemovedFromSource } from '../generation/removed-controls';
 import {
 	deriveInstalledOntologiesFromNotes,
 	identityFactsFromFrontmatter,
@@ -66,6 +67,7 @@ export function discoverFrameworksFromCache(
 			...facts,
 			linkCount: cache.frontmatterLinks?.length ?? 0,
 			...(typeof fm.curie === 'string' ? { curie: fm.curie } : {}),
+			...(isRemovedFromSource(fm) ? { removed: true } : {}),
 			hasParent: Boolean(fm.parent_curie || fm.parent),
 			propertyKeys: Object.keys(fm),
 		});

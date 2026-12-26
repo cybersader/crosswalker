@@ -187,7 +187,16 @@ async function resolveNestedSecondaryRows(
 export async function prepareSourceStage(
 	parsedData: ParsedData,
 	source: SourceStageDeclaration | undefined,
-	options: { budget?: SourceStageBudget } = {},
+	options: {
+		budget?: SourceStageBudget;
+		/**
+		 * Told about every source record the stage emits no row for: filtered out,
+		 * or folded into another record's note. Null stands for records that are in
+		 * the source and cannot be named. Lets a caller tell a record that left the
+		 * source from one that is still there and only left out.
+		 */
+		onLeftOut?: (row: Row | null, sourceRowNumber: number) => void;
+	} = {},
 ): Promise<SourceStage> {
 	const nest = source?.nest;
 	const outline = source?.outline;
@@ -245,6 +254,8 @@ export async function prepareSourceStage(
 		expectedRowCount = expansion.rows.length;
 		countsByLevel = expansion.countsByLevel;
 		unparented = expansion.unparented;
+		for (const row of expansion.folded) options.onLeftOut?.(row, 0);
+		if (Object.keys(expansion.unparented).length > 0) options.onLeftOut?.(null, 0);
 		const columns = unionKeys(expansion.rows, [...parsedData.columns, '_cw']);
 		stageData = { ...parsedData, rows: expansion.rows, rowCount: expansion.rows.length, columns };
 	}
@@ -289,7 +300,7 @@ export async function prepareSourceStage(
 	const tally: WhereTally = { examined: 0, admitted: 0, excluded: 0 };
 	const rowNumbers = new WeakMap<object, number>();
 
-	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined);
+	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined, options.onLeftOut);
 
 	return {
 		active: true,
@@ -348,6 +359,7 @@ async function* shapeRows(
 	buffered: Row[],
 	iterator: Iterator<Row> | AsyncIterator<Row> | null,
 	reparentOutline: boolean,
+	onLeftOut?: (row: Row | null, sourceRowNumber: number) => void,
 ): AsyncIterable<Row> {
 	let excludedAncestors: Array<{ level: string; path: string[] }> = [];
 	const shape = async function* (row: Row, sourceRowNumber: number) {
@@ -369,6 +381,7 @@ async function* shapeRows(
 				tally.excluded += 1;
 				const lineage = lineageOf(row);
 				if (lineage) excludedAncestors.push({ level: lineage.level, path: lineage.path });
+				onLeftOut?.(row, sourceRowNumber);
 				return;
 			}
 		}
