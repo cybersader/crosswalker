@@ -20,8 +20,24 @@ export const MAPPING_FORMS = ['notes', 'table'] as const;
 export type MappingForm = typeof MAPPING_FORMS[number];
 
 /** See `import-set.ts` (AM-27) for why derivation is pinned per set. */
-export const IMPORT_SET_DERIVATIONS = ['filename-stem-v1', 'declared-facts-v1'] as const;
+export const IMPORT_SET_DERIVATIONS = ['filename-stem-v1', 'declared-facts-v1', 'declared-column-v1'] as const;
 export type ImportSetDerivation = typeof IMPORT_SET_DERIVATIONS[number];
+
+/**
+ * `declared-facts-v1`, except that a row's own identifier comes from the one
+ * column recorded beside it in `identity_column`. A new derivation VALUE and not
+ * only a new field: a version that predates it refuses an unknown derivation by
+ * name, but would ignore an unknown field and re-identify every note by title.
+ */
+export const DECLARED_COLUMN_DERIVATION = 'declared-column-v1' satisfies ImportSetDerivation;
+
+/**
+ * Does this rule read what the source states, escaping it injectively? True for
+ * every rule but the legacy file name one, which absence also means.
+ */
+export function readsDeclaredFacts(derivation: string | null | undefined): boolean {
+	return derivation === 'declared-facts-v1' || derivation === DECLARED_COLUMN_DERIVATION;
+}
 
 /**
  * The `_crosswalker` block as `buildProvenance` stamps it. Everything but the
@@ -70,6 +86,8 @@ export interface ImportSetBlockFacts {
 	parentSet: string | null;
 	nestIdentity: Record<string, 'global' | 'path'> | null;
 	outlineIdentity: OutlineIdentityPin | null;
+	/** The source header that names each entry; set exactly when derivation is declared-column-v1. */
+	identityColumn: string | null;
 }
 
 export interface ValidateImportSetBlockOptions {
@@ -138,7 +156,25 @@ export function validateImportSetBlock(
 		parentSet: readProvenanceString(raw.parent_set),
 		nestIdentity: readNestIdentity(raw.nest_identity, where),
 		outlineIdentity: readOutlineIdentity(raw.outline_identity, where),
+		identityColumn: readIdentityColumn(raw.identity_column, derivation, where),
 	};
+}
+
+/**
+ * The column is meaningful only beside the derivation that reads it. Half of the
+ * pair is damage: guessing the other half would re-identify every note in the
+ * set. An UNKNOWN derivation is left to the caller, whose message names it.
+ */
+function readIdentityColumn(value: unknown, derivation: string | null, path: string): string | null {
+	const expected = derivation === DECLARED_COLUMN_DERIVATION;
+	if (value === undefined && !expected) return null;
+	if (expected ? typeof value === 'string' && value.trim() !== '' : derivation !== null && !isImportSetDerivation(derivation)) {
+		return typeof value === 'string' ? value : null;
+	}
+	throw new ImportSetProvenanceError(
+		`The ID column recorded in ${path} is damaged. Restore that note from a backup, or move it out of this folder, then run the import again.`,
+		[path],
+	);
 }
 
 function readOutlineIdentity(value: unknown, path: string): OutlineIdentityPin | null {

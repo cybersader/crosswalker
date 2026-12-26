@@ -1,0 +1,191 @@
+/**
+ * The import wizard's "Recognize each control by" choice: what it starts with,
+ * what it says, and that the review counts the notes the import really makes.
+ * Invented data only.
+ */
+import { TFile, TFolder } from 'obsidian';
+import { ImportFlow } from '../src/import/import-wizard';
+import { DEFAULT_SETTINGS } from '../src/settings/settings-data';
+import type { DebugLog } from '../src/utils/debug';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const yaml = require('js-yaml') as { load: (text: string) => unknown };
+
+type FlowApp = ConstructorParameters<typeof ImportFlow>[0];
+type FlowPlugin = ConstructorParameters<typeof ImportFlow>[1];
+interface Internals {
+	doGenerate(): Promise<void>;
+	renderStep(): void;
+	prepareStep3(force?: boolean): Promise<unknown>;
+	renderIdentityReview(container: HTMLElement): void;
+	renderIdentityChoice(container: HTMLElement): void;
+	renderGenerationResults(): void;
+	waitForMetadataResolve(): Promise<void>;
+	snapshotDraft(): { identityColumn?: string | null };
+	validateImportSetSelection(): boolean;
+	identityColumn: string | null;
+	importSetChoice: unknown;
+	refusedRows(): unknown[];
+}
+
+const debug = {
+	info() {}, trace() {}, warn() {}, error() {},
+	newTraceId: () => 'identity-column', withTrace: <T>(_id: string, fn: () => T): T => fn(),
+} as unknown as DebugLog;
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const obsidianModule = require('obsidian') as { Notice: new (message: string) => unknown };
+const RealNotice = obsidianModule.Notice;
+const notices: string[] = [];
+beforeAll(() => {
+	obsidianModule.Notice = class { constructor(message: string) { notices.push(message); } } as unknown as typeof RealNotice;
+});
+afterAll(() => { obsidianModule.Notice = RealNotice; });
+beforeEach(() => { notices.length = 0; });
+
+function makeVault() {
+	const files = new Map<string, string>();
+	const folders = new Set<string>(['']);
+	const app = {
+		vault: {
+			getMarkdownFiles: () => [...files.keys()].filter((path) => path.endsWith('.md')).map((path) => new TFile(path)),
+			getFiles: () => [...files.keys()].map((path) => new TFile(path)),
+			getAbstractFileByPath: (path: string) => files.has(path) ? new TFile(path) : folders.has(path) ? new TFolder(path) : null,
+			create: async (path: string, content: string) => { files.set(path, content); return new TFile(path); },
+			modify: async (file: TFile, content: string) => { files.set(file.path, content); },
+			read: async (file: TFile) => files.get(file.path) ?? '',
+			cachedRead: async (file: TFile) => files.get(file.path) ?? '',
+			createFolder: async (path: string) => { folders.add(path); },
+		},
+		fileManager: {
+			renameFile: async (file: TFile, path: string) => { files.set(path, files.get(file.path)!); files.delete(file.path); file.path = path; },
+		},
+		metadataCache: {
+			on: () => ({}), offref: () => undefined,
+			getFileCache: (file: { path: string }) => {
+				const match = /^---\n([\s\S]*?)\n---/.exec(files.get(file.path) ?? '');
+				return { frontmatter: match ? yaml.load(match[1]) as Record<string, unknown> : {} };
+			},
+		},
+	};
+	return { app: app as unknown as FlowApp, files };
+}
+
+const HEADER = 'Control ID,Control Name,Owner';
+const rows = (count: number): string[] => Array.from({ length: count }, (_, i) => `AC-${i + 1},Rule ${i + 1},IT`);
+
+async function open(vault: ReturnType<typeof makeVault>, lines: string[], settings: Partial<typeof DEFAULT_SETTINGS> = {}) {
+	const plugin = {
+		settings: { ...DEFAULT_SETTINGS, enableConfigSuggestions: false, enableDraftSessions: false, ...settings },
+		debug, draftStore: { delete: jest.fn() },
+	} as unknown as FlowPlugin;
+	const flow = new ImportFlow(vault.app, plugin, { containerEl: document.createElement('div'), close: jest.fn() });
+	const inner = flow as unknown as Internals;
+	inner.renderStep = jest.fn();
+	inner.waitForMetadataResolve = jest.fn(async () => undefined);
+	inner.renderGenerationResults = jest.fn();
+	flow.sourceType = 'csv';
+	flow.sourceFile = new File([lines.join('\n') + '\n'], 'mine.csv');
+	flow.overwriteMode = 'replace';
+	expect(await flow.parseSourceFile()).toBe(true);
+	for (const info of flow.columnInfos) {
+		if (!flow.columnConfigs.has(info.name)) flow.columnConfigs.set(info.name, { useAs: 'frontmatter', outputKey: info.name.toLowerCase().replace(/ /g, '_') });
+	}
+	return { flow, inner };
+}
+
+const review = (inner: Internals): string => {
+	const box = document.createElement('div');
+	inner.renderIdentityReview(box);
+	return box.textContent ?? '';
+};
+const names = (files: Map<string, string>): string[] => [...files.keys()].filter((path) => path.startsWith('Ontologies/') && path.endsWith('.md')).map((path) => path.split('/').pop()!);
+
+describe('recognizing controls by an ID column in the wizard', () => {
+	it('starts on the ID column, names notes by title and records the column', async () => {
+		const vault = makeVault();
+		const { flow, inner } = await open(vault, [HEADER, ...rows(3)]);
+		expect(inner.identityColumn).toBe('Control ID');
+		expect(flow.columnConfigs.get('Control Name')?.useAs).toBe('title');
+		await inner.prepareStep3();
+		await inner.doGenerate();
+		expect(names(vault.files)).toEqual(['Rule 1.md', 'Rule 2.md', 'Rule 3.md']);
+		const text = [...vault.files].find(([path]) => path.endsWith('/Rule 1.md'))![1];
+		expect(text).toContain('curie: mine:AC-1');
+		expect(text).toContain('identity_column: Control ID');
+	});
+
+	it('uses the note name when the person says so, and says what that costs', async () => {
+		const vault = makeVault();
+		const { inner } = await open(vault, [HEADER, ...rows(3)]);
+		inner.identityColumn = null;
+		expect(review(inner)).toContain('treats it as a new control and your evidence stays on the old note');
+		await inner.prepareStep3();
+		await inner.doGenerate();
+		expect([...vault.files.values()].join('\n')).not.toContain('identity_column');
+	});
+
+	it('counts and names the rows the import refuses before anything is written', async () => {
+		const vault = makeVault();
+		const { inner } = await open(vault, [HEADER, ...rows(30), ',Encrypt laptops,IT', 'AC-1,Approve access,IT', 'AC-90,Rule 2,IT']);
+		await inner.prepareStep3();
+		const text = review(inner);
+		expect(text).toContain('3 rows will not become notes:');
+		expect(text).toContain('Row 31, "Encrypt laptops", has no Control ID.');
+		expect(text).toContain('Row 32, "Approve access", repeats the Control ID "AC-1" from row 1.');
+		expect(text).toContain('Row 33, "Rule 2", would get the same note name as row 2.');
+		expect(inner.refusedRows()).toHaveLength(3);
+		await inner.doGenerate();
+		expect(names(vault.files)).toHaveLength(30);
+	});
+
+	it('says why an ID column was not chosen', async () => {
+		const { inner } = await open(makeVault(), [HEADER, 'AC-1,One,IT', 'AC-1,Two,IT', 'AC-2,Three,IT']);
+		expect(inner.identityColumn).toBeNull();
+		expect(review(inner)).toContain('"Control ID" was not chosen because too many rows share the same value.');
+	});
+
+	it('keeps an existing import on the column it recorded, and stops when the file lost it', async () => {
+		const vault = makeVault();
+		const first = await open(vault, [HEADER, ...rows(3)]);
+		await first.inner.prepareStep3();
+		await first.inner.doGenerate();
+		const id = /id: (iset-[a-z0-9]{6})/.exec([...vault.files.values()].join('\n'))![1];
+
+		const again = await open(vault, ['CONTROL ID,Control Name,Owner', 'AC-1,Rule one reworded,IT', 'AC-2,Rule 2,IT', 'AC-3,Rule 3,IT']);
+		await again.inner.prepareStep3();
+		again.inner.importSetChoice = { id };
+		expect(review(again.inner)).toContain('Recognizing each control by: Control ID, as chosen when this was first imported.');
+		await again.inner.doGenerate();
+		expect(names(vault.files).sort()).toEqual(['Rule 2.md', 'Rule 3.md', 'Rule one reworded.md']);
+
+		const lost = await open(vault, ['Reference,Control Name,Owner', 'AC-1,Rule 1,IT']);
+		await lost.inner.prepareStep3();
+		lost.inner.importSetChoice = { id };
+		expect(review(lost.inner)).toContain('your file has no column with that name');
+		const before = new Map(vault.files);
+		expect(lost.inner.validateImportSetSelection()).toBe(false);
+		expect(notices.join('\n')).toContain('Rename the matching column in your file back to "Control ID"');
+		expect(vault.files).toEqual(before);
+	});
+
+	it('leaves the choice out for a saved configuration and for a file that states its own curie', async () => {
+		const saved = await open(makeVault(), [HEADER, ...rows(3)]);
+		saved.flow.appliedConfig = { id: 'x', name: 'x', config: {} } as never;
+		expect(review(saved.inner)).toBe('');
+		const stated = await open(makeVault(), ['curie,Control ID,Title', 'x:1,AC-1,One', 'x:2,AC-2,Two']);
+		expect(review(stated.inner)).toBe('');
+	});
+
+	it('saves only a choice made by hand in a draft', async () => {
+		const { inner } = await open(makeVault(), [HEADER, ...rows(3)]);
+		expect(inner.snapshotDraft()).not.toHaveProperty('identityColumn');
+		const box = document.createElement('div');
+		inner.renderIdentityChoice(box);
+		const select = box.querySelector('select');
+		if (!select) return; // The test stand-in for Setting may not build real controls.
+		select.value = '';
+		select.dispatchEvent(new Event('change'));
+		expect(inner.snapshotDraft().identityColumn).toBeNull();
+	});
+});

@@ -18,6 +18,7 @@ import type { NestedRecordLevel } from '../types/generated/recipe';
 import { readMappingTables, iterateTableEdges } from '../mappings/mapping-table-reader';
 import { readConversionReadState, conversionReadRule, readConversionMarkers, type ConversionMarker, type ConversionPhase } from '../mappings/conversion-marker';
 import {
+	DECLARED_COLUMN_DERIVATION,
 	IMPORT_SET_DERIVATIONS,
 	IMPORT_SET_ID_PATTERN,
 	IMPORT_SET_SCHEMES,
@@ -68,6 +69,10 @@ export const CURRENT_IMPORT_SET_SCHEME: ImportSetScheme = 'endpoint-v1';
  * - `declared-facts-v1` is the rule every NEW set mints under: the source's own
  *   declared identity first, the filename stem only as a last resort, and any
  *   sanitization that does happen is injective.
+ * - `declared-column-v1` is the same rule for a person's own list, with one
+ *   difference: the entry's identifier is read from the source column recorded in
+ *   `identity_column`, and a row that leaves it blank is refused. A new set takes
+ *   it only when the caller proposes a column.
  *
  * The enum itself (`IMPORT_SET_DERIVATIONS`) lives in `./import-set-block`.
  */
@@ -161,6 +166,15 @@ export interface ImportSetReference {
 	 * Absence means every level is `global`; a refresh must keep that legacy fact.
 	 */
 	nest_identity?: Record<string, 'global' | 'path'>;
+	/**
+	 * The exact source header that names each entry, pinned at mint together with
+	 * the `declared-column-v1` derivation and never present without it.
+	 *
+	 * Failure mode prevented: the note name standing in for identity. A list named
+	 * by its title column got its identity from the title too, so rewording a title
+	 * made a new control and left the evidence behind on the old one.
+	 */
+	identity_column?: string;
 	/** Ordered depth columns and id template, fixed at mint for outline sources. */
 	outline_identity?: OutlineIdentityPin;
 }
@@ -264,6 +278,8 @@ interface ImportSetObservation {
 	/** Nested level identity modes pinned in this note's import_set block, if any. */
 	nestIdentity: Record<string, 'global' | 'path'> | null;
 	outlineIdentity: OutlineIdentityPin | null;
+	/** The ID column pinned in this note's import_set block, if any. */
+	identityColumn: string | null;
 	/** Source provenance stamped beside the import-set ownership block. */
 	sourceFile: string | null;
 	sourceHash: string | null;
@@ -646,6 +662,12 @@ export async function resolveImportSet(
 	 * way every notes-form set records it.
 	 */
 	overrides?: { conversion?: { to: MappingForm } },
+	/**
+	 * The source header a MINT pins as the entries' identifier. Ignored on a
+	 * refresh, whose set already recorded its own rule, and for nested or outline
+	 * sources, which name their entries by level.
+	 */
+	proposedIdentityColumn?: string,
 ): Promise<ImportSetReference> {
 	// Where this run writes is stamped onto every note it writes. Recorded, not
 	// inferred: without it a later refresh has no way to ask where its own set
@@ -668,7 +690,9 @@ export async function resolveImportSet(
 	const mint = (scheme: ImportSetScheme): ImportSetReference => ({
 		id: mintImportSetId(collectKnownIds(app)),
 		scheme,
-		derivation: CURRENT_IMPORT_SET_DERIVATION,
+		...(proposedIdentityColumn?.trim() && !(proposedNest && ('levels' in proposedNest || proposedNest.length > 0))
+			? { derivation: DECLARED_COLUMN_DERIVATION, identity_column: proposedIdentityColumn }
+			: { derivation: CURRENT_IMPORT_SET_DERIVATION }),
 		...(proposedNest && 'levels' in proposedNest
 			? { outline_identity: { id: proposedNest.id, levels: [...proposedNest.levels] } }
 			: proposedNest?.length ? { nest_identity: nestIdentityOf(proposedNest) } : {}),
@@ -710,6 +734,7 @@ export async function resolveImportSet(
 					...(option.parent_set ? { parent_set: option.parent_set } : (existing.parentSets?.length === 1 ? { parent_set: existing.parentSets[0] } : {})),
 					scheme: existing.scheme,
 					...(existing.derivation ? { derivation: existing.derivation } : {}),
+					...(existing.identity_column ? { identity_column: existing.identity_column } : {}),
 					// Only a table pin is carried. Absence already means notes, and
 					// stamping 'notes' onto a legacy set would rewrite every one of its
 					// notes for no change in meaning. A conversion names the new form.
@@ -980,6 +1005,7 @@ function observationOf(
 		parentSet: block.parentSet,
 		nestIdentity: block.nestIdentity,
 		outlineIdentity: block.outlineIdentity,
+		identityColumn: block.identityColumn,
 		sourceFile: readString(sourceRecord?.file),
 		sourceHash: readString(sourceRecord?.source_hash),
 		producedAt: readString(provenanceRecord.produced_at),
@@ -1031,6 +1057,7 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 		const pinnedOntology = agreedOntology(group);
 		const pinnedDerivation = agreedDerivation(id, group);
 		const pinnedMappingForm = agreedMappingForm(id, group);
+		const pinnedIdentityColumn = agreedIdentityColumn(id, group);
 		const pinnedNestIdentity = agreedNestIdentity(id, group);
 		const pinnedOutlineIdentity = agreedOutlineIdentity(id, group);
 		const setNoteCount = group.filter((entry) => entry.storage === 'note' && entry.setNote).length;
@@ -1055,6 +1082,7 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 			...(recorded ? { destination: recorded } : {}),
 			...(pinnedOntology ? { ontology: pinnedOntology } : {}),
 			...(pinnedDerivation ? { derivation: pinnedDerivation } : {}),
+			...(pinnedIdentityColumn ? { identity_column: pinnedIdentityColumn } : {}),
 			...(pinnedNestIdentity ? { nest_identity: pinnedNestIdentity } : {}),
 			...(pinnedOutlineIdentity ? { outline_identity: pinnedOutlineIdentity } : {}),
 		});
@@ -1270,6 +1298,18 @@ function agreedOutlineIdentity(id: string, group: readonly ImportSetObservation[
 		);
 	}
 	return pins[0] === null ? null : { id: pins[0].id, levels: [...pins[0].levels] };
+}
+
+/** Refuses on disagreement, for the reason `agreedDerivation` does: either answer re-identifies half the set. */
+function agreedIdentityColumn(id: string, group: readonly ImportSetObservation[]): string | null {
+	const columns = new Set(group.map((entry) => entry.identityColumn));
+	if (columns.size === 1) return [...columns][0];
+	const details = group.map((entry) => `${entry.path} (${entry.identityColumn ?? 'no ID column'})`).sort().join(', ');
+	throw new ImportSetProvenanceError(
+		`Import set ${id} records different ID columns, so its notes cannot all be recognised by one of them: ${details}. `
+		+ 'Restore the notes that disagree from a backup, or move them out of this folder, then run the import again.',
+		group.map((entry) => entry.path).sort(),
+	);
 }
 
 function agreedNestIdentity(

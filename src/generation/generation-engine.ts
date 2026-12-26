@@ -71,7 +71,16 @@ import { computeRecipeDocumentDigest } from './hash';
 import { normalizeRecipe } from '../import/recipe-document';
 import { IMPORT_SET_RECIPES_FOLDER, keepImportSetRecipe, keepImportSetSourceColumns, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
-import { discoverImportSets, derivationOf, resolveImportSet, type ImportSetDerivation, type ImportSetOption, type ImportSetReference } from './import-set';
+import { discoverImportSets, derivationOf, resolveImportSet, type ImportSetOption, type ImportSetReference } from './import-set';
+import { DECLARED_COLUMN_DERIVATION, readsDeclaredFacts } from './import-set-block';
+import {
+	BlankIdentityError,
+	columnNamesRow,
+	identityColumnProblem,
+	identityColumnValue,
+	repeatedIdentityMessage,
+	type RefusedRow,
+} from './identity-column';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
 	computeConceptCid,
@@ -188,6 +197,12 @@ export interface GenerationOptions {
 
 	/** Import-set selection from the review step. Absent applies destination discovery. */
 	importSet?: ImportSetOption;
+
+	/**
+	 * The source header that names each entry, for a NEW set of a flat list. The
+	 * set records it; a refresh reads the set's own record and ignores this.
+	 */
+	identityColumn?: string;
 
 	/** How to handle existing files */
 	overwriteMode: 'skip' | 'replace' | 'error';
@@ -742,10 +757,18 @@ export async function generateNotes(
 		// Ownership is minted or selected once per run, before any note is written.
 		// Never derive this id from recipe/source/path: all are allowed to change on
 		// a legitimate refresh, while the import set must remain the same.
-		const importSet = await resolveImportSet(app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline);
+		const importSet = await resolveImportSet(app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline,
+			undefined, undefined, recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn);
 		// Same as the recipe entry: callers (the wizard's Run again record) need
 		// the set this run wrote into, by minted id.
 		result.importSetId = importSet.id;
+		const columnProblem = identityColumnPinProblem(recipe, importSet, parsedData);
+		if (columnProblem) {
+			result.errors.push({ row: 0, message: columnProblem, declaration: 'import_set.identity_column' });
+			result.success = false;
+			result.duration = Date.now() - startTime;
+			return result;
+		}
 		if ((recipe.source?.nest || recipe.source?.outline) && derivationOf(importSet) !== 'declared-facts-v1') {
 			result.errors.push({
 				row: 0,
@@ -824,6 +847,7 @@ export async function generateNotes(
 		// both claimants. `producedCuries` alone cannot: it also carries the hub
 		// identities enrichment implies, which have no row.
 		const curieOrigins = new Map<string, ProducedCurieOrigin>();
+		const inFlight = new RowsInFlight(!!importSet.identity_column);
 		const rowTakenOverImplied = new Map<string, string>();
 		const sourceOrderStamper = new SourceOrderStamper();
 
@@ -925,8 +949,8 @@ export async function generateNotes(
 					importSet,
 					recipe.source?.nest ?? recipe.source?.outline,
 					() => deriveRawFilenameStem(row, mapping, rowNum),
-					() => derivationOf(importSet) === 'declared-facts-v1'
-						? declaredFactsLocalPart(row, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
+					() => readsDeclaredFacts(derivationOf(importSet))
+						? conceptLocalPart(row, importSet, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
 						: filenameStem,
 				);
 			}, !!recipe.source?.outline);
@@ -1058,16 +1082,16 @@ export async function generateNotes(
 					// because both are answers about identity alone: a row refused here
 					// must not reserve its rendered path against a later row, must not be
 					// counted as produced, and must not cost a render or a folder.
-					const firstClaim = curieOrigins.get(noteData.curie);
+					const firstClaim = curieOrigins.get(noteData.curie) ?? inFlight.claimant(noteData.curie);
 					if (firstClaim) {
-						result.errors.push({ row: rowNum, message: duplicateCurieMessage(noteData.curie, firstClaim) });
+						result.errors.push({ row: rowNum, message: duplicateRowMessage(row, noteData.curie, firstClaim, importSet, () => deriveRawFilenameStem(row, mapping, rowNum)) });
 						return;
 					}
 
 					// Path collision detection — fail loud rather than silently
 					// overwriting one row's output with another's. (Runs in the sync
 					// prefix, so it's deterministic by row order under concurrency.)
-					if (emittedPaths.has(noteData.path)) {
+					if (emittedPaths.has(noteData.path) || inFlight.holds(noteData.path)) {
 						result.errors.push({
 							row: rowNum,
 							message: `Path collision: ${noteData.path} already produced by an earlier row in this import. Two source rows resolve to the same target file. Adjust your filename template or hierarchy mappings to disambiguate.`,
@@ -1106,6 +1130,7 @@ export async function generateNotes(
 						return;
 					}
 					sourceCuriesSeen.add(noteData.curie);
+					inFlight.reserve(noteData.curie, rowNum, noteData.path);
 					let takingOverImplied = false;
 					let existingObserved: NoteFrontmatterRead | undefined;
 					if (target.existingFile instanceof TFile) {
@@ -1878,7 +1903,7 @@ function recipeNeedsEnrichment(recipe: Recipe): boolean {
 
 function impliedIdentityPinError(recipe: Recipe, importSet: ImportSetReference): string | null {
 	return recipe.target.layout.some((entry) => !!entry.implied_concept)
-		&& derivationOf(importSet) !== 'declared-facts-v1'
+		&& !readsDeclaredFacts(derivationOf(importSet))
 		? 'This recipe declares implied concept levels, which need the current identity derivation; this import set was created under the legacy rule. Import it as a new set.'
 		: null;
 }
@@ -2350,8 +2375,8 @@ function buildNoteDataViaRender(
 		() => deriveRawFilenameStem(row, mapping, rowNum),
 		() => noteKind === 'crosswalk-edge'
 			? sssomEdgeCurie(row, importSet!)
-			: derivationOf(importSet) === 'declared-facts-v1'
-				? declaredFactsLocalPart(row, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
+			: readsDeclaredFacts(derivationOf(importSet))
+				? conceptLocalPart(row, importSet, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
 				: filenameStem,
 	);
 
@@ -3548,6 +3573,8 @@ export interface RecipeImportOptions {
 	basePath: string;
 	/** Select an existing import set explicitly or force a freshly minted set. */
 	importSet?: ImportSetOption;
+	/** See `GenerationOptions.identityColumn`. */
+	identityColumn?: string;
 	/** Producing framework set for a declared crosswalk edge run; stamped after resolution. */
 	producerSetId?: string;
 	/**
@@ -3693,11 +3720,19 @@ export async function generateFromRecipe(
 	const resolvedImportSet = await resolveImportSet(
 		app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline, undefined,
 		options.mappingConversion ? { conversion: options.mappingConversion } : undefined,
+		recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
 	);
 	const importSet = options.producerSetId
 		? { ...resolvedImportSet, parent_set: options.producerSetId }
 		: resolvedImportSet;
 	result.importSetId = importSet.id;
+	const columnProblem = identityColumnPinProblem(recipe, importSet, parsedData);
+	if (columnProblem) {
+		result.errors.push({ row: 0, message: columnProblem, declaration: 'import_set.identity_column' });
+		result.success = false;
+		result.duration = Date.now() - startTime;
+		return result;
+	}
 	if ((recipe.source?.nest || recipe.source?.outline) && derivationOf(importSet) !== 'declared-facts-v1') {
 		result.errors.push({
 			row: 0,
@@ -3837,7 +3872,7 @@ export async function generateFromRecipe(
 					? sssomEdgeCurie(scope, importSet)
 					: options.curieLocalPart
 						? options.curieLocalPart(scope, rowNum, importSet)
-						: defaultCurieLocalPart(scope, rowNum, derivationOf(importSet), baseCuriePrefix),
+						: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
 			);
 		}, !!recipe.source?.outline);
 		if (collision) {
@@ -3862,6 +3897,7 @@ export async function generateFromRecipe(
 	// AM-27. Which row produced each curie, so the duplicate refusal can name both
 	// claimants. Same guard, same reason, as the wizard path above.
 	const curieOrigins = new Map<string, ProducedCurieOrigin>();
+	const inFlight = new RowsInFlight(!!importSet.identity_column);
 	// A row can supersede an observed implied note only at that note's address.
 	const rowTakenOverImplied = new Map<string, string>();
 	// Ch 43 re-attestation: review fingerprints of concepts produced by THIS run,
@@ -4023,7 +4059,7 @@ export async function generateFromRecipe(
 					? sssomEdgeCurie(scope, importSet)
 					: options.curieLocalPart
 						? options.curieLocalPart(scope, rowNum, importSet)
-						: defaultCurieLocalPart(scope, rowNum, derivationOf(importSet), baseCuriePrefix),
+						: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
 			);
 			let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 			if (recipeNoteKind === 'crosswalk-edge') {
@@ -4060,9 +4096,9 @@ export async function generateFromRecipe(
 
 			// AM-27. Within-run injectivity, beside the other two identity-only
 			// refusals and above every record this row would otherwise leave behind.
-			const firstClaim = curieOrigins.get(curie);
+			const firstClaim = curieOrigins.get(curie) ?? inFlight.claimant(curie);
 			if (firstClaim) {
-				result.errors.push({ row: rowNum, message: duplicateCurieMessage(curie, firstClaim) });
+				result.errors.push({ row: rowNum, message: duplicateRowMessage(sourceScope, curie, firstClaim, importSet, () => '') });
 				return;
 			}
 
@@ -4114,7 +4150,7 @@ export async function generateFromRecipe(
 			}
 
 			// 4. Path collision detection
-			if (emittedPaths.has(fullPath)) {
+			if (emittedPaths.has(fullPath) || inFlight.holds(fullPath)) {
 				result.errors.push({
 					row: rowNum,
 					message: `Path collision: ${fullPath} already produced earlier in this import. Two source rows resolve to the same target file.`,
@@ -4152,6 +4188,7 @@ export async function generateFromRecipe(
 				return;
 			}
 			sourceCuriesSeen.add(curie);
+			inFlight.reserve(curie, rowNum, fullPath);
 			// The existing note's recorded identity, not its filename, establishes
 			// whether this is an implied-to-row transition. Moving that concept to
 			// another address is a collision, never an implicit takeover.
@@ -7267,14 +7304,21 @@ export function candidateRunIdentities(
 		streamed?: boolean;
 		rowNumbers?: readonly number[];
 		importSet?: ImportSetReference;
+		/** The ID column a new set would record. Ignored when `importSet` is given. */
+		identityColumn?: string;
 	},
-): { written: Set<string>; claims: Set<string> } {
+): { written: Set<string>; claims: Set<string>; refusedRows: RefusedRow[] } {
 	const options = { ...rawOptions, basePath: normalizeBasePath(rawOptions.basePath) };
 	const kind = noteKindOf(recipe);
 	const ontology = resolveRunOntology(recipe, options.importSet, options.config ? options.config.name ?? LEGACY_ONTOLOGY_SENTINEL : recipe.recipe);
 	const mapping = options.config ? options.config.mapping ?? { hierarchy: [], frontmatter: [], links: [], body: [] } : options.mapping;
 	const enrichmentEnabled = recipeNeedsEnrichment(recipe);
-	const set: ImportSetReference = options.importSet ?? { id: 'iset-000000', scheme: 'endpoint-v1', derivation: 'declared-facts-v1' };
+	const proposedColumn = kind === 'crosswalk-edge' || recipe.source?.nest?.length || recipe.source?.outline ? undefined : options.identityColumn;
+	const set: ImportSetReference = options.importSet ?? { id: 'iset-000000', scheme: 'endpoint-v1',
+		...(proposedColumn ? { derivation: DECLARED_COLUMN_DERIVATION, identity_column: proposedColumn } : { derivation: 'declared-facts-v1' }) };
+	const refusedRows: RefusedRow[] = [];
+	const firstByCurie = new Map<string, number>();
+	const firstByPath = new Map<string, number>();
 	const basePrefix = baseCuriePrefixFor(set, ontology);
 	const prefix = kind === 'crosswalk-edge' ? crosswalkEdgeCuriePrefix(set.ontology ?? ontology) : curiePrefixFor(set, ontology);
 	const inputs: Parameters<typeof deriveRowCurieRaw>[] = [];
@@ -7286,8 +7330,25 @@ export function candidateRunIdentities(
 		const args: Parameters<typeof deriveRowCurieRaw> = [row, prefix, basePrefix, set, recipe.source?.nest ?? recipe.source?.outline, fallback,
 			() => kind === 'crosswalk-edge' ? sssomEdgeCurie(row, set)
 				: options.curieLocalPart ? options.curieLocalPart(row, rowNum, set)
-					: derivationOf(set) === 'declared-facts-v1' ? declaredFactsLocalPart(row, fallback, basePrefix)
-						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, rowNum, derivationOf(set), basePrefix)];
+					: readsDeclaredFacts(derivationOf(set)) ? conceptLocalPart(row, set, fallback, basePrefix)
+						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, rowNum, set, basePrefix)];
+		if (set.identity_column) {
+			// The rows the import will refuse, by the import's own checks in its own
+			// order. They claim no identity, and the review names them.
+			const refused = refusedByIdentityColumn(args, rowNum, set.identity_column, firstByCurie);
+			if (refused) {
+				refusedRows.push(refused);
+				continue;
+			}
+			const path = plannedPath(recipe, row, deriveRowCurie(...args));
+			const firstRow = path === null ? undefined : firstByPath.get(path);
+			if (firstRow !== undefined) {
+				refusedRows.push({ row: rowNum, name: rowName(row, fallback), reason: 'same-name', firstRow });
+				continue;
+			}
+			firstByCurie.set(deriveRowCurie(...args), rowNum);
+			if (path !== null) firstByPath.set(path, rowNum);
+		}
 		inputs.push(args);
 		if (!enrichmentEnabled) continue;
 		const curie = deriveRowCurie(...args);
@@ -7302,11 +7363,38 @@ export function candidateRunIdentities(
 			facets: facetMembershipsForRecipe(recipe, row, rowNum, address.tags, options.facetsForRow),
 			layoutValues: values });
 	}
-	return runIdentityCuries({ rows: inputs, ...(enrichmentEnabled ? { enrichment: {
+	return { ...runIdentityCuries({ rows: inputs, ...(enrichmentEnabled ? { enrichment: {
 		notes, options: { ontology: prefix, config: recipe.target.enrichment ?? {},
 			rootFolder: options.basePath, streamed: options.streamed,
 			writeSet: new Set(notes.map((note) => note.path)) },
-	} } : {}) });
+	} } : {}) }), refusedRows };
+}
+
+function refusedByIdentityColumn(
+	args: Parameters<typeof deriveRowCurieRaw>, rowNum: number, column: string, firstByCurie: ReadonlyMap<string, number>,
+): RefusedRow | null {
+	const [row, , , , , fallback] = args;
+	let curie: string;
+	try {
+		curie = deriveRowCurie(...args);
+	} catch (error) {
+		if (error instanceof BlankIdentityError) return { row: rowNum, name: rowName(row, fallback), reason: 'blank' };
+		throw error;
+	}
+	const firstRow = firstByCurie.get(curie);
+	if (firstRow === undefined) return null;
+	const value = identityColumnValue(row, column) ?? curie;
+	return { row: rowNum, name: rowName(row, fallback, value), reason: 'repeated', value, firstRow };
+}
+
+/** The recipe-relative path a row renders to, or null when it renders none; the import reports that itself. */
+function plannedPath(recipe: Recipe, row: Record<string, unknown>, curie: string): string | null {
+	try {
+		return normalizePath(render(recipe, { curie, scope: row }).primary.path);
+	} catch (error) {
+		if (error instanceof RenderError) return null;
+		throw error;
+	}
 }
 
 /** A one-shot source must remain replayable WITHOUT changing its streamed shape.
@@ -7493,7 +7581,7 @@ async function materializeNestedStageRows(stage: SourceStage): Promise<Record<st
 function defaultCurieLocalPart(
 	row: Record<string, unknown>,
 	rowNum: number,
-	derivation: ImportSetDerivation,
+	importSet: ImportSetReference,
 	/**
 	 * AM-28/AM-34. The set's BASE ontology prefix - the one a source may state.
 	 * A declared `curie` is checked against it rather than being stripped and
@@ -7502,8 +7590,8 @@ function defaultCurieLocalPart(
 	 */
 	basePrefix: string,
 ): string {
-	if (derivation === 'declared-facts-v1') {
-		return declaredFactsLocalPart(row, () => `row-${rowNum}`, basePrefix);
+	if (readsDeclaredFacts(derivationOf(importSet))) {
+		return conceptLocalPart(row, importSet, () => `row-${rowNum}`, basePrefix);
 	}
 	const candidate = row.curie ?? row.id ?? row.subject_id ?? row.control_id ?? row.code;
 	if (typeof candidate === 'string' && candidate.length > 0) {
@@ -7513,6 +7601,73 @@ function defaultCurieLocalPart(
 		return sanitizeFileName(local);
 	}
 	return `row-${rowNum}`;
+}
+
+/** What a person calls this row: its title, else the note name it would get. */
+function rowName(row: Record<string, unknown>, stem: () => string, identifier: string | null = null): string | null {
+	const title = extractControlTitle(row);
+	if (title) return title;
+	const name = stem().trim();
+	return name === '' || name === identifier || /^row-\d+$/.test(name) ? null : name;
+}
+
+/**
+ * One row's local part under a set that reads what the source states. A set that
+ * recorded an ID column takes it from there and refuses a row that leaves it
+ * blank: falling back to the title is exactly how evidence used to be stranded.
+ */
+function conceptLocalPart(
+	row: Record<string, unknown>,
+	importSet: ImportSetReference | undefined,
+	lastResort: () => string,
+	basePrefix: string,
+): string {
+	const column = importSet?.derivation === DECLARED_COLUMN_DERIVATION ? importSet.identity_column : undefined;
+	if (!column || !columnNamesRow(row)) return declaredFactsLocalPart(row, lastResort, basePrefix);
+	const value = identityColumnValue(row, column);
+	if (value === null) throw new BlankIdentityError(column, rowName(row, lastResort));
+	return injectiveDeclaredIdLocalPart(value);
+}
+
+/** A set that recorded an ID column can only read a flat source that still has it. */
+function identityColumnPinProblem(recipe: Recipe, importSet: ImportSetReference, parsedData: ParsedData): string | null {
+	const column = importSet.identity_column;
+	if (!column) return null;
+	if (recipe.source?.nest || recipe.source?.outline) {
+		return `This import recognizes each control by its "${column}" column, which a source with nested levels does not have. Nothing was changed. Import this file as a new set.`;
+	}
+	const rows = parsedData.rows;
+	return identityColumnProblem(column, parsedData.columns.length > 0 || !Array.isArray(rows)
+		? parsedData.columns : [...new Set(rows.flatMap((row) => Object.keys(row)))]);
+}
+
+/**
+ * Rows of a set with an ID column that are past every refusal but still being
+ * read. Notes are read between the duplicate check and the claim, so two rows
+ * with one ID could both pass the check and rename one note twice.
+ */
+class RowsInFlight {
+	private readonly curies = new Map<string, ProducedCurieOrigin>();
+	private readonly paths = new Set<string>();
+	constructor(private readonly active: boolean) {}
+	claimant(curie: string): ProducedCurieOrigin | undefined { return this.curies.get(curie); }
+	holds(path: string): boolean { return this.paths.has(path); }
+	reserve(curie: string, row: number, path: string): void {
+		if (!this.active) return;
+		this.curies.set(curie, { row, path, kind: 'row' });
+		this.paths.add(path);
+	}
+}
+
+/** The duplicate refusal for one row: names the ID column when that is what repeats. */
+function duplicateRowMessage(
+	row: Record<string, unknown>, curie: string, first: ProducedCurieOrigin, importSet: ImportSetReference, stem: () => string,
+): string {
+	const column = importSet.identity_column;
+	const value = column && first.kind === 'row' && columnNamesRow(row) ? identityColumnValue(row, column) : null;
+	return column && value !== null
+		? repeatedIdentityMessage({ column, value, name: rowName(row, stem, value), firstRow: first.row, firstPath: first.path })
+		: duplicateCurieMessage(curie, first);
 }
 
 /**

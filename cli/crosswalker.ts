@@ -36,6 +36,7 @@ import {
 	type RecipeRegistryEntry,
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
+import { suggestIdentityColumn } from '../src/import/identity-column-choice';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
 import { listXLSXSheets } from '../src/import/parsers/xlsx-parser';
@@ -97,9 +98,11 @@ const USAGE = [
 	'Commands:',
 	'  import    --vault <dir> --source <file> [--recipe <id|path>] [--set new|new-set-qualified|<set id>]',
 	'            [--ontology <id>] [--destination <folder>] [--sheet <name>]',
-	'            [--header-row <n>] [--deterministic]',
+	'            [--header-row <n>] [--identity-column <column>|none] [--deterministic]',
 	'            --sheet picks a workbook sheet or a JSON collection; --header-row is the',
 	'            spreadsheet row number (1 = first row) that holds the column names.',
+	'            --identity-column names the column a new import without a recipe recognizes',
+	'            its controls by. Left out, a column such as Control ID is used when there is one.',
 	'  validate  --vault <dir> [--folder <folder>]',
 	'  stack build --file <path> --vault <dir> [--sources-dir <dir>] [--receipt-out <file-or-dir>]',
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
@@ -498,7 +501,7 @@ async function workbookHint(file: File, entry: RecipeRegistryEntry): Promise<str
 }
 
 async function commandImport(flags: Flags, io: Io): Promise<number> {
-	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'deterministic'], 'import');
+	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'deterministic'], 'import');
 	const app = openVault(flags);
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const source = readSource(flags);
@@ -511,6 +514,9 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 		const ontologyFlag = stringFlag(flags, 'ontology');
 		if (flags.recipe !== undefined) {
 			throw new CliError('A mapping file (.sssom.tsv) imports without a recipe. Remove --recipe, then run the import again.');
+		}
+		if (flags['identity-column'] !== undefined) {
+			throw new CliError('A mapping file (.sssom.tsv) identifies each mapping by its two ends. Remove --identity-column, then run the import again.');
 		}
 		const result = await importSssom(app as never, source.bytes.toString('utf8'), null, null, {
 			...(destinationFlag ? { outputFolder: destinationFlag } : {}),
@@ -566,6 +572,23 @@ async function setRoot(app: FsApp, setId: string): Promise<string | undefined> {
 }
 
 /**
+ * The column a new import recognizes its controls by: the one named with
+ * --identity-column, else the one the import wizard would choose. A recipe or an
+ * existing set already decides this, so neither takes it.
+ */
+async function newIdentityColumn(flags: Flags, data: ParsedData, decided: boolean): Promise<string | undefined> {
+	const named = stringFlag(flags, 'identity-column', false, 'Pass a column header, for example --identity-column "Control ID".');
+	if (decided) {
+		if (named === undefined) return undefined;
+		throw new CliError('--identity-column is for a new import without a recipe. A recipe or an existing set already decides how its controls are recognized; remove --identity-column.');
+	}
+	if (named === undefined) return (await suggestIdentityColumn(data)).column ?? undefined;
+	if (data.columns.includes(named)) return named;
+	if (named === 'none') return undefined;
+	throw new CliError(`The file has no column headed "${named}". Its columns are: ${data.columns.join(', ')}. Pass one of them, or none to recognize controls by their note name.`);
+}
+
+/**
  * The import pipeline both `cw import` and `cw replay` run. `explicit` is the
  * already-resolved recipe (null: detect the structure, as the wizard does);
  * `refreshSetId` refreshes that set in place. Prints the summary line.
@@ -592,6 +615,7 @@ async function runImport(
 		throw new CliError(`Could not read ${source.name}: ${cause}. Check the file is CSV, TSV, XLSX or JSON, then run the import again.`);
 	}
 
+	const identityColumn = await newIdentityColumn(flags, parsedData, explicit !== null || refreshSetId !== undefined);
 	const ontology = ontologyFlag ?? explicit?.ontology ?? slugOf(source.name);
 	// A refresh writes back to where the set's own notes already live, as the
 	// plugin's refresh does; a recipe's default folder may not be that place.
@@ -620,6 +644,7 @@ async function runImport(
 		// recipe whose file template already names its folder lands there as written.
 		...(destination !== undefined ? { destination } : {}),
 		...(refreshSetId ? { refreshSetId, overwriteMode: 'replace' as const } : {}),
+		...(identityColumn ? { identityColumn } : {}),
 		...(recording ? {
 			executionRecording: {
 				...recording,

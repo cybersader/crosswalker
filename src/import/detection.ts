@@ -323,7 +323,7 @@ const UNIFORM_DEPTH_AGREEMENT = 0.9;
 /** Parent-column match rate at/above this → a parent-column detection. */
 const PARENT_MATCH_MIN = 0.6;
 /** A column counts as "id-like" (identity/reference target) at/above this distinctness. */
-const ID_DISTINCTNESS_MIN = 0.9;
+export const ID_DISTINCTNESS_MIN = 0.9;
 /** A column counts as a title candidate at/above this distinctness. */
 const TITLE_DISTINCTNESS_MIN = 0.9;
 /** Fraction of values that must be non-numeric for a title candidate. */
@@ -1474,7 +1474,7 @@ function isQuantityColumn(values: string[]): boolean {
 }
 
 /** A header as lowercase words: `subjectId` and `Subject_ID` both read "subject id". */
-function headerWords(header: string): string {
+export function headerWords(header: string): string {
 	return header.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
@@ -1494,7 +1494,8 @@ function headerNamesReference(header: string): boolean {
 }
 
 /** The header names the thing a control list is made of, whose values are often `5.1`. */
-const CONCEPT_HEADER_RE = /(?:^| )(?:control|clause|safeguard|requirement|section|article|subcategory|criterion)(?: (?:no|number|ref|reference|code))?$/;
+export const CONCEPT_NOUNS = 'control|clause|safeguard|requirement|section|article|subcategory|criterion';
+const CONCEPT_HEADER_RE = new RegExp(`(?:^| )(?:${CONCEPT_NOUNS})(?: (?:no|number|ref|reference|code))?$`);
 
 /** Fraction of values shaped like identifiers. */
 function idLikeRate(values: string[]): number {
