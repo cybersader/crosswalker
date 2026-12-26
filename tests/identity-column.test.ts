@@ -217,8 +217,11 @@ describe.each<Entry>(['wizard', 'recipe'])('controls recognized by their ID colu
 
 	it('refuses a reworded title that belongs to another control in the set', async () => {
 		const { app, files, set } = await start();
-		const again = await run(app, [{ ...LIST[0], 'Control Name': 'Lock screens' }, LIST[1], LIST[2]], { entry, importSet: set });
-		expect(again.errors.length).toBeGreaterThan(0);
+		// Only the row that wants someone else's note is refused. The control that
+		// owns the note still gets its update.
+		const again = await run(app, [{ ...LIST[0], 'Control Name': 'Lock screens' }, LIST[1], { ...LIST[2], Owner: 'Security' }], { entry, importSet: set });
+		expect(again.errors.map((error) => error.row)).toEqual([1]);
+		expect(files.get(`${BASE}/Lock screens.md`)).toContain('Security');
 		expect(curies(files)).toMatchObject({ 'Review access': 'mine:AC-1', 'Lock screens': 'mine:AC-3' });
 	});
 
@@ -339,6 +342,30 @@ describe('planning an import by ID column', () => {
 
 	it('reports nothing refused when no ID column is used', () => {
 		expect(candidateRunIdentities(LIST, recipeFor('Control Name'), { basePath: BASE }).refusedRows).toEqual([]);
+	});
+
+	it('still names every refused row when one row has nothing to name its note by', () => {
+		const recipe = { ...recipeFor('Control Name') } as Recipe;
+		recipe.target = { ...recipe.target, enrichment: { parent_links: true } } as Recipe['target'];
+		const rows: Row[] = [LIST[0], { 'Control Name': 'No ID', 'Control ID': '' } as Row, { ...LIST[0], 'Control Name': 'Copied' }, { 'Control ID': 'AC-4' } as Row];
+		const { refusedRows } = candidateRunIdentities(rows, recipe, { basePath: BASE, identityColumn: 'Control ID' });
+		expect(refusedRows.map((row) => [row.row, row.reason])).toEqual([[2, 'blank'], [3, 'repeated'], [4, 'unnamed']]);
+	});
+
+	it.each([
+		['担当者 ID', null], ['親 Control ID', null], ['Владелец ID', null], ['Control ID (旧)', null], ['Control ID (old)', null], ['Owner ID', null],
+		['Control ID', 'Control ID'], ['Control #', 'Control #'], ['Safeguard No.', 'Safeguard No.'],
+	])('reads the header "%s" only when all of it is clear', async (header, expected) => {
+		const rows = Array.from({ length: 10 }, (_, n) => ({ [header]: `X-${n}`, Title: `Rule ${n}` }));
+		expect((await suggestIdentityColumn({ columns: [header, 'Title'], rows, rowCount: 10 } as never)).column).toBe(expected);
+	});
+
+	it('does not take dates or bare letters for IDs', async () => {
+		const pick = async (header: string, values: string[]) => suggestIdentityColumn({
+			columns: [header, 'Title'], rows: values.map((value, n) => ({ [header]: value, Title: `Rule ${n}` })), rowCount: values.length } as never);
+		expect(await pick('ID', ['2026-01-01', '2026-01-02', '2026-01-03'])).toEqual({ column: null, unsuitable: [{ column: 'ID', reason: 'values' }] });
+		expect((await pick('Code', ['H', 'M', 'L'])).column).toBeNull();
+		expect((await pick('Code', ['A1', 'A2', 'B1'])).column).toBe('Code');
 	});
 });
 

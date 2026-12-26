@@ -4736,7 +4736,9 @@ export class ImportFlow {
 			container.createEl('p', {
 				text: unsuitable.reason === 'repeats'
 					? `"${unsuitable.column}" was not chosen because too many rows share the same value.`
-					: `"${unsuitable.column}" was not chosen because too many rows leave it blank.`,
+					: unsuitable.reason === 'blanks'
+						? `"${unsuitable.column}" was not chosen because too many rows leave it blank.`
+						: `"${unsuitable.column}" was not chosen because its values do not look like IDs.`,
 				cls: 'setting-item-description',
 			});
 		}
@@ -4774,6 +4776,8 @@ export class ImportFlow {
 	private refusedRows(): readonly RefusedRow[] {
 		const refreshing = this.refreshTargetSet();
 		if (!(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
+		// The column is gone, so the refresh stops before any row. Say only that.
+		if (refreshing && identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? [])) return [];
 		return this.identityRefusals.get(this.candidateIdentities(refreshing ?? undefined)) ?? [];
 	}
 

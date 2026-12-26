@@ -17,7 +17,7 @@ If your list had a "Control ID" and a "Control Name" column, Crosswalker named e
 - A row that repeats an ID or leaves it blank is refused by name. The review lists those rows before anything is written.
 - A refresh stops before writing if your file no longer has the recorded column, and names the column it expected.
 - After a title changes, the coverage report asks you to look at that control's evidence again, as it does for any change to a control. The link does not count until you do.
-- `cw import` makes the same choice. Use `--identity-column` to name a column, or `--identity-column none` to use note names.
+- `cw import` makes the same choice. Use `--identity-column` to name a column, or `--identity-column none` to record no column, as before.
 - Version 0.1.9 and earlier cannot refresh a list imported this way. They say to update Crosswalker and change nothing.
 
 ### Fixed: the coverage report counts controls, not Crosswalker's own group notes (2026-12-25)

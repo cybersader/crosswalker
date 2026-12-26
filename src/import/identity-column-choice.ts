@@ -9,7 +9,7 @@
 import { EDGE_OBJECT_COLUMNS, EDGE_SUBJECT_COLUMNS } from '../generation/curie';
 import { identityColumnValue } from '../generation/identity-column';
 import type { ColumnInfo, ParsedData } from '../types/config';
-import { CONCEPT_NOUNS, headerWords, ID_DISTINCTNESS_MIN } from './detection';
+import { CONCEPT_NOUNS, headerWords, ID_DISTINCTNESS_MIN, PLAIN_DATE_RE } from './detection';
 
 const OWN_ID_RE = new RegExp(`^(${CONCEPT_NOUNS})(id|identifier|idnumber|no|number|ref|refno|reference|referenceno|referencenumber|code)$`);
 const TITLE_RE = new RegExp(`^(${CONCEPT_NOUNS})(?:name|title)$`);
@@ -19,11 +19,16 @@ const PLAIN_ID_RANKS: Record<string, number> = { uniqueid: 3, uniqueidentifier: 
 export interface IdentityColumnSuggestion {
 	column: string | null;
 	/** Columns headed like an ID whose values cannot tell the entries apart. */
-	unsuitable: Array<{ column: string; reason: 'repeats' | 'blanks' }>;
+	unsuitable: Array<{ column: string; reason: 'repeats' | 'blanks' | 'values' }>;
 }
 
-/** Case, spaces and punctuation aside; `#` reads as "number". */
+/**
+ * Case, spaces and punctuation aside; `#` reads as "number". A header with letters
+ * these rules cannot read answers nothing: dropping them would turn "owner ID" in
+ * another language into plain "ID". The person can still choose it by hand.
+ */
 function compactHeader(header: string): string {
+	if (/[^\p{ASCII}]/u.test(header) && /\p{L}/u.test(header.replace(/\p{ASCII}/gu, ''))) return '';
 	return headerWords(header.replace(/#/g, ' number ')).replace(/ /g, '');
 }
 
@@ -58,7 +63,7 @@ export async function suggestIdentityColumn(data: ParsedData): Promise<IdentityC
 	const candidates = data.columns.flatMap((column, index) => {
 		const own = ownIdHeader(column);
 		return own && (own.noun === null || titled.size === 0 || titled.has(own.noun))
-			? [{ column, index, rank: own.rank, filled: 0, values: new Set<string>() }] : [];
+			? [{ column, index, rank: own.rank, filled: 0, dates: 0, numbered: 0, values: new Set<string>() }] : [];
 	});
 	const rows = Array.isArray(data.rows) ? data.rows : data.reopenRows?.();
 	if (candidates.length === 0 || !rows) return none;
@@ -71,12 +76,16 @@ export async function suggestIdentityColumn(data: ParsedData): Promise<IdentityC
 			if (value === null) continue;
 			candidate.filled++;
 			candidate.values.add(value);
+			if (PLAIN_DATE_RE.test(value)) candidate.dates++;
+			if (/\d/.test(value)) candidate.numbered++;
 		}
 	}
 	const unsuitable: IdentityColumnSuggestion['unsuitable'] = [];
 	const usable = candidates.filter((candidate) => {
 		const reason = candidate.filled === 0 || candidate.filled / total < ID_DISTINCTNESS_MIN ? 'blanks'
-			: candidate.values.size / candidate.filled < ID_DISTINCTNESS_MIN ? 'repeats' : null;
+			: candidate.values.size / candidate.filled < ID_DISTINCTNESS_MIN ? 'repeats'
+			// Dates, or a bare "Code" of letters such as Y and N, say nothing about which entry this is.
+			: candidate.dates > candidate.filled / 2 || (candidate.rank === PLAIN_ID_RANKS.code && candidate.numbered === 0) ? 'values' : null;
 		if (reason) unsuitable.push({ column: candidate.column, reason });
 		return !reason;
 	});

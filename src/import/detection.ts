@@ -1453,7 +1453,7 @@ const PREDICATE_LIKE_RE = /^[A-Za-z][A-Za-z0-9_]*(:[A-Za-z][A-Za-z0-9_]*)?$/;
 /** One plain number: `3`, `-2`, `7.5`, `1,200`. Two dots (`1.2.3`) is not a number. */
 const PLAIN_NUMBER_RE = /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
 /** One full calendar date, with or without a time: `2024-01-02`, `1/2/2024`. */
-const PLAIN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ][\d:.]+(?:Z|[-+]\d{2}:?\d{2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/;
+export const PLAIN_DATE_RE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?:[T ][\d:.]+(?:Z|[-+]\d{2}:?\d{2})?)?|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})$/;
 
 /**
  * True when a column holds one plain number or date per cell: a rank, year, count,

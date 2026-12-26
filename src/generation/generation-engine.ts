@@ -1091,7 +1091,7 @@ export async function generateNotes(
 					// Path collision detection — fail loud rather than silently
 					// overwriting one row's output with another's. (Runs in the sync
 					// prefix, so it's deterministic by row order under concurrency.)
-					if (emittedPaths.has(noteData.path) || inFlight.holds(noteData.path)) {
+					if (emittedPaths.has(noteData.path) || inFlight.holds(noteData.path, ownedIdentityIndex.get(noteData.curie)?.path)) {
 						result.errors.push({
 							row: rowNum,
 							message: `Path collision: ${noteData.path} already produced by an earlier row in this import. Two source rows resolve to the same target file. Adjust your filename template or hierarchy mappings to disambiguate.`,
@@ -4150,7 +4150,7 @@ export async function generateFromRecipe(
 			}
 
 			// 4. Path collision detection
-			if (emittedPaths.has(fullPath) || inFlight.holds(fullPath)) {
+			if (emittedPaths.has(fullPath) || inFlight.holds(fullPath, ownedIdentityIndex.get(curie)?.path)) {
 				result.errors.push({
 					row: rowNum,
 					message: `Path collision: ${fullPath} already produced earlier in this import. Two source rows resolve to the same target file.`,
@@ -7341,13 +7341,17 @@ export function candidateRunIdentities(
 				continue;
 			}
 			const path = plannedPath(recipe, row, deriveRowCurie(...args));
-			const firstRow = path === null ? undefined : firstByPath.get(path);
+			if (path === null) {
+				refusedRows.push({ row: rowNum, name: null, reason: 'unnamed' });
+				continue;
+			}
+			const firstRow = firstByPath.get(path);
 			if (firstRow !== undefined) {
 				refusedRows.push({ row: rowNum, name: rowName(row, fallback), reason: 'same-name', firstRow });
 				continue;
 			}
 			firstByCurie.set(deriveRowCurie(...args), rowNum);
-			if (path !== null) firstByPath.set(path, rowNum);
+			firstByPath.set(path, rowNum);
 		}
 		inputs.push(args);
 		if (!enrichmentEnabled) continue;
@@ -7651,7 +7655,12 @@ class RowsInFlight {
 	private readonly paths = new Set<string>();
 	constructor(private readonly active: boolean) {}
 	claimant(curie: string): ProducedCurieOrigin | undefined { return this.curies.get(curie); }
-	holds(path: string): boolean { return this.paths.has(path); }
+	/**
+	 * A control whose own note already sits at the path is never blocked by a row
+	 * that merely wants it: that row is refused at the note itself, and refusing
+	 * both would drop the owner's update.
+	 */
+	holds(path: string, ownPath?: string): boolean { return path !== ownPath && this.paths.has(path); }
 	reserve(curie: string, row: number, path: string): void {
 		if (!this.active) return;
 		this.curies.set(curie, { row, path, kind: 'row' });

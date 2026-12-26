@@ -103,6 +103,7 @@ const USAGE = [
 	'            spreadsheet row number (1 = first row) that holds the column names.',
 	'            --identity-column names the column a new import without a recipe recognizes',
 	'            its controls by. Left out, a column such as Control ID is used when there is one.',
+	'            none records no column: id, control_id or code is still read, else the note name.',
 	'  validate  --vault <dir> [--folder <folder>]',
 	'  stack build --file <path> --vault <dir> [--sources-dir <dir>] [--receipt-out <file-or-dir>]',
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
@@ -585,7 +586,7 @@ async function newIdentityColumn(flags: Flags, data: ParsedData, decided: boolea
 	if (named === undefined) return (await suggestIdentityColumn(data)).column ?? undefined;
 	if (data.columns.includes(named)) return named;
 	if (named === 'none') return undefined;
-	throw new CliError(`The file has no column headed "${named}". Its columns are: ${data.columns.join(', ')}. Pass one of them, or none to recognize controls by their note name.`);
+	throw new CliError(`The file has no column headed "${named}". Its columns are: ${data.columns.join(', ')}. Pass one of them, or none to record no column.`);
 }
 
 /**
