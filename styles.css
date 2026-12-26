@@ -1469,6 +1469,12 @@
 	font-size: 0.9em;
 }
 
+/* "Recognize each control by", on the column step and again on review */
+.crosswalker-identity-column,
+.crosswalker-refused-rows {
+	margin-bottom: 16px;
+}
+
 /* Step 2 wide-source UX (2026-06-12): column filter, vault preview, collapse */
 .crosswalker-column-filter {
 	margin: 8px 0;

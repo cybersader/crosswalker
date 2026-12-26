@@ -222,7 +222,8 @@ An [import set](/concepts/terminology/#import-set) is the collection an import o
 | `parent_set` | No | Import set ID | Names the framework import that produced a crosswalk set. |
 | `destination` | No | String | Hints at the last output folder; it can go stale after a move. |
 | `ontology` | No | String | Pins the namespace used to mint CURIEs. |
-| `derivation` | No | `filename-stem-v1`, `declared-facts-v1` | Uses the legacy stem rule when absent; the latter prefers declared source identity. |
+| `derivation` | No | `filename-stem-v1`, `declared-facts-v1`, `declared-column-v1` | Uses the legacy stem rule when absent. `declared-facts-v1` prefers declared source identity. `declared-column-v1` does the same but reads the identifier from `identity_column`. |
+| `identity_column` | With `declared-column-v1` only | Nonblank string | Pins the exact source header that names each entry. Not allowed with any other derivation. |
 | `nest_identity` | No | Level map to `global` or `path` | Pins identity by record ID or escaped ancestry; absent means global. |
 | `outline_identity` | No | Object | Pins the outline definition, not the rendered folder names. |
 | `outline_identity.id` | Yes | Nonblank string | Preserves the row ID template. |
@@ -231,7 +232,7 @@ An [import set](/concepts/terminology/#import-set) is the collection an import o
 
 #### Crosswalk assertion identity
 
-For a refresh to recognize a [mapping note](#crosswalk-edge-fields), use the set's CURIE prefix (`sssom` for new sets; legacy sets keep their pinned prefix) and the local part `cw-<subject>-<object>` for `endpoint-v1` or `cwset-<import-set-id>-<subject>-<object>` for `set-qualified-v1`. Derive each token from the full endpoint ID using the set's `derivation`: `filename-stem-v1` replaces runs outside `[A-Za-z0-9_-]` with `-`; `declared-facts-v1` also appends `--` and the first 10 hex digits of the original value's SHA-256 if replacement changed it or the original contained `--`. Neither predicate nor modifier enters the ID, so note storage supports one record per ordered endpoint pair per set (source: `src/generation/crosswalk-identity.ts`, `src/generation/curie.ts`, `src/import/sssom-importer.ts`, `src/generation/generation-engine.ts`).
+For a refresh to recognize a [mapping note](#crosswalk-edge-fields), use the set's CURIE prefix (`sssom` for new sets; legacy sets keep their pinned prefix) and the local part `cw-<subject>-<object>` for `endpoint-v1` or `cwset-<import-set-id>-<subject>-<object>` for `set-qualified-v1`. Derive each token from the full endpoint ID using the set's `derivation`: `filename-stem-v1` replaces runs outside `[A-Za-z0-9_-]` with `-`; `declared-facts-v1` and `declared-column-v1` also append `--` and the first 10 hex digits of the original value's SHA-256 if replacement changed it or the original contained `--`. Neither predicate nor modifier enters the ID, so note storage supports one record per ordered endpoint pair per set (source: `src/generation/crosswalk-identity.ts`, `src/generation/curie.ts`, `src/import/sssom-importer.ts`, `src/generation/generation-engine.ts`).
 
 <span id="4-recipe-schema-contract-and-importrecipe-specification"></span>
 
@@ -700,6 +701,7 @@ Source: `spec/tier1.schema.json`, `$comment`.
 | 1.8.0 | 2026-10-27 | `layout_values` for export |
 | 1.9.0 | 2026-11-02 | Pinned `outline_identity` |
 | 1.10.0 | 2026-12-10 | `execution_id` linking notes to runs |
+| 1.11.0 | 2026-12-26 | `declared-column-v1` derivation and `import_set.identity_column` |
 
 ### Recipe versions
 

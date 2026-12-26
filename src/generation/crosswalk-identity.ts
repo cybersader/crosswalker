@@ -1,4 +1,5 @@
 import { injectiveEndpointToken, slugifyForCurie } from './curie';
+import { readsDeclaredFacts } from './import-set-block';
 import type { ImportSetReference } from './import-set';
 
 export type CrosswalkIdentitySetReference = Pick<
@@ -34,7 +35,7 @@ export function sssomEdgeCurie(
 	row: Record<string, unknown>,
 	importSet: CrosswalkIdentitySetReference,
 ): string {
-	const sanitize = importSet.derivation === CURRENT_CROSSWALK_DERIVATION
+	const sanitize = readsDeclaredFacts(importSet.derivation)
 		? injectiveEndpointToken
 		: legacySanitizeCuriePart;
 	const subj = sanitize(String(row.subject_id ?? 'unknown'));

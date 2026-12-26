@@ -54,6 +54,8 @@ export interface RecognizedImportRequest {
 	refreshSetId?: string;
 	/** A run-scoped row predicate; the canonical bundled recipe is never mutated. */
 	sourceWhere?: string;
+	/** The ID column a new set of a person's own flat list records. Never set beside a recipe they chose. */
+	identityColumn?: string;
 	onProgress?: (current: number, total: number, message: string) => void;
 	/** Review-time parsed source, reused rather than parsing the publisher file twice. */
 	parsedData?: ParsedData;
@@ -139,7 +141,7 @@ export async function parseRecognizedSource(file: File, request: RecognizedImpor
 
 function generationErrors(errors: readonly { row: number; message: string }[]): string[] {
 	return errors.map((error) =>
-		`Row ${error.row}: ${error.message}. Fix the source data or configuration, then run the import again.`,
+		`Row ${error.row}: ${error.message.replace(/\.$/, '')}. Fix the source data or configuration, then run the import again.`,
 	);
 }
 
@@ -351,6 +353,7 @@ export async function runRecognizedImport(
 		const importSet = req.refreshSetId ? { id: req.refreshSetId } : await newSetSchemeFor(
 			app, slugifyForCurie(req.entry.ontology), candidateRunIdentities(preparedIdentityRows!.rows, candidateRecipe, {
 				basePath: destination, config, streamed: !Array.isArray(parsedData.rows), rowNumbers: preparedIdentityRows!.rowNumbers,
+				identityColumn: req.identityColumn,
 			}).claims,
 		);
 		preparedIdentityRows = null;
@@ -362,6 +365,7 @@ export async function runRecognizedImport(
 			{
 				basePath: destination,
 				importSet,
+				...(req.identityColumn ? { identityColumn: req.identityColumn } : {}),
 				overwriteMode: req.overwriteMode ?? 'error',
 				createFolders: true,
 				sourceFileName: req.file.name,

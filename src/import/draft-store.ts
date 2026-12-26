@@ -73,6 +73,8 @@ export interface WizardDraft {
 	curatedDestination?: string;
 	overwriteMode: 'skip' | 'replace' | 'error';
 	frameworkId: string;
+	/** The ID column the user picked by hand, null for the note name. Absent when they left the suggestion. */
+	identityColumn?: string | null;
 
 	// Shape-workbench mapping (spec §7i). Plain JSON — the whole ImportMapping is
 	// pure data, so it serializes and round-trips as-is. Present only when the

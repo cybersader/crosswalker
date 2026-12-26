@@ -1,4 +1,6 @@
 import { plural } from '../utils/plural';
+import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
+import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
 import { App, Modal, Scope, Setting, Notice, normalizePath, setIcon, TFile, TFolder } from 'obsidian';
 import CrosswalkerPlugin from '../main';
 import { ParsedData, ImportRecipe, ColumnInfo, SavedConfig, HierarchyMapping, isEagerRows, type GenerationConflict } from '../types/config';
@@ -366,6 +368,15 @@ export class ImportFlow {
 
 	// Column configuration state (captured from Step 2)
 	columnConfigs: Map<string, { useAs: string; outputKey: string; folderTemplates?: string[] }> = new Map();
+
+	/**
+	 * The column a new import of the user's own list recognizes its controls by,
+	 * or null for the note name. Suggested after every parse; a choice the user
+	 * made is kept for as long as the source still has that column.
+	 */
+	private identityColumn: string | null = null;
+	private identityColumnChosen = false;
+	private identitySuggestion: IdentityColumnSuggestion | null = null;
 
 	/** Shape workbench (beta). Created lazily in Step 2 when the setting is on;
 	 *  persists across step navigation. Null in classic column-mapping mode. */
@@ -786,6 +797,8 @@ export class ImportFlow {
 		this.curatedDestination = draft.curatedDestination ?? null;
 		this.overwriteMode = draft.overwriteMode ?? 'skip';
 		this.frameworkId = draft.frameworkId ?? '';
+		this.identityColumnChosen = draft.identityColumn !== undefined;
+		this.identityColumn = draft.identityColumn ?? null;
 		// Restored column decisions are authoritative — don't let a re-parse
 		// re-run the heuristic smart-defaults over them.
 		this.smartDefaultsApplied = true;
@@ -1052,6 +1065,7 @@ export class ImportFlow {
 		this.columnConfigs = new Map();
 		this.suggestedColumns = new Set();
 		this.smartDefaultsApplied = false;
+		this.identityColumnChosen = false;
 		this.jsonStructure = null;
 		this.jsonIterator = '';
 		this.jsonNest = null;
@@ -2118,6 +2132,8 @@ export class ImportFlow {
 			cls: 'setting-item-description'
 		});
 
+		this.renderIdentityChoice(container);
+
 		// Build column mapping lookup from applied config
 		const configMapping = this.buildColumnMappingLookup();
 
@@ -2428,6 +2444,7 @@ export class ImportFlow {
 				recipeOrigin,
 			);
 		}
+		this.renderIdentityChoice(container);
 		this.workbench.render(container.createDiv());
 	}
 
@@ -2518,10 +2535,11 @@ export class ImportFlow {
 		// answer and this render stays synchronous.
 		this.renderDestinationBlock(container);
 		this.renderImportSetReview(container);
+		this.renderIdentityReview(container);
 
 		// (b) Shape-map recap table (moved here from step 4) — WHAT.
 		container.createEl('h4', { text: 'Your shape map' });
-		const recap = buildShapeMapRecap(this.workbench.getMapping(), this.parsedData?.rowCount ?? 0);
+		const recap = buildShapeMapRecap(this.workbench.getMapping(), this.importedRowCount());
 		const table = container.createEl('table', { cls: 'crosswalker-shape-map' });
 		const thead = table.createEl('thead').createEl('tr');
 		for (const h of ['From your file', 'Becomes', 'Count']) thead.createEl('th', { text: h });
@@ -2549,7 +2567,7 @@ export class ImportFlow {
 			valueRow.createSpan({ text: value.toLocaleString() });
 			card.createEl('div', { text: label, cls: 'crosswalker-stat-label' });
 		};
-		const noteCount = this.parsedData?.rowCount ?? 0;
+		const noteCount = this.importedRowCount();
 		let folders = 0;
 		let links = 0;
 		if (preview) {
@@ -2589,8 +2607,8 @@ export class ImportFlow {
 	 */
 	private renderPlanLine(container: HTMLElement): void {
 		if (!this.workbench || !this.parsedData) return;
-		const rows = isEagerRows(this.parsedData.rows) ? (this.parsedData.rows as Record<string, unknown>[]) : [];
-		const plan = computePlan(this.workbench.getMapping(), rows, this.parsedData.rowCount);
+		const rows = this.importedRows();
+		const plan = computePlan(this.workbench.getMapping(), rows, this.importedRowCount());
 		const fmt = (p: { count: number; exact: boolean }, label: string): string =>
 			`${p.exact ? '' : '~'}${p.count.toLocaleString()} ${label}`;
 		const parts = [
@@ -2766,6 +2784,8 @@ export class ImportFlow {
 	private preparedIdentityRows: Awaited<ReturnType<typeof candidateSourceRows>> | null = null;
 	private identityClaims: Set<string> | null = null;
 	private identityCandidateCache = new Map<string, Set<string>>();
+	/** The rows each cached plan refuses, keyed by the plan's own claim set. */
+	private identityRefusals = new WeakMap<Set<string>, readonly RefusedRow[]>();
 	private identityCandidateSignature = '';
 	private identityCandidateRows: unknown = null;
 	private identityPlanningProblem: string | null = null;
@@ -2798,25 +2818,26 @@ export class ImportFlow {
 			return new Set();
 		}
 		const rows = this.preparedIdentityRows?.rows ?? (isEagerRows(this.parsedData.rows) ? this.parsedData.rows : []);
-		const signature = JSON.stringify([inputs, this.currentOutputPath()]);
+		const signature = JSON.stringify([inputs, this.currentOutputPath(), this.newSetIdentityColumn()]);
 		if (signature !== this.identityCandidateSignature || rows !== this.identityCandidateRows) {
 			this.identityCandidateCache.clear();
 			this.identityPlanningProblem = null;
 			this.identityCandidateSignature = signature;
 			this.identityCandidateRows = rows;
 		}
-		const key = importSet ? JSON.stringify([importSet.scheme === 'set-qualified-v1' ? importSet.id : '', importSet.scheme, importSet.ontology, importSet.derivation, importSet.nest_identity, importSet.outline_identity]) : 'new';
+		const key = importSet ? JSON.stringify([importSet.scheme === 'set-qualified-v1' ? importSet.id : '', importSet.scheme, importSet.ontology, importSet.derivation, importSet.identity_column, importSet.nest_identity, importSet.outline_identity]) : 'new';
 		const cached = this.identityCandidateCache.get(key);
 		if (cached) return cached;
 		try {
-			const claims = candidateRunIdentities(rows, inputs.recipe, {
-				basePath: this.currentOutputPath(), config: inputs.config, importSet,
+			const { claims, refusedRows } = candidateRunIdentities(rows, inputs.recipe, {
+				basePath: this.currentOutputPath(), config: inputs.config, importSet, identityColumn: this.newSetIdentityColumn(),
 				streamed: !isEagerRows(this.parsedData.rows),
 				rowNumbers: this.preparedIdentityRows?.rowNumbers,
 				...(this.isWorkbenchMode() && this.workbench ? {
 					facetsForRow: (row: Record<string, unknown>) => deriveFacetMemberships(this.workbench!.getMapping(), row),
 				} : {}),
-			}).claims;
+			});
+			this.identityRefusals.set(claims, refusedRows);
 			this.identityCandidateCache.set(key, claims);
 			return claims;
 		} catch (error) {
@@ -3254,7 +3275,7 @@ export class ImportFlow {
 					? STALE_SET_MESSAGE
 					: 'Choose an import set to refresh, or choose to import as a new set.');
 			}
-			const problem = this.refreshRootProblem();
+			const problem = this.refreshRootProblem() ?? identityColumnProblem(set.identity_column, this.parsedData?.columns ?? []);
 			if (problem) throw new Error(problem);
 			// Existing classic imports use a legacy shim rather than the workbench recipe.
 			// Protect nested stack sets regardless of how the wizard was opened.
@@ -3728,6 +3749,7 @@ export class ImportFlow {
 			...(this.curatedDestination ? { curatedDestination: this.curatedDestination } : {}),
 			overwriteMode: this.overwriteMode,
 			frameworkId: this.frameworkId,
+			...(this.identityColumnChosen ? { identityColumn: this.identityColumn } : {}),
 			// B5: which entry path produced this draft's mapping (see
 			// hydrateFromDraft's / isWorkbenchMode's doc comments).
 			recognizedFastPath: this.recognizedFastPath,
@@ -3797,9 +3819,11 @@ export class ImportFlow {
 			valueRow.createSpan({ text: value.toLocaleString() });
 			card.createEl('div', { text: label, cls: 'crosswalker-stat-label' });
 		};
-		stat('file-text', estimate.noteCount, 'notes');
+		stat('file-text', estimate.noteCount - this.refusedRows().length, 'notes');
 		stat('folder', estimate.folderCount, 'folders');
 		stat('link', estimate.linkCount, 'links');
+
+		this.renderIdentityReview(container);
 
 		// Render-report banner — per-row deviation summary (v0.1.6). Runs the
 		// same render() the generation engine uses, so "match the recipe
@@ -3896,7 +3920,11 @@ export class ImportFlow {
 	}
 
 	/** Summary banner + expandable per-row details for render() deviations. */
-	private renderDeviationBanner(container: HTMLElement, perRow: PreviewRowNotes[], totalSourceRows: number) {
+	private renderDeviationBanner(container: HTMLElement, allRows: PreviewRowNotes[], sourceRows: number) {
+		// Rows the import refuses are listed on their own; they match nothing here.
+		const refused = new Set(this.refusedRows().map((row) => row.row));
+		const perRow = allRows.filter((row) => !refused.has(row.row));
+		const totalSourceRows = sourceRows - refused.size;
 		if (perRow.length === 0) return;
 		const summary = summarizeRenderNotes(perRow, totalSourceRows);
 
@@ -3954,14 +3982,12 @@ export class ImportFlow {
 		};
 		line(0, '📁', `${this.currentOutputPath() || 'output'}/`);
 
-		const sampleRows = this.parsedData && Array.isArray(this.parsedData.rows)
-			? (this.parsedData.rows as Record<string, unknown>[]).slice(0, 50)
-			: [];
+		const sampleRows = this.importedRows().slice(0, 50);
 		const hierarchy = (config.mapping?.hierarchy ?? []).slice().sort((a, b) => a.level - b.level);
 
 		if (hierarchy.length === 0) {
 			for (const row of sampleRows.slice(0, 4)) line(1, '📄', this.sampleFilename(row));
-			if (sampleRows.length > 4) line(1, '⋯', `${(this.parsedData?.rowCount ?? sampleRows.length) - 4} more notes`, true);
+			if (sampleRows.length > 4) line(1, '⋯', `${this.importedRowCount() - 4} more notes`, true);
 			if (sampleRows.length === 0) line(1, '📄', '(no rows)', true);
 			return;
 		}
@@ -4266,6 +4292,7 @@ export class ImportFlow {
 		}
 
 		this.renderImportSetReview(container);
+		this.renderIdentityReview(container);
 
 		// Framework ID setting (for _crosswalker metadata)
 		new Setting(container)
@@ -4310,7 +4337,7 @@ export class ImportFlow {
 				div.createEl('p', { text: refreshSet ? 'This source holds:' : 'Will create:' });
 				div.createEl('ul', {}, (ul) => {
 					ul.createEl('li', { text: `~${plural(estimate.folderCount, 'folder')}` });
-					ul.createEl('li', { text: `~${plural(estimate.noteCount, 'note')}` });
+					ul.createEl('li', { text: `~${plural(estimate.noteCount - this.refusedRows().length, 'note')}` });
 					ul.createEl('li', { text: `~${plural(estimate.linkCount, 'crosswalk link')}` });
 				});
 			});
@@ -4656,6 +4683,116 @@ export class ImportFlow {
 		}
 	}
 
+	private async suggestIdentity(): Promise<void> {
+		if (!this.parsedData) return;
+		this.identitySuggestion = await suggestIdentityColumn(this.parsedData);
+		if (this.identityColumnChosen && (this.identityColumn === null || this.parsedData.columns.includes(this.identityColumn))) return;
+		this.identityColumnChosen = false;
+		this.identityColumn = this.identitySuggestion.column;
+	}
+
+	/**
+	 * Only a new import of the user's own flat list has this choice. A recipe or
+	 * saved configuration keeps naming its controls the way it always has.
+	 */
+	private identityChoiceApplies(): boolean {
+		return !!this.parsedData && !this.appliedConfig && !this.recognizedFastPath && !this.jsonNest
+			&& !this.workbench?.getMapping().nest?.length && !statesIdentityItself(this.parsedData.columns);
+	}
+
+	/** The column a new set would record now, exactly as planning and generation read it. */
+	private newSetIdentityColumn(): string | undefined {
+		return this.identityChoiceApplies() ? this.identityColumn ?? undefined : undefined;
+	}
+
+	/** "Recognize each control by", shown where columns are chosen and again on review. */
+	private renderIdentityChoice(container: HTMLElement): void {
+		if (!this.identityChoiceApplies() || !this.parsedData) return;
+		const { columns, rowCount } = this.parsedData;
+		const choices = identityColumnChoices(this.columnInfos, rowCount, this.identityColumn);
+		if (choices.length === 0) return;
+		// These exact headers name a control even when nothing is recorded, so
+		// "Note name" alone would be untrue.
+		const builtIn = ['id', 'control_id', 'code'].find((column) => columns.includes(column));
+		new Setting(container.createDiv({ cls: 'crosswalker-identity-column' }))
+			.setName('Recognize each control by')
+			.setDesc(this.identityColumn
+				? `If you reword a title in your file and import it again, Crosswalker finds the same control by its ${this.identityColumn}, so your evidence stays with it for you to check against the new wording. This does not change how notes are named.`
+				: builtIn
+					? `Rows that leave "${builtIn}" blank are recognized by their note name, so rewording one of those titles later makes a new control and leaves its evidence behind.`
+					: 'If you reword a title in your file and import it again, Crosswalker treats it as a new control and your evidence stays on the old note. Choose a column whose values never change, such as a control ID.')
+			.addDropdown((dropdown) => {
+				for (const column of choices) dropdown.addOption(`column:${column}`, column);
+				dropdown.addOption('', builtIn ? `"${builtIn}", or the note name where it is blank` : 'Note name');
+				dropdown.setValue(this.identityColumn ? `column:${this.identityColumn}` : '').onChange((value) => {
+					this.identityColumn = value === '' ? null : value.slice('column:'.length);
+					this.identityColumnChosen = true;
+					this.scheduleDraftSave();
+					this.renderStep();
+				});
+			});
+		const unsuitable = this.identityColumn ? undefined : this.identitySuggestion?.unsuitable[0];
+		if (unsuitable) {
+			container.createEl('p', {
+				text: unsuitable.reason === 'repeats'
+					? `"${unsuitable.column}" was not chosen because too many rows share the same value.`
+					: unsuitable.reason === 'blanks'
+						? `"${unsuitable.column}" was not chosen because too many rows leave it blank.`
+						: `"${unsuitable.column}" was not chosen because its values do not look like IDs.`,
+				cls: 'setting-item-description',
+			});
+		}
+	}
+
+	/** The same answer on review: the choice for a new import, the recorded rule for a refresh, and the rows it refuses. */
+	private renderIdentityReview(container: HTMLElement): void {
+		const refreshing = this.refreshTargetSet();
+		if (refreshing) {
+			const problem = identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? []);
+			if (problem) {
+				container.createEl('p', { text: problem, cls: 'crosswalker-warning' });
+				return;
+			}
+			if (refreshing.identity_column) {
+				container.createEl('p', { text: `Recognizing each control by: ${refreshing.identity_column}, as chosen when this was first imported. With Replace existing, a note whose title changed is renamed. If Obsidian asks to update links, choose Always update so your links follow it.`, cls: 'setting-item-description crosswalker-identity-recorded' });
+			} else if (this.newSetIdentityColumn()) {
+				container.createEl('p', { text: 'This was first imported without choosing an ID column, so a refresh keeps recognizing its controls the way it did then.', cls: 'setting-item-description crosswalker-identity-recorded' });
+			}
+		} else {
+			this.renderIdentityChoice(container);
+		}
+		const refused = this.refusedRows();
+		if (refused.length === 0) return;
+		const column = refreshing?.identity_column ?? this.identityColumn ?? 'ID';
+		const box = container.createDiv({ cls: 'crosswalker-refused-rows' });
+		box.createEl('p', { text: `${plural(refused.length, 'row')} will not become ${refused.length === 1 ? 'a note' : 'notes'}:`, cls: 'crosswalker-warning' });
+		const list = box.createEl('ul');
+		for (const row of refused.slice(0, 5)) list.createEl('li', { text: refusedRowLine(row, column) });
+		if (refused.length > 5) list.createEl('li', { text: `${(refused.length - 5).toLocaleString()} more, listed in the results after you import.` });
+		box.createEl('p', { text: `Everything else is imported. Fix these rows in your file first${refreshing ? '' : ', or choose another column'}.`, cls: 'setting-item-description' });
+	}
+
+	/** The rows this import would refuse, from the plan generation itself follows. */
+	private refusedRows(): readonly RefusedRow[] {
+		const refreshing = this.refreshTargetSet();
+		if (!(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
+		// The column is gone, so the refresh stops before any row. Say only that.
+		if (refreshing && identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? [])) return [];
+		return this.identityRefusals.get(this.candidateIdentities(refreshing ?? undefined)) ?? [];
+	}
+
+	/** The loaded rows that will become notes, for every figure and sample the review shows. */
+	private importedRows(): Record<string, unknown>[] {
+		if (!this.parsedData || !isEagerRows(this.parsedData.rows)) return [];
+		const refused = new Set(this.refusedRows().map((row) => row.row));
+		const rows = this.parsedData.rows as Record<string, unknown>[];
+		return refused.size === 0 ? rows : rows.filter((_, index) => !refused.has(index + 1));
+	}
+
+	private importedRowCount(): number {
+		return (this.parsedData?.rowCount ?? 0) - this.refusedRows().length;
+	}
+
 	async validateCurrentStep(): Promise<boolean> {
 		switch (this.currentStep) {
 			case 1:
@@ -4835,6 +4972,7 @@ export class ImportFlow {
 			}
 
 			this.applySmartDefaults();
+			await this.suggestIdentity();
 			this.isParsing = false;
 			return true;
 		} catch (error) {
@@ -5013,6 +5151,8 @@ export class ImportFlow {
 				if (inputs) this.preparedIdentityRows = await candidateSourceRows(this.parsedData, inputs.recipe);
 			}
 			options.importSet = selectedSet;
+			const identityColumn = this.newSetIdentityColumn();
+			if (identityColumn) options.identityColumn = identityColumn;
 			// The scheme is settled. Neither review field may retain shaped rows
 			// while generation opens the source again and builds its own state.
 			this.preparedIdentityRows = null;
