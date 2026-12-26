@@ -237,7 +237,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	// The third column appears only when it would differ from the first.
 	const extra = (text: string) => uncheckable.length ? ` ${text} |` : '';
 	const checkable = (state: CoverageState) => extra(String(rows.filter((r) => (r.checkable_state ?? r.coverage_state) === state).length));
-	out.push(`| | Controls | Share |${extra('Counting only approvals Crosswalker can check')}`);
+	out.push(`| | Controls | Share |${extra('Counting only approvals that match the control today')}`);
 	out.push(`|---|---:|---:|${uncheckable.length ? '---:|' : ''}`);
 	out.push(`| Fully covered | ${summary.covered} | ${percent(summary.covered, summary.total_concepts)} |${checkable('covered')}`);
 	out.push(`| Partially covered | ${summary.partial} | ${percent(summary.partial, summary.total_concepts)} |${checkable('partial')}`);
@@ -249,8 +249,8 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		const n = uncheckable.length;
 		out.push(
 			`> [!warning] ${n} ${n === 1 ? 'control relies' : 'controls rely'} on approvals Crosswalker cannot check\n`
-			+ '> There is no record to compare them with, so the control may have changed since it was reviewed. '
-			+ 'These approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.',
+			+ `> Crosswalker cannot tell whether ${n === 1 ? 'it has' : 'they have'} changed since the evidence was approved. `
+			+ 'The approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.',
 			'',
 		);
 	}
@@ -279,7 +279,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		const n = summary.unbaselined_valid_junctions;
 		out.push(
 			`> [!important] ${n} of the links counted above ${n === 1 ? 'has' : 'have'} no recorded review baseline. `
-			+ `Their subjects may have changed since approval; Crosswalker cannot tell. `
+			+ `Their subjects may have changed since approval; Crosswalker cannot tell. No control's result depends on them. `
 			+ 'See [[#Links with no review baseline]].',
 		);
 		out.push('');
@@ -341,7 +341,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		const label: Record<CoverageState, string> = { covered: 'Fully covered', partial: 'Partially covered', uncovered: 'No valid evidence' };
 		out.push('## Coverage that cannot be checked', '',
 			'Without the approvals listed under [[#Links with no review baseline]], these controls would drop to the result on the right. '
-			+ 'Review them first. Approving a link again records the control as it is now.', '',
+			+ 'Review them first. The **What to do** column there says how to make each approval checkable.', '',
 			'| Control | Shown as | Without those approvals |', '|---|---|---|');
 		for (const row of uncheckable.slice(0, limit)) {
 			out.push(`| ${controlLink(row)} | ${label[row.coverage_state]} | ${label[row.checkable_state!]} |`);
@@ -382,7 +382,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	}
 
 	// ---- Superseded controls ----------------------------------------------
-	// These links ALSO appear under "did not count" (as `subject-superseded`).
+	// These links ALSO appear under "match no control" (as `subject-superseded`).
 	// The duplication is deliberate: the exclusions table answers "why did my
 	// number move", this section answers "what do I do about it", and a reader
 	// looking at one is not looking at the other.
@@ -393,7 +393,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			out.push('No links point at a control that a later release says was replaced.');
 		} else {
 			out.push(
-				'The control these links were approved against is no longer in the index, and a '
+				'This list covers every framework in the vault. The control these links were approved against is no longer in the index, and a '
 				+ 'later release says it was replaced. Crosswalker lists the replacements it was '
 				+ 'told about; it does not move your evidence. Deciding which replacement this '
 				+ 'evidence belongs to, and whether it still holds, is a review.',
@@ -446,8 +446,8 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 	if (excluded.length === 0) {
 		out.push(unreadable.length
-			? 'No readable links failed the evidence checks.'
-			: 'Every evidence link for this framework counted toward the numbers above.');
+			? 'No readable link that names a control in this framework failed the evidence checks.'
+			: 'Every link that names a control in this framework counted toward the numbers above.');
 	} else {
 		out.push(
 			'Each of these names a control in this framework but was not counted. The reason names what to change.',
@@ -457,20 +457,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 
 		// Count first, then budget examples per primary reason across both
 		// changed and ordinary tables. A review backlog cannot hide a missing file.
-		const totals = new Map<ExclusionReason, number>();
-		const examples: ExcludedJunction[] = [];
-		for (const link of excluded) {
-			const n = (totals.get(link.reason) ?? 0) + 1;
-			totals.set(link.reason, n);
-			if (n <= limit) examples.push(link);
-		}
-		const reasons = [...totals].sort(([a], [b]) => priority(a) - priority(b));
-		out.push('| Reason | Links |', '|---|---:|');
-		for (const [reason, count] of reasons) out.push(`| \`${reason}\` | ${count} |`);
-		out.push('');
-		for (const [reason, count] of reasons) {
-			if (count > limit) out.push(`\`${reason}\`: ${moreLinks(count - limit)}`, '');
-		}
+		const examples = renderReasonTotals(out, excluded, limit);
 
 		// A link approved for another control is not a change to compare or dismiss.
 		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control;
@@ -522,10 +509,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 
 	if (unmatched.length) {
 		out.push('## Links that match no control', '',
-			'No imported framework has the control these links name, so they appear in every report. '
-			+ 'Fix the control on the link, or import the framework it belongs to.', '');
-		renderExcludedTable(out, unmatched.slice(0, limit));
-		if (unmatched.length > limit) out.push(moreLinks(unmatched.length - limit), '');
+			'Crosswalker could not match these links to any imported control, so they count nowhere and appear in every report. '
+			+ 'The last column says what to fix.', '');
+		renderExcludedTable(out, renderReasonTotals(out, unmatched, limit));
 	}
 	return out.join('\n');
 }
@@ -533,6 +519,26 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 function priority(reason: ExclusionReason): number {
 	if (reason === 'no-review-decision' || reason === 'evidence-missing' || reason === 'evidence-unchecked') return 0;
 	return reason === 'not-approved' ? 2 : 1;
+}
+
+/** Totals per reason, then up to `limit` examples of each, so a long list of one
+ * problem cannot hide a different one. */
+function renderReasonTotals(out: string[], links: readonly ExcludedJunction[], limit: number): ExcludedJunction[] {
+	const totals = new Map<ExclusionReason, number>();
+	const examples: ExcludedJunction[] = [];
+	for (const link of links) {
+		const n = (totals.get(link.reason) ?? 0) + 1;
+		totals.set(link.reason, n);
+		if (n <= limit) examples.push(link);
+	}
+	const reasons = [...totals].sort(([a], [b]) => priority(a) - priority(b));
+	out.push('| Reason | Links |', '|---|---:|');
+	for (const [reason, count] of reasons) out.push(`| \`${reason}\` | ${count} |`);
+	out.push('');
+	for (const [reason, count] of reasons) {
+		if (count > limit) out.push(`\`${reason}\`: ${moreLinks(count - limit)}`, '');
+	}
+	return examples;
 }
 
 function moreLinks(count: number): string {

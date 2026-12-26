@@ -390,8 +390,10 @@ export async function evidenceCoverageByConcept(
 				COALESCE(SUM(CASE WHEN j.coverage = 'full' THEN 1 ELSE 0 END), 0) AS full_count,
 				COALESCE(SUM(CASE WHEN j.coverage = 'partial' THEN 1 ELSE 0 END), 0) AS partial_count,
 				${documents?.webSites.size ? 'json_group_array(j.vault_path ORDER BY j.vault_path)' : 'NULL'} AS valid_paths,
-				COALESCE(SUM(j.subject_baseline = 'match'), 0) AS checkable_count,
-				COALESCE(SUM(j.subject_baseline = 'match' AND j.coverage = 'full'), 0) AS checkable_full
+				-- This framework's own text. The freshness view compares one arbitrary
+				-- framework when two share a control ID.
+				COALESCE(SUM(j.reviewed_against_cid = c.review_cid), 0) AS checkable_count,
+				COALESCE(SUM(j.reviewed_against_cid = c.review_cid AND j.coverage = 'full'), 0) AS checkable_full
 			FROM concepts c
 			LEFT JOIN junction_notes_with_freshness j
 				ON j.subject_curie = c.curie

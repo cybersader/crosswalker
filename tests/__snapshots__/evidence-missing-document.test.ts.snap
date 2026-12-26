@@ -59,7 +59,7 @@ No links point at a control that a later release says was replaced.
 
 ## Links that did not count
 
-Every evidence link for this framework counted toward the numbers above.
+Every link that names a control in this framework counted toward the numbers above.
 "
 `;
 
@@ -81,7 +81,7 @@ Generated **2026-12-12T12:00:00.000Z**.
 
 ## Summary
 
-| | Controls | Share | Counting only approvals Crosswalker can check |
+| | Controls | Share | Counting only approvals that match the control today |
 |---|---:|---:|---:|
 | Fully covered | 1 | 50% | 0 |
 | Partially covered | 0 | 0% | 0 |
@@ -89,7 +89,7 @@ Generated **2026-12-12T12:00:00.000Z**.
 | **Total** | **2** | |  |
 
 > [!warning] 1 control relies on approvals Crosswalker cannot check
-> There is no record to compare them with, so the control may have changed since it was reviewed. These approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.
+> Crosswalker cannot tell whether it has changed since the evidence was approved. The approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.
 
 > [!important] 1 evidence link was set aside and did not count. See [[#Links that did not count]] before drawing conclusions from the numbers above.
 
@@ -107,7 +107,7 @@ None.
 
 ## Coverage that cannot be checked
 
-Without the approvals listed under [[#Links with no review baseline]], these controls would drop to the result on the right. Review them first. Approving a link again records the control as it is now.
+Without the approvals listed under [[#Links with no review baseline]], these controls would drop to the result on the right. Review them first. The **What to do** column there says how to make each approval checkable.
 
 | Control | Shown as | Without those approvals |
 |---|---|---|

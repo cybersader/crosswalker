@@ -169,7 +169,7 @@ describe('every way the evidence end of a link can be written or broken', () => 
 		addLink(db, 'Evidence/j.md', AC1, '[[Policies/MFA policy.pdf|MFA policy.pdf]]');
 		const text = await report(db, vaultWith(['Policies/MFA policy.pdf']));
 		expect(text).toContain('| Fully covered | 1 |');
-		expect(text).toContain('Every evidence link for this framework counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 	});
 
 	it('keeps a control covered by its present document, and still lists the missing one', async () => {
@@ -305,7 +305,7 @@ describe('controls covered only by web links', () => {
 		}
 		expect(text).toContain('Open an evidence link note to see the full address.');
 		expect(text).toContain('save a copy in the vault and link to that copy');
-		expect(text).toContain('Every evidence link for this framework counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 		expect(text).not.toContain('Some evidence could not be checked');
 	});
 
@@ -407,7 +407,7 @@ describe('controls covered only by web links', () => {
 		const text = await report(db, vaultWith([]));
 		expect(text).toContain('2 links count toward other');
 		expect(text).not.toContain('outside-1.md');
-		expect(text).toContain('Every evidence link for this framework counted toward the numbers above.');
+		expect(text).toContain('Every link that names a control in this framework counted toward the numbers above.');
 		expect(text).toContain(heading);
 		expect(text).toMatchSnapshot();
 	});

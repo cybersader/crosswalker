@@ -69,6 +69,16 @@ describe('coverage that rests on approvals nobody can check', () => {
 });
 
 describe('links from other frameworks', () => {
+	it('shows a rare problem even when hundreds of links share a different one', () => {
+		const typos = Array.from({ length: 510 }, (_, n) => ({ ...link(`Typo-${n}.md`, []), reason: 'subject-not-a-known-concept' as const }));
+		const md = renderEvidenceReport(input({ excluded: [...typos, { ...link('Zzz no ID.md', []), subject_curie: null, reason: 'no-subject-identity' }] }));
+		const list = md.split('## Links that match no control')[1];
+		expect(list).toContain('| `subject-not-a-known-concept` | 510 |');
+		expect(list).toContain('10 more not listed');
+		expect(list).toContain('Zzz no ID.md');
+		expect(md).toContain('Every link that names a control in this framework counted');
+	});
+
 	const link = (path: string, frameworks: string[]): ExcludedJunction => ({
 		vault_path: path, subject: 's', subject_curie: 'x:1', predicate: 'has_evidence', reason: 'expired', subject_baseline: 'match', change_kind: null, frameworks,
 	});
@@ -216,7 +226,7 @@ describe('set-aside links are surfaced, not buried', () => {
 	});
 
 	it('says so explicitly when nothing was set aside', () => {
-		expect(renderEvidenceReport(input())).toContain('Every evidence link for this framework counted');
+		expect(renderEvidenceReport(input())).toContain('Every link that names a control in this framework counted');
 	});
 });
 

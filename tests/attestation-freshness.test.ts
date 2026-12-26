@@ -307,6 +307,19 @@ describe('a report says how much of its total it can check, for its own framewor
 		expect(await evidenceCoverageSummary(db, ONTOLOGY)).toMatchObject({ covered: 4, uncovered: 1, unbaselined_valid_junctions: 3 });
 	});
 
+	it('checks an approval against this framework, and never without a fingerprint on both sides', async () => {
+		// Two frameworks share an ID but not the text. The approval matches only the first.
+		addConcept(db, 'x:1', CID_OLD, 'aaa');
+		addConcept(db, 'x:1', CID_NEW, 'zzz');
+		addJunction(db, 'shared', checked('x:1'));
+		addConcept(db, id(1), null);
+		addJunction(db, 'unhashed', checked(id(1)));
+		const state = async (framework: string) => (await evidenceCoverageByConcept(db, framework)).map((row) => [row.coverage_state, row.checkable_state]);
+		expect(await state('aaa')).toEqual([['covered', undefined]]);
+		expect(await state('zzz')).toEqual([['covered', 'uncovered']]);
+		expect(await state(ONTOLOGY)).toEqual([['covered', 'uncovered']]);
+	});
+
 	it('leaves out links that belong to another framework and keeps links that match none', async () => {
 		addConcept(db, AC1);
 		addConcept(db, 'beta:B-1', CID_OLD, 'beta');
