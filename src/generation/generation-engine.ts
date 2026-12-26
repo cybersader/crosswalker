@@ -83,7 +83,7 @@ import {
 } from './identity-column';
 import { recordableTrackingColumns, requirementScope } from './tracking-columns';
 import { ApprovalChangeLog } from './approval-changes';
-import { hasRemovedMark, setRemovedMark } from './removed-controls';
+import { hasRemovedMark, setRemovedMark, SourceReading } from './removed-controls';
 import { isGeneratedGroup } from '../utils/generated-group';
 import { SSSOM_CURIE_PREFIX, crosswalkEdgeCuriePrefix, sssomEdgeCurie } from './crosswalk-identity';
 import {
@@ -96,7 +96,7 @@ import {
 	type ReviewGroupCids,
 } from './hash';
 import { reviewedAgainstFor } from '../views/evidence-link';
-import { prepareSourceStage, SourceStageError, type SourceStage, type OutlineDeclaration } from '../source';
+import { prepareSourceStage, SourceStageError, type OnLeftOut, type SourceStage, type OutlineDeclaration } from '../source';
 import { SourceOrderStamper, stripBasePath, shouldStampSourceOrder } from './source-order';
 import { validateTier1Frontmatter } from '../validation/validator';
 import {
@@ -145,6 +145,7 @@ import {
 import {
 	extractControlTitle,
 	matchLeftControls,
+	type LeftControlDoubt,
 	type LeftControlInput,
 	type SameFilenameRefusal,
 	type SourceControlInput,
@@ -853,7 +854,7 @@ export async function generateNotes(
 		const emittedPaths = new Set<string>();
 		const producedCuries = new Set<string>();
 		const sourceControls: SourceControlInput[] = [];
-		const present = new PresentControls();
+		const present = new PresentControls(parsedData);
 		const sameFilenameRefusals: SameFilenameRefusal[] = [];
 		// AM-27. Which ROW produced each curie, so the duplicate refusal can name
 		// both claimants. `producedCuries` alone cannot: it also carries the hub
@@ -919,21 +920,26 @@ export async function generateNotes(
 		const limit = Math.max(1, options.concurrency ?? DEFAULT_CONCURRENCY);
 		let completed = 0;
 
-		const curieOf = (row: Record<string, unknown>, rowNum: number): string => {
-			const filenameStem = deriveFilenameStem(row, mapping, rowNum);
-			return deriveRowCurie(
+		const nameOf: NameRecord = (row, rowNum) => {
+			let by: RecordName['by'] = recipe.source?.nest || recipe.source?.outline ? 'nest' : 'source';
+			const rawStem = (): string => {
+				by = 'template';
+				return deriveRawFilenameStem(row, mapping, rowNum, () => { by = 'position'; });
+			};
+			const curie = deriveRowCurie(
 				row,
 				curiePrefix,
 				basePrefix,
 				importSet,
 				recipe.source?.nest ?? recipe.source?.outline,
-				() => deriveRawFilenameStem(row, mapping, rowNum),
+				rawStem,
 				() => recipeNoteKind === 'crosswalk-edge'
 					? sssomEdgeCurie(row, importSet)
 					: readsDeclaredFacts(derivationOf(importSet))
-						? conceptLocalPart(row, importSet, () => deriveRawFilenameStem(row, mapping, rowNum), basePrefix)
-						: filenameStem,
+						? conceptLocalPart(row, importSet, rawStem, basePrefix)
+						: sanitizeFileName(rawStem()),
 			);
+			return { curie, by };
 		};
 
 		// SOURCE STAGE, same spec-owned position as in generateFromRecipe. The
@@ -944,7 +950,7 @@ export async function generateNotes(
 		// source shaping, but this run may add the wizard's sourceWhere override above.
 		let sourceStage: SourceStage;
 		try {
-			sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(curieOf) });
+			sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(nameOf) });
 		} catch (stageErr) {
 			if (!(stageErr instanceof SourceStageError)) throw stageErr;
 			result.errors.push({ row: stageErr.row ?? 0, message: stageErr.message, declaration: stageErr.declaration });
@@ -970,7 +976,7 @@ export async function generateNotes(
 				return result;
 			}
 			const collision = nestedIdentityCollision(nestedRows,
-				(row, rowIndex) => curieOf(row, sourceStage.sourceRowNumber(row, rowIndex)), !!recipe.source?.outline);
+				(row, rowIndex) => nameOf(row, sourceStage.sourceRowNumber(row, rowIndex)).curie, !!recipe.source?.outline);
 			if (collision) {
 				result.errors.push({ row: 0, message: collision, declaration: recipe.source?.outline ? 'source.outline' : 'source.nest' });
 				result.success = false;
@@ -1015,7 +1021,7 @@ export async function generateNotes(
 				try {
 					// Before anything can refuse the row: a control the import cannot
 					// write is still in the source.
-					present.add(curieOf(row, rowNum));
+					present.add(nameOf(row, rowNum));
 					// v0.1.3: build path + base frontmatter via render(); body/link
 					// content still comes from the existing column-role logic for
 					// backward-compat.
@@ -1578,9 +1584,9 @@ export async function generateNotes(
 		await settleLeftControls(
 			app,
 			result,
-			recipeNoteKind,
+			recipe,
 			ownedIdentityIndex,
-			importSet.id,
+			importSet,
 			orphans,
 			syncEnrichedControlPaths(sourceControls, enrichRecords),
 			present,
@@ -2723,6 +2729,8 @@ function deriveRawFilenameStem(
 	row: Record<string, any>,
 	mapping: MappingConfig,
 	rowNum: number,
+	/** Told when the row did not render its own name, so what is returned says nothing about which record it is. */
+	onFallback?: () => void,
 ): string {
 	let filename = '';
 	if (mapping.filename?.template) {
@@ -2737,12 +2745,14 @@ function deriveRawFilenameStem(
 			filename = '';
 		}
 	}
+	if (!filename && mapping.filename?.template) onFallback?.();
 	if (!filename && mapping.frontmatter && mapping.frontmatter.length > 0) {
 		const firstValue = row[mapping.frontmatter[0].column];
 		if (firstValue) filename = String(firstValue);
 	}
 
 	if (!filename) {
+		onFallback?.();
 		filename = `row-${rowNum}`;
 	}
 
@@ -2750,6 +2760,8 @@ function deriveRawFilenameStem(
 	if (filename.endsWith('.md')) {
 		filename = filename.slice(0, -3);
 	}
+	// Every value the template names was blank: what is left is the template's own punctuation.
+	if (!/[\p{L}\p{N}]/u.test(filename)) onFallback?.();
 	return filename;
 }
 
@@ -3844,8 +3856,8 @@ export async function generateFromRecipe(
 		ontologyId,
 	});
 
-	const present = new PresentControls();
-	const curieOf = (sourceScope: Record<string, unknown>, rowNum: number): string => {
+	const present = new PresentControls(parsedData);
+	const nameOf: NameRecord = (sourceScope, rowNum) => {
 		const scope: Record<string, unknown> = recipeNoteKind === 'crosswalk-edge'
 			? {
 				...sourceScope,
@@ -3853,19 +3865,25 @@ export async function generateFromRecipe(
 				predicate_modifier: normalizePredicateModifierInput(sourceScope.predicate_modifier),
 			}
 			: sourceScope;
-		return deriveRowCurie(
+		let by: RecordName['by'] = recipe.source?.nest || recipe.source?.outline ? 'nest' : 'source';
+		const rowPosition = (): string => {
+			by = 'position';
+			return `row-${rowNum}`;
+		};
+		const curie = deriveRowCurie(
 			scope,
 			curiePrefix,
 			baseCuriePrefix,
 			importSet,
 			recipe.source?.nest ?? recipe.source?.outline,
-			() => `row-${rowNum}`,
+			rowPosition,
 			() => recipeNoteKind === 'crosswalk-edge'
 				? sssomEdgeCurie(scope, importSet)
 				: options.curieLocalPart
 					? options.curieLocalPart(scope, rowNum, importSet)
-					: defaultCurieLocalPart(scope, rowNum, importSet, baseCuriePrefix),
+					: defaultCurieLocalPart(scope, rowPosition, importSet, baseCuriePrefix),
 		);
+		return { curie, by };
 	};
 
 	// SOURCE STAGE (Ch 46 source contract §2). Spec-owned position: source
@@ -3880,7 +3898,7 @@ export async function generateFromRecipe(
 	// reference back untouched and never enters the jsonata module at all.
 	let sourceStage: SourceStage;
 	try {
-		sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(curieOf) });
+		sourceStage = await prepareSourceStage(await identityReplayData(parsedData), recipe.source, { onLeftOut: present.leftOut(nameOf) });
 	} catch (stageErr) {
 		if (stageErr instanceof SourceStageError) {
 			// Preflight failure. row 0 matches the existing `Ambiguous identity`
@@ -3911,7 +3929,7 @@ export async function generateFromRecipe(
 			return result;
 		}
 		const collision = nestedIdentityCollision(nestedRows,
-			(row, rowIndex) => curieOf(row, sourceStage.sourceRowNumber(row, rowIndex)), !!recipe.source?.outline);
+			(row, rowIndex) => nameOf(row, sourceStage.sourceRowNumber(row, rowIndex)).curie, !!recipe.source?.outline);
 		if (collision) {
 			result.errors.push({ row: 0, message: collision, declaration: recipe.source?.outline ? 'source.outline' : 'source.nest' });
 			result.success = false;
@@ -4085,10 +4103,11 @@ export async function generateFromRecipe(
 			// AM-28. The prefix travels with the row: a declared `curie` is honoured
 			// verbatim only when it already carries the prefix this run writes, and is
 			// refused by name otherwise, never stripped and re-prefixed.
-			const mintedCurie = curieOf(sourceScope, rowNum);
+			const name = nameOf(sourceScope, rowNum);
+			const mintedCurie = name.curie;
 			// Before anything can refuse the row: a control the import cannot write is
 			// still in the source.
-			present.add(mintedCurie);
+			present.add(name);
 			let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 			if (recipeNoteKind === 'crosswalk-edge') {
 				const match = legacyCrosswalkAdoption(identityIndex, sourceScope, options.importSet, mintedCurie);
@@ -4662,9 +4681,9 @@ export async function generateFromRecipe(
 	await settleLeftControls(
 		app,
 		result,
-		recipeNoteKind,
+		recipe,
 		ownedIdentityIndex,
-		importSet.id,
+		importSet,
 		orphans,
 		syncEnrichedControlPaths(sourceControls, enrichRecords),
 		present,
@@ -4968,32 +4987,62 @@ function syncEnrichedControlPaths(
 }
 
 /**
+ * One source record's identity, and what it rests on. `source`: an identifier the
+ * record states. `nest`: the recipe's ID template for its level. `template`: the
+ * note name the recipe gives it. `position`: only where it sits in the file,
+ * because the record gave nothing else, so it says nothing about WHICH record it is.
+ */
+interface RecordName { curie: string; by: 'source' | 'nest' | 'template' | 'position' }
+type NameRecord = (row: Record<string, unknown>, rowNum: number) => RecordName;
+
+/**
  * Which controls the source holds, whether or not this run gave them a note. A
  * control that is filtered out, folded into another note or refused is not one
  * that left the source.
+ *
+ * FAILS CLOSED. An absence is evidence only while every record the source holds
+ * has been named for certain. One that was not makes the whole run `unclear`:
+ * it could be any of the controls that seem to be missing.
  */
 class PresentControls {
 	readonly curies = new Set<string>();
-	/** The source holds a record whose control cannot be named, so an absence proves nothing. */
-	unclear = false;
+	/** Names of records without a note that hold only if the recipe still names records the same way. */
+	private readonly byRecipe = new Set<string>();
+	private unnamed = false;
 
-	add(curie: string): void {
-		this.curies.add(curie);
+	constructor(private readonly source: Pick<ParsedData, 'unreadable'>) {}
+
+	get unclear(): boolean {
+		// Read late: a streaming parser adds to it while the rows are read.
+		return this.unnamed || (this.source.unreadable?.length ?? 0) > 0;
 	}
 
-	leftOut(curieOf: (row: Record<string, unknown>, rowNum: number) => string) {
-		return (row: Record<string, unknown> | null, rowNum: number): void => {
-			if (row === null) {
-				this.unclear = true;
-				return;
-			}
+	add(name: RecordName): void {
+		if (name.by === 'position') this.unnamed = true;
+		else this.curies.add(name.curie);
+	}
+
+	leftOut(nameOf: NameRecord): OnLeftOut {
+		return async (row, rowNum, joined) => {
 			try {
-				this.add(curieOf(row, rowNum));
+				let name = row && nameOf(row, rowNum);
+				// A note's name can come from a joined field, which this row does not have yet.
+				if (name && (name.by === 'template' || name.by === 'position')) name = nameOf(await joined(), rowNum);
+				if (!name) this.unnamed = true;
+				else {
+					this.add(name);
+					if (name.by === 'nest' || name.by === 'template') this.byRecipe.add(name.curie);
+				}
 			} catch (error) {
 				// A row with a blank ID is no control this set could have recorded.
-				if (!(error instanceof BlankIdentityError)) this.unclear = true;
+				if (!(error instanceof BlankIdentityError)) this.unnamed = true;
 			}
 		};
+	}
+
+	/** Did a record without a note get a name from the recipe that no note of this set has? */
+	hasUnknownName(owned: IdentityIndex): boolean {
+		return [...this.byRecipe].some((curie) => !owned.get(curie));
 	}
 }
 
@@ -5010,9 +5059,9 @@ class PresentControls {
 async function settleLeftControls(
 	app: App,
 	result: GenerationResult,
-	recipeNoteKind: string,
+	recipe: Recipe,
 	ownedIdentityIndex: IdentityIndex,
-	importSetId: string,
+	importSet: ImportSetReference,
 	/** Empty unless the run confirmed it read the whole source. */
 	orphans: readonly { curie: string; path: string }[],
 	sourceControls: readonly SourceControlInput[],
@@ -5021,10 +5070,11 @@ async function settleLeftControls(
 	executionRecorder: ExecutionRecorder | undefined,
 	debug: DebugLog | undefined,
 ): Promise<void> {
+	const recipeNoteKind = noteKindOf(recipe);
 	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
 	const setMark = async (curie: string, file: TFile, removed: boolean): Promise<void> => {
 		// The notes are already written, so a problem here never fails the run.
-		const outcome = await setRemovedMark(app, file, { curie, importSetId }, removed,
+		const outcome = await setRemovedMark(app, file, { curie, importSetId: importSet.id }, removed,
 			(next, frontmatter, previous) => recordNoteWrite(app, executionRecorder, file.path, 'updated', next, frontmatter, previous),
 		).catch((error: unknown) => {
 			debug?.warn('generation', 'removed-mark-failed', `Could not update ${file.path}`, { path: file.path, error: String(error) });
@@ -5040,6 +5090,7 @@ async function settleLeftControls(
 		}
 		result.skipped = result.skipped.filter((path) => path !== file.path);
 		result.updated.push(file.path);
+		if (!removed) for (const conflict of result.conflicts ?? []) if (conflict.path === file.path && !conflict.imported) conflict.backInSource = true;
 		debug?.info('generation', 'removed-mark', `${removed ? 'Left' : 'Back in'} the source: ${file.path}`, { path: file.path, curie, removed });
 	};
 
@@ -5050,6 +5101,8 @@ async function settleLeftControls(
 		if (file && !current.has(file.path)) await setMark(curie, file, false);
 	});
 
+	const reading = new SourceReading(app, importSet, recipe, recipeDocumentDigestFor(recipe), present.hasUnknownName(ownedIdentityIndex));
+	const doubts = new Map<string, LeftControlDoubt>();
 	const leftInputs: LeftControlInput[] = [];
 	for (const orphan of orphans) {
 		const file = ownedIdentityIndex.get(orphan.curie);
@@ -5061,7 +5114,8 @@ async function settleLeftControls(
 		} else if (present.curies.has(orphan.curie)) {
 			((result.otherLeft ??= {}).leftOut ??= []).push(control);
 		} else {
-			if (file && !present.unclear) await setMark(orphan.curie, file, true);
+			if (present.unclear || !await reading.sameAs(frontmatter)) doubts.set(orphan.curie, 'unmatched');
+			else if (file) await setMark(orphan.curie, file, true);
 			leftInputs.push(control);
 		}
 	}
@@ -5075,7 +5129,11 @@ async function settleLeftControls(
 	});
 	for (const entry of entries) {
 		const file = ownedIdentityIndex.get(entry.curie);
-		if (!file || !await hasRemovedMark(app, file)) entry.stillCounts = true;
+		const doubt = doubts.get(entry.curie) ?? (result.orphansChecked ? undefined : 'unchecked');
+		if (file && await hasRemovedMark(app, file)) {
+			// Taken out by an earlier refresh. This one cannot say whether it is back.
+			if (doubt) entry.doubt = 'earlier';
+		} else entry.doubt = doubt ?? 'unrecorded';
 	}
 	if (entries.length > 0) result.leftControls = entries;
 }
@@ -7453,7 +7511,7 @@ export function candidateRunIdentities(
 			() => kind === 'crosswalk-edge' ? sssomEdgeCurie(row, set)
 				: options.curieLocalPart ? options.curieLocalPart(row, rowNum, set)
 					: readsDeclaredFacts(derivationOf(set)) ? conceptLocalPart(row, set, fallback, basePrefix)
-						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, rowNum, set, basePrefix)];
+						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, () => `row-${rowNum}`, set, basePrefix)];
 		if (set.identity_column) {
 			// The rows the import will refuse, by the import's own checks in its own
 			// order. They claim no identity, and the review names them.
@@ -7706,7 +7764,7 @@ async function materializeNestedStageRows(stage: SourceStage): Promise<Record<st
 
 function defaultCurieLocalPart(
 	row: Record<string, unknown>,
-	rowNum: number,
+	rowPosition: () => string,
 	importSet: ImportSetReference,
 	/**
 	 * AM-28/AM-34. The set's BASE ontology prefix - the one a source may state.
@@ -7717,7 +7775,7 @@ function defaultCurieLocalPart(
 	basePrefix: string,
 ): string {
 	if (readsDeclaredFacts(derivationOf(importSet))) {
-		return conceptLocalPart(row, importSet, () => `row-${rowNum}`, basePrefix);
+		return conceptLocalPart(row, importSet, rowPosition, basePrefix);
 	}
 	const candidate = row.curie ?? row.id ?? row.subject_id ?? row.control_id ?? row.code;
 	if (typeof candidate === 'string' && candidate.length > 0) {
@@ -7726,7 +7784,7 @@ function defaultCurieLocalPart(
 		const local = colonIdx > 0 ? candidate.slice(colonIdx + 1) : candidate;
 		return sanitizeFileName(local);
 	}
-	return `row-${rowNum}`;
+	return rowPosition();
 }
 
 /** What a person calls this row: its title, else the note name it would get. */

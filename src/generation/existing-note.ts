@@ -157,8 +157,10 @@ export async function writeNoteIfUnchanged(
 	app: App,
 	file: TFile,
 	expected: NoteSnapshot,
-	next: string,
+	/** The new text, or how to make it from the text the note holds, which is `expected` with any byte order mark. */
+	next: string | ((current: string) => string),
 ): Promise<GuardedWriteOutcome> {
+	const nextFrom = (current: string): string => typeof next === 'string' ? next : next(current);
 	const removed = noteRemovedSince(app, file, expected);
 	if (removed) return removed;
 	let differed = false;
@@ -169,14 +171,14 @@ export async function writeNoteIfUnchanged(
 					differed = true;
 					return current;
 				}
-				return next;
+				return nextFrom(current);
 			});
 		} else {
 			const current = await app.vault.read(file);
 			if (withoutBom(current) !== withoutBom(expected.text)) {
 				differed = true;
 			} else {
-				await app.vault.modify(file, next);
+				await app.vault.modify(file, nextFrom(current));
 			}
 		}
 	} catch (err) {

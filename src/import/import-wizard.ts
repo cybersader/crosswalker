@@ -28,12 +28,11 @@ import { capConflictLines, conflictCountText, conflictLine } from '../generation
 import {
 	formatControlLabel,
 	LEFT_CONTROLS_DISPLAY_LIMIT,
-	LEFT_CONTROLS_GUIDANCE,
-	LEFT_CONTROLS_HEADING,
-	STILL_COUNTS_TEXT,
+	leftControlDoubtText,
 	leftControlMultipleText,
 	leftControlNoneText,
 	leftControlReasonText,
+	leftControlsIntro,
 	leftControlsNotCheckedText,
 	leftControlsSummaryText,
 	type LeftControlEntry,
@@ -5530,7 +5529,7 @@ export class ImportFlow {
 			});
 		} else if (leftControls.length > 0) {
 			summary.createEl('p', {
-				text: leftControlsSummaryText(leftControls.length),
+				text: leftControlsSummaryText(leftControls.length, leftControls.some((entry) => !entry.doubt)),
 			});
 		}
 		// A conflict carries the same weight as an error on this screen. A note
@@ -5581,7 +5580,8 @@ export class ImportFlow {
 
 		// Conflict details
 		for (const [heading, group] of [
-			['Notes left unchanged', conflicts.filter((conflict) => !conflict.imported)],
+			['Notes left unchanged', conflicts.filter((conflict) => !conflict.imported && !conflict.backInSource)],
+			['Notes not updated, except to count their controls again', conflicts.filter((conflict) => conflict.backInSource)],
 			['Notes without updated links and lists', conflicts.filter((conflict) => conflict.imported)],
 		] as const) {
 			if (group.length === 0) continue;
@@ -5607,9 +5607,10 @@ export class ImportFlow {
 
 		// Controls no longer in the source (with possible matches)
 		if (leftControls.length > 0) {
-			contentEl.createEl('h4', { text: describesControls ? LEFT_CONTROLS_HEADING : 'Notes no longer in the source' });
+			const intro = leftControlsIntro(leftControls);
+			contentEl.createEl('h4', { text: describesControls ? intro.heading : 'Notes no longer in the source' });
 			contentEl.createEl('p', {
-				text: describesControls ? LEFT_CONTROLS_GUIDANCE : 'Nothing was moved, edited or deleted. Review these notes, and remove them yourself if they are gone for good.',
+				text: describesControls ? intro.guidance : 'Nothing was moved, edited or deleted. Review these notes, and remove them yourself if they are gone for good.',
 				cls: 'setting-item-description',
 			});
 			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list' });
@@ -5623,7 +5624,8 @@ export class ImportFlow {
 				openOldBtn.addEventListener('click', () => { void this.openResultNote(entry.path); });
 
 				const detail = item.createDiv({ cls: 'crosswalker-left-control-match' });
-				if (entry.stillCounts) detail.createEl('p', { text: STILL_COUNTS_TEXT, cls: 'crosswalker-left-control-reason' });
+				const doubt = leftControlDoubtText(entry);
+				if (doubt) detail.createEl('p', { text: doubt, cls: 'crosswalker-left-control-reason' });
 				if (entry.status === 'match' && entry.match) {
 					const matchTarget = entry.match;
 					const matchRow = detail.createDiv({ cls: 'crosswalker-left-control-row' });

@@ -592,16 +592,19 @@ export function describeConflict(code: string, detail: string): string {
 }
 
 /** One refused note, named, with its reason and next step. */
-export function conflictLine(conflict: { path: string; code: string; detail: string }): string {
-	return `${conflict.path}: ${describeConflict(conflict.code, conflict.detail)}`;
+export function conflictLine(conflict: { path: string; code: string; detail: string; backInSource?: true }): string {
+	return `${conflict.path}: ${describeConflict(conflict.code, conflict.detail)}`
+		+ (conflict.backInSource ? ' Crosswalker changed only its own record that the control had left the source, because it is back. The control counts in the coverage report again.' : '');
 }
 
 /** How many notes were left alone, and how many landed without their links. Never both for one note. */
-export function conflictCountText(conflicts: ReadonlyArray<{ imported?: true }>): string {
+export function conflictCountText(conflicts: ReadonlyArray<{ imported?: true; backInSource?: true }>): string {
 	const partial = conflicts.filter((conflict) => conflict.imported).length;
-	const left = conflicts.length - partial;
+	const back = conflicts.filter((conflict) => conflict.backInSource).length;
+	const left = conflicts.length - partial - back;
 	return [
 		...(left > 0 ? [`${left} ${left === 1 ? 'note was' : 'notes were'} left unchanged because Crosswalker could not safely update ${left === 1 ? 'it' : 'them'}.`] : []),
+		...(back > 0 ? [`${back} ${back === 1 ? 'note was' : 'notes were'} not updated, except to count ${back === 1 ? 'its control' : 'their controls'} again.`] : []),
 		...(partial > 0 ? [`${partial} ${partial === 1 ? 'note was imported, but its' : 'notes were imported, but their'} links and lists were not updated.`] : []),
 	].join(' ');
 }

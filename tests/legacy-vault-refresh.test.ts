@@ -836,6 +836,22 @@ describe('section-fold orphan summary', () => {
 		expect(texts.join(' ')).not.toMatch(/no longer in the source/i);
 	});
 
+	it('never calls a note unchanged when its control was counted again', () => {
+		const texts = renderResults({ ...result, orphans: [], conflicts: [
+			{ path: 'Out/p1.md', code: 'legacy-body-differs', detail: 'x', backInSource: true },
+		] });
+		expect(texts).toContain('Notes not updated, except to count their controls again');
+		expect(texts).toContain('⚠️ 1 note was not updated, except to count its control again.');
+		expect(texts.join(' ')).not.toMatch(/left unchanged/i);
+	});
+
+	it('says controls may have left when the run could not tell', () => {
+		const texts = renderResults({ ...result, leftControls: result.orphans.map((orphan) => ({ ...orphan, status: 'none' as const, doubt: 'unmatched' as const })) });
+		expect(texts).toContain('Controls that may have left the source');
+		expect(texts).toContain('May have left the source: 3 notes. Nothing was moved or deleted.');
+		expect(texts.join(' ')).not.toMatch(/recorded in/);
+	});
+
 	it('separates notes left alone from notes imported without their links (CW-H3)', () => {
 		const texts = renderResults({
 			...result,

@@ -14,8 +14,10 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - **Existing vaults change only after their next complete refresh.** Updating Crosswalker changes nothing by itself. This applies to every kind of framework refresh: the wizard, recipes, stacks, Run again and `cw`. Mapping files are not affected.
 - **Your notes and evidence stay where they are.** Crosswalker adds one line to the control's note, in its own `_crosswalker` block. If the control comes back, the line goes away and the control counts again. Its approval counts too, if the control is unchanged.
-- **A refresh that could not check everything takes nothing out.** The same goes for a control that is still in your file but filtered out, or shown as a section of another note. The results list those as **Controls this import leaves out**.
+- **A refresh takes a control out only when it recognized every record in your file.** If a row has an error, no ID of its own, or an unclosed quote that swallows the rows after it, everything keeps counting and the results say so. If your list always has such rows, controls never leave the total.
+- **A control that is still in your file keeps counting** when it is filtered out, shown as a section of another note or has no parent to go under. The results list those as **Controls this import leaves out**.
 - **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others.
+- A change to a control that left the source is no longer offered as a wording, scope or housekeeping change to review or dismiss.
 - The refresh results no longer call folder and category notes controls. The ones an import no longer needs have their own short list.
 - The window for linking evidence and the "Evidence for a control" query no longer offer controls that left the source. The Installed frameworks list and `cw frameworks` say how many there are, and the unmapped entries report leaves them out.
 - Version 0.1.9 and earlier ignore the new line and keep counting the control. Their `cw validate` reports the line as an unknown property.

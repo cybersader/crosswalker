@@ -547,8 +547,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		// changed and ordinary tables. A review backlog cannot hide a missing file.
 		const examples = renderReasonTotals(out, excluded, limit);
 
-		// A link approved for another control is not a change to compare or dismiss.
-		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && item.reason !== 'control-removed';
+		// A link approved for another control, or for one that left its source, is not
+		// a change to compare or dismiss.
+		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && !item.control_removed;
 		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
 		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
 		const ordinary = examples.filter(item => !isChange(item));

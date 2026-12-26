@@ -128,7 +128,7 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 
 ### When a control leaves the source
 
-Suppose your list has four controls, all with approved evidence, and the publisher's next version lacks `AC-1`. After you refresh, the report says 3 of 3. **Controls no longer in the source** names `AC-1` and links its note, each evidence link and the document. Its links also appear under **Links that did not count** as `control-removed`. Nothing is deleted, and nothing moves to another control.
+Suppose your list has four controls, all with approved evidence, and the publisher's next version lacks `AC-1`. After you refresh, the report says 3 of 3. **Controls no longer in the source** names `AC-1` and links its note, each evidence link and the document. Links with another relationship are not listed there. Its links also appear under **Links that did not count** as `control-removed`. Nothing is deleted, and nothing moves to another control.
 
 | What happens next | The report |
 | --- | --- |
@@ -136,8 +136,9 @@ Suppose your list has four controls, all with approved evidence, and the publish
 | `AC-1` comes back with a changed requirement | Counts it again. Its evidence needs another look. |
 | `AC-1` gets a new ID | Counts the new control and lists the old one apart. The refresh results can suggest the match. |
 
-- **Only a complete refresh can take a control out.** If a row fails, or the file holds records Crosswalker cannot place, every control stays in the total. A control that is in the file again counts again even then.
-- **A filter does not take a control out.** If the control is still in your file and your import leaves it out, or shows it as a section of another note, it still counts. The results list it under **Controls this import leaves out**.
+- **Only a complete refresh can take a control out.** If a row fails, or the file holds a record Crosswalker cannot match to a control, every control stays in the total. That includes a row known only by its position, rows swallowed by an unclosed quote, and a level the recipe no longer reads. The results say which it was sure about. A control that Crosswalker recognizes in the file again counts again even then.
+- **Some imports can never let a control leave.** If a list always holds a record without an ID of its own, controls that left it keep counting, and the results say so each time. Give every row an ID to change that.
+- **A filter does not take a control out.** If the control is still in your file and your import leaves it out, shows it as a section of another note or finds no parent for it, it still counts. The results list it under **Controls this import leaves out**.
 - **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others, whether you replace or skip existing notes. Refresh with the full list to put them back.
 - **Existing vaults change at their next complete refresh**, not when you update Crosswalker.
 - **The evidence link window does not offer these controls**, because a new link would not count.

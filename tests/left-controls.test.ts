@@ -18,7 +18,7 @@ import {
 	extractControlTitle,
 	formatLeftControlsCliLines,
 	LEFT_CONTROL_NONE_TEXT,
-	LEFT_CONTROLS_GUIDANCE,
+	leftControlsIntro,
 	leftControlMultipleText,
 	leftControlReasonText,
 	matchLeftControls,
@@ -407,7 +407,7 @@ describe('matchLeftControls (pure matcher)', () => {
 		});
 		const lines = formatLeftControlsCliLines(entries, true);
 		const joined = lines.join('\n');
-		expect(joined).toContain(LEFT_CONTROLS_GUIDANCE);
+		expect(joined).toContain(leftControlsIntro(entries).guidance);
 		expect(joined).toContain('Possible match: policy:A-01');
 		expect(joined).toContain(LEFT_CONTROL_NONE_TEXT);
 		expect(joined).not.toMatch(/orphan|CURIE|—|·|•/i);
@@ -577,7 +577,7 @@ describe('both generation paths and both file name patterns', () => {
 						path: null,
 						title: 'Account management',
 					},
-					stillCounts: true,
+					doubt: 'unchecked',
 				},
 			]);
 		});
@@ -653,7 +653,7 @@ describe('ImportFlow results screen for controls that left', () => {
 			leftControls,
 		});
 
-		expect(texts).toContain(LEFT_CONTROLS_GUIDANCE);
+		expect(texts).toContain(leftControlsIntro(leftControls).guidance);
 		expect(texts).toContain('policy:A-1 (Account management)');
 		expect(texts).toContain('Possible match: policy:A-01 (Account management)');
 		expect(texts).toContain('Show remaining 3 controls');

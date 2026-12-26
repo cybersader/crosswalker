@@ -33,16 +33,29 @@ The answer was **"Leave out, list apart (Recommended)"**, described as:
 
 Being wrong in one direction costs more than in the other. A control kept by mistake lowers the percentage, and someone looks into it. A control taken out by mistake raises it, and nobody does.
 
-The refresh already knew which of its notes the import no longer produces. That is not proof that the publisher removed the control. We found four ways it can still be in the file:
+The refresh already knew which of its notes the import no longer produces. That is not proof that the publisher removed the control, because an import can meet a record and give it no note.
 
-| Still in the file, but | What the refresh does now |
+**So an absence counts as evidence only while every record in the source has been named for certain.** One record without a certain name could be any of the controls that seem to be missing, and then the run takes nothing out. The first version of this change asked the question the other way round. It listed the cases it knew, and an independent review found two more that took present controls out of the total.
+
+| A record the source holds | Is it named? |
 |---|---|
-| A filter leaves it out, including a [stack](/concepts/terminology/#stack-file) set to less detail | Keeps it in the total and lists it as left out by the import |
-| The recipe now shows it as a section of its parent's note | The same |
-| Its row was refused | The run has an error, so it takes nothing out |
-| Its parent is missing from the file, so it could not be placed | Takes nothing out in that run |
+| Dropped by the row filter (`source.where`) | Yes, by the name its note would have. If a joined field gives that name, the join is made first. |
+| Dropped by the filter on a joined list (`children.where`), and everything below it | Yes, with its full place in the hierarchy |
+| Shown as a section of another note, or carried as values only | Yes |
+| A child whose parent is not in the file | Yes, if its own ID is enough. No, if its place is part of its identity. |
+| Known only by its row number, or its name template came out blank | No |
+| A bare value where a record belongs, or a list under a field the recipe does not read | No |
+| Rows swallowed by an unclosed quote in a CSV file | No |
+| Read by a recipe with other levels, lists or name templates than the import that wrote the note | No, for the notes that import wrote |
+| Refused, or in a run with any error | The run takes nothing out |
 
-The engine therefore collects every control ID it meets in the source before anything can refuse, filter or fold the row, and compares with that list.
+A control that is named but has no note keeps counting and is listed under **Controls this import leaves out**. It also loses its mark if an earlier refresh had taken it out.
+
+### Where a removed control can never leave
+
+Some imports always hold a record without a certain name. Examples are a list without IDs whose rows are known by position, and a hierarchy where a child is named by its place and its parent is always missing. There, controls that left the source stay in the total. The results say so each time: "This import could not match every record in your file to a control, so a control listed as still counting may still be in the file." We prefer that to a percentage that is too high.
+
+The same holds for nested notes whose recipe copy is gone from `_crosswalker/import-sets`, because nothing says how they were named.
 
 ## Why the record sits in the note
 
@@ -51,7 +64,7 @@ We tried to break this choice before accepting it.
 - **An older version brings the control back.** Every version rewrites the whole `_crosswalker` block when the control's note changes, and an extra line is a change. Version 0.1.9 therefore removes a line it does not know. We ran the released code: this version took a control out, 0.1.9 refreshed the same list and left the line, and 0.1.9 then refreshed with the control back and removed it. A separate file per set would still say "gone".
 - **The note moves, or is renamed.** The record moves with it. Nothing is looked up by path.
 - **Two sets hold the same control.** Each has its own note and its own record. In an older vault where both notes share one ID, the control counts as long as either set still has it.
-- **Something else edits the note.** The line is added over the exact text that was read, and every other byte stays. The fingerprints and approvals do not change. If the block is written in a way that has no such line, Crosswalker leaves the note alone, keeps counting the control and says so.
+- **Something else edits the note.** The line is added over the exact text that was read, and every other byte stays. The fingerprints and approvals do not change. Comments, blank lines and a byte order mark stay too. If the block is written on one line, Crosswalker leaves the note alone, keeps counting the control and says so.
 
 The cost is that a refresh now edits the note of a control that left. The results text used to promise that nothing was edited. It now says what was recorded.
 
@@ -67,11 +80,12 @@ The cost is that a refresh now edits the note of a control that left. The result
 - **Withdrawn controls that the publisher still lists** stay in the total. That is a separate question.
 - **Nothing carries evidence or notes from an old control to a new one.** The refresh results can suggest a match, as before. If a person recorded a [replacement mapping](/concepts/evidence-coverage-and-review/#when-a-framework-changes), the report shows it.
 - **Version 0.1.9 with Skip existing.** It does not rewrite existing notes, so a control it sees again keeps the line until this version refreshes the set.
+- **Another sheet or list of the same file.** The source is the table the person chose. Crosswalker does not look for a control in the tables they did not choose.
 - **A file with only new controls** looks like a list that lost the others. Crosswalker cannot tell the two apart, so the results name every control it took out.
 - **CSV export, saved queries and mapping review** still include the notes of removed controls, because they work on notes. Mapping files are out of scope.
 - **Version 0.1.9's `cw validate`** reports the new line as an unknown property.
 
-Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `src/source/index.ts`, `src/tier2/schema.sql`, `tests/removed-controls.test.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
+Sources: `src/generation/removed-controls.ts`, `settleLeftControls` in `src/generation/generation-engine.ts`, `PresentControls` in the same file, `src/source/nest.ts`, `src/source/index.ts`, `src/tier2/schema.sql`, `tests/removed-controls.test.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
 
 ## Related
 

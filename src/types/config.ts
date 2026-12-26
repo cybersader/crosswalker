@@ -225,6 +225,12 @@ export interface ParsedData {
 	 */
 	sourceByteDigest?: string;
 	/**
+	 * What the parser met and could not turn into rows, one entry each. Not empty
+	 * means the rows are not everything the source holds. Shared by every copy of
+	 * this object, because a streaming parser fills it as rows are read.
+	 */
+	unreadable?: string[];
+	/**
 	 * The container the PRIMARY collection was read out of, so `source.joins`
 	 * can locate a secondary collection inside the SAME source bytes (Ch 46
 	 * source contract 4.2). Absent means no container was recorded, and a
@@ -574,6 +580,8 @@ export interface GenerationConflict {
 	code: string;
 	detail: string;
 	imported?: true;
+	/** Nothing was imported into the note, except the record that its control is back in the source. */
+	backInSource?: true;
 }
 
 export interface GenerationError {

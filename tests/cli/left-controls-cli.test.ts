@@ -133,7 +133,8 @@ describe('cw import controls that left the source', () => {
 		expect(code2).toBe(1);
 		const errOut = second.err.join('\n');
 		expect(errOut).toContain('Missing controls were not checked across the whole set');
-		expect(errOut).toContain('Controls no longer in the source (1):');
+		expect(errOut).toContain('Controls that may have left the source (1):');
+		expect(errOut).not.toContain('recorded in each note');
 		expect(errOut).toContain('policy:A-1 (Account Management)');
 		expect(errOut).toContain('Possible match: policy:A-01 (Account Management) (not created yet)');
 		expect(errOut).toContain('same file name');
