@@ -162,8 +162,8 @@ async function readUnindexedLink(app: App, file: TFile): Promise<Properties | nu
  */
 function countedBefore(link: Properties, curie: string, reviewCid: string, now: number): boolean {
 	const against = asObject(link.reviewed_against);
-	const date = (value: unknown): string | null => value === undefined || value === null || value === '' ? null
-		: value instanceof Date ? value.toISOString() : String(value as string);
+	const date = (value: unknown): string | null => value instanceof Date ? value.toISOString()
+		: typeof value === 'number' ? String(value) : typeof value === 'string' && value !== '' ? value : null;
 	const second = (time: number): string => new Date(time).toISOString().replace(/\.\d+Z$/, 'Z');
 	const [expires, reviewed] = [date(link.expires_at), date(link.review_date)];
 	return link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'

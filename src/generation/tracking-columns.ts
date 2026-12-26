@@ -20,9 +20,9 @@ import { findIdentityHeader } from './identity-column';
 /** Never throws: a damaged list is reported and read as "no tracking columns". */
 export function readTrackingColumns(value: unknown): { columns: string[] | null; damaged: boolean } {
 	if (value === undefined) return { columns: null, damaged: false };
-	const ok = Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
-		&& value.every((column) => typeof column === 'string' && column.trim() !== '');
-	return ok ? { columns: [...value] as string[], damaged: false } : { columns: null, damaged: true };
+	const entries: unknown[] = Array.isArray(value) ? value : [];
+	const columns = entries.filter((column): column is string => typeof column === 'string' && column.trim() !== '');
+	return columns.length > 0 && new Set(columns).size === entries.length ? { columns, damaged: false } : { columns: null, damaged: true };
 }
 
 /** The recorded columns as this file spells them, and those it does not clearly have. */

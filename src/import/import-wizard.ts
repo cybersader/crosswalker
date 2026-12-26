@@ -4751,9 +4751,10 @@ export class ImportFlow {
 		const box = this.trackingChoiceEl;
 		if (!box || !this.parsedData) return;
 		box.replaceChildren();
-		const chosen = this.trackable(this.trackingColumns);
-		const others = this.trackable(this.parsedData.columns).filter((column) => !chosen.includes(column));
-		if (chosen.length + others.length === 0) return;
+		const possible = this.trackable(this.parsedData.columns);
+		if (possible.length === 0) return;
+		const chosen = this.trackingColumns.filter((column) => possible.includes(column));
+		const others = possible.filter((column) => !chosen.includes(column));
 		const change = (columns: string[]): void => {
 			this.trackingColumns = columns;
 			this.trackingColumnsChosen = true;
