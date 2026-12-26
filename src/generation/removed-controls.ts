@@ -58,7 +58,7 @@ export function withRemovedMark(source: string, removed: boolean): string | null
 	const edited = removed
 		// Straight before the block's first own line, wherever comments put it.
 		? frontmatterText.replace(/^((["']?)_crosswalker\2:[ \t]*(?:#[^\r\n]*)?)(\r?\n)((?:[ \t]*(?:#[^\r\n]*)?\r?\n)*)([ \t]+)(?=[^\s#])/m, `$1$3$4$5${MARK}: true$3$5`)
-		: frontmatterText.replace(new RegExp(`^((["']?)_crosswalker\\2:[^\\r\\n]*(?:\\r?\\n(?:[ \\t][^\\r\\n]*|#[^\\r\\n]*|))*?)\\r?\\n[ \\t]+${MARK}:[^\\r\\n]*`, 'm'), '$1');
+		: frontmatterText.replace(new RegExp(`^((["']?)_crosswalker\\2:[^\\r\\n]*(?:\\r?\\n(?:[ \\t][^\\r\\n]*|#[^\\r\\n]*|))*?)\\r?\\n[ \\t]+["']?${MARK}["']?:[^\\r\\n]*`, 'm'), '$1');
 	const at = text.indexOf(frontmatterText);
 	const next = text.slice(0, at) + edited + text.slice(at + frontmatterText.length);
 	const expected = { ...frontmatter, _crosswalker: removed ? { ...rest, [MARK]: true } : rest };

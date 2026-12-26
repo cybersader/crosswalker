@@ -71,6 +71,7 @@ We imported an invented file in the shape of each recipe, dropped one control an
 
 - **Names made of several values, or with fixed text around them**, such as `{id} - {title}` or `CTRL-{ref}`. The results say each time that Crosswalker could not look for the controls by ID.
 - **Rows without an ID.** They are named by their position, which is not in the file. While such a row is still imported, no other control of that list can leave either.
+- **Parts named by their place**, such as part `b` of `AC-2`, while `AC-2` stays and another control still has a part `b`.
 - **A list in which every control changed at once.** Nothing the set had is met again, so looking is not proven to work.
 - **Notes whose recipe copy is gone** from `_crosswalker/import-sets`, unless the set recorded an ID column.
 - **An ID that another column still has.** Small numbers are likely to do this. The results list the control under **Controls this import leaves out**.
@@ -100,6 +101,7 @@ The cost is that a refresh now edits the note of a control that left. The result
 - **Version 0.1.9 with Skip existing.** It does not rewrite existing notes, so a control it sees again keeps the line until this version refreshes the set.
 - **Another sheet or list of the same file.** The source is the table the person chose, with the tables its recipe reads. Crosswalker does not look in the others.
 - **A blanked or replaced ID.** The old ID is no longer in the list, so that control leaves. If its row has a new ID, it counts as a new control.
+- **An ID written another way on a row that is also filtered out**, for example with a non-breaking space or in other letter case. The old ID is not in the file as it was, so that control leaves. This and the names above are tracked in [issue 326](https://github.com/cybersader/crosswalker/issues/326).
 - **A file with only new controls** looks like a list that lost the others. Crosswalker cannot tell the two apart, so the results name every control it took out.
 - **CSV export, saved queries and mapping review** still include the notes of removed controls, because they work on notes. Mapping files are out of scope.
 - **Version 0.1.9's `cw validate`** reports the new line as an unknown property.

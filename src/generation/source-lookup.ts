@@ -124,7 +124,7 @@ export class SourceLookup {
 			} },
 			...(container?.kind === 'workbook' ? { container: { ...container, readSheet: async (sheet: string, headerRow: number) => {
 				const table = await container.readSheet(sheet, headerRow);
-				this.lookAt(`sheet ${sheet}`, table);
+				this.lookAt(sheetKey(sheet, headerRow), table);
 				return table;
 			} } } : {}),
 			...(container?.kind === 'json' ? { container: { ...container, readDocument: async () => {
@@ -190,8 +190,11 @@ export class SourceLookup {
 			this.lookFor(text);
 			for (const { template, cuts } of this.cells) if (cuts) this.lookFor(rendered(template, text));
 			// A quote closed too late takes whole rows into one cell, or into a header,
-			// and the parser calls that a good file. Their fields are looked at too.
-			if (flat && text.includes('\n')) for (const field of text.split(/[\r\n,;\t|"]+/)) if (field) this.look(field, false);
+			// and the parser calls that a good file. Their fields are looked at too, for
+			// each separator on its own: the others may be part of an ID or a title.
+			if (flat && text.includes('\n')) for (const separator of [/[\r\n,;\t|"]+/, ...[',', ';', '\\t', '\\|'].map((one) => new RegExp(`"*(?:[\\r\\n]+|${one})"*`))]) {
+				for (const field of text.split(separator)) if (field) this.look(field, false);
+			}
 		}
 	}
 
@@ -222,6 +225,9 @@ function rendered(template: string, text: string): string {
 	}
 }
 
+/** One sheet can hold several tables, each read from its own header row. */
+const sheetKey = (sheet: string, headerRow = 0): string => `sheet ${headerRow} ${sheet}`;
+
 function namingOf(recipe: Recipe, template?: string): Naming {
 	const { nest, outline, joins } = recipe.source ?? {};
 	const file = template ?? recipe.target.layout.find((entry) => entry.mechanism === 'file')?.template;
@@ -232,6 +238,8 @@ function namingOf(recipe: Recipe, template?: string): Naming {
 		// Several joined rows give one name between them.
 		if (joins?.[segment.interp.path[0]?.name]?.cardinality === 'many') return null;
 		const { filters } = segment.interp;
+		// So do the items of one list.
+		if (filters.some((filter) => filter.name === 'join')) return null;
 		return {
 			template: `{${['v', ...filters.map((filter) => filter.raw)].join('|')}}`,
 			cuts: filters.some((filter) => filter.arg !== undefined || !TIDY.has(filter.name)),
@@ -241,6 +249,6 @@ function namingOf(recipe: Recipe, template?: string): Naming {
 	return {
 		cell: cells.every((cell): cell is CellName => cell !== null) ? cells : null,
 		byPlace: (nest ?? []).some((level) => level.identity === 'path'),
-		reads: from.flatMap((source) => source && typeof source === 'object' ? ['sheet' in source && source.sheet ? `sheet ${source.sheet}` : 'document'] : []),
+		reads: from.flatMap((source) => source && typeof source === 'object' ? ['sheet' in source && source.sheet ? sheetKey(source.sheet, source.header_row) : 'document'] : []),
 	};
 }

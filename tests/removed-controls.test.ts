@@ -518,6 +518,43 @@ describe('a control without a note is looked up in the file by its ID', () => {
 		expect(v.marked()).not.toContain(v.note(hidden));
 	});
 
+	it.each([
+		['a tab-separated file', 'title\towner\n', '\t', 'Access Policy, Procedures; and Review'],
+		['a comma-separated file', 'title,owner\n', ',', 'Access; Part 1'],
+		['a semicolon-separated file', 'title;owner\n', ';', 'Access, Part 1 | Remote'],
+	])('finds a title with punctuation in rows that a late quote swallowed (%s)', async (_name, header, by, title) => {
+		const v = vault();
+		const load = async (rows: string[]) => {
+			const { rows: parsed } = await parseCSVFile(new File([header + rows.join('\n') + '\n'], 'list.csv'), { delimiter: by });
+			return flat(v, parsed as Row[], '{title|name-safe}');
+		};
+		await load([`One${by}a`, `Two${by}b`, `${title}${by}c`, `Four${by}d`]);
+		const { gone, inFile } = await load([`One${by}a`, `Two${by}"b`, `${title}${by}c`, `Four${by}d"`]);
+		expect(gone).toEqual([]);
+		expect(inFile).toHaveLength(2);
+		expect(v.marked()).toEqual([]);
+	});
+
+	it('claims nothing about a name made of several items of a list', async () => {
+		const v = vault();
+		const template = '{codes|join(-)}';
+		const rows = [{ codes: ['AC-1'], keep: 'yes' }, { codes: ['AC', '2'], keep: 'no' }, { codes: ['AC-3'], keep: 'yes' }];
+		await flat(v, rows, template);
+		await flat(v, rows, template, { where: "keep = 'yes'" });
+		expect(v.marked()).toEqual([]);
+	});
+
+	it('tells apart two tables on one sheet', async () => {
+		const v = vault();
+		const source = (where?: string) => ({ ...(where ? { where } : {}), joins: Object.fromEntries([['low', 2], ['top', 0]].map(([name, header_row]) =>
+			[name, { from: { sheet: 'Extra', header_row }, on: { primary: 'ref', secondary: 'key' }, cardinality: 'one', optional: true }])) });
+		const extra = { kind: 'workbook' as const, sheetNames: ['Extra'], readSheet: async (_sheet: string, headerRow: number) => (headerRow ? [1, 3] : [1, 2, 3]).map((n) => ({ key: `r${n}`, ext_id: `EXT-${n}` })) };
+		await flat(v, REFS, '{top.ext_id}', source(), extra);
+		const { inFile } = await flat(v, [REFS[0], { ...REFS[1], keep: 'no' }, REFS[2]], '{top.ext_id}', source("keep = 'yes'"), extra);
+		expect(inFile).toEqual(['mine:EXT-2']);
+		expect(v.marked()).toEqual([]);
+	});
+
 	it('takes nothing out when a list holds something that is no record', async () => {
 		const v = vault();
 		await v.refresh('recipe', LIST);
@@ -578,6 +615,7 @@ describe('the mark itself', () => {
 		expect(isRemovedFromSource(frontmatter(marked.replace('\uFEFF', '')))).toBe(true);
 		expect(marked.length - text.length).toBe(MARK.length);
 		expect(withRemovedMark(marked, false)).toBe(text);
+		expect(withRemovedMark(marked.replace('removed_from_source:', '"removed_from_source":'), false)).toBe(text);
 		// The mark last in the block, below everything a person put there.
 		expect(withRemovedMark(marked.replace(MARK, '').replace('    id: "iset-abc123"\n', `    id: "iset-abc123"\n${MARK}`), false)).toBe(text);
 	});
