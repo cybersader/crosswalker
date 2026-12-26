@@ -26,6 +26,7 @@ import { createExportRecorder, recordExportSource } from '../src/export/executio
 import { writeCliOutput } from '../tools/lib/cli-output';
 import { createHash } from 'node:crypto';
 import * as yaml from 'js-yaml';
+import Papa from 'papaparse';
 import { TFile } from 'obsidian';
 import { createFsApp, StandInTFile, vaultRelative, type FsApp } from './fs-app';
 import { DEFAULT_SETTINGS } from '../src/settings/settings-data';
@@ -37,6 +38,9 @@ import {
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
+import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
+import { recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
+import { approvalChangeLines } from '../src/generation/approval-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
 import { listXLSXSheets } from '../src/import/parsers/xlsx-parser';
@@ -98,12 +102,15 @@ const USAGE = [
 	'Commands:',
 	'  import    --vault <dir> --source <file> [--recipe <id|path>] [--set new|new-set-qualified|<set id>]',
 	'            [--ontology <id>] [--destination <folder>] [--sheet <name>]',
-	'            [--header-row <n>] [--identity-column <column>|none] [--deterministic]',
+	'            [--header-row <n>] [--identity-column <column>|none]',
+	'            [--tracking-columns "<column>,<column>"|none] [--deterministic]',
 	'            --sheet picks a workbook sheet or a JSON collection; --header-row is the',
 	'            spreadsheet row number (1 = first row) that holds the column names.',
 	'            --identity-column names the column a new import without a recipe recognizes',
 	'            its controls by. Left out, a column such as Control ID is used when there is one.',
 	'            none records no column: id, control_id or code is still read, else the note name.',
+	'            --tracking-columns names the columns of that same new import that only track upkeep,',
+	'            such as Owner. Changing them never cancels an approval. Left out, clear ones are used.',
 	'  validate  --vault <dir> [--folder <folder>]',
 	'  stack build --file <path> --vault <dir> [--sources-dir <dir>] [--receipt-out <file-or-dir>]',
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
@@ -502,7 +509,7 @@ async function workbookHint(file: File, entry: RecipeRegistryEntry): Promise<str
 }
 
 async function commandImport(flags: Flags, io: Io): Promise<number> {
-	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'deterministic'], 'import');
+	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'deterministic'], 'import');
 	const app = openVault(flags);
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const source = readSource(flags);
@@ -518,6 +525,9 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 		}
 		if (flags['identity-column'] !== undefined) {
 			throw new CliError('A mapping file (.sssom.tsv) identifies each mapping by its two ends. Remove --identity-column, then run the import again.');
+		}
+		if (flags['tracking-columns'] !== undefined) {
+			throw new CliError('A mapping file (.sssom.tsv) has no tracking columns. Remove --tracking-columns, then run the import again.');
 		}
 		const result = await importSssom(app as never, source.bytes.toString('utf8'), null, null, {
 			...(destinationFlag ? { outputFolder: destinationFlag } : {}),
@@ -590,6 +600,43 @@ async function newIdentityColumn(flags: Flags, data: ParsedData, decided: boolea
 }
 
 /**
+ * The tracking columns a new import records: the ones named with
+ * --tracking-columns, else the ones the import wizard would suggest.
+ */
+async function newTrackingColumns(
+	flags: Flags, data: ParsedData, decided: boolean, recipe: () => Parameters<typeof recordableTrackingColumns>[2], identityColumn: string | undefined,
+): Promise<string[]> {
+	const named = stringFlag(flags, 'tracking-columns', false, 'Pass column headers, for example --tracking-columns "Owner,Last Reviewed".');
+	if (decided) {
+		if (named === undefined) return [];
+		throw new CliError('--tracking-columns is for a new import without a recipe. An existing set keeps the columns it was first imported with, and a recipe has none; remove --tracking-columns.');
+	}
+	if (named === undefined) return recordableTrackingColumns(await suggestTrackingColumns(data), data.columns, recipe(), identityColumn);
+	if (named === 'none' && !data.columns.includes(named)) return [];
+	if (!takesTrackingColumns(data.columns, recipe())) {
+		throw new CliError('--tracking-columns is for a flat list of controls. This file holds mappings or nested records, which have no tracking columns; remove --tracking-columns.');
+	}
+	const columns = data.columns.includes(named) ? [named] : headerList(named);
+	if (columns.length === 0) throw new CliError('--tracking-columns names no column. Pass column headers, for example --tracking-columns "Owner,Last Reviewed", or none.');
+	const unknown = columns.filter((column) => !data.columns.includes(column));
+	if (unknown.length > 0) {
+		throw new CliError(`The file has no column headed ${unknown.map((column) => `"${column}"`).join(' or ')}. Its columns are: ${data.columns.join(', ')}. Pass some of them separated by commas, or none.`);
+	}
+	const allowed = recordableTrackingColumns(columns, data.columns, recipe(), identityColumn);
+	const refused = columns.filter((column) => !allowed.includes(column));
+	if (refused.length > 0) {
+		throw new CliError(`${refused.map((column) => `"${column}"`).join(' and ')} ${refused.length === 1 ? 'names or describes' : 'name or describe'} the control itself, so a change there must cancel an approval. Leave ${refused.length === 1 ? 'it' : 'them'} out of --tracking-columns.`);
+	}
+	return allowed;
+}
+
+/** One line of comma-separated headers. A header that holds a comma goes in double quotes, as in the file itself. */
+function headerList(line: string): string[] {
+	const [cells = []] = Papa.parse<string[]>(line.trim().replace(/,\s+"/g, ',"'), { delimiter: ',' }).data;
+	return [...new Set(cells.map((cell) => cell.trim()).filter((cell) => cell !== ''))];
+}
+
+/**
  * The import pipeline both `cw import` and `cw replay` run. `explicit` is the
  * already-resolved recipe (null: detect the structure, as the wizard does);
  * `refreshSetId` refreshes that set in place. Prints the summary line.
@@ -635,6 +682,9 @@ async function runImport(
 		}
 	}
 
+	const trackingColumns = await newTrackingColumns(flags, parsedData, explicit !== null || refreshSetId !== undefined,
+		() => entry.recipe as unknown as Parameters<typeof recordableTrackingColumns>[2], identityColumn);
+
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const recording = cliVaultRecording(vaultDir);
 	const outcome = await runRecognizedImport(app as never, pluginStub(app, debug) as never, {
@@ -646,6 +696,7 @@ async function runImport(
 		...(destination !== undefined ? { destination } : {}),
 		...(refreshSetId ? { refreshSetId, overwriteMode: 'replace' as const } : {}),
 		...(identityColumn ? { identityColumn } : {}),
+		...(trackingColumns.length > 0 ? { trackingColumns } : {}),
 		...(recording ? {
 			executionRecording: {
 				...recording,
@@ -667,6 +718,8 @@ async function runImport(
 			refreshSetId || (outcome.leftControls?.length ?? 0) > 0 ? outcome.orphansChecked : undefined,
 		);
 		for (const line of leftLines) io.err(line);
+		// Rows that did import may still have changed what an approval was for.
+		if (outcome.approvalChanges) for (const line of approvalChangeLines(outcome.approvalChanges)) io.err(line);
 		return 1;
 	}
 	io.out(
@@ -678,6 +731,10 @@ async function runImport(
 		outcome.leftControls ?? [],
 		refreshSetId ? outcome.orphansChecked : undefined,
 	);
+	if (trackingColumns.length > 0) {
+		io.out(`Changes to these columns do not affect approvals: ${trackingColumns.join(', ')}. The choice is fixed for this import. A new import can choose others with --tracking-columns.`);
+	}
+	if (outcome.approvalChanges) for (const line of approvalChangeLines(outcome.approvalChanges)) io.out(line);
 	for (const line of leftLines) io.out(line);
 	return 0;
 }

@@ -203,6 +203,10 @@ export const CONCEPT_IDENTITY_COLUMNS = ['control_id', 'code'] as const;
 export const EDGE_SUBJECT_COLUMNS = ['subject_id', 'subject_curie'] as const;
 /** Where a row states the OBJECT of a relationship. */
 export const EDGE_OBJECT_COLUMNS = ['object_id', 'object_curie'] as const;
+/** Every row of such a file is a mapping between two controls. */
+export function statesBothEnds(columns: readonly string[]): boolean {
+	return EDGE_SUBJECT_COLUMNS.some((column) => columns.includes(column)) && EDGE_OBJECT_COLUMNS.some((column) => columns.includes(column));
+}
 /**
  * Where a row states the PREDICATE. Optional: an edge with no stated predicate is
  * still an edge, and its identity then carries an empty predicate field, which is

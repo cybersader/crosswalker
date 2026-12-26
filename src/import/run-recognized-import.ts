@@ -11,6 +11,7 @@ import {
 import { evidenceJunctionFolder, outputRootPath } from '../settings/folder-settings';
 import type { GenerationError, ImportRecipe, ParsedData } from '../types/config';
 import type { LeftControlEntry } from '../generation/left-controls';
+import type { ApprovalChanges } from '../generation/approval-changes';
 import { recognizedDestination } from './import-wizard';
 import { MappingWorkbench } from './workbench';
 import { analyzeColumns, parseCSVFile, shouldUseStreaming } from './parsers/csv-parser';
@@ -56,6 +57,8 @@ export interface RecognizedImportRequest {
 	sourceWhere?: string;
 	/** The ID column a new set of a person's own flat list records. Never set beside a recipe they chose. */
 	identityColumn?: string;
+	/** The columns that only track upkeep, for the same kind of new set. */
+	trackingColumns?: readonly string[];
 	onProgress?: (current: number, total: number, message: string) => void;
 	/** Review-time parsed source, reused rather than parsing the publisher file twice. */
 	parsedData?: ParsedData;
@@ -84,6 +87,8 @@ export interface RecognizedImportOutcome {
 	conflicts?: string[];
 	/** Controls owned by this set that left the source, paired with possible matches. */
 	leftControls?: LeftControlEntry[];
+	/** What a refresh did to recorded approvals. Absent when there is nothing to say. */
+	approvalChanges?: ApprovalChanges;
 	/** False when the run could not confirm it read the whole source to check for missing controls. */
 	orphansChecked?: boolean;
 	parsedRowCount: number;
@@ -366,6 +371,7 @@ export async function runRecognizedImport(
 				basePath: destination,
 				importSet,
 				...(req.identityColumn ? { identityColumn: req.identityColumn } : {}),
+				...(req.trackingColumns?.length ? { trackingColumns: req.trackingColumns } : {}),
 				overwriteMode: req.overwriteMode ?? 'error',
 				createFolders: true,
 				sourceFileName: req.file.name,
@@ -403,6 +409,7 @@ export async function runRecognizedImport(
 			warnings: visibleGenerationWarnings(result.warnings ?? [], req.entry, parsedData.rows),
 			...(result.conflicts?.length ? { conflicts: result.conflicts.map(conflictLine) } : {}),
 			...(result.leftControls?.length ? { leftControls: result.leftControls } : {}),
+			...(result.approvalChanges ? { approvalChanges: result.approvalChanges } : {}),
 			...(result.orphansChecked !== undefined ? { orphansChecked: result.orphansChecked } : {}),
 			parsedRowCount: parsedData.rowCount,
 		};

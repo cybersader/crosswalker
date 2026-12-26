@@ -6,7 +6,7 @@
  * offered in the wizard, never taken.
  */
 
-import { EDGE_OBJECT_COLUMNS, EDGE_SUBJECT_COLUMNS } from '../generation/curie';
+import { statesBothEnds } from '../generation/curie';
 import { identityColumnValue } from '../generation/identity-column';
 import type { ColumnInfo, ParsedData } from '../types/config';
 import { CONCEPT_NOUNS, headerWords, ID_DISTINCTNESS_MIN, PLAIN_DATE_RE } from './detection';
@@ -27,7 +27,7 @@ export interface IdentityColumnSuggestion {
  * these rules cannot read answers nothing: dropping them would turn "owner ID" in
  * another language into plain "ID". The person can still choose it by hand.
  */
-function compactHeader(header: string): string {
+export function compactHeader(header: string): string {
 	if (/[^\p{ASCII}]/u.test(header) && /\p{L}/u.test(header.replace(/\p{ASCII}/gu, ''))) return '';
 	return headerWords(header.replace(/#/g, ' number ')).replace(/ /g, '');
 }
@@ -41,10 +41,14 @@ function ownIdHeader(header: string): { noun: string | null; rank: number } | nu
 	return rank === undefined ? null : { noun: null, rank };
 }
 
+/** The header names the entry's own ID, whether or not its values could. */
+export function headsOwnId(header: string): boolean {
+	return ownIdHeader(header) !== null;
+}
+
 /** Lists whose rows already state their identity another way keep doing so. */
 export function statesIdentityItself(columns: readonly string[]): boolean {
-	return columns.includes('curie')
-		|| (EDGE_SUBJECT_COLUMNS.some((c) => columns.includes(c)) && EDGE_OBJECT_COLUMNS.some((c) => columns.includes(c)));
+	return columns.includes('curie') || statesBothEnds(columns);
 }
 
 /**

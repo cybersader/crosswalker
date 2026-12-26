@@ -17,7 +17,7 @@ For command line use, run `bun run cw -- <verb and arguments>` from the reposito
 | Command | What it does | `cw` equivalent |
 |---|---|---|
 | **Start here: open workspace** | Opens the workspace showing installed frameworks and guided import actions. | None, interactive navigation. |
-| **Start here: import structured data** | Opens the import wizard for CSV, XLSX, or JSON source data. | `cw import --source <file> --recipe <recipe> --destination <folder>`; without a recipe, `--identity-column <column>` sets the column controls are recognized by |
+| **Start here: import structured data** | Opens the import wizard for CSV, XLSX, or JSON source data. | `cw import --source <file> --recipe <recipe> --destination <folder>`; without a recipe, `--identity-column <column>` sets the column controls are recognized by and `--tracking-columns "<column>,<column>"` the columns whose changes do not affect approvals |
 | **Set up a framework stack** | Opens guided setup for a group of frameworks and their mappings. | None for installing a guided stack into an existing vault; see [stack file builds](#build-a-vault-from-a-stack-file). |
 | **Start here: find framework sources in this vault** | Scans the vault for source files that Crosswalker recognizes and offers to import them. | None. |
 | **Browse import recipes** | Opens the library of saved and built-in import recipes. | None for the saved library; `cw recipes` lists built-ins only. |

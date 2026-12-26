@@ -1,6 +1,13 @@
 import { plural } from '../utils/plural';
 import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
 import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
+import { suggestTrackingColumns } from './tracking-column-choice';
+import { recordableTrackingColumns, trackedHeaders } from '../generation/tracking-columns';
+import {
+	AFFECTED_CONTROLS_DISPLAY_LIMIT, AFFECTED_CONTROLS_HEADING, affectedGuidance, affectedSummaryText,
+	columnsUnclearText, trackingChangeText, unreadLinksText, type ApprovalChanges,
+} from '../generation/approval-changes';
+import { ColumnPicker } from '../ui/column-picker';
 import { App, Modal, Scope, Setting, Notice, normalizePath, setIcon, TFile, TFolder } from 'obsidian';
 import CrosswalkerPlugin from '../main';
 import { ParsedData, ImportRecipe, ColumnInfo, SavedConfig, HierarchyMapping, isEagerRows, type GenerationConflict } from '../types/config';
@@ -377,6 +384,12 @@ export class ImportFlow {
 	private identityColumn: string | null = null;
 	private identityColumnChosen = false;
 	private identitySuggestion: IdentityColumnSuggestion | null = null;
+
+	/** The columns a new import records as tracking details. Suggested and kept the same way. */
+	private trackingColumns: string[] = [];
+	private trackingColumnsChosen = false;
+	private trackingSuggestion: string[] = [];
+	private trackingChoiceEl: HTMLElement | null = null;
 
 	/** Shape workbench (beta). Created lazily in Step 2 when the setting is on;
 	 *  persists across step navigation. Null in classic column-mapping mode. */
@@ -799,6 +812,8 @@ export class ImportFlow {
 		this.frameworkId = draft.frameworkId ?? '';
 		this.identityColumnChosen = draft.identityColumn !== undefined;
 		this.identityColumn = draft.identityColumn ?? null;
+		this.trackingColumnsChosen = draft.trackingColumns !== undefined;
+		this.trackingColumns = [...(draft.trackingColumns ?? [])];
 		// Restored column decisions are authoritative — don't let a re-parse
 		// re-run the heuristic smart-defaults over them.
 		this.smartDefaultsApplied = true;
@@ -1066,6 +1081,7 @@ export class ImportFlow {
 		this.suggestedColumns = new Set();
 		this.smartDefaultsApplied = false;
 		this.identityColumnChosen = false;
+		this.trackingColumnsChosen = false;
 		this.jsonStructure = null;
 		this.jsonIterator = '';
 		this.jsonNest = null;
@@ -2133,6 +2149,7 @@ export class ImportFlow {
 		});
 
 		this.renderIdentityChoice(container);
+		this.renderTrackingChoice(container);
 
 		// Build column mapping lookup from applied config
 		const configMapping = this.buildColumnMappingLookup();
@@ -2342,6 +2359,7 @@ export class ImportFlow {
 			// so dropdown focus survives; re-sorting happens on next full render)
 			useAsSelect.addEventListener('change', () => {
 				currentConfig.useAs = useAsSelect.value;
+				this.refreshTrackingChoice();
 				if (useAsSelect.value === 'folder-tree') {
 					currentConfig.folderTemplates = deriveIdSplitTemplates(colInfo.name, this.sampleValuesForColumn(colInfo.name));
 				}
@@ -2445,6 +2463,7 @@ export class ImportFlow {
 			);
 		}
 		this.renderIdentityChoice(container);
+		this.renderTrackingChoice(container);
 		this.workbench.render(container.createDiv());
 	}
 
@@ -2498,6 +2517,7 @@ export class ImportFlow {
 				// A user edit to a recipe-seeded workbench downgrades the fast-path
 				// provenance from "Built-in vetted" to "Custom (based on <recipe>)".
 				if (this.recognizedFastPath) this.recognizedEdited = true;
+				this.refreshTrackingChoice();
 				if (this.savedRecipeName) {
 					this.savedRecipeName = null;
 					this.setSaveRecipeLabels();
@@ -2536,6 +2556,7 @@ export class ImportFlow {
 		this.renderDestinationBlock(container);
 		this.renderImportSetReview(container);
 		this.renderIdentityReview(container);
+		this.renderTrackingReview(container);
 
 		// (b) Shape-map recap table (moved here from step 4) — WHAT.
 		container.createEl('h4', { text: 'Your shape map' });
@@ -3750,6 +3771,7 @@ export class ImportFlow {
 			overwriteMode: this.overwriteMode,
 			frameworkId: this.frameworkId,
 			...(this.identityColumnChosen ? { identityColumn: this.identityColumn } : {}),
+			...(this.trackingColumnsChosen ? { trackingColumns: [...this.trackingColumns] } : {}),
 			// B5: which entry path produced this draft's mapping (see
 			// hydrateFromDraft's / isWorkbenchMode's doc comments).
 			recognizedFastPath: this.recognizedFastPath,
@@ -3824,6 +3846,7 @@ export class ImportFlow {
 		stat('link', estimate.linkCount, 'links');
 
 		this.renderIdentityReview(container);
+		this.renderTrackingReview(container);
 
 		// Render-report banner — per-row deviation summary (v0.1.6). Runs the
 		// same render() the generation engine uses, so "match the recipe
@@ -4293,6 +4316,7 @@ export class ImportFlow {
 
 		this.renderImportSetReview(container);
 		this.renderIdentityReview(container);
+		this.renderTrackingReview(container);
 
 		// Framework ID setting (for _crosswalker metadata)
 		new Setting(container)
@@ -4685,10 +4709,19 @@ export class ImportFlow {
 
 	private async suggestIdentity(): Promise<void> {
 		if (!this.parsedData) return;
+		const { columns } = this.parsedData;
+		this.trackingSuggestion = await suggestTrackingColumns(this.parsedData);
+		this.trackingColumns = this.trackingColumnsChosen ? this.trackingColumns.filter((column) => columns.includes(column)) : [...this.trackingSuggestion];
 		this.identitySuggestion = await suggestIdentityColumn(this.parsedData);
 		if (this.identityColumnChosen && (this.identityColumn === null || this.parsedData.columns.includes(this.identityColumn))) return;
 		this.identityColumnChosen = false;
 		this.identityColumn = this.identitySuggestion.column;
+	}
+
+	/** The user's own flat list, not a recipe, a saved configuration or a nested source. */
+	private isOwnFlatList(): boolean {
+		return !!this.parsedData && !this.appliedConfig && !this.recognizedFastPath && !this.jsonNest
+			&& !this.workbench?.getMapping().nest?.length;
 	}
 
 	/**
@@ -4696,8 +4729,72 @@ export class ImportFlow {
 	 * saved configuration keeps naming its controls the way it always has.
 	 */
 	private identityChoiceApplies(): boolean {
-		return !!this.parsedData && !this.appliedConfig && !this.recognizedFastPath && !this.jsonNest
-			&& !this.workbench?.getMapping().nest?.length && !statesIdentityItself(this.parsedData.columns);
+		return this.isOwnFlatList() && !statesIdentityItself(this.parsedData!.columns);
+	}
+
+	/** Of these columns, the ones that may be tracking details: never the ID, title or body. */
+	private trackable(columns: readonly string[]): string[] {
+		if (!this.parsedData || !this.isOwnFlatList()) return [];
+		return recordableTrackingColumns(columns, this.parsedData.columns,
+			this.identityRecipeInputs()?.recipe ?? { target: { layout: [] } }, this.newSetIdentityColumn());
+	}
+
+	/** "Tracking details", shown where columns are chosen and again on review. */
+	private renderTrackingChoice(container: HTMLElement): void {
+		this.trackingChoiceEl = container.createDiv({ cls: 'crosswalker-tracking-columns' });
+		this.refreshTrackingChoice();
+	}
+
+	/** Redrawn on its own, because giving a column another role can add or remove it here. */
+	private refreshTrackingChoice(): void {
+		const box = this.trackingChoiceEl;
+		if (!box || !this.parsedData) return;
+		box.replaceChildren();
+		const possible = this.trackable(this.parsedData.columns);
+		if (possible.length === 0) return;
+		const chosen = this.trackingColumns.filter((column) => possible.includes(column));
+		const others = possible.filter((column) => !chosen.includes(column));
+		const change = (columns: string[]): void => {
+			this.trackingColumns = columns;
+			this.trackingColumnsChosen = true;
+			this.scheduleDraftSave();
+			this.refreshTrackingChoice();
+		};
+		new Setting(box)
+			.setName('Tracking details')
+			.setDesc(chosen.length > 0
+				? 'Changes to these columns do not affect approvals: a refresh updates the note, and evidence you approved still counts. If a column is part of the requirement, remove it, because a real change to it would not cancel an approval.'
+				: 'Every column counts as part of the requirement, so a change to any of them cancels approvals. Add the columns you use only for upkeep, such as an owner or a last review date.')
+			.addButton((button) => button.setButtonText('Add a column').setDisabled(others.length === 0).onClick(() => {
+				new ColumnPicker(this.app, others, 'Choose a column whose changes should not affect approvals', (column) => change([...chosen, column])).open();
+			}));
+		if (chosen.length === 0) return;
+		const list = box.createDiv({ cls: 'crosswalker-tracking-list' });
+		for (const column of chosen) {
+			const chip = list.createEl('button', { cls: 'crosswalker-tracking-chip', attr: { 'aria-label': `Remove ${column}` } });
+			chip.createSpan({ text: column });
+			setIcon(chip.createSpan({ cls: 'crosswalker-tracking-chip-x' }), 'x');
+			chip.addEventListener('click', () => change(chosen.filter((other) => other !== column)));
+		}
+	}
+
+	/** The choice again for a new import, or what the set being refreshed recorded. */
+	private renderTrackingReview(container: HTMLElement): void {
+		const refreshing = this.refreshTargetSet();
+		if (!refreshing) {
+			this.renderTrackingChoice(container);
+			return;
+		}
+		const say = (text: string, cls = 'setting-item-description crosswalker-tracking-recorded'): void => { container.createEl('p', { text, cls }); };
+		if (refreshing.trackingColumnsUnclear) {
+			say('Crosswalker cannot tell which columns are tracking details for this import, because its notes record different lists or a damaged one. This refresh counts every column as part of the requirement, so approved evidence may need another look.', 'crosswalker-warning');
+		} else if (refreshing.tracking_columns) {
+			say(`Changes to these columns do not affect approvals: ${refreshing.tracking_columns.join(', ')}, as chosen when this was first imported.`);
+			const { missing } = trackedHeaders(refreshing.tracking_columns, this.parsedData?.columns ?? [], { target: { layout: [] } }, refreshing.identity_column);
+			if (missing.length > 0) say(`Crosswalker could not find exactly one column named ${missing.map((column) => `"${column}"`).join(' or ')} in your file. If you removed it, approvals are not affected. If you renamed it, or the file has it twice, put back a single column with that name before you refresh, because a new column counts as part of the requirement and every approval would need another look.`);
+		} else if (this.trackable(this.trackingSuggestion).length > 0) {
+			say('This import counts every column as part of the requirement, so changing an owner or a review date also means its evidence needs another look.');
+		}
 	}
 
 	/** The column a new set would record now, exactly as planning and generation read it. */
@@ -5153,6 +5250,8 @@ export class ImportFlow {
 			options.importSet = selectedSet;
 			const identityColumn = this.newSetIdentityColumn();
 			if (identityColumn) options.identityColumn = identityColumn;
+			const trackingColumns = this.trackable(this.trackingColumns);
+			if (trackingColumns.length > 0) options.trackingColumns = trackingColumns;
 			// The scheme is settled. Neither review field may retain shaped rows
 			// while generation opens the source again and builds its own state.
 			this.preparedIdentityRows = null;
@@ -5235,8 +5334,10 @@ export class ImportFlow {
 					: (orphanCount === 0 ? 'No orphans.' : `${plural(orphanCount, 'orphan')}.`);
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
-				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0;
-				const counts = `${movedText} ${orphanText}${needsResults ? ' See results.' : ''}`;
+				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined;
+				const affected = result.approvalChanges?.affected;
+				const approvalText = affected ? ` ${affectedSummaryText(affected)}.` : '';
+				const counts = `${movedText} ${orphanText}${approvalText}${needsResults ? ' See results.' : ''}`;
 				const message = `✅ Created or updated ${plural(result.created.length + result.updated.length, 'note')}; ${plural((result.upToDate?.length ?? 0), 'note')} already up to date` +
 					(result.skipped.length > 0 ? `, skipped ${result.skipped.length} existing` : '') +
 					` in ${(result.duration / 1000).toFixed(1)}s. ${counts}`;
@@ -5355,6 +5456,8 @@ export class ImportFlow {
 		orphans?: Array<{ curie: string; path: string }>;
 		/** Controls that left the source (or hit a same-file-name refusal), with possible matches. */
 		leftControls?: LeftControlEntry[];
+		/** What the refresh did to recorded approvals. Absent when there is nothing to say. */
+		approvalChanges?: ApprovalChanges;
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
 		orphansChecked?: boolean;
 	}, sectionLevels: readonly string[] = []) {
@@ -5411,6 +5514,11 @@ export class ImportFlow {
 				? '📦 Moved: 0 notes. Nothing was relocated.'
 				: `📦 Moved: ${moved.length} ${moved.length === 1 ? 'note was' : 'notes were'} relocated.`,
 		});
+		const approvals = result.approvalChanges;
+		if (approvals?.columnsUnclear) summary.createEl('p', { text: columnsUnclearText(), cls: 'crosswalker-warning' });
+		if (approvals?.tracking) summary.createEl('p', { text: trackingChangeText(approvals.tracking) });
+		if (approvals?.affected) summary.createEl('p', { text: `⚠️ ${affectedSummaryText(approvals.affected)}.` });
+		if (approvals?.unread) summary.createEl('p', { text: unreadLinksText(approvals.unread) });
 		const orphans = result.orphans ?? [];
 		const leftControls: LeftControlEntry[] = result.leftControls?.length
 			? result.leftControls
@@ -5458,6 +5566,22 @@ export class ImportFlow {
 					cls: 'setting-item-description'
 				});
 			}
+		}
+
+		// Approved evidence that stopped counting
+		if (approvals?.affected) {
+			contentEl.createEl('h4', { text: AFFECTED_CONTROLS_HEADING });
+			for (const text of affectedGuidance(approvals.affected)) contentEl.createEl('p', { text, cls: 'setting-item-description' });
+			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list crosswalker-affected-controls' });
+			this.renderPaged(contentEl, approvals.affected.controls, AFFECTED_CONTROLS_DISPLAY_LIMIT, (control) => {
+				const row = list.createDiv({ cls: 'crosswalker-left-control-item' }).createDiv({ cls: 'crosswalker-left-control-row' });
+				const info = row.createDiv({ cls: 'crosswalker-left-control-info' });
+				info.createEl('strong', { text: formatControlLabel(control), cls: 'crosswalker-left-control-label' });
+				info.createSpan({ text: control.path, cls: 'crosswalker-left-control-path' });
+				if (control.links > 1) info.createSpan({ text: plural(control.links, 'approved link'), cls: 'crosswalker-left-control-reason' });
+				const open = row.createEl('button', { text: 'Open note', cls: 'crosswalker-left-control-open' });
+				open.addEventListener('click', () => { void this.openResultNote(control.path); });
+			});
 		}
 
 		// Conflict details
@@ -5538,33 +5662,7 @@ export class ImportFlow {
 				}
 			};
 
-			let shownCount = Math.min(LEFT_CONTROLS_DISPLAY_LIMIT, leftControls.length);
-			for (const entry of leftControls.slice(0, shownCount)) {
-				appendLeftControlItem(entry);
-			}
-			if (leftControls.length > shownCount) {
-				const moreWrap = contentEl.createDiv({ cls: 'crosswalker-left-controls-more' });
-				const moreLabel = (remaining: number): string => remaining <= LEFT_CONTROLS_DISPLAY_LIMIT
-					? `Show remaining ${plural(remaining, 'control')}`
-					: `Show ${LEFT_CONTROLS_DISPLAY_LIMIT} more (${remaining} remaining)`;
-				const moreBtn = moreWrap.createEl('button', {
-					text: moreLabel(leftControls.length - shownCount),
-					cls: 'crosswalker-left-controls-more-btn',
-				});
-				moreBtn.addEventListener('click', () => {
-					const nextEnd = Math.min(shownCount + LEFT_CONTROLS_DISPLAY_LIMIT, leftControls.length);
-					for (const entry of leftControls.slice(shownCount, nextEnd)) {
-						appendLeftControlItem(entry);
-					}
-					shownCount = nextEnd;
-					const remaining = leftControls.length - shownCount;
-					if (remaining <= 0) {
-						moreWrap.remove();
-					} else {
-						moreBtn.textContent = moreLabel(remaining);
-					}
-				});
-			}
+			this.renderPaged(contentEl, leftControls, LEFT_CONTROLS_DISPLAY_LIMIT, appendLeftControlItem);
 		}
 
 		const linkOrphans = result.crosswalkEdges?.orphans ?? [];
@@ -5592,6 +5690,25 @@ export class ImportFlow {
 		}
 		const closeBtn = footer.createEl('button', { text: 'Close' });
 		closeBtn.addEventListener('click', () => this.host.close());
+	}
+
+	/** The first controls of a long list, then a button for the next ones. */
+	private renderPaged<T>(container: HTMLElement, items: readonly T[], limit: number, append: (item: T) => void): void {
+		let shown = Math.min(limit, items.length);
+		items.slice(0, shown).forEach(append);
+		if (items.length <= shown) return;
+		const wrap = container.createDiv({ cls: 'crosswalker-left-controls-more' });
+		const label = (remaining: number): string => remaining <= limit
+			? `Show remaining ${plural(remaining, 'control')}`
+			: `Show ${limit} more (${remaining} remaining)`;
+		const button = wrap.createEl('button', { text: label(items.length - shown), cls: 'crosswalker-left-controls-more-btn' });
+		button.addEventListener('click', () => {
+			const next = Math.min(shown + limit, items.length);
+			items.slice(shown, next).forEach(append);
+			shown = next;
+			if (shown === items.length) wrap.remove();
+			else button.textContent = label(items.length - shown);
+		});
 	}
 
 	private async openResultNote(path: string): Promise<void> {

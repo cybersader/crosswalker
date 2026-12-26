@@ -6,7 +6,7 @@ tags: [import, workspace, getting-started]
 
 Use the wizard to decide how a framework becomes notes in your vault. For example, you can give each control its own note, group controls by family and put the assessment steps inside each control note.
 
-**Status last verified:** 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior only. Number and date columns were checked 2026-12-24 against `tests/detection-number-columns.test.ts`, and the ID column choice 2026-12-26 against `tests/e2e/identity-column.spec.ts`.
+**Status last verified:** 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior only. Number and date columns were checked 2026-12-24 against `tests/detection-number-columns.test.ts`, and the ID column and tracking detail choices 2026-12-26 against `tests/e2e/identity-column.spec.ts` and `tests/e2e/tracking-columns.spec.ts`.
 
 ## Selecting a source
 
@@ -67,6 +67,18 @@ Crosswalker starts with a column whose header clearly names the control's own ID
 The review shows the choice again and lists rows that will not become notes because their ID is blank or repeated, or because another row has the same note name. When you refresh, the import keeps the column it was first imported with. The choice does not appear for recipes, saved configurations, nested records or files with a `curie` column.
 
 See [what happens when a title or an ID changes](/concepts/import-ownership-and-refresh/#recognize-controls-by-an-id-column) (sources: `src/import/identity-column-choice.ts`, `src/import/import-wizard.ts`).
+
+### Choose tracking details
+
+For a new import of your own list, **Tracking details** lists the columns you use only for upkeep. When you refresh, a change to one of them updates the note, and evidence you approved still counts. A change to any other column means its evidence needs another look.
+
+Crosswalker starts with columns it clearly recognizes, such as `Owner`, `Assigned To`, `Reviewer`, `Last Reviewed`, `Next Review` or `Due Date`. It starts with a `Status` column only when every value describes work, such as `Done` or `In progress`. It checks the values too, so a `Next Review` column that says `Quarterly` is left out, because how often something must happen is part of the requirement.
+
+Select a column to remove it, or **Add a column** to search for another. Leave out any column that is part of the requirement, because a real change to it would not cancel an approval. The ID, title and body columns cannot be chosen.
+
+The review shows the choice again. When you refresh, it shows the list recorded at the first import, which cannot be changed there. The choice does not appear for recipes, saved configurations, nested records or files that list mappings between two controls.
+
+See [which changes affect approvals](/concepts/evidence-coverage-and-review/#changes-that-do-not-affect-approvals) (sources: `src/import/tracking-column-choice.ts`, `src/import/import-wizard.ts`).
 
 ### Put child records inside a control note
 

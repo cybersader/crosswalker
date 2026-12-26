@@ -1471,8 +1471,29 @@
 
 /* "Recognize each control by", on the column step and again on review */
 .crosswalker-identity-column,
+.crosswalker-tracking-columns,
 .crosswalker-refused-rows {
 	margin-bottom: 16px;
+}
+
+/* The chosen tracking columns: click one to remove it */
+.crosswalker-tracking-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.crosswalker-tracking-chip {
+	height: auto;
+	max-width: 100%;
+	padding: 4px 10px;
+	gap: 6px;
+	font-size: var(--font-ui-small);
+	white-space: normal;
+}
+.crosswalker-tracking-chip-x {
+	display: inline-flex;
+	color: var(--text-muted);
+	--icon-size: 12px;
 }
 
 /* Step 2 wide-source UX (2026-06-12): column filter, vault preview, collapse */

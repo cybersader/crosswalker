@@ -175,6 +175,18 @@ export interface ImportSetReference {
 	 * made a new control and left the evidence behind on the old one.
 	 */
 	identity_column?: string;
+	/**
+	 * The exact source headers of a person's own flat list that only track upkeep,
+	 * such as an owner or a last review date, fixed at mint. Left out of the
+	 * fingerprint an approval is compared with. Absent means every column counts.
+	 */
+	tracking_columns?: string[];
+	/**
+	 * Read from the vault, never stamped: the set's notes disagree about their
+	 * tracking columns, or one record is damaged. Every column then counts, because
+	 * either answer could keep an approval that should have lapsed.
+	 */
+	trackingColumnsUnclear?: true;
 	/** Ordered depth columns and id template, fixed at mint for outline sources. */
 	outline_identity?: OutlineIdentityPin;
 }
@@ -280,6 +292,8 @@ interface ImportSetObservation {
 	outlineIdentity: OutlineIdentityPin | null;
 	/** The ID column pinned in this note's import_set block, if any. */
 	identityColumn: string | null;
+	trackingColumns: string[] | null;
+	trackingColumnsDamaged: boolean;
 	/** Source provenance stamped beside the import-set ownership block. */
 	sourceFile: string | null;
 	sourceHash: string | null;
@@ -668,6 +682,8 @@ export async function resolveImportSet(
 	 * sources, which name their entries by level.
 	 */
 	proposedIdentityColumn?: string,
+	/** The headers a MINT pins as tracking details. Ignored in the same cases. */
+	proposedTrackingColumns?: readonly string[],
 ): Promise<ImportSetReference> {
 	// Where this run writes is stamped onto every note it writes. Recorded, not
 	// inferred: without it a later refresh has no way to ask where its own set
@@ -687,10 +703,12 @@ export async function resolveImportSet(
 	// other branch below either carries an existing set's pin forward or leaves
 	// the field absent, which is the legacy rule. That is the whole safety
 	// argument: no note that already exists can change identity.
+	const flat = !(proposedNest && ('levels' in proposedNest || proposedNest.length > 0));
 	const mint = (scheme: ImportSetScheme): ImportSetReference => ({
 		id: mintImportSetId(collectKnownIds(app)),
 		scheme,
-		...(proposedIdentityColumn?.trim() && !(proposedNest && ('levels' in proposedNest || proposedNest.length > 0))
+		...(proposedTrackingColumns?.length && flat ? { tracking_columns: [...proposedTrackingColumns] } : {}),
+		...(proposedIdentityColumn?.trim() && flat
 			? { derivation: DECLARED_COLUMN_DERIVATION, identity_column: proposedIdentityColumn }
 			: { derivation: CURRENT_IMPORT_SET_DERIVATION }),
 		...(proposedNest && 'levels' in proposedNest
@@ -735,6 +753,8 @@ export async function resolveImportSet(
 					scheme: existing.scheme,
 					...(existing.derivation ? { derivation: existing.derivation } : {}),
 					...(existing.identity_column ? { identity_column: existing.identity_column } : {}),
+					...(existing.tracking_columns ? { tracking_columns: [...existing.tracking_columns] } : {}),
+					...(existing.trackingColumnsUnclear ? { trackingColumnsUnclear: true as const } : {}),
 					// Only a table pin is carried. Absence already means notes, and
 					// stamping 'notes' onto a legacy set would rewrite every one of its
 					// notes for no change in meaning. A conversion names the new form.
@@ -1006,6 +1026,8 @@ function observationOf(
 		nestIdentity: block.nestIdentity,
 		outlineIdentity: block.outlineIdentity,
 		identityColumn: block.identityColumn,
+		trackingColumns: block.trackingColumns,
+		trackingColumnsDamaged: block.trackingColumnsDamaged,
 		sourceFile: readString(sourceRecord?.file),
 		sourceHash: readString(sourceRecord?.source_hash),
 		producedAt: readString(provenanceRecord.produced_at),
@@ -1083,6 +1105,7 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 			...(pinnedOntology ? { ontology: pinnedOntology } : {}),
 			...(pinnedDerivation ? { derivation: pinnedDerivation } : {}),
 			...(pinnedIdentityColumn ? { identity_column: pinnedIdentityColumn } : {}),
+			...agreedTrackingColumns(group),
 			...(pinnedNestIdentity ? { nest_identity: pinnedNestIdentity } : {}),
 			...(pinnedOutlineIdentity ? { outline_identity: pinnedOutlineIdentity } : {}),
 		});
@@ -1310,6 +1333,20 @@ function agreedIdentityColumn(id: string, group: readonly ImportSetObservation[]
 		+ 'Restore the notes that disagree from a backup, or move them out of this folder, then run the import again.',
 		group.map((entry) => entry.path).sort(),
 	);
+}
+
+/**
+ * Disagreement never refuses and never picks a side: an older version drops the
+ * record from the notes it rewrites, and that must not stop the next refresh.
+ * Reading no list only asks for another look at evidence.
+ */
+function agreedTrackingColumns(
+	group: readonly ImportSetObservation[],
+): Pick<ImportSetReference, 'tracking_columns' | 'trackingColumnsUnclear'> {
+	const lists = new Set(group.map((entry) => entry.trackingColumns && JSON.stringify([...entry.trackingColumns].sort())));
+	if (lists.size > 1 || group.some((entry) => entry.trackingColumnsDamaged)) return { trackingColumnsUnclear: true };
+	const [columns] = group.map((entry) => entry.trackingColumns);
+	return columns ? { tracking_columns: [...columns] } : {};
 }
 
 function agreedNestIdentity(

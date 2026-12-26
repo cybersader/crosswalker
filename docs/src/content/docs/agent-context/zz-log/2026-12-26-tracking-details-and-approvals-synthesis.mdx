@@ -1,0 +1,82 @@
+---
+title: "Approvals survive changes to tracking details"
+description: "In new imports of a person's own list, changing an owner or a last review date no longer cancels an approval. The person confirms which columns those are, and every refresh now says which approvals need another look."
+tags: [decision, synthesis, evidence, imports]
+date: 2026-12-26
+sidebar:
+  label: "12-26 · Tracking details and approvals"
+  order: -20261226
+---
+
+:::tip[An exception to the August 27 rule, made by the person who imports]
+This entry narrows one part of [release change is re-attestation](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/). Everything else in that decision stands.
+:::
+
+## The verdict
+
+Someone who keeps their own control list changes the owner or the last review date all the time. Each of those edits used to cancel every approval on the control, and the import said nothing. The owner was asked on 2026-12-26:
+
+> For new imports, should an approval survive when only tracking details change, such as the owner or last review date?
+
+The answer was **"Yes, I confirm columns (Recommended)"**, described as:
+
+> Crosswalker suggests the columns it clearly recognizes as tracking details, and you can change them before importing. Any other change to a control still cancels its approval.
+
+The owner was also told the risk:
+
+> If a column that matters is marked as a tracking detail, a real change to it won't cancel approvals. So Crosswalker would suggest only columns it clearly recognizes, and treat everything else as part of the requirement.
+
+| Question | Decision | Rejected alternative |
+|---|---|---|
+| Who decides which columns are tracking details? | The person, before a new import. The [import set](/concepts/import-ownership-and-refresh/) records the list. | Crosswalker decides from the headers on each refresh. |
+| Which imports have a list? | New imports of a person's own flat list. | Existing sets, recipes, stacks, nested sources or mapping files. |
+| What do the columns leave? | The [review fingerprint](/concepts/terminology/#approval-baseline) and its three explanation groups. The note and `concept_cid` still follow the file. | Leave the values out of the note, or ignore the change entirely. |
+| What if the notes of one set disagree about the list? | Count every column, and say so. | Refuse the refresh, or take the most common list. |
+| What does a refresh say? | How many controls changed only in tracking details, and which approvals need another look. The second message applies to every set. | Leave it to the next coverage report. |
+
+## What changes in the August 27 rule
+
+That decision compares the control a person approved with the control as it is now, and stops counting the approval when they differ. Its fingerprint covers the whole source row, because Crosswalker cannot know which fields a reviewer read.
+
+That is still true, and Crosswalker still does not guess. The one addition is that a person can state it once, for their own list. Published frameworks keep the whole-row rule, because a changed classification there is the publisher changing the requirement.
+
+## Every doubt asks for another look
+
+There are two ways to be wrong. An approval that lapses for no reason costs a few minutes. An approval that survives a changed requirement gives a false coverage number. So each doubtful case falls on the first side:
+
+- **A missing column** is simply not there. Approvals stay.
+- **A renamed column** counts as part of the requirement. The message names the missing header. If the person changes it back and refreshes, the approvals count again.
+- **Two headers that both could be the recorded one** both count.
+- **A column added to the file later** counts.
+- **A damaged list** counts as no list.
+- **A recorded column that names, identifies or words the control** counts, even when every note lists it. The rule that refuses such a column at import is applied again on every refresh, so a hand edit or another tool cannot add one.
+
+### After a refresh with version 0.1.9
+
+Version 0.1.9 does not know the list. It rewrites the notes with whole-row fingerprints and drops the record. We ran this with the released code and with this change:
+
+| Step | Result |
+|---|---|
+| Import with this version, approve four controls, refresh with 0.1.9 | All four approvals need another look. |
+| Refresh again with this version, with the original file or a changed one | They still need another look. None comes back by itself. |
+| 0.1.9 rewrote only some of the notes, then this version refreshes | It says it cannot tell which columns are tracking details and counts them all. |
+| The set also recorded an [ID column](/concepts/import-ownership-and-refresh/#recognize-controls-by-an-id-column) | 0.1.9 refuses the refresh and changes nothing. |
+
+An old fingerprint cannot match by accident, because it covers different columns.
+
+## What this does not settle
+
+- **Existing sets cannot gain a list.** Their approvals were given against the whole row. Changing the rule underneath them would need every approval compared again.
+- **Recipes have no such list.** A recipe could declare one later. The schema change here does not prevent that.
+- **Status is suggested only when its values say so.** "Done" and "In progress" describe a person's own work. "Withdrawn" describes the requirement, so one such value anywhere in the column stops the suggestion.
+- **A person can still choose badly.** The wizard warns about it where the choice is made. It does not stop them.
+
+Sources: `src/generation/tracking-columns.ts`, `src/generation/approval-changes.ts`, `src/import/tracking-column-choice.ts`, `tests/tracking-columns.test.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
+
+## Related
+
+- [When a framework changes](/concepts/evidence-coverage-and-review/#when-a-framework-changes) and [choosing tracking details](/features/import-wizard/#choose-tracking-details)
+- [Release change is re-attestation](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/) and [three trust rules for mappings and evidence](/agent-context/zz-log/2026-12-16-mapping-and-evidence-trust-rules-synthesis/)
+- [Import set ownership](/agent-context/zz-log/2026-08-21-import-set-ownership/)
+- [The `import_set` fields](/agent-context/v0-1-schema-spec/#_crosswalker-provenance-block)
+- [The product vision](/agent-context/vision/)

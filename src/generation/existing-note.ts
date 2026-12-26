@@ -282,6 +282,8 @@ export type MergeOutcome =
 		body: string;
 		adopted: boolean;
 		reviewReset?: string;
+		/** The note's properties as this merge read them, before anything was replaced. */
+		previous: Record<string, unknown>;
 		/**
 		 * H3. The note as this merge read it. The caller writes through
 		 * `writeNoteIfUnchanged` against it, so an edit made between this read and
@@ -364,7 +366,7 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 
 	if (findSpan(scan.spans, 'body')) {
 		const body = replaceRegion(existing.body, scan.spans, 'body', wrapRegion('body', freshManagedBody));
-		return { ok: true, frontmatter, body, reviewReset, adopted: false, snapshot };
+		return { ok: true, frontmatter, body, reviewReset, adopted: false, previous: existing.frontmatter, snapshot };
 	}
 
 	if (kind === 'implied-to-row') {
@@ -376,10 +378,10 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 		const remainder = existing.body.slice(firstLine[0].length);
 		// Replace only the generated heading. Leave every later byte, including
 		// the managed children section and unmarked user prose, in place.
-		return { ok: true, frontmatter, body: wrapRegion('body', freshManagedBody) + firstLine[2] + remainder, adopted: true, snapshot };
+		return { ok: true, frontmatter, body: wrapRegion('body', freshManagedBody) + firstLine[2] + remainder, adopted: true, previous: existing.frontmatter, snapshot };
 	}
 
 	const adopted = adoptLegacyBody(existing.body, freshManagedBody, kind === 'facet-hub' ? 'replay-hub' : 'strict');
 	if (!adopted.ok) return { ok: false, code: adopted.code, detail: adopted.detail };
-	return { ok: true, frontmatter, body: adopted.body, reviewReset, adopted: true, snapshot };
+	return { ok: true, frontmatter, body: adopted.body, reviewReset, adopted: true, previous: existing.frontmatter, snapshot };
 }

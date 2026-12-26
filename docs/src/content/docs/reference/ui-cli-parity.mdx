@@ -21,13 +21,14 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 
 {/* parity:generated:start */}
 
-60 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 13; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 39; UI 2 (source: tools/parity/capabilities.ts).
+61 capabilities (source: tools/parity/capabilities.ts).
+Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 39; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
 | import | Import structured source data with a recipe (import-data) | Import wizard; Command: import-structured-data | cw import --source --recipe --destination | Covered |
 | import | Choose the column a new import recognizes its controls by (import-identity-column) | Import wizard &gt; Recognize each control by | cw import --identity-column | Covered |
+| import | Choose the columns of a new import whose changes do not affect approvals (import-tracking-columns) | Import wizard &gt; Tracking details | cw import --tracking-columns | Covered |
 | import | Install a framework stack (setup-stack) | Stack setup; Command: set-up-framework-stack | Missing | CLI: The stack file command builds a separate vault; it does not install the guided stack into an existing vault. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | import | Build a separate vault from a stack file with note, field, license, query, welcome and graph steps (build-stack-file-portable) | Stack setup &gt; Open build file &gt; Preview build &gt; Build and download | cw stack build --file --sources-dir --receipt-out | Covered |
 | import | Build a full vault from a stack file including import, derived-mappings and report steps (build-stack-file) | Missing | cw stack build --file --sources-dir --receipt-out | UI: Stack setup can open, save, preview and download byte-identical isolated vaults for note, set-fields, license, query, start-here and graph steps, but import, derived-mappings and report steps remain command line only. Plan: Extend browser stack builds to run import, derived-mappings and report steps, or run full import stacks with cw stack build (reference/commands). |

@@ -492,6 +492,8 @@ export interface GenerationResult {
 	 * current source. Read-only reporting; nothing is moved or altered.
 	 */
 	leftControls?: import('../generation/left-controls').LeftControlEntry[];
+	/** What this refresh did to recorded approvals. Absent when there is nothing to say. */
+	approvalChanges?: import('../generation/approval-changes').ApprovalChanges;
 	/**
 	 * AM-7. Whether orphan detection actually ran.
 	 *
