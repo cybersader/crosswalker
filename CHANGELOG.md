@@ -10,7 +10,9 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Fixed: the coverage report counts controls, not Crosswalker's own group notes (2026-12-25)
 
-**Your coverage percentage may go up.** The notes Crosswalker makes to group controls, such as one per family or category, were counted as controls with no evidence. A list of 12 controls could show 19, so full evidence for every control read as 63.2%. Only the framework's own entries count now. An evidence link that points at a group note is listed with what to do.
+**Your coverage percentage may change, usually upward.** The notes Crosswalker makes to group controls were counted as controls with no evidence. That covers folder and category notes, and families or categories that a recommended recipe adds because the source has no row for them. A list of 12 controls could show 19, so full evidence for every control read as 63.2%. Only entries that come from your source count now. If the source has its own row for a family, that family still counts.
+
+Evidence approved against a group note no longer counts, because it names no control from the source. The report lists each such link with what to do, and the evidence link window no longer offers group notes.
 
 The report also says more plainly what it cannot check. None of these change what counts:
 

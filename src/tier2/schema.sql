@@ -56,8 +56,8 @@ CREATE TABLE IF NOT EXISTS concepts (
   review_housekeeping_cid TEXT,
   -- Hierarchy
   parent_curie   TEXT,                    -- single-parent CURIE for tree
-  -- 1 for a hub or facet note Crosswalker generated to group entries. It is
-  -- navigation, never an entry of the framework.
+  -- 1 for a note Crosswalker generated to group entries (`isGeneratedGroup`).
+  -- It is navigation, never an entry of the source.
   is_group       INTEGER NOT NULL DEFAULT 0,
   -- Lifecycle
   status         TEXT NOT NULL DEFAULT 'active',

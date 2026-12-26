@@ -84,7 +84,7 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 	'no-subject-identity':
 		'The link has no stable control identifier, so it cannot be matched to a control reliably.',
 	'subject-is-a-group':
-		'The link points at a note Crosswalker made to group controls, not at a control. Link the evidence to each control it supports.',
+		'The link points at a note Crosswalker made to group controls, not at a control from your source. Link the evidence to each control it supports.',
 	'subject-superseded':
 		'The control this link points at is no longer in the index, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
 	'subject-not-a-known-concept':
@@ -106,8 +106,8 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 };
 
 /** “Past its expiry date” is untrue when the date could not be read at all. */
-export function exclusionHelp(reason: ExclusionReason, badDate?: string | null): string {
-	if (badDate && (reason === 'expired' || reason === 'stale')) {
+export function exclusionHelp(reason: ExclusionReason, badDate?: string): string {
+	if (badDate) {
 		return `Crosswalker could not use the ${badDate}, so it treated the evidence as out of date. Write dates like 2026-12-31.`;
 	}
 	return REASON_HELP[reason] ?? '';
@@ -507,7 +507,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			: 'Every link that names a control in this framework counted toward the numbers above.');
 	} else {
 		out.push(
-			'Each of these names a control in this framework but was not counted. The reason names what to change.',
+			'Each of these belongs to this framework but was not counted. The reason names what to change.',
 		);
 		out.push('');
 		if (excluded.some(item => item.reason === 'subject-changed' || item.reason === 'different-control-reviewed')) out.push(APPROVE_AGAIN, '');

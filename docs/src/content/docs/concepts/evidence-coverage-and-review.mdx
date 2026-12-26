@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-25 for the control total and dates (`tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
+**Status last verified:** 2026-12-25 for the control total and dates (`tests/cli/coverage-total.test.ts`, `tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Check one control
 
@@ -17,7 +17,7 @@ Use the [Evidence for a control saved query](/features/saved-queries/#check-evid
 
 ## Read the report before counting links
 
-Choose the framework if prompted. The report starts with **every entry imported for the selected framework**, including those with no matching link. It leaves out the folder and group notes Crosswalker makes for navigation (`kind: hub` or `kind: facet`). Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. Withdrawn controls and controls that left the source on a refresh are still in the total (source: `src/tier2/schema.sql`, `framework_entries`).
+Choose the framework if prompted. The report starts with **every entry that came from the source of the selected framework**, including those with no matching link. It leaves out notes Crosswalker makes to group them: folder and category notes, and families or categories a recipe adds because the source has no row for them. A family with its own row in the source counts. Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. Withdrawn controls and controls that left the source on a refresh are still in the total (source: `src/utils/generated-group.ts`).
 
 | Report result | What the qualifying links say |
 | --- | --- |

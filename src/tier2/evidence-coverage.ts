@@ -181,20 +181,34 @@ export type SubjectBaseline = BaselineGap | 'changed' | 'match';
 export type ReviewChangeKind = 'wording' | 'scope' | 'housekeeping';
 
 /**
- * Why a stored date cannot answer "is this still in date", or null when it can.
+ * Which stored dates cannot answer "is this still in date". Empty when both can.
  *
  * The freshness view compares dates as text, which works only for dates written
  * year first. `31 Dec 2020` sorts after any year, so it never expires, and
  * `12/31/2099` sorts before, so it always has. The verdict is left alone here:
  * whether an unreadable date should stop a link counting is the owner's call.
  */
-export function dateProblem(reviewDate: string, expiry: string, now = Date.now()): string | null {
-	const readable = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[T ][\d:.]+(?:Z|[+-]\d\d:?\d\d)?)?$/;
-	if (expiry && !readable.test(expiry)) return `expiry date “${expiry}”`;
-	if (reviewDate && !readable.test(reviewDate)) return `review date “${reviewDate}”`;
+export function dateProblems(reviewDate: string, expiry: string, now = Date.now()): { review?: string; expiry?: string } {
+	const out: { review?: string; expiry?: string } = {};
+	if (expiry && !isReadableDate(expiry)) out.expiry = `expiry date “${expiry}”`;
+	if (reviewDate && !isReadableDate(reviewDate)) out.review = `review date “${reviewDate}”`;
 	// A day's grace: a reviewer east of here may already be in tomorrow.
-	if (reviewDate && Date.parse(reviewDate.slice(0, 10)) > now + 86_400_000) return `review date “${reviewDate}”, which is in the future`;
-	return null;
+	else if (reviewDate && Date.parse(reviewDate.slice(0, 10)) > now + 86_400_000) out.review = `review date “${reviewDate}”, which is in the future`;
+	return out;
+}
+
+/** Year first, and a day that exists: 2027-02-31 never arrives. */
+function isReadableDate(value: string): boolean {
+	const day = /^(\d{4}-\d\d-\d\d)(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/.exec(value)?.[1];
+	const time = day ? Date.parse(`${day}T00:00:00Z`) : NaN;
+	return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day!);
+}
+
+/** The bad date that set the link aside, if that is what did. The other date may
+ * be just as bad, but blaming it would hide a real expiry. */
+export function excludingDateProblem(reason: ExclusionReason, reviewDate: string, expiry: string): string | undefined {
+	const bad = dateProblems(reviewDate, expiry);
+	return reason === 'expired' ? bad.expiry : reason === 'stale' ? bad.review : undefined;
 }
 
 const storedText = (value: unknown) => typeof value === 'string' ? value : '';
@@ -214,7 +228,8 @@ export async function listCountedUnusableDates(
 		rowMode: 'array', returnValue: 'resultRows',
 	});
 	return rows.flatMap((r) => {
-		const problem = dateProblem(storedText(r[2]), storedText(r[3]), now);
+		const bad = dateProblems(storedText(r[2]), storedText(r[3]), now);
+		const problem = [bad.expiry, bad.review].filter(Boolean).join(' and ');
 		return problem ? [{ vault_path: String(r[0]), subject_curie: String(r[1]), problem }] : [];
 	});
 }
@@ -231,7 +246,7 @@ export interface UnbaselinedJunction {
 export interface ExcludedJunction {
 	/** The approval names another control, even when `reason` is something else. */
 	different_control?: true;
-	/** Set when a date on the link cannot be read, so “expired” may be untrue. */
+	/** Set when the date that set the link aside cannot be used, so “expired” may be untrue. */
 	date_problem?: string;
 	/** Frameworks holding the control this link names. Empty when none does. */
 	frameworks?: string[];
@@ -666,7 +681,7 @@ export async function diagnoseExcludedJunctions(
 		};
 		if (r[7]) row.different_control = true;
 		row.frameworks = JSON.parse(String(r[8])) as string[];
-		const problem = dateProblem(storedText(r[9]), storedText(r[10]));
+		const problem = excludingDateProblem(row.reason, storedText(r[9]), storedText(r[10]));
 		if (problem) row.date_problem = problem;
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
@@ -820,7 +835,7 @@ export async function evidenceForControl(
 		const exclusion = reasons.get(path);
 		return { path, object: documents.correctedObjects?.get(path) ?? object, coverage, status, reviewer, reviewDate, expiry,
 			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target,
-			baseline: row[7] as BaselineGap | null };
+			baseline: row[7] as BaselineGap | null, outsideVault: documents.outsideVault?.includes(path) ?? false };
 	}).sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
 	// A projection or clock boundary between reads must not produce a contradictory answer.
 	if (!summary || links.length !== summary.valid_count + excluded.length) throw new Error('Coverage changed during refresh');

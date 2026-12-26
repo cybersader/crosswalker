@@ -18,7 +18,9 @@ import {
 	CANONICAL_EVIDENCE_PREDICATE,
 	checkEvidenceDocuments,
 	conceptsWithoutValidEvidence,
+	dateProblems,
 	diagnoseExcludedJunctions,
+	excludingDateProblem,
 	listCountedUnusableDates,
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
@@ -162,6 +164,17 @@ describe('evidence coverage anti-join', () => {
 		]);
 		const [early] = await diagnoseExcludedJunctions(db);
 		expect(early).toMatchObject({ vault_path: 'early', reason: 'expired', date_problem: 'expiry date “12/31/2999”' });
+	});
+
+	it('blames a bad date only for the exclusion it caused, and knows which days exist', () => {
+		expect(excludingDateProblem('expired', '3/1/2026', '2020-01-01')).toBeUndefined();
+		expect(excludingDateProblem('stale', '2020-01-01', '31 Dec 2099')).toBeUndefined();
+		expect(excludingDateProblem('expired', '', '12/31/2099')).toBe('expiry date “12/31/2099”');
+		expect(excludingDateProblem('stale', '1/2/2099', '')).toBe('review date “1/2/2099”');
+		const now = Date.parse('2026-12-25T12:00:00Z');
+		for (const fine of ['2024-02-29', '2026-12-26', '2026-12-01T09:30:00Z', '2026-12-01T09:30', '2026-12-01 09:30:00.123+05:30']) expect([fine, dateProblems(fine, fine, now)]).toEqual([fine, {}]);
+		for (const bad of ['2027-02-31', '2026-02-29', '2026-13-01', '2026-1-5', '2026-12-31T99:99', 'TBD']) expect([bad, dateProblems('', bad, now).expiry]).toEqual([bad, `expiry date “${bad}”`]);
+		expect(Object.keys(dateProblems('TBD', 'TBD', now))).toHaveLength(2);
 	});
 
 	it('reports a control that has no evidence at all', async () => {

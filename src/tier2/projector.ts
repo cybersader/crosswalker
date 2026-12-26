@@ -22,6 +22,7 @@
  * keyed on vault_path / curie).
  */
 
+import { isGeneratedGroup } from '../utils/generated-group';
 import { App, parseYaml, TFile } from 'obsidian';
 import { DebugLog } from '../utils/debug';
 import { extractTier1Curie } from '../validation/validator';
@@ -765,7 +766,7 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 			$review_scope_cid: reviewGroups?.scope ?? null,
 			$review_housekeeping_cid: reviewGroups?.housekeeping ?? null,
 			$parent_curie: parentCurie,
-			$is_group: fm.kind === 'hub' || fm.kind === 'facet' ? 1 : 0,
+			$is_group: isGeneratedGroup(fm) ? 1 : 0,
 			$status: status,
 			$imported_at: importedAt,
 			$modified_at: modifiedAt,
