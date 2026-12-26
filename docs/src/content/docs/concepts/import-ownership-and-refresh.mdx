@@ -59,13 +59,15 @@ Suppose "Review access" becomes "Review access every quarter" in your file, and 
 
 **When Obsidian asks to update links, choose Always update.** Obsidian asks when a note is renamed unless **Automatically update internal links** is already on. If you decline, links in your notes still name the old title. The evidence link still belongs to the control, because it also records the control's ID.
 
-The reworded control counts as changed, so the [coverage report](/concepts/evidence-coverage-and-review/) sets its evidence aside until you check it against the new wording and approve it again.
+The refresh results name the reworded control, because it counts as changed. The [coverage report](/concepts/evidence-coverage-and-review/) sets its evidence aside until you check it against the new wording and approve it again.
 
 - **Existing sets keep their rule.** An older set has no recorded column and refreshes exactly as before. To use an ID column for that list, import it as a new set.
 - **A repeated or blank ID is refused by name.** The first row with an ID keeps it. If a new row with a copied ID is placed above the original, the new row is first, so check the reported rows before relying on the result.
 - **The column must still be there.** A refresh accepts a header that differs only in letter case or spacing. If the column was renamed or removed, it stops before writing and names the column it expected.
 - **A changed ID is a different control.** See [the publisher renumbers a control](#known-limits).
 - **Recipes keep their own rule.** Built-in and saved recipes, nested sources and mapping files do not use this choice. Saving a layout as a recipe does not save the column, so a later new import with that recipe does not record one.
+
+A set can also record [tracking details](/features/import-wizard/#choose-tracking-details), the columns whose changes [do not affect approvals](/concepts/evidence-coverage-and-review/#changes-that-do-not-affect-approvals).
 
 Sources: `conceptLocalPart` and `identityColumnPinProblem` in `src/generation/generation-engine.ts`, `suggestIdentityColumn` in `src/import/identity-column-choice.ts`.
 

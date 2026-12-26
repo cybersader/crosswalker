@@ -191,7 +191,7 @@ Provenance records how an item arrived. All record kinds require this **closed**
 | `recipe.recipe_document_digest` | No | Digest | Fingerprints the complete normalized recipe. |
 | `import_set` | No | [Ownership object](#what-is-pinned-to-the-set-and-why) | Binds managed records to the set that owns them. |
 | `concept_cid` | No | Digest | Fingerprints concept identity and content independently of layout. |
-| `review_cid` | No | Digest | Fingerprints normalized content to distinguish substantive edits from cosmetic changes. |
+| `review_cid` | No | Digest | Fingerprints normalized content, without the set's `tracking_columns`, to distinguish substantive edits from cosmetic changes. |
 | `review_groups` | No | Object | Explains a changed review fingerprint; the same structure is used in `reviewed_against`. |
 | `review_groups.wording` | Yes | Digest | Covers source content projected into the body. |
 | `review_groups.scope` | Yes | Digest | Covers managed properties and links. |
@@ -224,6 +224,7 @@ An [import set](/concepts/terminology/#import-set) is the collection an import o
 | `ontology` | No | String | Pins the namespace used to mint CURIEs. |
 | `derivation` | No | `filename-stem-v1`, `declared-facts-v1`, `declared-column-v1` | Uses the legacy stem rule when absent. `declared-facts-v1` prefers declared source identity. `declared-column-v1` does the same but reads the identifier from `identity_column`. |
 | `identity_column` | With `declared-column-v1` only | Nonblank string | Pins the exact source header that names each entry. Not allowed with any other derivation. |
+| `tracking_columns` | No | Array of unique, nonblank strings | Names the source headers that only track upkeep. Their values are left out of `review_cid` and `review_groups` and nothing else. Absent means every column counts. If the notes of one set disagree or a list is damaged, every column counts. |
 | `nest_identity` | No | Level map to `global` or `path` | Pins identity by record ID or escaped ancestry; absent means global. |
 | `outline_identity` | No | Object | Pins the outline definition, not the rendered folder names. |
 | `outline_identity.id` | Yes | Nonblank string | Preserves the row ID template. |
@@ -702,6 +703,7 @@ Source: `spec/tier1.schema.json`, `$comment`.
 | 1.9.0 | 2026-11-02 | Pinned `outline_identity` |
 | 1.10.0 | 2026-12-10 | `execution_id` linking notes to runs |
 | 1.11.0 | 2026-12-26 | `declared-column-v1` derivation and `import_set.identity_column` |
+| 1.12.0 | 2026-12-26 | `import_set.tracking_columns` |
 
 ### Recipe versions
 
