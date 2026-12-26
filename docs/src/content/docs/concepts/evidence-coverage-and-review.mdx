@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
+**Status last verified:** 2026-12-25 for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Check one control
 
@@ -25,7 +25,9 @@ Choose the framework if prompted. The report starts with **every indexed [concep
 | Partially covered | Only `partial` links qualify. They never add up to full coverage. |
 | No valid evidence | No link qualifies. There may still be proposed, expired or otherwise excluded links. |
 
-The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. **Outside this framework** shows how many links pass the checks but match only controls elsewhere, one count per other framework. Link diagnostics, including exclusions and missing review baselines, span the **whole index**, not just the selected framework (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
+The summary counts controls. The detail tables name gaps and partial cases, not every fully covered control. Watch for **more not listed** in long tables. Exclusions and missing review baselines cover the **selected framework only**. **Outside this framework** gives one count per other framework of links that count there and links set aside there. A link naming a control no imported framework has could belong anywhere, so every report lists it under **Links that match no control** (source: `src/tier2/evidence-coverage.ts`, `src/views/evidence-report.ts`).
+
+**How much of the total can be checked?** An approval may have no [baseline](/concepts/terminology/#approval-baseline), so Crosswalker cannot tell whether the control changed since. It still counts. If any control's result depends on such approvals, the summary adds a column, **Counting only approvals Crosswalker can check**. For example, 75% fully covered may be three controls out of four, of which only one has an approval that matches the control today. **Coverage that cannot be checked** names the other two and what each would drop to, so you know what to review first. A control with another checked approval that supports the same result is not listed.
 
 When a covered control rests only on web links, the report adds a line and a list headed **Controls covered only by web links**, showing the control, its evidence link notes and the site name only. Crosswalker cannot check whether a web page still exists or has changed (source: `src/views/evidence-report.ts`).
 
@@ -65,7 +67,7 @@ A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily
 | Extent | `coverage` is the text `full` or `partial`. Lists, `none` and `n/a` do not count. |
 | Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. |
 | Control reviewed | If the approval recorded a control, it is the one the link names now. |
-| Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Links with no review baseline**. |
+| Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Coverage that cannot be checked**. |
 | Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address still counts without a lookup. |
 
 With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. The report gives the total for each exclusion reason and lists up to 500 examples per reason, including changed links in the same limit. The separate unreadable list also shows a total and up to 500 examples (source: `src/views/evidence-report.ts`). If more remain, fix the listed links and run the report again. `no-review-decision` means the status is blank or missing: open the link and review it. `coverage-not-asserted` means the link does not claim full or partial coverage (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).

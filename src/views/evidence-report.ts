@@ -237,7 +237,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	// The third column appears only when it would differ from the first.
 	const extra = (text: string) => uncheckable.length ? ` ${text} |` : '';
 	const checkable = (state: CoverageState) => extra(String(rows.filter((r) => (r.checkable_state ?? r.coverage_state) === state).length));
-	out.push(`| | Controls | Share |${extra('If only approvals Crosswalker can check counted')}`);
+	out.push(`| | Controls | Share |${extra('Counting only approvals Crosswalker can check')}`);
 	out.push(`|---|---:|---:|${uncheckable.length ? '---:|' : ''}`);
 	out.push(`| Fully covered | ${summary.covered} | ${percent(summary.covered, summary.total_concepts)} |${checkable('covered')}`);
 	out.push(`| Partially covered | ${summary.partial} | ${percent(summary.partial, summary.total_concepts)} |${checkable('partial')}`);
@@ -250,7 +250,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push(
 			`> [!warning] ${n} ${n === 1 ? 'control relies' : 'controls rely'} on approvals Crosswalker cannot check\n`
 			+ '> There is no record to compare them with, so the control may have changed since it was reviewed. '
-			+ 'They still count above. See [[#Coverage that cannot be checked]] for what to review first.',
+			+ 'These approvals still count in the first two columns. See [[#Coverage that cannot be checked]] for what to review first.',
 			'',
 		);
 	}

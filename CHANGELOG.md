@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: the coverage report shows how much of its total can be checked (2026-12-25)
+
+Some approvals did not record what the control said when it was reviewed, so Crosswalker cannot tell whether the control has changed since. They still count, but the report used to mention only how many links were affected. You could read "75% fully covered" without knowing that most of it rested on those approvals. If any control depends on them, the summary now shows the smaller number beside the total, and a list names each control and what it would drop to without them.
+
+The report also stops mixing in other frameworks. A report on one framework could warn about approvals and set-aside links that all belonged to another. Those now appear only as a count under **Outside this framework**. Links naming a control that no imported framework has are listed separately.
+
+No totals change.
+
 ### Fixed: checking a framework stack for a refresh always gives an answer (2026-12-25)
 
 When you review a framework stack, **Check for refresh** could appear to do nothing if you selected it while the files were still being counted. The answer now stays when the count finishes, and the row says that it is checking.

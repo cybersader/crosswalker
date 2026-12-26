@@ -51,6 +51,38 @@ function input(over: Partial<EvidenceReportInput> = {}): EvidenceReportInput {
 	};
 }
 
+describe('coverage that rests on approvals nobody can check', () => {
+	it('shows the smaller number beside the headline and what each control would drop to', () => {
+		const md = renderEvidenceReport(input({ rows: [
+			row('AC-1', 'covered'), { ...row('AC-2', 'covered'), checkable_state: 'uncovered' }, { ...row('AC-3', 'covered'), checkable_state: 'partial' },
+		] }));
+		expect(md).toContain('| Fully covered | 3 | 100% | 1 |\n| Partially covered | 0 | 0% | 1 |\n| No valid evidence | 0 | 0% | 1 |');
+		expect(md).toContain('2 controls rely on approvals Crosswalker cannot check');
+		expect(md.split('## Coverage that cannot be checked')[1]).toMatch(/AC-2.*\| Fully covered \| No valid evidence \|\n.*AC-3.*\| Fully covered \| Partially covered \|/);
+	});
+
+	it('adds nothing when every counted approval can be checked', () => {
+		const md = renderEvidenceReport(input());
+		expect(md).toContain('| | Controls | Share |\n');
+		expect(md).not.toContain('cannot be checked');
+	});
+});
+
+describe('links from other frameworks', () => {
+	const link = (path: string, frameworks: string[]): ExcludedJunction => ({
+		vault_path: path, subject: 's', subject_curie: 'x:1', predicate: 'has_evidence', reason: 'expired', subject_baseline: 'match', change_kind: null, frameworks,
+	});
+	it('never counts them against this one, and sets links that match no control apart', () => {
+		const md = renderEvidenceReport(input({ excluded: [link('Mine.md', ['nist-800-53']), link('Theirs.md', ['beta']), link('Nobody.md', [])] }));
+		expect(md).toContain('1 evidence link was set aside');
+		expect(md).toContain('1 evidence link does not match any imported control, so it counts nowhere');
+		expect(md).not.toContain('Theirs.md');
+		expect(md).toContain('- 1 link was set aside for beta. Run its report for the reasons.');
+		expect(md.split('## Links that did not count')[1].split('## Links that match no control')[0]).not.toContain('Nobody.md');
+		expect(md.split('## Links that match no control')[1]).toContain('Nobody.md');
+	});
+});
+
 describe('the report states its own provenance', () => {
 	it('says when it was generated', () => {
 		expect(renderEvidenceReport(input())).toContain('2026-08-21T12:00:00.000Z');
@@ -184,7 +216,7 @@ describe('set-aside links are surfaced, not buried', () => {
 	});
 
 	it('says so explicitly when nothing was set aside', () => {
-		expect(renderEvidenceReport(input())).toContain('Every evidence link in the vault counted');
+		expect(renderEvidenceReport(input())).toContain('Every evidence link for this framework counted');
 	});
 });
 
