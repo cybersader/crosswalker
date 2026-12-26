@@ -233,7 +233,7 @@ describe('Controls that left the source — visual and live flow', function () {
 		// Verify rendered items and pagination count (20 shown + Show remaining 2 controls).
 		const summary = await browser.executeObsidian(() => {
 			const modal = document.querySelector('.crosswalker-wizard-modal')!;
-			const items = modal.querySelectorAll('.crosswalker-left-controls-list:not(.crosswalker-left-groups) .crosswalker-left-control-item');
+			const items = modal.querySelectorAll('.crosswalker-left-controls-list:not(.crosswalker-other-left) .crosswalker-left-control-item');
 			const moreBtn = modal.querySelector<HTMLButtonElement>('.crosswalker-left-controls-more-btn');
 			return {
 				text: modal.textContent ?? '',
@@ -268,7 +268,7 @@ describe('Controls that left the source — visual and live flow', function () {
 		});
 		await browser.pause(200);
 		const afterExpand = await browser.executeObsidian(() => ({
-			itemCount: document.querySelectorAll('.crosswalker-wizard-modal .crosswalker-left-controls-list:not(.crosswalker-left-groups) .crosswalker-left-control-item').length,
+			itemCount: document.querySelectorAll('.crosswalker-wizard-modal .crosswalker-left-controls-list:not(.crosswalker-other-left) .crosswalker-left-control-item').length,
 			moreExists: !!document.querySelector('.crosswalker-wizard-modal .crosswalker-left-controls-more-btn'),
 		}));
 		expect(afterExpand.itemCount).toBe(22);

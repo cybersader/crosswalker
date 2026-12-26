@@ -63,15 +63,17 @@ export interface LeftControlEntry {
 	candidateCount?: number;
 	/** No match is suggested, but this control has the same number and was here before the run. */
 	similar?: LeftControlCandidate;
-	/**
-	 * Why the coverage report still counts this control: the source still has it
-	 * and only this import leaves it out, or the run could not confirm that it left.
-	 */
-	stillCounts?: 'in-source' | 'unconfirmed';
+	/** The run could not confirm or record that this control left, so coverage still counts it. */
+	stillCounts?: true;
 }
 
-/** A note Crosswalker made to group controls that this run no longer makes. Never a control. */
-export interface LeftGroup { path: string }
+/** Notes the run did not make again for a reason other than a control leaving the source. */
+export interface OtherLeftNotes {
+	/** Controls the source still has, which this import filters out or folds into another note. */
+	leftOut?: { curie: string; path: string; title: string | null }[];
+	/** Notes Crosswalker made to group controls and no longer makes. Never controls. */
+	groups?: { path: string }[];
+}
 
 export interface MatchLeftControlsInput {
 	leftControls: readonly LeftControlInput[];
@@ -449,21 +451,24 @@ export const LEFT_CONTROLS_GUIDANCE =
 	+ 'To carry work over by hand, open both notes, compare the wording, copy your notes across, and then use '
 	+ '"Evidence: link evidence to a control" for each document that still applies. Refresh again with the same file to see this list later.';
 
-const STILL_COUNTS_TEXT: Record<NonNullable<LeftControlEntry['stillCounts']>, string> = {
-	'in-source': 'It is still in your file, but this import leaves it out or shows it inside another note. It still counts in the coverage report.',
-	unconfirmed: 'Crosswalker could not confirm or record that it left the source, so it still counts in the coverage report.',
-};
-
 /** Said only of a control that still counts, because the guidance covers the others. */
-export function leftControlCountsText(entry: LeftControlEntry): string | null {
-	return entry.stillCounts ? STILL_COUNTS_TEXT[entry.stillCounts] : null;
+export const STILL_COUNTS_TEXT = 'Crosswalker could not confirm or record that it left the source, so it still counts in the coverage report.';
+
+/** The other notes a run did not make again, ready to show under their own headings. */
+export function otherLeftSections({ leftOut = [], groups = [] }: OtherLeftNotes): { heading: string; guidance: string; noun: string; items: { label?: string; path: string }[] }[] {
+	return [{
+		heading: 'Controls this import leaves out',
+		guidance: 'These controls are still in your file. This import filters them out or shows them inside another note, so their own notes were not updated. They still count in the coverage report.',
+		noun: 'control',
+		items: leftOut.map((control) => ({ label: formatControlLabel(control), path: control.path })),
+	}, {
+		heading: 'Group notes no longer in use',
+		guidance: 'Crosswalker made these notes to group controls. They are not controls, and this import no longer needs them. '
+			+ 'They were kept in case you wrote in them. Delete any you do not need.',
+		noun: 'note',
+		items: groups,
+	}].filter((section) => section.items.length > 0);
 }
-
-export const LEFT_GROUPS_HEADING = 'Group notes no longer in use';
-
-export const LEFT_GROUPS_GUIDANCE =
-	'Crosswalker made these notes to group controls. They are not controls, and this import no longer needs them. '
-	+ 'They were kept in case you wrote in them. Delete any you do not need.';
 
 export function leftControlsNotCheckedText(hasRefusalEntries: boolean): string {
 	if (hasRefusalEntries) {
@@ -472,8 +477,8 @@ export function leftControlsNotCheckedText(hasRefusalEntries: boolean): string {
 	return 'Missing controls were not checked because this run could not confirm it read the whole source, so Crosswalker cannot say whether any notes left the source.';
 }
 
-export function leftControlsSummaryText(count: number, sectionHint = ''): string {
-	return `No longer in the source: ${plural(count, 'note')}. Nothing was moved or deleted.${sectionHint}`;
+export function leftControlsSummaryText(count: number): string {
+	return `No longer in the source: ${plural(count, 'note')}. Nothing was moved or deleted.`;
 }
 
 /** One line for a surface that shows no list. Null when every control still counts. */
@@ -535,7 +540,7 @@ export function leftControlNoneText(entry: LeftControlEntry): string {
 export function formatLeftControlsCliLines(
 	entries: readonly LeftControlEntry[],
 	orphansChecked: boolean | undefined,
-	groups: readonly LeftGroup[] = [],
+	other: OtherLeftNotes = {},
 	limit = LEFT_CONTROLS_DISPLAY_LIMIT,
 ): string[] {
 	const lines: string[] = [];
@@ -543,10 +548,10 @@ export function formatLeftControlsCliLines(
 		lines.push(leftControlsNotCheckedText(entries.length > 0));
 	}
 	if (entries.length > 0) lines.push(...leftControlLines(entries, limit));
-	if (groups.length > 0) {
-		lines.push('', `${LEFT_GROUPS_HEADING} (${groups.length}):`, LEFT_GROUPS_GUIDANCE);
-		for (const group of groups.slice(0, limit)) lines.push(`- ${group.path}`);
-		if (groups.length > limit) lines.push(`And ${plural(groups.length - limit, 'more group note')}.`);
+	for (const { heading, guidance, noun, items } of otherLeftSections(other)) {
+		lines.push('', `${heading} (${items.length}):`, guidance);
+		for (const item of items.slice(0, limit)) lines.push(item.label ? `- ${item.label} [${item.path}]` : `- ${item.path}`);
+		if (items.length > limit) lines.push(`And ${plural(items.length - limit, `more ${noun}`)}.`);
 	}
 	return lines;
 }
@@ -558,8 +563,7 @@ function leftControlLines(entries: readonly LeftControlEntry[], limit: number): 
 	lines.push(LEFT_CONTROLS_GUIDANCE);
 	for (const entry of entries.slice(0, limit)) {
 		lines.push(`- ${formatControlLabel(entry)} [${entry.path}]`);
-		const counts = leftControlCountsText(entry);
-		if (counts) lines.push(`  ${counts}`);
+		if (entry.stillCounts) lines.push(`  ${STILL_COUNTS_TEXT}`);
 		if (entry.status === 'match' && entry.match) {
 			const matchLocation = entry.match.path
 				? ` [${entry.match.path}]`

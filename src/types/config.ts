@@ -493,8 +493,8 @@ export interface GenerationResult {
 	 * current source. Their notes are never moved, and nothing a person wrote changes.
 	 */
 	leftControls?: import('../generation/left-controls').LeftControlEntry[];
-	/** Notes Crosswalker made to group controls, which this run no longer makes. */
-	leftGroups?: import('../generation/left-controls').LeftGroup[];
+	/** Controls the source still has but this run gives no note, and group notes it no longer makes. */
+	otherLeft?: import('../generation/left-controls').OtherLeftNotes;
 	/** What this refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: import('../generation/approval-changes').ApprovalChanges;
 	/**

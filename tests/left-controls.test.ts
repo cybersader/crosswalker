@@ -577,7 +577,7 @@ describe('both generation paths and both file name patterns', () => {
 						path: null,
 						title: 'Account management',
 					},
-					stillCounts: 'unconfirmed',
+					stillCounts: true,
 				},
 			]);
 		});

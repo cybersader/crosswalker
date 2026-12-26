@@ -12,14 +12,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createFsApp } from '../cli/fs-app';
 import { generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
-import { leftControlCountsText, removedControlsText } from '../src/generation/left-controls';
+import { removedControlsText } from '../src/generation/left-controls';
 import { isRemovedFromSource, withRemovedMark } from '../src/generation/removed-controls';
 import type { Recipe } from '../src/render';
-import { prepareSourceStage } from '../src/source';
 import { applyMigrations } from '../src/tier2/migrations';
 import { diagnoseExcludedJunctions, listRemovedControls, listSupersededSubjects } from '../src/tier2/evidence-coverage';
 import { projectFromTier1 } from '../src/tier2/projector';
-import type { ParsedData } from '../src/types/config';
+import type { ParsedData, SourceContainer } from '../src/types/config';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 import { EvidenceLinkModal, scanControlCandidates } from '../src/views/evidence-link-modal';
 import { listEvidenceControls, readControlEvidence, writeEvidenceReport } from '../src/views/evidence-report-command';
@@ -73,8 +72,8 @@ function vault() {
 		write: (file: string, text: string) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text); },
 		note: (id: string, base = 'Set') => `${base}/${id}.md`,
 		marked: () => (v.app.vault.getMarkdownFiles() as { path: string }[]).map((file) => file.path).filter((file) => v.read(file).includes(MARK)).sort(),
-		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe } = {}): Promise<GenerationResult> {
-			const data: ParsedData = { columns: Object.keys(rows[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length };
+		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe; container?: SourceContainer } = {}): Promise<GenerationResult> {
+			const data: ParsedData = { columns: Object.keys(rows[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length, ...(opts.container ? { container: opts.container } : {}) };
 			const shared = { basePath: opts.base ?? 'Set', importSet: opts.set === 'new' ? 'new' as const : { id: opts.set ?? SET }, overwriteMode: opts.mode ?? 'replace' as const, createFolders: true };
 			const use = opts.recipe ?? recipe(opts.where);
 			return entry === 'recipe' ? generateFromRecipe(v.app, data, use, shared)
@@ -213,9 +212,8 @@ describe.each<Entry>(['wizard', 'recipe'])('a refresh through the %s entry point
 		const filtered = await v.refresh(entry, rows, { where: "level = 'basic'" });
 		// AC-1 is in the file and filtered out. AC-4 is really gone.
 		expect(v.marked()).toEqual([v.note('AC-4')]);
-		const [first, fourth] = filtered.leftControls!;
-		expect(leftControlCountsText(first)).toMatch(/still in your file.*still counts/);
-		expect(leftControlCountsText(fourth)).toBeNull();
+		expect(filtered.leftControls!.map((control) => control.curie)).toEqual(['mine:AC-4']);
+		expect(filtered.otherLeft).toEqual({ leftOut: [{ curie: 'mine:AC-1', path: v.note('AC-1'), title: 'Review access' }] });
 		// A marked control that is back in the file counts again, filtered or not.
 		await v.refresh(entry, [...rows, { ...LIST[3], level: 'extra' }], { where: "level = 'basic'" });
 		expect(v.marked()).toEqual([]);
@@ -257,7 +255,7 @@ describe.each<Entry>(['wizard', 'recipe'])('a refresh through the %s entry point
 		const result = await v.refresh(entry, without('AC-1'));
 		expect(v.read(v.note('AC-1'))).toBe(inline);
 		expect(result.conflicts).toEqual([expect.objectContaining({ code: 'removed-mark-not-written', detail: expect.stringContaining('still counts') })]);
-		expect(leftControlCountsText(result.leftControls![0])).toContain('still counts');
+		expect(result.leftControls![0].stillCounts).toBe(true);
 		expect(removedControlsText(result.leftControls!)).toBeNull();
 	});
 
@@ -267,7 +265,7 @@ describe.each<Entry>(['wizard', 'recipe'])('a refresh through the %s entry point
 		v.failWrite = v.note('AC-1');
 		const result = await v.refresh(entry, without('AC-1'));
 		expect(result).toMatchObject({ success: true, conflicts: [{ path: v.note('AC-1'), code: 'removed-mark-not-written' }] });
-		expect(result.leftControls![0].stillCounts).toBe('unconfirmed');
+		expect(result.leftControls![0].stillCounts).toBe(true);
 	});
 });
 
@@ -286,16 +284,29 @@ it('keeps a control that a recipe now shows inside its parent note', async () =>
 	const folded = await v.refresh('recipe', [{ id: 'C1', parts: [{ id: 'P1' }] }], { recipe: nested('section'), set: first.importSetId });
 	// P1 is a section now. P2 left the source.
 	expect(v.marked()).toEqual(['Set/P2.md']);
-	expect(folded.leftControls!.map((entry) => entry.stillCounts)).toEqual(['in-source', undefined]);
+	expect(folded.leftControls!.map((control) => control.curie)).toEqual(['mine:P2']);
+	expect(folded.otherLeft!.leftOut!.map((control) => control.curie)).toEqual(['mine:P1']);
 });
 
-it('says when the source holds records it cannot place', async () => {
-	const leftOut: unknown[] = [];
-	const container = { kind: 'workbook' as const, sheetNames: ['Parts'], readSheet: async () => [{ id: 'P1', control: 'C1' }, { id: 'P2', control: 'C9' }] };
-	await prepareSourceStage({ columns: ['id'], rows: [{ id: 'C1' }], rowCount: 1, container } as any, {
-		nest: [{ level: 'control', id: '{id}', children: { sheet: 'Parts' } }, { level: 'part', id: '{id}', parent_key: 'control' }],
-	} as any, { onLeftOut: (row) => leftOut.push(row) });
-	expect(leftOut).toEqual([null]);
+it('takes nothing out while the source holds a record it cannot place', async () => {
+	const parts = (rows: Row[]) => ({ kind: 'workbook' as const, sheetNames: ['Parts'], readSheet: async () => rows });
+	const nested = {
+		recipe: 'mine',
+		source: { ontology: 'mine', levels: ['control', 'part'], nest: [{ level: 'control', id: '{id}', children: { sheet: 'Parts' } }, { level: 'part', id: '{id}', parent_key: 'control' }] },
+		target: { layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }] },
+	} as unknown as Recipe;
+	const all = [{ id: 'P1', control: 'C1' }, { id: 'P2', control: 'C1' }, { id: 'P3', control: 'C1' }];
+	const v = vault();
+	const first = await v.refresh('recipe', [{ id: 'C1' }], { recipe: nested, set: 'new', container: parts(all) });
+	expect([first.errors, first.created.length]).toEqual([[], 4]);
+	// P2 names a control that is not there, so nobody can say what else is missing.
+	const unclear = await v.refresh('recipe', [{ id: 'C1' }], { recipe: nested, set: first.importSetId, container: parts([all[0], { id: 'P2', control: 'C9' }]) });
+	expect(unclear.orphansChecked).toBe(true);
+	expect(v.marked()).toEqual([]);
+	expect(unclear.leftControls!.map((control) => [control.curie, control.stillCounts])).toEqual([['mine:P2', true], ['mine:P3', true]]);
+	const clear = await v.refresh('recipe', [{ id: 'C1' }], { recipe: nested, set: first.importSetId, container: parts(all.slice(0, 2)) });
+	expect(clear.leftControls!.map((control) => control.curie)).toEqual(['mine:P3']);
+	expect(v.marked()).toEqual(['Set/P3.md']);
 });
 
 describe('the mark itself', () => {

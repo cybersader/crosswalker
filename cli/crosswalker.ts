@@ -716,7 +716,7 @@ async function runImport(
 		const leftLines = formatLeftControlsCliLines(
 			outcome.leftControls ?? [],
 			refreshSetId || (outcome.leftControls?.length ?? 0) > 0 ? outcome.orphansChecked : undefined,
-			outcome.leftGroups,
+			outcome.otherLeft,
 		);
 		for (const line of leftLines) io.err(line);
 		// Rows that did import may still have changed what an approval was for.
@@ -731,7 +731,7 @@ async function runImport(
 	const leftLines = formatLeftControlsCliLines(
 		outcome.leftControls ?? [],
 		refreshSetId ? outcome.orphansChecked : undefined,
-		outcome.leftGroups,
+		outcome.otherLeft,
 	);
 	if (trackingColumns.length > 0) {
 		io.out(`Changes to these columns do not affect approvals: ${trackingColumns.join(', ')}. The choice is fixed for this import. A new import can choose others with --tracking-columns.`);

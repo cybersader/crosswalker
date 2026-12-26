@@ -5055,12 +5055,15 @@ async function settleLeftControls(
 		const file = ownedIdentityIndex.get(orphan.curie);
 		const observed = file ? await readFrontmatterForRun(app, file) : null;
 		const frontmatter = observed?.state === 'ok' ? observed.frontmatter : null;
+		const control = { curie: orphan.curie, path: orphan.path, title: extractControlTitle(frontmatter) };
 		if (frontmatter && isGeneratedGroup(frontmatter)) {
-			(result.leftGroups ??= []).push({ path: orphan.path });
-			continue;
+			((result.otherLeft ??= {}).groups ??= []).push({ path: orphan.path });
+		} else if (present.curies.has(orphan.curie)) {
+			((result.otherLeft ??= {}).leftOut ??= []).push(control);
+		} else {
+			if (file && !present.unclear) await setMark(orphan.curie, file, true);
+			leftInputs.push(control);
 		}
-		if (file && !present.unclear && !present.curies.has(orphan.curie)) await setMark(orphan.curie, file, true);
-		leftInputs.push({ curie: orphan.curie, path: orphan.path, title: extractControlTitle(frontmatter) });
 	}
 
 	const filteredRefusals = sameFilenameRefusals.filter((refusal) => !present.curies.has(refusal.oldCurie));
@@ -5072,8 +5075,7 @@ async function settleLeftControls(
 	});
 	for (const entry of entries) {
 		const file = ownedIdentityIndex.get(entry.curie);
-		if (file && await hasRemovedMark(app, file)) continue;
-		entry.stillCounts = present.curies.has(entry.curie) ? 'in-source' : 'unconfirmed';
+		if (!file || !await hasRemovedMark(app, file)) entry.stillCounts = true;
 	}
 	if (entries.length > 0) result.leftControls = entries;
 }

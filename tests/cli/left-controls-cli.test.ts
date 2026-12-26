@@ -172,3 +172,29 @@ describe('cw import controls that left the source', () => {
 		expect(bulletLines).toHaveLength(20);
 	}, 60000);
 });
+
+it('lists a group note that is no longer needed apart from the controls, and never marks it', async () => {
+	const work = tempDir('cw-left-groups');
+	const vault = path.join(work, 'vault');
+	fs.mkdirSync(vault, { recursive: true });
+	const write = (rows: string[]) => {
+		const file = path.join(work, 'owned.csv');
+		fs.writeFileSync(file, ['Control ID,Control Name,Description,Owner', ...rows].join('\n') + '\n', 'utf8');
+		return file;
+	};
+	const rows = ['AC-1,Review access,Review access every quarter.,dana', ...['AC-2,Remove leavers', 'AC-3,Lock screens'].map((row) => `${row},Done without exception.,sam`)];
+	const first = captureIo();
+	expect(await runCli(['import', '--vault', vault, '--source', write(rows), '--ontology', 'mine', '--destination', 'Set', '--deterministic'], first.io)).toBe(0);
+	expect(fs.existsSync(path.join(vault, 'Set/sam.md'))).toBe(true);
+	const setId = /Set id: (iset-[a-z0-9]+)\./.exec(first.out.join('\n'))![1];
+	const second = captureIo();
+	expect(await runCli(['import', '--vault', vault, '--source', write(rows.slice(1)), '--set', setId, '--ontology', 'mine', '--deterministic'], second.io)).toBe(0);
+	const output = second.out.join('\n');
+	const [controls, groups] = output.split(/Group notes no longer in use \(\d+\):/);
+	expect(controls).toContain('Controls no longer in the source (1):');
+	expect(controls).toContain('mine:AC-1 (Review access)');
+	expect(controls).not.toContain('sam.md');
+	expect(groups).toContain('They are not controls');
+	const [, kept] = /^- (.+\.md)$/m.exec(groups)!;
+	expect(fs.readFileSync(path.join(vault, kept), 'utf8')).not.toContain('removed_from_source');
+}, 60000);

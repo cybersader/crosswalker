@@ -14,7 +14,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 - **Existing vaults change only after their next complete refresh.** Updating Crosswalker changes nothing by itself. This applies to every kind of framework refresh: the wizard, recipes, stacks, Run again and `cw`. Mapping files are not affected.
 - **Your notes and evidence stay where they are.** Crosswalker adds one line to the control's note, in its own `_crosswalker` block. If the control comes back, the line goes away and the control counts again. Its approval counts too, if the control is unchanged.
-- **A refresh that could not check everything takes nothing out.** The same goes for a control that is still in your file but filtered out, or shown as a section of another note. The results say when a control still counts.
+- **A refresh that could not check everything takes nothing out.** The same goes for a control that is still in your file but filtered out, or shown as a section of another note. The results list those as **Controls this import leaves out**.
 - **Refresh with the whole list.** A file that holds only new controls looks like a list that lost all the others.
 - The refresh results no longer call folder and category notes controls. The ones an import no longer needs have their own short list.
 - The window for linking evidence and the "Evidence for a control" query no longer offer controls that left the source. The Installed frameworks list and `cw frameworks` say how many there are, and the unmapped entries report leaves them out.

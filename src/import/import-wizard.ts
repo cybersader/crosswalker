@@ -30,16 +30,15 @@ import {
 	LEFT_CONTROLS_DISPLAY_LIMIT,
 	LEFT_CONTROLS_GUIDANCE,
 	LEFT_CONTROLS_HEADING,
-	LEFT_GROUPS_GUIDANCE,
-	LEFT_GROUPS_HEADING,
-	leftControlCountsText,
+	STILL_COUNTS_TEXT,
 	leftControlMultipleText,
 	leftControlNoneText,
 	leftControlReasonText,
 	leftControlsNotCheckedText,
 	leftControlsSummaryText,
 	type LeftControlEntry,
-	type LeftGroup,
+	otherLeftSections,
+	type OtherLeftNotes,
 } from '../generation/left-controls';
 import { shorthandToSourceExpression } from '../source';
 import { findMatchingConfigs, ConfigMatch } from '../config/config-manager';
@@ -279,13 +278,6 @@ export interface ImportFlowHost {
 	 * the modal already has its own close affordance.
 	 */
 	exitLabel?: string;
-}
-
-function joinWithOr(values: readonly string[]): string {
-	if (values.length === 0) return '';
-	if (values.length === 1) return values[0];
-	if (values.length === 2) return `${values[0]} or ${values[1]}`;
-	return `${values.slice(0, -1).join(', ')}, or ${values[values.length - 1]}`;
 }
 
 /**
@@ -5234,9 +5226,6 @@ export class ImportFlow {
 			if (workbenchMode && this.workbench) {
 				options.recipeOverride = this.effectiveWorkbenchRecipe();
 			}
-			const sectionLevels = options.recipeOverride?.source?.nest
-				?.filter((entry) => entry.leaf === 'section')
-				.map((entry) => entry.level) ?? [];
 
 			// The UI keeps its comma shorthand. GenerationOptions carries the one
 			// translated run expression across BOTH ordinary and workbench modes; the
@@ -5333,13 +5322,11 @@ export class ImportFlow {
 				const orphanCount = result.orphans?.length ?? 0;
 				const orphansChecked = result.orphansChecked !== false;
 				const movedText = movedCount === 0 ? 'Nothing moved.' : `${movedCount} moved.`;
-				const groupCount = result.leftGroups?.length ?? 0;
+				const other = otherLeftSections(result.otherLeft ?? {});
+				const leftCount = orphanCount - other.reduce((sum, section) => sum + section.items.length, 0);
 				const orphanText = !orphansChecked
 					? 'Orphans not checked.'
-					: (orphanCount === 0 ? 'No orphans.' : [
-						...(orphanCount > groupCount ? [`${plural(orphanCount - groupCount, 'orphan')}.`] : []),
-						...(groupCount > 0 ? [`${plural(groupCount, 'group note')} no longer in use.`] : []),
-					].join(' '));
+					: [leftCount > 0 ? `${plural(leftCount, 'orphan')}.` : 'No orphans.', ...other.map((section) => `${section.heading}: ${section.items.length}.`)].join(' ');
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
 				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined;
@@ -5406,7 +5393,7 @@ export class ImportFlow {
 				// AM-7 joins AM-4 here: a run that could not check for orphans has
 				// something to explain, and the notice already points at this screen.
 				if (result.errors.length > 0 || needsResults) {
-					this.renderGenerationResults(result, sectionLevels);
+					this.renderGenerationResults(result);
 					return;
 				}
 
@@ -5421,7 +5408,7 @@ export class ImportFlow {
 				new Notice(`⚠️ Generation completed with errors:\n${errorSummary}`, 10000);
 
 				// Render results in modal
-				this.renderGenerationResults(result, sectionLevels);
+				this.renderGenerationResults(result);
 			}
 
 		} catch (error) {
@@ -5464,13 +5451,13 @@ export class ImportFlow {
 		orphans?: Array<{ curie: string; path: string }>;
 		/** Controls that left the source (or hit a same-file-name refusal), with possible matches. */
 		leftControls?: LeftControlEntry[];
-		/** Group notes this run no longer makes. */
-		leftGroups?: LeftGroup[];
+		/** Controls this import leaves out, and group notes it no longer makes. */
+		otherLeft?: OtherLeftNotes;
 		/** What the refresh did to recorded approvals. Absent when there is nothing to say. */
 		approvalChanges?: ApprovalChanges;
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
 		orphansChecked?: boolean;
-	}, sectionLevels: readonly string[] = []) {
+	}) {
 		const contentEl = this.host.containerEl;
 		contentEl.empty();
 
@@ -5529,10 +5516,9 @@ export class ImportFlow {
 		if (approvals?.tracking) summary.createEl('p', { text: trackingChangeText(approvals.tracking) });
 		if (approvals?.affected) summary.createEl('p', { text: `⚠️ ${affectedSummaryText(approvals.affected)}.` });
 		if (approvals?.unread) summary.createEl('p', { text: unreadLinksText(approvals.unread) });
-		const leftGroups = result.leftGroups ?? [];
 		// The engine describes the controls that left. A mapping or evidence recipe
 		// has none, only notes, and nothing may be claimed about their coverage.
-		const describesControls = !!result.leftControls?.length || leftGroups.length > 0;
+		const describesControls = !!result.leftControls?.length || !!result.otherLeft;
 		const leftControls: LeftControlEntry[] = describesControls ? result.leftControls ?? []
 			: (result.orphans ?? []).map((orphan) => ({ curie: orphan.curie, path: orphan.path, status: 'none' as const }));
 		// AM-7. A missing-control count that was not computed is not zero. Detection is
@@ -5543,11 +5529,8 @@ export class ImportFlow {
 				text: leftControlsNotCheckedText(leftControls.length > 0),
 			});
 		} else if (leftControls.length > 0) {
-			const sectionHint = sectionLevels.length > 0
-				? ` Some may be ${joinWithOr(sectionLevels)} notes that this recipe now folds into their parent notes as sections.`
-				: '';
 			summary.createEl('p', {
-				text: leftControlsSummaryText(leftControls.length, sectionHint),
+				text: leftControlsSummaryText(leftControls.length),
 			});
 		}
 		// A conflict carries the same weight as an error on this screen. A note
@@ -5640,8 +5623,7 @@ export class ImportFlow {
 				openOldBtn.addEventListener('click', () => { void this.openResultNote(entry.path); });
 
 				const detail = item.createDiv({ cls: 'crosswalker-left-control-match' });
-				const counts = leftControlCountsText(entry);
-				if (counts) detail.createEl('p', { text: counts, cls: 'crosswalker-left-control-reason' });
+				if (entry.stillCounts) detail.createEl('p', { text: STILL_COUNTS_TEXT, cls: 'crosswalker-left-control-reason' });
 				if (entry.status === 'match' && entry.match) {
 					const matchTarget = entry.match;
 					const matchRow = detail.createDiv({ cls: 'crosswalker-left-control-row' });
@@ -5679,16 +5661,18 @@ export class ImportFlow {
 			this.renderPaged(contentEl, leftControls, LEFT_CONTROLS_DISPLAY_LIMIT, appendLeftControlItem);
 		}
 
-		if (leftGroups.length > 0) {
-			contentEl.createEl('h4', { text: LEFT_GROUPS_HEADING });
-			contentEl.createEl('p', { text: LEFT_GROUPS_GUIDANCE, cls: 'setting-item-description' });
-			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list crosswalker-left-groups' });
-			this.renderPaged(contentEl, leftGroups, LEFT_CONTROLS_DISPLAY_LIMIT, (group) => {
+		for (const { heading, guidance, noun, items } of otherLeftSections(result.otherLeft ?? {})) {
+			contentEl.createEl('h4', { text: heading });
+			contentEl.createEl('p', { text: guidance, cls: 'setting-item-description' });
+			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list crosswalker-other-left' });
+			this.renderPaged(contentEl, items, LEFT_CONTROLS_DISPLAY_LIMIT, (note) => {
 				const row = list.createDiv({ cls: 'crosswalker-left-control-item' }).createDiv({ cls: 'crosswalker-left-control-row' });
-				row.createDiv({ cls: 'crosswalker-left-control-info' }).createSpan({ text: group.path, cls: 'crosswalker-left-control-path' });
+				const info = row.createDiv({ cls: 'crosswalker-left-control-info' });
+				if (note.label) info.createEl('strong', { text: note.label, cls: 'crosswalker-left-control-label' });
+				info.createSpan({ text: note.path, cls: 'crosswalker-left-control-path' });
 				row.createEl('button', { text: 'Open note', cls: 'crosswalker-left-control-open' })
-					.addEventListener('click', () => { void this.openResultNote(group.path); });
-			}, 'note');
+					.addEventListener('click', () => { void this.openResultNote(note.path); });
+			}, noun);
 		}
 
 		const linkOrphans = result.crosswalkEdges?.orphans ?? [];
