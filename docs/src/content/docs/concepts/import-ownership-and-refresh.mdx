@@ -54,8 +54,10 @@ Suppose "Review access" becomes "Review access every quarter" in your file, and 
 
 | How the set recognizes the control | What happens |
 | --- | --- |
-| By its ID column | The note for `AC-1` is renamed. Links to it follow, and your text and evidence stay with it. |
+| By its ID column | The note for `AC-1` is renamed, and your text and evidence stay with it. |
 | By its note name | A second note is created. Your evidence stays on the old one, which is reported as missing from the source. |
+
+**When Obsidian asks to update links, choose Always update.** Obsidian asks when a note is renamed unless **Automatically update internal links** is already on. If you decline, links in your notes still name the old title. The evidence link still belongs to the control, because it also records the control's ID.
 
 The reworded control counts as changed, so the [coverage report](/concepts/evidence-coverage-and-review/) sets its evidence aside until you check it against the new wording and approve it again.
 

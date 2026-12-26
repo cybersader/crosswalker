@@ -198,11 +198,17 @@ describe('A list recognized by its ID column', function () {
 		await show('.crosswalker-identity-recorded', 'identity-column-refresh');
 		await generate();
 		await browser.waitUntil(async () => 'Review access every quarter' in await controls(), { timeout: 40_000, timeoutMsg: 'The note was not renamed' });
+		// Obsidian asks before it changes links, as it does for any rename.
+		await browser.waitUntil(() => browser.execute(() => {
+			const button = Array.from(document.querySelectorAll('.modal-container button')).find((el) => el.textContent === 'Always update') as HTMLElement | undefined;
+			button?.click();
+			return !!button;
+		}), { timeout: 20_000, timeoutMsg: 'Obsidian did not ask to update links' });
 		await closeImportWizard();
 
 		expect(await controls()).toEqual(Object.fromEntries(['Review access every quarter', ...TITLES.slice(1)].map((title, i) => [title, `team-controls:AC-${i + 1}`])));
 		expect(await browser.executeObsidian(({ app }, path) => app.vault.adapter.read(path), `${ROOT}/Review access every quarter.md`)).toContain('We review this list with every team lead.');
-		// Obsidian moved the link with the note, and the approval is still recorded.
+		// The link now names the renamed note, and the approval is still recorded.
 		await browser.waitUntil(async () => String((await link())?.fm.subject).includes('Review access every quarter'), { timeout: 20_000, timeoutMsg: 'The evidence link still names the old note' });
 		expect((await link())!.fm).toMatchObject({ status: 'approved', coverage: 'full', subject_curie: 'team-controls:AC-1' });
 

@@ -10,7 +10,7 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 
 ### Changed: a new import recognizes each control by its ID column, not its title (2026-12-26)
 
-If your list had a "Control ID" and a "Control Name" column, Crosswalker named each note by its title and also used the title to recognize the control. Rewording a title and refreshing made a second control with no evidence, and your evidence stayed on the old note. New imports now recognize each control by its ID. Notes are still named by title: when a title changes, the note is renamed, its links follow, and what you wrote stays in it.
+If your list had a "Control ID" and a "Control Name" column, Crosswalker named each note by its title and also used the title to recognize the control. Rewording a title and refreshing made a second control with no evidence, and your evidence stayed on the old note. New imports now recognize each control by its ID. Notes are still named by title: when a title changes, the note is renamed and what you wrote stays in it. Obsidian updates the links to it, and may ask you first: choose **Always update**.
 
 - **Your existing imports do not change.** The choice is recorded when a list is first imported. Lists imported before this version, built-in and saved recipes, stacks and mapping files keep recognizing their controls as they did.
 - The wizard shows the choice as **Recognize each control by**, where you choose columns and again on review, and you can change it. It picks a column only when the header clearly names the control's own ID, at least 90% of rows have a value and at least 90% of the values differ.

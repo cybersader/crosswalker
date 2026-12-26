@@ -4752,7 +4752,7 @@ export class ImportFlow {
 				return;
 			}
 			if (refreshing.identity_column) {
-				container.createEl('p', { text: `Recognizing each control by: ${refreshing.identity_column}, as chosen when this was first imported.`, cls: 'setting-item-description crosswalker-identity-recorded' });
+				container.createEl('p', { text: `Recognizing each control by: ${refreshing.identity_column}, as chosen when this was first imported. With Replace existing, a note whose title changed is renamed. If Obsidian asks to update links, choose Always update so your links follow it.`, cls: 'setting-item-description crosswalker-identity-recorded' });
 			} else if (this.newSetIdentityColumn()) {
 				container.createEl('p', { text: 'This was first imported without choosing an ID column, so a refresh keeps recognizing its controls the way it did then.', cls: 'setting-item-description crosswalker-identity-recorded' });
 			}
