@@ -179,7 +179,7 @@ describe('Visual — no pane-level horizontal overflow at any width', function (
 			if (width <= 760) {
 				if (collapsedTracks !== 1) failures.push(`width ${width} collapsed: expected one stacked track, got ${collapsedTracks}`);
 				if (collapsed.sourceDisplay === 'none') failures.push(`width ${width} collapsed: compact Source disclosure is hidden`);
-				if (collapsed.summary !== '6 rows · 4 columns') {
+				if (collapsed.summary !== '6 rows, 4 columns') {
 					failures.push(`width ${width} collapsed: unexpected Source summary [${collapsed.summary}]`);
 				}
 			} else {

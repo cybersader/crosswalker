@@ -606,10 +606,14 @@ export class RecipeLibraryModal extends Modal {
 		if (item.description) titleArea.createDiv({ cls: 'crosswalker-recipe-card-desc', text: item.description });
 		const meta = titleArea.createDiv({ cls: 'crosswalker-card-meta' });
 		const lineage = lineageLine(item.recipe, this.listing.entries);
-		if (lineage) meta.createSpan({ text: lineage });
-		if (item.user && item.savedAt) {
-			if (lineage) meta.createSpan({ cls: 'crosswalker-meta-sep', text: '·' });
-			meta.createSpan({ text: `Saved ${new Date(item.savedAt).toLocaleDateString()}` });
+		const savedDate = item.user && item.savedAt ? new Date(item.savedAt).toLocaleDateString() : null;
+		if (lineage && savedDate) {
+			meta.createSpan({ text: `${lineage}, ` });
+			meta.createSpan({ text: `saved ${savedDate}` });
+		} else if (lineage) {
+			meta.createSpan({ text: lineage });
+		} else if (savedDate) {
+			meta.createSpan({ text: `Saved ${savedDate}` });
 		}
 		const runs = this.runsFor(item);
 		if (runs) {

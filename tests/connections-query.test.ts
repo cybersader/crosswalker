@@ -91,11 +91,11 @@ describe('read-only canonical Connections query', () => {
 		}
 		jest.spyOn(importSetRecipes, 'readImportSetRecipe').mockImplementation(async (_files, id) => ({ recipe: id === SOURCE ? 'recipe-one' : 'recipe-two', metadata: { title: 'Common recorded title' }, source: { ontology: 'common', levels: [id === SOURCE ? 'technique' : 'mitigation'] }, target: { layout: [] } }));
 		const s = await snapshot(root);
-		expect(s.choices.find((c) => c.id === SOURCE)?.label).toContain('Common recorded title · Source types: technique');
-		expect(s.choices.find((c) => c.id === TARGET)?.label).toContain('Common recorded title · Source types: mitigation');
+		expect(s.choices.find((c) => c.id === SOURCE)?.label).toContain('Common recorded title, source types: technique');
+		expect(s.choices.find((c) => c.id === TARGET)?.label).toContain('Common recorded title, source types: mitigation');
 		expect(s.choices.find((c) => c.id === SOURCE)?.label).toContain(SOURCE);
 		jest.mocked(importSetRecipes.readImportSetRecipe).mockResolvedValue(null);
-		const missing = await snapshot(root); expect(missing.choices.find((c) => c.id === SOURCE)?.label).toContain('Recipes: recipe-one');
+		const missing = await snapshot(root); expect(missing.choices.find((c) => c.id === SOURCE)?.label).toContain(', recipes: recipe-one');
 		expect(missing.choices.find((c) => c.id === SOURCE)?.label).not.toContain('technique');
 	});
 	it('keeps 180 resolved filtered assertions separate from thousands of excluded candidates', async () => {

@@ -561,9 +561,9 @@ export class StackSetupModal extends Modal {
 			const wrong = this.recognition.wrongFiles.find((item) => item.slot?.ontology === slot.ontology);
 			const row = scroll.createDiv({ cls: 'crosswalker-stack-result', attr: { 'data-slot': slot.ontology } });
 			row.createDiv({ cls: 'crosswalker-stack-choice-title', text: slot.entry.label });
-			row.createDiv({ text: fill ? `${fill.source.name} · Recognized (${fill.score})` :
-				maybe ? `${maybe.source.name} · Might match (${maybe.score}; ${maybe.matched} of ${maybe.expected} columns)` :
-				wrong ? `${wrong.source.name} · Wrong file` : 'Missing' });
+			row.createDiv({ text: fill ? `Recognized (${fill.score}): ${fill.source.name}` :
+				maybe ? `Might match (${maybe.score}, ${maybe.matched} of ${maybe.expected} columns): ${maybe.source.name}` :
+				wrong ? `Wrong file: ${wrong.source.name}` : 'Missing' });
 			if (fill?.table) row.createDiv({ cls: 'crosswalker-stack-muted', text: `Sheet ${fill.table}, header row ${fill.headerRow + 1}` });
 			if (wrong) row.createDiv({ cls: 'crosswalker-stack-warning', text: wrong.message });
 			if (maybe && !fill) {
@@ -593,7 +593,7 @@ export class StackSetupModal extends Modal {
 			const row = scroll.createDiv({ cls: 'crosswalker-stack-result', attr: { 'data-mapping': mapping.id } });
 			row.createDiv({ cls: 'crosswalker-stack-choice-title', text: mapping.label });
 			const mappingFile = this.recognition.mappingFills.find((fill) => fill.mapping.id === mapping.id);
-			row.createDiv({ cls: 'crosswalker-stack-muted', text: mappingFile ? `${mappingFile.source.name} · Ready (${mappingFile.table})` :
+			row.createDiv({ cls: 'crosswalker-stack-muted', text: mappingFile ? `Ready (${mappingFile.table}): ${mappingFile.source.name}` :
 				mapping.kind === 'built-in' ? 'Ready (built in)' :
 				mapping.kind === 'from-slot' && this.recognition.fills.some((fill) => fill.slot.ontology === mapping.from)
 					? 'Ready (from framework file)' : 'Missing mapping file' });
@@ -1221,7 +1221,7 @@ export class StackSetupModal extends Modal {
 			const row = scroll.createDiv({ cls: 'crosswalker-stack-result' });
 			row.createDiv({ cls: 'crosswalker-stack-choice-title', text: item.label });
 			const count = item.setId ? this.discoveredCounts.get(item.setId) : undefined;
-			row.createDiv({ cls: 'crosswalker-stack-muted', text: `${count ?? 'Count pending'} ${count === 1 ? 'note' : 'notes'} · Set ${item.setId}` });
+			row.createDiv({ cls: 'crosswalker-stack-muted', text: `${count === undefined ? 'Count pending' : plural(count, 'note')} (set ${item.setId})` });
 			for (const message of item.warnings.slice(0, 5)) row.createDiv({ cls: 'crosswalker-stack-warning', text: `${message}. Check the source row and recipe layout before refreshing.` });
 			for (const message of item.coverage ?? []) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
 			for (const message of capConflictLines(item.conflicts ?? [])) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
@@ -1234,14 +1234,14 @@ export class StackSetupModal extends Modal {
 			if (item.form === 'table') {
 				const rows = this.discoveredCounts.get(item.setId) ?? item.rowCount ?? 0;
 				row.dataset.mappingForm = 'table';
-				row.createDiv({ cls: 'crosswalker-stack-muted', text: `1 mapping table, ${plural(rows, 'row')} · Set ${item.setId}` });
+				row.createDiv({ cls: 'crosswalker-stack-muted', text: `1 mapping table, ${plural(rows, 'row')} (set ${item.setId})` });
 				if (item.reviewCarried !== undefined || item.rowsDropped !== undefined) {
 					const kept = item.reviewsKept ? `, ${plural(item.reviewsKept, 'mapping')} you worked on kept` : '';
 					row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(item.reviewCarried ?? 0, 'review')} carried, ${plural(item.rowsDropped ?? 0, 'row')} dropped${kept}` });
 				}
 			} else {
 				const count = this.discoveredCounts.get(item.setId) ?? item.noteCount;
-				row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(count, 'mapping note')} · Set ${item.setId}` });
+				row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(count, 'mapping note')} (set ${item.setId})` });
 			}
 			if (item.duplicateRowsSkipped) row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(item.duplicateRowsSkipped, 'duplicate row')} skipped` });
 			for (const skip of item.sheetSkips ?? []) row.createDiv({ cls: 'crosswalker-stack-warning', text: `Sheet ${skip.sheet} skipped: ${skip.reason}. Choose a workbook with matching Focal/Reference columns to include it.` });

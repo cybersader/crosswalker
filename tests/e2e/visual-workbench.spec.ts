@@ -467,6 +467,7 @@ describe('Visual — Shape workbench (beta) in wizard Step 2', function () {
 		}, { csv: ATTACK_CSV, wizard: WIZARD });
 		console.log('[workbench] open → ' + JSON.stringify(openInfo));
 		await browser.saveScreenshot(path.join(OUT, 'wb-01-step2-overview.png'));
+		await saveThemeScreenshot('wb-01-light.png', 'light');
 		expect(openInfo.ok).toBe(true);
 
 		// -- Stage B: overview assertions (three zones + technique_id badge).
@@ -591,7 +592,7 @@ describe('Visual — Shape workbench (beta) in wizard Step 2', function () {
 			expect(sourceDisclosure.collapsedInfo.restoreFocused).toBe(true);
 			if (sourceDisclosure.collapsedInfo.stacked) {
 				expect(sourceDisclosure.collapsedInfo.sourceDisplay).not.toBe('none');
-				expect(sourceDisclosure.collapsedInfo.summary).toMatch(/12 rows · 6 columns/);
+				expect(sourceDisclosure.collapsedInfo.summary).toMatch(/12 rows, 6 columns/);
 			} else {
 				expect(sourceDisclosure.collapsedInfo.sourceDisplay).toBe('none');
 			}

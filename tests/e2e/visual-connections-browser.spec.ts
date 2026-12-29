@@ -48,10 +48,10 @@ describe('Readable Connections browser', function () {
 		expect(await $('[aria-label="Source set"]').getValue()).toBe(''); expect(await $('[aria-label="Target set"]').getValue()).toBe('');
 		await $('[aria-label="Find source set"]').setValue('Policy release one');
 		await choose();
-		await $('[aria-label="Focal concept"]').selectByVisibleText('Access policy · same:A (iset-aaaaaa)');
+		await $('[aria-label="Focal concept"]').selectByVisibleText('Access policy (same:A, iset-aaaaaa)');
 		await browser.waitUntil(async () => (await $$('.cw-connection-row')).length === 40, { timeout: 10000 });
 		expect(await $$('.cw-connection-row')).toHaveLength(40);
-		expect(await $('.cw-connections-output').getText()).toContain('Negative relationships: 2');
+		expect(await $('.cw-connections-output').getText()).toContain('negative relationships: 2');
 		await $('.cw-connections-pagination').$('button=Next page').click();
 		await browser.waitUntil(async () => (await $('.cw-connections-pagination').getText()).includes('Rows 41–47'), { timeout: 10000 });
 		expect(await $$('.cw-connection-row')).toHaveLength(7);
@@ -138,12 +138,12 @@ describe('Readable Connections browser', function () {
 		const before = await snapshot();
 		try {
 			await open(); await choose();
-			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('Needs resolution: 3000'), { timeout: 30000 });
+			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('needs resolution: 3000'), { timeout: 30000 });
 			await $('[aria-label="Search recorded connections"]').setValue('Resolved family');
-			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('Connections: 180 · Negative relationships: 0 · Needs resolution: 0'), { timeout: 30000 });
+			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('Connections: 180, negative relationships: 0, needs resolution: 0'), { timeout: 30000 });
 			expect(await $('.cw-connections-totals').getText()).toContain('Search: 180 of 3225');
 			await $('.cw-connections-coverage').$('summary').click();
-			expect(await $('.cw-connections-coverage').getText()).toContain('Before search: Connections: 225 · Negative relationships: 0 · Needs resolution: 3000');
+			expect(await $('.cw-connections-coverage').getText()).toContain('Before search: 225 connections, 0 negative relationships, 3000 needing resolution');
 			await $('.cw-connections-coverage').$('summary').click();
 			expect(await $('.cw-connections-warning').getText()).toContain('vault records');
 			for (const theme of ['light', 'dark'] as const) {
@@ -155,7 +155,7 @@ describe('Readable Connections browser', function () {
 			await $('[aria-label="Search recorded connections"]').click();
 			await browser.keys(['Control', 'a']); await browser.keys('Backspace');
 			expect(await $('[aria-label="Search recorded connections"]').getValue()).toBe('');
-			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('Connections: 225 · Negative relationships: 0 · Needs resolution: 3000'), { timeout: 30000 });
+			await browser.waitUntil(async () => (await $('.cw-connections-totals').getText()).includes('Connections: 225, negative relationships: 0, needs resolution: 3000'), { timeout: 30000 });
 			await close(); expect(await snapshot()).toEqual(before);
 			writeFileSync(path.join(OUT, 'connections-browser-filtered-counts-readonly.json'), JSON.stringify({ unchanged: true, filtered: { resolved: 180, unresolved: 0 }, beforeSearch: { resolved: 225, unresolved: 3000 }, restoredAfterClearing: true }, null, 2));
 		} finally {

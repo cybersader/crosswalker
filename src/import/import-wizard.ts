@@ -1534,7 +1534,7 @@ export class ImportFlow {
 			const headText = headRow.createEl('div');
 			headText.createEl('div', { text: this.sourceFile.name, cls: 'crosswalker-file-card-name' });
 			headText.createEl('div', {
-				text: `${this.sourceType?.toUpperCase()} · ${fmt(this.sourceFile.size)}`,
+				text: `${this.sourceType?.toUpperCase()}, ${fmt(this.sourceFile.size)}`,
 				cls: 'setting-item-description'
 			});
 			// A chosen recipe decides what each row becomes, so the generic "how"
@@ -1687,18 +1687,16 @@ export class ImportFlow {
 		info.createEl('div', { text: draft.name, cls: 'crosswalker-draft-name' });
 
 		const meta = info.createEl('div', { cls: 'crosswalker-draft-meta' });
-		meta.createEl('span', { text: draft.sourceFile?.name ?? '(no source file)' });
-		meta.createEl('span', { text: ' · ' });
-		meta.createEl('span', { text: `Step ${draft.currentStep}/4` });
-		meta.createEl('span', { text: ' · ' });
-		meta.createEl('span', { text: relativeTime(draft.updatedAt) });
+		const metaParts = [
+			draft.sourceFile?.name ?? '(no source file)',
+			`Step ${draft.currentStep}/4`,
+			relativeTime(draft.updatedAt),
+		];
 		if (draft.appliedConfigId) {
 			const appliedName = this.plugin.settings.savedConfigs.find(c => c.id === draft.appliedConfigId)?.name;
-			if (appliedName) {
-				meta.createEl('span', { text: ' · ' });
-				meta.createEl('span', { text: `Config: ${appliedName}` });
-			}
+			if (appliedName) metaParts.push(`Config: ${appliedName}`);
 		}
+		meta.setText(metaParts.join(', '));
 
 		const actions = row.createEl('div', { cls: 'crosswalker-draft-actions' });
 
@@ -1776,7 +1774,7 @@ export class ImportFlow {
 			// Show match details
 			if (bestMatch.matchDetails.length > 0) {
 				const detailsEl = suggestionContainer.createEl('p', {
-					text: bestMatch.matchDetails.slice(0, 3).join(' • '),
+					text: bestMatch.matchDetails.slice(0, 3).join(', '),
 					cls: 'setting-item-description'
 				});
 			}
@@ -1988,12 +1986,12 @@ export class ImportFlow {
 			text: yours ? `Looks like your recipe "${entry.label}". Use it?` : entry.label,
 		});
 		const prov: Provenance = yours
-			? { origin: 'yours', badge: 'Your recipe', recommended: false, line: `${entry.label} · your recipe` }
+			? { origin: 'yours', badge: 'Your recipe', recommended: false, line: `${entry.label}, your recipe` }
 			: {
 				origin: 'built-in',
 				badge: 'Built-in',
 				recommended: true,
-				line: `${entry.label} · built-in configuration`,
+				line: `${entry.label}, built-in configuration`,
 			};
 		renderProvenanceBadge(head.createEl('div', { cls: 'crosswalker-recognized-badges' }), prov);
 
@@ -2027,24 +2025,22 @@ export class ImportFlow {
 		// Implied parent concepts (CSF categories, ATT&CK parent techniques) become
 		// notes too, so a bare row count would understate what lands in the vault.
 		const impliedParents = entry.recipe.target.layout?.some((level) => level.mechanism === 'folder' && level.implied_concept);
-		summary.createSpan({
-			cls: 'crosswalker-recognized-metric',
-			text: `${plural(rowCount, 'row')} to ${plural(rowCount, 'note')}${impliedParents ? ' plus parent notes' : ''}`,
-		});
-		if (shapes.length) summary.createSpan({ cls: 'crosswalker-recognized-metric', text: shapes.join(', ') });
-		summary.createSpan({ cls: 'crosswalker-recognized-metric', text: `lands in ${dest}` });
-		if (enrichment?.children_lists) {
-			summary.createSpan({ cls: 'crosswalker-recognized-metric', text: 'parents linked to children' });
-		}
-		if (enrichment?.level_hubs === 'notes') {
-			summary.createSpan({ cls: 'crosswalker-recognized-metric', text: 'an index note per folder' });
-		}
+		const metrics: string[] = [
+			`${plural(rowCount, 'row')} to ${plural(rowCount, 'note')}${impliedParents ? ' plus parent notes' : ''}`,
+		];
+		if (shapes.length) metrics.push(shapes.join(', '));
+		metrics.push(`lands in ${dest}`);
+		if (enrichment?.children_lists) metrics.push('parents linked to children');
+		if (enrichment?.level_hubs === 'notes') metrics.push('an index note per folder');
 		if (enrichment?.facet_notes === 'notes') {
+			metrics.push(`hub notes for ${entry.recommendedEnrichment.facetField ?? 'facets'}`);
+		}
+		metrics.forEach((metric, index) => {
 			summary.createSpan({
 				cls: 'crosswalker-recognized-metric',
-				text: `hub notes for ${entry.recommendedEnrichment.facetField ?? 'facets'}`,
+				text: index < metrics.length - 1 ? `${metric}; ` : metric,
 			});
-		}
+		});
 
 		// Both exact variants stay available; changing this choice is explicit.
 		const alternatives = this.parsedData
@@ -2464,7 +2460,7 @@ export class ImportFlow {
 			if (totalRows > 0) {
 				const pct = Math.round((colInfo.uniqueCount / totalRows) * 100);
 				meta.createEl('span', {
-					text: ` · ${pct}% of rows`,
+					text: `, ${pct}% of rows`,
 					cls: 'crosswalker-stat-pct'
 				});
 			}
@@ -2705,7 +2701,7 @@ export class ImportFlow {
 		];
 		const line = container.createEl('p', { cls: 'crosswalker-plan-line' });
 		line.createSpan({ text: 'What will be created: ' });
-		line.createSpan({ text: parts.join(' · ') });
+		line.createSpan({ text: parts.join(', ') });
 		line.createEl('span', {
 			cls: 'crosswalker-plan-line-note',
 			text: rows.length > 0 ? ' (figures marked ~ are estimates from the full file)' : ' (streamed source; only the note count is known before generating)',
@@ -3605,17 +3601,17 @@ export class ImportFlow {
 				origin: 'custom',
 				badge: `Custom (based on ${label})`,
 				recommended: false,
-				line: `${label} · custom · edited`,
+				line: `${label}, custom, edited`,
 			};
 		}
 		if (yours) {
-			return { origin: 'yours', badge: 'Your recipe', recommended: false, line: `${label} · your recipe` };
+			return { origin: 'yours', badge: 'Your recipe', recommended: false, line: `${label}, your recipe` };
 		}
 		return {
 			origin: 'built-in',
 			badge: 'Built-in',
 			recommended: true,
-			line: `${label} · built-in configuration`,
+			line: `${label}, built-in configuration`,
 		};
 	}
 
@@ -4524,12 +4520,12 @@ export class ImportFlow {
 			const wrap = parent.createEl('div', { cls: 'crosswalker-json-sample' });
 			wrap.createEl('span', { text: 'e.g. ', cls: 'crosswalker-json-sample-lead' });
 			sample.forEach((f, i) => {
-				if (i > 0) wrap.createEl('span', { text: ' · ', cls: 'crosswalker-json-sample-sep' });
+				if (i > 0) wrap.createEl('span', { text: ', ', cls: 'crosswalker-json-sample-sep' });
 				wrap.createEl('span', { text: `${f.key}: `, cls: 'crosswalker-json-sample-key' });
 				wrap.createEl('span', { text: f.value, cls: 'crosswalker-json-sample-val' });
 			});
 			const more = fieldCount - sample.length;
-			if (more > 0) wrap.createEl('span', { text: ` · +${more} more fields`, cls: 'crosswalker-json-sample-more' });
+			if (more > 0) wrap.createEl('span', { text: `, plus ${more} more ${more === 1 ? 'field' : 'fields'}`, cls: 'crosswalker-json-sample-more' });
 			return;
 		}
 		// All sampled fields were empty — show the field names so it's not blank.

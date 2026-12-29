@@ -1071,7 +1071,7 @@ export class MappingWorkbench {
 			compact.createSpan({ cls: 'crosswalker-wb-source-disclosure-label', text: 'Source' });
 			compact.createSpan({
 				cls: 'crosswalker-wb-source-disclosure-summary',
-				text: `${parsedData.rowCount.toLocaleString()} rows · ${parsedData.columns.length.toLocaleString()} columns`,
+				text: `${parsedData.rowCount.toLocaleString()} rows, ${parsedData.columns.length.toLocaleString()} columns`,
 			});
 			this.renderSourceRestoreButton(compact, 'crosswalker-wb-source-restore is-compact');
 			return;
@@ -1100,7 +1100,7 @@ export class MappingWorkbench {
 		fileLine.createEl('b', { text: this.sourceLabel() });
 		rail.createDiv({
 			cls: 'crosswalker-wb-chip',
-			text: `table · ${parsedData.rowCount.toLocaleString()} rows × ${parsedData.columns.length} columns`,
+			text: `Table: ${parsedData.rowCount.toLocaleString()} rows, ${parsedData.columns.length.toLocaleString()} columns`,
 		});
 
 		const detectedColumns = columnInfos.filter((c) => this.detectionsForColumn(c.name).length > 0);
@@ -1318,7 +1318,7 @@ export class MappingWorkbench {
 				'built-in',
 				...(id === this.opts.defaultPresetId ? ['recommended'] : []),
 			];
-			presetSel.createEl('option', { text: `${preset.label ?? id} · ${tags.join(' · ')}`, attr: { value: id } });
+			presetSel.createEl('option', { text: `${preset.label ?? id} (${tags.join(', ')})`, attr: { value: id } });
 		}
 		presetSel.value = this.presetId;
 		presetSel.addEventListener('change', () => {
@@ -1434,7 +1434,7 @@ export class MappingWorkbench {
 						: sampleValues.slice(0, display.samples);
 					option.createDiv({
 						cls: 'crosswalker-wb-column-samples',
-						text: samples.length > 0 ? `Examples: ${samples.join(' · ')}` : 'Examples: none available',
+						text: samples.length > 0 ? `Examples: ${samples.join('; ')}` : 'Examples: none available',
 					});
 				}
 				option.addEventListener('click', () => {
@@ -2307,7 +2307,7 @@ export class MappingWorkbench {
 			}
 		}
 
-		return parts.length ? `In this sample: ${parts.join(' · ')}` : null;
+		return parts.length ? `In this sample: ${parts.join(', ')}` : null;
 	}
 
 	// -------------------------------------------------------------------------
@@ -2984,7 +2984,7 @@ export class MappingWorkbench {
 	// -------------------------------------------------------------------------
 
 	private renderPreviewRail(rail: HTMLElement): void {
-		rail.createDiv({ cls: 'crosswalker-wb-eyebrow', text: 'Vault preview · live' });
+		rail.createDiv({ cls: 'crosswalker-wb-eyebrow', text: 'Live vault preview' });
 		const preview = this.computePreview();
 		if (!preview) {
 			if (this.previewError) {

@@ -49,7 +49,7 @@ export class BrowseQueriesModal extends Modal {
 		const countText =
 			this.entries.length === 0
 				? 'No saved queries in this vault'
-				: `${this.entries.length} quer${this.entries.length === 1 ? 'y' : 'ies'} · stored under _crosswalker/queries/`;
+				: `${this.entries.length} quer${this.entries.length === 1 ? 'y' : 'ies'}, stored under _crosswalker/queries/`;
 		header.createEl('div', { text: countText, cls: 'crosswalker-browse-count' });
 
 		new ButtonComponent(contentEl).setButtonText('Unmapped framework entries').setTooltip('Run built-in report').onClick(async () => {
@@ -143,15 +143,18 @@ export class BrowseQueriesModal extends Modal {
 		const titleLine = content.createDiv({ cls: 'crosswalker-browse-row-title' });
 		titleLine.setText(entry.slug);
 
+		const relTime = formatRelativeTime(entry.generatedAt);
 		const metaLine = content.createDiv({ cls: 'crosswalker-browse-row-meta' });
 		metaLine.createSpan({ text: entry.recipe, cls: 'crosswalker-browse-meta-recipe' });
-		metaLine.createSpan({ text: '·', cls: 'crosswalker-browse-meta-sep' });
+		metaLine.createSpan({ text: ', ', cls: 'crosswalker-browse-meta-sep' });
 		metaLine.createSpan({ text: entry.shape, cls: 'crosswalker-browse-meta-shape' });
-		metaLine.createSpan({ text: '·', cls: 'crosswalker-browse-meta-sep' });
-		metaLine.createSpan({
-			text: formatRelativeTime(entry.generatedAt),
-			cls: 'crosswalker-browse-meta-time',
-		});
+		if (relTime) {
+			metaLine.createSpan({ text: ', ', cls: 'crosswalker-browse-meta-sep' });
+			metaLine.createSpan({
+				text: relTime,
+				cls: 'crosswalker-browse-meta-time',
+			});
+		}
 
 		// Hover-revealed action icons (right-aligned)
 		const actions = row.createDiv({ cls: 'crosswalker-browse-row-actions' });

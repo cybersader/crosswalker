@@ -164,6 +164,7 @@ describe('Visual — framework stack setup', function () {
 				const row = document.querySelector(`.crosswalker-stack-modal [data-slot="${slot}"]`);
 				return !!row?.textContent?.includes('Recognized') || !!row?.textContent?.includes('Might match');
 			})), { timeout: 30_000, timeoutMsg: 'Synthetic CSF and 800-53 sources were not recognized' });
+			await browser.saveScreenshot(path.join(OUT, `visual-stack-02b-files-${theme}.png`));
 			for (const slot of ['nist-csf-2', 'nist-800-53']) {
 				await browser.executeObsidian((_obs, id) => {
 					const row = document.querySelector(`.crosswalker-stack-modal [data-slot="${id}"]`);

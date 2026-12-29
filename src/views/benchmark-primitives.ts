@@ -299,7 +299,7 @@ export function formatBenchmarkSummary(summary: BenchmarkSummary): string {
 	lines.push(`Scales: ${summary.scales.map((s) => s.toLocaleString()).join(', ')} rows`);
 	if (summary.heapMeasurable) {
 		const peakMB = summary.peakHeapBytes != null ? (summary.peakHeapBytes / 1048576).toFixed(1) : '?';
-		lines.push(`Heap measurable: yes · peak op heap delta: ${peakMB} MB`);
+		lines.push(`Heap measurable: yes, peak op heap delta: ${peakMB} MB`);
 	} else {
 		lines.push('Heap measurable: no (performance.memory unavailable in this runtime)');
 	}

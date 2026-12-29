@@ -179,7 +179,7 @@ describe('defaults leave the wizard as it was', () => {
 	it('column chooser shows type, unique count, blanks and three examples', async () => {
 		const { meta, samples, search } = await chooser();
 		expect(meta.slice(0, 3)).toEqual(['Type: string', '12 unique', 'No empty values']);
-		expect(samples).toBe('Examples: AC-1 · AC-2 · AC-3');
+		expect(samples).toBe('Examples: AC-1; AC-2; AC-3');
 		// The search has always covered the five values kept per column.
 		expect(search('AC-5')).toEqual(['Control ID']);
 	});
@@ -200,7 +200,7 @@ describe('show column statistics', () => {
 
 		const { meta, samples: examples } = await chooser({ showColumnStatistics: false });
 		expect(meta.join()).not.toMatch(/Type:|unique|empty values/);
-		expect(examples).toBe('Examples: AC-1 · AC-2 · AC-3');
+		expect(examples).toBe('Examples: AC-1; AC-2; AC-3');
 	});
 });
 

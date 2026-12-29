@@ -249,7 +249,7 @@ export class CrosswalkerWorkspaceView extends ItemView {
 					...(summary.removedCount ? [`${countLabel(summary.removedCount, 'control')} no longer in the source`] : []),
 					countLabel(summary.linkCount, 'link'),
 					countLabel(summary.crosswalkCount ?? 0, 'crosswalk'),
-				].join(' · '),
+				].join(', '),
 			});
 
 			const actions = item.createDiv({ cls: 'crosswalker-workspace-ontology-actions' });

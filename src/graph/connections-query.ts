@@ -186,7 +186,7 @@ export async function loadConnectionsSnapshot(app: App, signal?: AbortSignal, de
 			for (const level of recipe.source.levels) if (text(level)) sourceTypes.add(level);
 		}
 		const name = release?.mapping_set_title ?? (titles.size === 1 ? [...titles][0] : set.ontology) ?? 'Unnamed imported set';
-		const detail = sourceTypes.size ? ` · Source types: ${[...sourceTypes].sort(cmp).join(', ')}` : set.recipeIds.length ? ` · Recipes: ${set.recipeIds.join(', ')}` : '';
+		const detail = sourceTypes.size ? `, source types: ${[...sourceTypes].sort(cmp).join(', ')}` : set.recipeIds.length ? `, recipes: ${set.recipeIds.join(', ')}` : '';
 		const version = release?.mapping_set_version;
 		choices.push({ id: set.id, kind, label: `${name}${version ? ` ${version}` : ''}${detail} (${set.id}, ${kind})` });
 	}
