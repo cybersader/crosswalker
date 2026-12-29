@@ -28,7 +28,7 @@
     "remark-gfm": "^4.0.1",
     "remark-obsidian-callout": "^1.5.1",
     "remark-wiki-link": "^2.0.1",
-    "sharp": "^0.33.0",
+    "sharp": "^0.35.6",
     "starlight-announcement": "^0.1.1",
     "starlight-blog": "0.30.2",
     "starlight-heading-badges": "^0.7.0",
