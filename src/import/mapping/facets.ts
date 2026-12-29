@@ -21,7 +21,11 @@ import type { Recipe } from '../../render';
  * Keep the display value before tagsafe, while using the same split/filter
  * grammar as rendering. Do not reverse a lossy tag slug into a concept title.
  */
-export function deriveRecipeFacetMemberships(recipe: Recipe, row: Record<string, unknown>): FacetMembership[] {
+export function deriveRecipeFacetMemberships(
+	recipe: Recipe,
+	row: Record<string, unknown>,
+	optionalColumns?: ReadonlySet<string>,
+): FacetMembership[] {
 	const out: FacetMembership[] = [];
 	const seen = new Set<string>();
 	for (const template of recipe.target.also_emit?.tags ?? []) {
@@ -40,8 +44,8 @@ export function deriveRecipeFacetMemberships(recipe: Recipe, row: Record<string,
 			}
 		}
 		if (boundary < 0) continue;
-		const prefix = renderTemplate(raw.slice(0, boundary + 1), row);
-		for (const tag of renderTagTemplate(raw, row)) {
+		const prefix = renderTemplate(raw.slice(0, boundary + 1), row, undefined, optionalColumns);
+		for (const tag of renderTagTemplate(raw, row, undefined, optionalColumns)) {
 			const namespace = prefix.slice(0, -1).replace(/^#+/, '');
 			const value = tag.slice(prefix.length).trim();
 			const key = JSON.stringify([namespace, value]);

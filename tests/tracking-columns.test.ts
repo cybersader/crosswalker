@@ -8,10 +8,10 @@
  * Invented data only.
  */
 import { TFile, TFolder } from 'obsidian';
-import { generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
+import { candidateRunIdentities, generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
 import { discoverImportSets, resolveImportSet, type ImportSetOption } from '../src/generation/import-set';
 import { computeConceptCid, computeReviewCid, computeReviewGroupCids } from '../src/generation/hash';
-import { readTrackingColumns, requirementScope, trackedHeaders } from '../src/generation/tracking-columns';
+import { missingTrackingColumns, readTrackingColumns, requirementScope, trackedHeaders } from '../src/generation/tracking-columns';
 import { approvalChangeLines } from '../src/generation/approval-changes';
 import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
 import { validateTier1Frontmatter } from '../src/validation/validator';
@@ -437,5 +437,231 @@ describe('suggesting tracking columns', () => {
 		const once = { async *[Symbol.asyncIterator]() { yield { Owner: 'IT' }; } };
 		expect(await suggestTrackingColumns({ columns: ['Owner'], rows: once, rowCount: 1 } as unknown as ParsedData)).toEqual([]);
 		expect(await suggestTrackingColumns({ columns: ['subject_id', 'object_id', 'Owner'], rows: [{ subject_id: 'a:1', object_id: 'b:1', Owner: 'IT' }], rowCount: 1 })).toEqual([]);
+	});
+});
+
+describe('dropping a recorded tracking column under a strict recipe (#336)', () => {
+	const STRICT_RECIPE: Recipe = {
+		recipe: 'mine-strict',
+		source: { ontology: 'mine', levels: ['control'] },
+		target: {
+			layout: [{ level: 'control', mechanism: 'file', template: '{Control Name}.md' }],
+			also_emit: {
+				tags: ['owner/{Owner|tagsafe}'],
+				body: [{ template: '{Requirement}', position: 'append' }],
+				frontmatter: {
+					managed: {
+						control_name: '{Control Name}',
+						owner: '{Owner}',
+						owner_link: '[[{Owner}]]',
+						owner_wl: '{Owner|wikilink}',
+						last_reviewed: '{Last Reviewed}',
+						score: '{Score|number}',
+					},
+					managed_links: { owners: { template: '{Owner}' } },
+				},
+			},
+			enrichment: { facet_notes: 'notes' },
+		},
+	};
+	const OPTIONAL_RECIPE: Recipe = {
+		...STRICT_RECIPE,
+		recipe: 'mine-optional',
+		target: {
+			...STRICT_RECIPE.target,
+			also_emit: {
+				tags: ['owner/{Owner|optional|tagsafe}'],
+				body: [{ template: '{Requirement}', position: 'append' }],
+				frontmatter: {
+					managed: {
+						control_name: '{Control Name}',
+						owner: '{Owner|optional}',
+						owner_link: '[[{Owner|optional}]]',
+						owner_wl: '{Owner|optional|wikilink}',
+						last_reviewed: '{Last Reviewed|optional}',
+						score: '{Score|optional|number}',
+					},
+					managed_links: { owners: { template: '{Owner|optional}' } },
+				},
+			},
+		},
+	};
+	const ROWS: Row[] = LIST.map((row, i) => ({ ...row, Score: String(i + 1) }));
+	const STRICT_TRACKING = ['Owner', 'Last Reviewed', 'Score'];
+
+	async function runWith(app: any, recipe: Recipe, rows: Row[], options: {
+		entry?: Entry; importSet?: ImportSetOption; tracking?: string[]; identityColumn?: string | null;
+	} = {}): Promise<GenerationResult> {
+		const data: ParsedData = { columns: [...new Set(rows.flatMap((row) => Object.keys(row)))], rows: rows.map((row) => ({ ...row })), rowCount: rows.length };
+		const identityColumn = options.identityColumn === undefined ? 'Control ID' : options.identityColumn;
+		const common = {
+			basePath: BASE, importSet: options.importSet ?? ('new' as const), overwriteMode: 'replace' as const,
+			createFolders: true, sourceFileName: 'mine.csv',
+			...(identityColumn ? { identityColumn } : {}),
+			...(options.tracking ? { trackingColumns: options.tracking } : {}),
+		};
+		return options.entry === 'recipe'
+			? generateFromRecipe(app, data, recipe, common)
+			: generateNotes(app, data, {
+				name: 'mine', mapping: { hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{Control Name}', sanitize: true } },
+			}, { ...common, recipeOverride: recipe });
+	}
+
+	it('missingTrackingColumns only returns genuinely missing non-structural, non-requirement tracking columns', () => {
+		const cols = ['Control ID', 'Control Name', 'Requirement', 'Last Reviewed'];
+		expect(missingTrackingColumns(['Owner', 'Last Reviewed'], cols, STRICT_RECIPE, 'Control ID')).toEqual(new Set(['Owner']));
+		expect(missingTrackingColumns(undefined, cols, STRICT_RECIPE, 'Control ID')).toEqual(new Set());
+		// Loose match or ambiguous match is not missing.
+		expect(missingTrackingColumns(['Owner'], [...cols, 'OWNER'], STRICT_RECIPE, 'Control ID')).toEqual(new Set());
+		expect(missingTrackingColumns(['Owner'], [...cols, 'OWNER', 'owner '], STRICT_RECIPE, 'Control ID')).toEqual(new Set());
+		// Requirement, identity (including custom), title, body, folder, file, heading, graph_edges are excluded.
+		expect(missingTrackingColumns(['Control ID', 'Control Name', 'Requirement', 'id', 'Tracking Ref'], ['Control Name'], STRICT_RECIPE, 'Tracking Ref')).toEqual(new Set());
+		const folderRecipe: Recipe = { ...STRICT_RECIPE, target: { ...STRICT_RECIPE.target, layout: [{ level: 'owner', mechanism: 'folder', template: '{Owner}' }, { level: 'control', mechanism: 'file', template: '{Control Name}.md' }] } };
+		expect(missingTrackingColumns(['Owner'], cols, folderRecipe, 'Control ID')).toEqual(new Set());
+		const bodyRecipe: Recipe = { ...STRICT_RECIPE, target: { ...STRICT_RECIPE.target, also_emit: { ...STRICT_RECIPE.target.also_emit, body: [{ template: '{Owner}', position: 'append' }] } } };
+		expect(missingTrackingColumns(['Owner'], cols, bodyRecipe, 'Control ID')).toEqual(new Set());
+		const edgeRecipe: Recipe = { ...STRICT_RECIPE, target: { ...STRICT_RECIPE.target, graph_edges: [{ from: '{Control ID}', via: 'owns', to: '{Owner}' }] } };
+		expect(missingTrackingColumns(['Owner'], cols, edgeRecipe, 'Control ID')).toEqual(new Set());
+		// Mapping, nested, and outline sources never allow droppable tracking columns.
+		expect(missingTrackingColumns(['Owner'], ['subject_id', 'object_id'], STRICT_RECIPE, undefined)).toEqual(new Set());
+		expect(missingTrackingColumns(['Owner'], cols, { ...STRICT_RECIPE, source: { nest: [{ level: 'a', id: '{Control ID}' }] } }, 'Control ID')).toEqual(new Set());
+	});
+
+	it.each<Entry>(['wizard', 'recipe'])('refreshes when Owner and Score are dropped, matches |optional, keeps approvals, and restores when added back (%s)', async (entry) => {
+		const strictVault = makeApp();
+		const optVault = makeApp();
+		const firstStrict = await runWith(strictVault.app, STRICT_RECIPE, ROWS, { entry, tracking: STRICT_TRACKING });
+		const firstOpt = await runWith(optVault.app, OPTIONAL_RECIPE, ROWS, { entry, tracking: STRICT_TRACKING });
+		expect(firstStrict.errors).toEqual([]);
+		expect(firstOpt.errors).toEqual([]);
+		for (const name of NAMES) {
+			approve(strictVault.files, name);
+			approve(optVault.files, name);
+		}
+		expect(strictVault.files.has(`${BASE}/IT.md`)).toBe(true);
+
+		// Drop Owner and Score, and also add a brand new control AC-5.
+		const droppedRows: Row[] = [
+			...ROWS.map(({ Owner: _o, Score: _s, ...rest }) => rest),
+			{ 'Control ID': 'AC-5', 'Control Name': 'Patch servers', Requirement: 'Patch servers monthly.', 'Last Reviewed': '2026-01-05' },
+		];
+		const strictRefresh = await runWith(strictVault.app, STRICT_RECIPE, droppedRows, { entry, importSet: { id: firstStrict.importSetId! } });
+		const optRefresh = await runWith(optVault.app, OPTIONAL_RECIPE, droppedRows, { entry, importSet: { id: firstOpt.importSetId! } });
+		expect(strictRefresh.errors).toEqual([]);
+		expect(optRefresh.errors).toEqual([]);
+
+		// Approvals all stand, tracking change is reported, and unused group note IT.md is reported.
+		expect(NAMES.every((name) => stands(strictVault.files, name))).toBe(true);
+		expect(strictRefresh.approvalChanges).toEqual({ tracking: { count: 4, columns: ['Owner', 'Score'] } });
+		expect(strictRefresh.otherLeft?.groups).toEqual([{ path: `${BASE}/IT.md` }]);
+		expect(optRefresh.otherLeft?.groups).toEqual([{ path: `${BASE}/IT.md` }]);
+
+		// Properties, links and numeric fields disappear with no empty placeholders; new note has no owner/ tag.
+		for (const name of [...NAMES, 'Patch servers']) {
+			const sFm = fm(strictVault.files, name);
+			const oFm = fm(optVault.files, name);
+			for (const key of ['owner', 'owner_link', 'owner_wl', 'owners', 'score']) {
+				expect(sFm).not.toHaveProperty(key);
+				expect(oFm).not.toHaveProperty(key);
+			}
+			expect(sFm.tags).toEqual(oFm.tags);
+		}
+		expect(fm(strictVault.files, 'Patch servers')).not.toHaveProperty('tags');
+
+		// Plugin planning (`candidateRunIdentities`) also succeeds cleanly with Owner dropped.
+		const discovered = (await discoverImportSets(strictVault.app))[0];
+		const planned = candidateRunIdentities(droppedRows, STRICT_RECIPE, { basePath: BASE, importSet: discovered });
+		expect(planned.refusedRows).toEqual([]);
+		expect(planned.claims.size).toBe(5);
+
+		// Adding Owner and Score back restores properties and group notes while approvals still stand.
+		const restored = await runWith(strictVault.app, STRICT_RECIPE, ROWS, { entry, importSet: { id: firstStrict.importSetId! } });
+		expect(restored.errors).toEqual([]);
+		expect(NAMES.every((name) => stands(strictVault.files, name))).toBe(true);
+		expect(fm(strictVault.files, NAMES[0])).toMatchObject({ owner: 'IT', owner_link: '[[IT]]', owner_wl: '[[IT]]', owners: ['[[IT]]'], score: 1 });
+		expect(restored.approvalChanges).toEqual({ tracking: { count: 4, columns: ['Owner', 'Score'] } });
+		expect(restored.otherLeft?.groups).toBeUndefined();
+	});
+
+	it.each<Entry>(['wizard', 'recipe'])('still stops for a missing requirement, folder, file, body, 0.1.9, damaged or mixed list (%s)', async (entry) => {
+		// 1. Missing non-tracking Requirement column stops.
+		const reqVault = makeApp();
+		const reqFirst = await runWith(reqVault.app, STRICT_RECIPE, ROWS, { entry, tracking: STRICT_TRACKING });
+		const noReq = await runWith(reqVault.app, STRICT_RECIPE, ROWS.map(({ Requirement: _r, ...rest }) => rest), { entry, importSet: { id: reqFirst.importSetId! } });
+		expect(noReq.errors.length).toBeGreaterThan(0);
+
+		// 2. Tampered tracking list naming Requirement still stops when Requirement is dropped.
+		for (const name of NAMES) editBlock(reqVault.files, name, (set) => { set.tracking_columns = [...STRICT_TRACKING, 'Requirement']; });
+		const tamperedReq = await runWith(reqVault.app, STRICT_RECIPE, ROWS.map(({ Requirement: _r, ...rest }) => rest), { entry, importSet: { id: reqFirst.importSetId! } });
+		expect(tamperedReq.errors.length).toBeGreaterThan(0);
+
+		// 3. Tracking column used in a folder template stops (never skips folder or writes "undefined").
+		const folderRecipe: Recipe = {
+			...STRICT_RECIPE,
+			target: {
+				...STRICT_RECIPE.target,
+				layout: [{ level: 'owner', mechanism: 'folder', template: '{Owner}' }, { level: 'control', mechanism: 'file', template: '{Control Name}.md' }],
+			},
+		};
+		const folderVault = makeApp();
+		const folderFirst = await runWith(folderVault.app, folderRecipe, ROWS, { entry, tracking: ['Owner'] });
+		expect(folderFirst.errors).toEqual([]);
+		const folderDrop = await runWith(folderVault.app, folderRecipe, ROWS.map(({ Owner: _o, ...rest }) => rest), { entry, importSet: { id: folderFirst.importSetId! } });
+		expect(folderDrop.errors.length).toBeGreaterThan(0);
+		expect([...folderVault.files.keys()].some((p) => p.includes('undefined'))).toBe(false);
+		expect(folderVault.files.has(`${BASE}/IT/${NAMES[0]}.md`)).toBe(true);
+		expect(folderVault.files.has(`${BASE}/${NAMES[0]}.md`)).toBe(false);
+
+		// 4. Owner used in also_emit.body stops even when tampered into tracking_columns.
+		const bodyRecipe: Recipe = {
+			...STRICT_RECIPE,
+			target: {
+				...STRICT_RECIPE.target,
+				also_emit: { ...STRICT_RECIPE.target.also_emit, body: [{ template: '{Requirement}', position: 'append' }, { template: '{Owner}', position: 'section', heading: 'Owner' }] },
+			},
+		};
+		const bodyVault = makeApp();
+		const bodyFirst = await runWith(bodyVault.app, bodyRecipe, ROWS, { entry, tracking: ['Last Reviewed'] });
+		for (const name of NAMES) editBlock(bodyVault.files, name, (set) => { set.tracking_columns = ['Owner', 'Last Reviewed']; });
+		const bodyDrop = await runWith(bodyVault.app, bodyRecipe, ROWS.map(({ Owner: _o, ...rest }) => rest), { entry, importSet: { id: bodyFirst.importSetId! } });
+		expect(bodyDrop.errors.length).toBeGreaterThan(0);
+
+		// 5. Damaged or mixed tracking_columns list stops when Owner is dropped.
+		const mixedVault = makeApp();
+		const mixedFirst = await runWith(mixedVault.app, STRICT_RECIPE, ROWS, { entry, tracking: STRICT_TRACKING });
+		editBlock(mixedVault.files, NAMES[1], (set) => { delete set.tracking_columns; });
+		const mixedDrop = await runWith(mixedVault.app, STRICT_RECIPE, ROWS.map(({ Owner: _o, ...rest }) => rest), { entry, importSet: { id: mixedFirst.importSetId! } });
+		expect(mixedDrop.errors.length).toBeGreaterThan(0);
+
+		// 6. 0.1.9 set (no tracking_columns) stops when Owner is dropped.
+		const legacyVault = makeApp();
+		const legacyFirst = await runWith(legacyVault.app, STRICT_RECIPE, ROWS, { entry, tracking: undefined });
+		const legacyDrop = await runWith(legacyVault.app, STRICT_RECIPE, ROWS.map(({ Owner: _o, ...rest }) => rest), { entry, importSet: { id: legacyFirst.importSetId! } });
+		expect(legacyDrop.errors.length).toBeGreaterThan(0);
+	});
+
+	it.each<Entry>(['wizard', 'recipe'])('cancels approvals when Owner is renamed or when a requirement changes alongside a dropped Owner (%s)', async (entry) => {
+		const vault = makeApp();
+		const first = await runWith(vault.app, STRICT_RECIPE, ROWS, { entry, tracking: STRICT_TRACKING });
+		for (const name of NAMES) approve(vault.files, name);
+
+		// Renaming Owner -> Control Owner counts Control Owner as part of the requirement and cancels all approvals.
+		const renamed = ROWS.map(({ Owner: owner, ...rest }) => ({ ...rest, 'Control Owner': owner }));
+		const renameRes = await runWith(vault.app, STRICT_RECIPE, renamed, { entry, importSet: { id: first.importSetId! } });
+		expect(renameRes.errors).toEqual([]);
+		expect(NAMES.some((name) => stands(vault.files, name))).toBe(false);
+		expect(renameRes.approvalChanges?.affected).toMatchObject({ links: 4, missingColumns: ['Owner'] });
+		expect(approvalChangeLines(renameRes.approvalChanges!).join('\n')).toContain('could not find exactly one column named "Owner"');
+
+		// Renaming back restores approvals.
+		await runWith(vault.app, STRICT_RECIPE, ROWS, { entry, importSet: { id: first.importSetId! } });
+		expect(NAMES.every((name) => stands(vault.files, name))).toBe(true);
+
+		// Dropping Owner AND changing Requirement on AC-1 cancels AC-1's approval while keeping the others.
+		const mixed = ROWS.map(({ Owner: _o, ...rest }, i) => (i === 0 ? { ...rest, Requirement: 'Changed requirement.' } : rest));
+		const mixedRes = await runWith(vault.app, STRICT_RECIPE, mixed, { entry, importSet: { id: first.importSetId! } });
+		expect(mixedRes.errors).toEqual([]);
+		expect(NAMES.map((name) => stands(vault.files, name))).toEqual([false, true, true, true]);
+		expect(mixedRes.approvalChanges?.affected?.links).toBe(1);
 	});
 });
