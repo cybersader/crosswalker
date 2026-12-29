@@ -289,4 +289,36 @@ describe('regenerateAll', () => {
 		expect(result.legacyDetected).toBe(0);
 		expect(result.errors).toEqual([]);
 	});
+
+	it('rebuilds a saved query whose definition note is on disk but not in the metadata cache yet', async () => {
+		const fm = validFm('cold-cache');
+		const indexPath = '_crosswalker/queries/cold-cache/index.md';
+		const noteContent = `---\n${JSON.stringify({ crosswalker_query: fm }, null, 2)}\n---\n# Cold cache query\n`;
+		const app = makeApp({
+			markdownFiles: [new TFile(indexPath)],
+			frontmatter: {}, // metadataCache returns null (not indexed yet)
+			existingBaseFiles: { [indexPath]: noteContent },
+		});
+		const result = await regenerateAll(app as never);
+		expect(result.scanned).toBe(1);
+		expect(result.regenerated).toBe(1);
+		expect(result.errors).toEqual([]);
+		expect(app.vault.__written.has(fm.view_file)).toBe(true);
+	});
+
+	it('reports an error instead of skipping when an unindexed query file cannot be read', async () => {
+		const indexPath = '_crosswalker/queries/unreadable/index.md';
+		const app = makeApp({
+			markdownFiles: [new TFile(indexPath)],
+			frontmatter: {},
+		});
+		app.vault.read = jest.fn(async () => { throw new Error('disk read error'); });
+		const result = await regenerateAll(app as never);
+		expect(result.scanned).toBe(1);
+		expect(result.regenerated).toBe(0);
+		expect(result.errors).toEqual([{
+			note: indexPath,
+			reason: expect.stringContaining(`Could not read ${indexPath}.`),
+		}]);
+	});
 });

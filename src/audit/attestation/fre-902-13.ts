@@ -595,6 +595,35 @@ export type Fre90213RenderableDraft = Pick<
 >;
 
 /**
+ * Plain-language explanation of the signer trust axis for human-facing UI, CLI,
+ * and FRE 902(13) draft text. Keeps unsigned packages distinct from unknown or
+ * untrusted signers without changing JSON or stored enum values.
+ */
+export function formatSignerTrustVerdict(
+	verification: Pick<PackageVerificationReport, 'signer_trusted' | 'signer_trust_status' | 'signature_status'>,
+): string {
+	switch (verification.signer_trust_status) {
+		case 'trusted':
+			return 'Yes. The signer key matched a trusted fingerprint.';
+		case 'untrusted':
+			return 'No. The signer key is not in the trusted key list.';
+		case 'unknown':
+			return 'Not checked. No trusted key fingerprints were supplied.';
+		case 'not_applicable':
+			if (verification.signature_status === 'unsigned') {
+				return 'Not applicable. This package is not signed, so there is no signer to trust.';
+			}
+			if (verification.signature_status === 'invalid' || verification.signature_status === 'unsupported') {
+				return 'Not applicable. The signature could not be verified, so signer trust was not checked.';
+			}
+			if (verification.signature_status === 'not_applicable') {
+				return 'Not applicable. The manifest could not be read, so signer trust was not checked.';
+			}
+			return 'Not applicable. There is no verified signer to evaluate.';
+	}
+}
+
+/**
  * Deterministically render an FRE 902(13) certification draft as Markdown.
  */
 export function renderFre90213DraftMarkdown(draft: Fre90213RenderableDraft): string {
@@ -630,7 +659,7 @@ export function renderFre90213DraftMarkdown(draft: Fre90213RenderableDraft): str
 	lines.push('');
 	lines.push(`- **Inventory Intact:** \`${String(mv.verification.inventory_intact)}\` (\`${mv.verification.inventory_status}\`)`);
 	lines.push(`- **Signature Valid:** \`${String(mv.verification.signature_valid)}\` (\`${mv.verification.signature_status}\`)`);
-	lines.push(`- **Signer Trusted:** \`${String(mv.verification.signer_trusted)}\` (\`${mv.verification.signer_trust_status}\`)`);
+	lines.push(`- **Signer Trusted:** ${formatSignerTrustVerdict(mv.verification)}`);
 	lines.push(`- **Attestation Posture:** \`${mv.verification.attestation_posture}\``);
 	lines.push(`- **Scope Notice:** ${mv.verification.evidence_scope_notice}`);
 	if (mv.verification.signature_metadata) {
@@ -746,7 +775,7 @@ export function renderFre90213DraftPlainText(draft: Fre90213RenderableDraft): st
 	lines.push('Three-Axis Verification Status:');
 	lines.push(`  Inventory Intact: ${String(mv.verification.inventory_intact)} (${mv.verification.inventory_status})`);
 	lines.push(`  Signature Valid: ${String(mv.verification.signature_valid)} (${mv.verification.signature_status})`);
-	lines.push(`  Signer Trusted: ${String(mv.verification.signer_trusted)} (${mv.verification.signer_trust_status})`);
+	lines.push(`  Signer Trusted: ${formatSignerTrustVerdict(mv.verification)}`);
 	lines.push(`  Attestation Posture: ${mv.verification.attestation_posture}`);
 	lines.push(`  Scope Notice: ${mv.verification.evidence_scope_notice}`);
 	if (mv.verification.signature_metadata) {

@@ -464,7 +464,7 @@ describe('Visual — v0.1.8 audit trail, run history, and package verification',
 			expect(intactView.axes).toEqual([
 				{ label: 'Inventory intact', value: 'Yes (intact)', isOk: true, isError: false },
 				{ label: 'Signature valid', value: 'No (unsigned)', isOk: false, isError: false },
-				{ label: 'Signer trusted', value: 'No (not_applicable)', isOk: false, isError: false },
+				{ label: 'Signer trusted', value: 'Not applicable. This package is not signed, so there is no signer to trust.', isOk: false, isError: false },
 			]);
 			expect(intactView.postureClass).toContain('is-warn');
 			expect(intactView.postureText).toContain('Unsigned package: SHA-256 inventory integrity and version history verified');

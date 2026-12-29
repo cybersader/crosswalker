@@ -18,11 +18,13 @@ import {
 	PinnedKeyTrustAnchor,
 	buildFre90213CertificationDraft,
 	buildFre90213CertificationDraftFromReader,
+	formatSignerTrustVerdict,
 	generateEd25519KeyPair,
 	renderFre90213DraftMarkdown,
 	renderFre90213DraftPlainText,
 	signPackageManifest,
 } from '../../../src/audit/attestation';
+import { PackageInspectorModal } from '../../../src/audit/ui/package-inspector-modal';
 import {
 	PackageVerifier,
 	buildPackageManifest,
@@ -120,8 +122,13 @@ describe('FRE 902(13) certification draft builder', () => {
 		expect(draft1.machine_verified.verification.inventory_intact).toBe(true);
 		expect(draft1.machine_verified.verification.signature_valid).toBe(false);
 		expect(draft1.machine_verified.verification.signer_trusted).toBe(false);
+		expect(draft1.machine_verified.verification.signer_trust_status).toBe('not_applicable');
 		expect(draft1.markdown).toContain('UNSIGNED PACKAGE');
 		expect(draft1.plain_text).toContain('UNSIGNED PACKAGE');
+		expect(draft1.markdown).toContain('- **Signer Trusted:** Not applicable. This package is not signed, so there is no signer to trust.');
+		expect(draft1.plain_text).toContain('  Signer Trusted: Not applicable. This package is not signed, so there is no signer to trust.');
+		expect(draft1.markdown).not.toContain('not_applicable');
+		expect(draft1.plain_text).not.toContain('not_applicable');
 
 		// Explicit blank human-attested fields (never fabricated by software)
 		expect(draft1.human_attested.qualified_person_name).toBe('');
@@ -381,5 +388,86 @@ describe('FRE 902(13) certification draft builder', () => {
 		).toThrow(/Missing package-verified Execution Record/i);
 
 		kp.dispose();
+	});
+
+	it('formats each signer trust outcome in plain language in both draft text and PackageInspectorModal', () => {
+		const cases: Array<{
+			report: PackageVerificationReport;
+			expected: string;
+		}> = [
+			{
+				report: {
+					inventory_intact: true, inventory_status: 'intact',
+					signature_valid: false, signature_status: 'unsigned',
+					signer_trusted: false, signer_trust_status: 'not_applicable',
+					errors: [], warnings: [],
+				},
+				expected: 'Not applicable. This package is not signed, so there is no signer to trust.',
+			},
+			{
+				report: {
+					inventory_intact: true, inventory_status: 'intact',
+					signature_valid: false, signature_status: 'invalid',
+					signer_trusted: false, signer_trust_status: 'not_applicable',
+					errors: [], warnings: [],
+				},
+				expected: 'Not applicable. The signature could not be verified, so signer trust was not checked.',
+			},
+			{
+				report: {
+					inventory_intact: true, inventory_status: 'intact',
+					signature_valid: true, signature_status: 'valid',
+					signer_trusted: true, signer_trust_status: 'trusted',
+					errors: [], warnings: [],
+				},
+				expected: 'Yes. The signer key matched a trusted fingerprint.',
+			},
+			{
+				report: {
+					inventory_intact: true, inventory_status: 'intact',
+					signature_valid: true, signature_status: 'valid',
+					signer_trusted: false, signer_trust_status: 'untrusted',
+					errors: [], warnings: [],
+				},
+				expected: 'No. The signer key is not in the trusted key list.',
+			},
+			{
+				report: {
+					inventory_intact: true, inventory_status: 'intact',
+					signature_valid: true, signature_status: 'valid',
+					signer_trusted: false, signer_trust_status: 'unknown',
+					errors: [], warnings: [],
+				},
+				expected: 'Not checked. No trusted key fingerprints were supplied.',
+			},
+		];
+
+		const makeEl = (tag: string, opts?: { text?: string; cls?: string }) => {
+			const el = {
+				tag, cls: opts?.cls ?? '', text: opts?.text ?? '', children: [] as any[],
+				createDiv(o?: any) { const c = makeEl('div', o); el.children.push(c); return c; },
+				createSpan(o?: any) { const c = makeEl('span', o); el.children.push(c); return c; },
+				createEl(t: string, o?: any) { const c = makeEl(t, o); el.children.push(c); return c; },
+				setText(t: string) { el.text = t; },
+				addClass(c: string) { el.cls += ` ${c}`; },
+			};
+			return el;
+		};
+
+		const seen = new Set<string>();
+		for (const { report, expected } of cases) {
+			const formatted = formatSignerTrustVerdict(report);
+			expect(formatted).toBe(expected);
+			expect(formatted).not.toMatch(/not_applicable|No \(|false \(/);
+			seen.add(formatted);
+
+			const root = makeEl('div');
+			const modal = Object.create(PackageInspectorModal.prototype);
+			modal.renderVerificationResults(root, { report, manifest: null, reader: null });
+			const axesDiv = root.children.find((c: any) => c.cls === 'crosswalker-audit-axes');
+			const signerRow = axesDiv.children.find((r: any) => r.children[0].text === 'Signer trusted');
+			expect(signerRow.children[1].text).toBe(expected);
+		}
+		expect(seen.size).toBe(cases.length);
 	});
 });

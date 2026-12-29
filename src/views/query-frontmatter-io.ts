@@ -14,6 +14,7 @@
  */
 
 import type { App, TFile } from 'obsidian';
+import { readNoteFrontmatterState } from '../export/note-frontmatter';
 import {
 	validateQueryFrontmatter,
 	QUERY_FRONTMATTER_SCHEMA_VERSION,
@@ -34,24 +35,43 @@ export interface ReadResult {
 	present: boolean;
 	/** Validated block when present + valid. Otherwise null. */
 	data: CrosswalkerQueryFrontmatter | null;
-	/** Validation errors when the block is present but malformed. Empty otherwise. */
+	/** Validation or read errors when the block is malformed or the file could not be read. Empty otherwise. */
 	errors: string[];
+	/** True when the file was not indexed yet and reading or parsing its frontmatter failed. */
+	unreadable?: boolean;
 }
 
 /**
  * Read the `crosswalker_query:` frontmatter block from a file. Returns structured
- * result distinguishing "no block" / "block present but invalid" / "valid".
+ * result distinguishing "no block" / "block present but invalid" / "unreadable" / "valid".
  */
 export async function readQueryFrontmatter(app: App, file: TFile): Promise<ReadResult> {
-	// Prefer metadataCache if available — it's the fast path (already parsed).
-	const cache = (app as unknown as { metadataCache?: { getFileCache?: (f: TFile) => { frontmatter?: Record<string, unknown> } | null } }).metadataCache;
-	const fm = cache?.getFileCache?.(file)?.frontmatter ?? null;
+	// Prefer metadataCache when Obsidian has indexed the file. A null cache entry
+	// means "not indexed yet", never "not a query", so read the file itself then.
+	const cache = (app as unknown as { metadataCache?: { getFileCache?: (f: TFile) => { frontmatter?: Record<string, unknown> } | null | undefined } }).metadataCache;
+	const fileCache = cache?.getFileCache?.(file);
+
+	let fm: Record<string, unknown> | null;
+	if (fileCache != null) {
+		fm = fileCache.frontmatter ?? null;
+	} else {
+		const read = await readNoteFrontmatterState(app, file, { frontmatter: undefined });
+		if (read.state === 'unreadable') {
+			return {
+				present: false,
+				data: null,
+				unreadable: true,
+				errors: [`Could not read ${file.path}. Check that the file is readable and its frontmatter is valid YAML, then try again.`],
+			};
+		}
+		fm = read.state === 'ok' ? read.frontmatter : null;
+	}
 
 	if (!fm || !(BLOCK_KEY in fm)) {
 		return { present: false, data: null, errors: [] };
 	}
 
-	const raw = (fm as Record<string, unknown>)[BLOCK_KEY];
+	const raw = fm[BLOCK_KEY];
 	const result = validateQueryFrontmatter(raw);
 	if (!result.valid) {
 		return { present: true, data: null, errors: result.errors };

@@ -95,3 +95,37 @@ describe('unapproved mappings in the file', () => {
 		}
 	});
 });
+
+describe('format conversions in the file', () => {
+	it('reports singular and plural counts in fixed order for both screen lines and run records', () => {
+		const omitted = new OmittedFields();
+		omitted.add(edge({}));
+		omitted.addExported(edge({}));
+		omitted.addConversion('unknown_relationship_replaced');
+		omitted.addConversion('confidence_rounded');
+		omitted.addConversion('confidence_rounded');
+		omitted.addConversion('approximate_to_overlap');
+
+		const result = omitted.result();
+		expect(omissionLines(result, 'Maps')).toEqual([
+			'Changed to fit this table format: 1 approximate match written as an overlap, 2 confidence scores rounded to tenths, 1 original relationship name replaced with an overlap. Your vault keeps the original values. Use the crosswalk mapping file export to share them without these changes.',
+		]);
+		expect(omissionRecords(result)).toEqual([{
+			code: 'export.values_changed',
+			message: 'Changed to fit this table format: 1 approximate match written as an overlap, 2 confidence scores rounded to tenths, 1 original relationship name replaced with an overlap.',
+		}]);
+	});
+
+	it('says nothing when no rows reached the file or no values changed', () => {
+		const empty = new OmittedFields();
+		empty.addConversion('approximate_to_overlap');
+		expect(omissionLines(empty.result(), 'Maps')).toEqual([]);
+		expect(omissionRecords(empty.result())).toEqual([]);
+
+		const exact = new OmittedFields();
+		exact.add(edge({}));
+		exact.addExported(edge({}));
+		expect(omissionLines(exact.result(), 'Maps')).toEqual([]);
+		expect(omissionRecords(exact.result())).toEqual([]);
+	});
+});

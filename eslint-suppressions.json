@@ -558,11 +558,6 @@
       "count": 6
     }
   },
-  "src/views/query-frontmatter-io.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/views/rebaseline-housekeeping.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1

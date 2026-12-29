@@ -15,6 +15,22 @@ Two new notes whose file or folder paths differ only by upper or lower case (suc
 - **Existing vaults that already hold both notes keep refreshing both as before**, with no refusal, no rename and no new error.
 - **A control whose own title changes only in letter case** (such as `Access control` to `Access Control`, including parent folder notes) still renames its own note as before.
 
+### Fixed: unsigned packages explain that there is no signer to trust (2026-12-29)
+
+For an unsigned package, the package inspector showed `No (not_applicable)` for **Signer trusted**, and `cw package verify` and the FRE 902(13) certification draft text showed `false (not_applicable)`. All three now state plainly that the package is not signed, so there is no signer to trust, and use distinct plain-language wording for trusted, untrusted, and unchecked signers. JSON output, stored audit events, and signed or hashed manifest bytes are unchanged.
+
+### Fixed: refreshing saved queries no longer skips queries Obsidian has not indexed yet (2026-12-29)
+
+When a saved query's definition note had not been indexed by Obsidian yet (such as shortly after startup), refreshing saved queries treated a missing metadata cache entry as if the note had no query and skipped it without saying so. Crosswalker now reads the file directly when the metadata cache has no entry for it, and reports an error instead of skipping if a file cannot be read or has invalid YAML frontmatter.
+
+### Fixed: Explore framework connections keeps mappings when both controls are gone from the vault (2026-12-29)
+
+When both controls of a mapping were removed from the vault, **Explore framework connections** and `cw graph connections` skipped the mapping completely instead of listing it for cleanup. Those mappings now stay in the list under **Needs resolution**, count in the totals, and name both missing control IDs. Crosswalker matches them using recorded IDs and set metadata rather than folder paths, so mappings between other frameworks stay out of the results.
+
+### Fixed: typed mapping table exports report values that had to change to fit the format (2026-12-29)
+
+Exporting a folder as a typed mapping table used to turn approximate matches into overlaps, round confidence scores such as 0.85 to 9, and replace unknown original relationship names with overlaps without saying so. Both the Obsidian command and `cw export --format strm` now report those changes with counts alongside left-out fields, and record them in the run record. Exact exports (including tenth-step confidence scores such as 0.8) stay quiet, and the exported table file bytes are unchanged.
+
 ### Fixed: clearer command line and mapping import messages, plus typed mapping table imports in cw (2026-12-29)
 
 When you import or check mappings from the command line or the plugin, Crosswalker now tells you what it read, changed, ignored or did not check instead of staying silent or failing on valid publisher files.

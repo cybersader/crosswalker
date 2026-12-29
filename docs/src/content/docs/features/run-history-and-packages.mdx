@@ -6,7 +6,7 @@ tags: [audit, compliance, execution-record, package-manifest]
 
 When an auditor asks which control notes changed in an import, open the run record to see what Crosswalker wrote and whether any checks failed. You can also look up an export and send the reviewer selected files and records in a ZIP. The reviewer can check the files against the inventory and, if you signed it, check the signature against a key they trust.
 
-**Status last verified:** 2026-12-14 for exports and verification against `tests/e2e/release-scenario.spec.ts`, `tests/cli/release-scenario.test.ts` and `tests/cli/audit-cli.test.ts`. Other sections checked 2026-12-12 against `src/main.ts`, `src/settings/settings-data.ts`, `src/settings/settings-tab.ts`, `src/audit/ui/run-history-modal.ts`, `src/audit/ui/package-inspector-modal.ts`, `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts`, `cli/crosswalker.ts` and `tools/lib/cli-audit.ts`. Screen descriptions come from source strings, not new screenshots.
+**Status last verified:** 2026-12-29 for package verification signer-trust wording against `src/audit/ui/package-inspector-modal.ts`, `src/audit/attestation/fre-902-13.ts` and `tools/lib/cli-audit.ts`; 2026-12-14 for exports and verification against `tests/e2e/release-scenario.spec.ts`, `tests/cli/release-scenario.test.ts` and `tests/cli/audit-cli.test.ts`. Other sections checked 2026-12-12 against `src/main.ts`, `src/settings/settings-data.ts`, `src/settings/settings-tab.ts`, `src/audit/ui/run-history-modal.ts`, `src/audit/ui/package-inspector-modal.ts`, `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts`, `cli/crosswalker.ts` and `tools/lib/cli-audit.ts`. Screen descriptions come from source strings, not new screenshots.
 
 | What you need | What you get |
 |---|---|
@@ -69,15 +69,15 @@ Read each result under **Verification verdicts** separately:
 |---|---|
 | **Inventory intact** | The listed files are present, their contents match the inventory and there are no unlisted extra files. |
 | **Signature valid** | The supplied public key verifies the signature on the manifest. This checks the inventory document, not the files themselves. |
-| **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature always shows **No (unknown)** for trust. If the key is not on your list, it shows **No (untrusted)**. |
+| **Signer trusted** | The signature verified and the key matched a fingerprint on your trusted list. With no list, a valid signature shows **Not checked. No trusted key fingerprints were supplied.** If the key is not on your list, it shows **No. The signer key is not in the trusted key list.** |
 
-Each result reads **Yes** or **No** followed by a status word in brackets (source: `src/audit/package/verifier.ts`, `src/audit/ui/package-inspector-modal.ts`):
+**Inventory intact** and **Signature valid** show **Yes** or **No** followed by a status word in brackets, while **Signer trusted** explains the trust outcome in plain language (source: `src/audit/package/verifier.ts`, `src/audit/attestation/fre-902-13.ts`, `src/audit/ui/package-inspector-modal.ts`):
 
 | Result | Wording you may see | Meaning |
 |---|---|---|
 | **Inventory intact** | **Yes (intact)**, **No (corrupted)** | Corrupted means a listed file is missing or changed, or an unlisted file is present. |
-| **Signature valid** | **Yes (valid)**, **No (unsigned)**, **No (invalid)**, **No (unsupported)**, **No (not_applicable)** | Without a readable manifest, inventory fails and signature and trust are `not_applicable`. Unsigned is normal for a package made without signing. It is not a failure, but nothing identifies who made the package. |
-| **Signer trusted** | **Yes (trusted)**, **No (untrusted)**, **No (unknown)**, **No (not_applicable)** | The screen shows `not_applicable` exactly like that for an unsigned package, where there is no signer to trust. |
+| **Signature valid** | **Yes (valid)**, **No (unsigned)**, **No (invalid)**, **No (unsupported)**, **No (not_applicable)** | Without a readable manifest, inventory fails and signature is `not_applicable`. Unsigned is normal for a package made without signing. It is not a failure, but nothing identifies who made the package. |
+| **Signer trusted** | **Yes. The signer key matched a trusted fingerprint.**, **No. The signer key is not in the trusted key list.**, **Not checked. No trusted key fingerprints were supplied.**, **Not applicable. This package is not signed, so there is no signer to trust.** | An unsigned package says plainly that there is no signer to trust, keeping it distinct from an unknown or untrusted signer. Stored JSON reports and audit events keep the `signer_trust_status` codes unchanged. |
 
 Changing even one byte in a packaged note without updating the manifest fails **Inventory intact** even if the manifest's signature still verifies. **Do not rely on or redistribute a package that fails the inventory check.** Ask the sender for a fresh copy.
 

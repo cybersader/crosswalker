@@ -12,21 +12,32 @@ import {
 	buildFrontmatter,
 	updateFrontmatterParams,
 } from '../src/views/query-frontmatter-io';
-import { FileManager, TFile } from 'obsidian';
+import { FileManager, TFile, Vault } from 'obsidian';
 import type { CrosswalkerQueryFrontmatter } from '../src/views/query-frontmatter-schema';
 
 interface MockApp {
-	vault: object;
+	vault: Vault & { cachedRead?: jest.Mock };
 	fileManager: FileManager;
 	metadataCache: {
 		getFileCache: jest.Mock;
 	};
 }
 
-function makeApp(metadata: Record<string, Record<string, unknown> | undefined> = {}): MockApp {
+function makeApp(
+	metadata: Record<string, Record<string, unknown> | undefined> = {},
+	files: Record<string, string | Error> = {},
+): MockApp {
 	const fileManager = new FileManager();
+	const vault = new Vault() as Vault & { cachedRead?: jest.Mock };
+	const readContent = jest.fn(async (f: TFile) => {
+		const content = files[f.path];
+		if (content instanceof Error) throw content;
+		return content ?? '';
+	});
+	vault.read = readContent;
+	vault.cachedRead = readContent;
 	return {
-		vault: {},
+		vault,
 		fileManager,
 		metadataCache: {
 			getFileCache: jest.fn((file: TFile) => {
@@ -90,6 +101,32 @@ describe('readQueryFrontmatter', () => {
 		expect(r.present).toBe(true);
 		expect(r.data).toBeNull();
 		expect(r.errors.length).toBeGreaterThan(0);
+	});
+
+	it('reads the file directly when metadataCache returns null (not indexed yet)', async () => {
+		const block = validBlock();
+		const yaml = `---\n${JSON.stringify({ crosswalker_query: block }, null, 2)}\n---\n# Query\n`;
+		const app = makeApp({}, { '_crosswalker/queries/nist-csf-coverage-matrix/index.md': yaml });
+		const r = await readQueryFrontmatter(app as never, file('_crosswalker/queries/nist-csf-coverage-matrix/index.md'));
+		expect(r.present).toBe(true);
+		expect(r.data).toEqual(block);
+		expect(r.errors).toEqual([]);
+		expect(r.unreadable).toBeUndefined();
+		expect(app.vault.cachedRead).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports an unreadable error when metadataCache is null and the file cannot be read or parsed', async () => {
+		const ioErrApp = makeApp({}, { 'broken.md': new Error('EACCES') });
+		const ioRes = await readQueryFrontmatter(ioErrApp as never, file('broken.md'));
+		expect(ioRes.present).toBe(false);
+		expect(ioRes.data).toBeNull();
+		expect(ioRes.unreadable).toBe(true);
+		expect(ioRes.errors[0]).toContain('Could not read broken.md.');
+
+		const badYamlApp = makeApp({}, { 'bad-yaml.md': '---\ncrosswalker_query: [unterminated\n---\n' });
+		const yamlRes = await readQueryFrontmatter(badYamlApp as never, file('bad-yaml.md'));
+		expect(yamlRes.unreadable).toBe(true);
+		expect(yamlRes.errors[0]).toContain('Could not read bad-yaml.md.');
 	});
 });
 

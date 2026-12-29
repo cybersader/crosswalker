@@ -61,6 +61,7 @@ import {
 	isLineagePredicate,
 } from '../tier2/predicate-characteristics';
 import { storedMappingSet, type MappingSetAssertionFacts, type MappingSetRecord } from '../mappings/mapping-set';
+import { normalizePredicate } from '../import/sssom-importer';
 import {
 	edgeAttribution,
 	edgeConfidence,
@@ -159,10 +160,20 @@ function curiePrefix(curie: string): string {
  * Finite values outside [0, 1] are clamped to [0, 10] so emitted rows stay
  * valid for `strm-importer.ts` (which rejects any strength outside 0..10).
  */
-function confidenceToOlirStrength(confidence: number | undefined): string {
-	if (confidence === undefined || !Number.isFinite(confidence)) return '';
+function confidenceToOlirStrength(confidence: number | undefined): { strength: string; rounded: boolean } {
+	if (confidence === undefined || !Number.isFinite(confidence)) return { strength: '', rounded: false };
 	const clamped = Math.min(10, Math.max(0, Math.round(confidence * 10)));
-	return String(clamped === 0 ? 0 : clamped);
+	const normalized = clamped === 0 ? 0 : clamped;
+	return { strength: String(normalized), rounded: Math.abs(normalized / 10 - confidence) > 1e-9 };
+}
+
+function hasUnknownOriginalPredicate(edge: CrosswalkEdgeRow): boolean {
+	const raw = edge.frontmatter.sssom_predicate;
+	if (typeof raw !== 'string') return false;
+	const original = raw.trim();
+	if (!original) return false;
+	const normalized = normalizePredicate(original);
+	return Boolean(normalized.warning) && normalized.strm === edge.predicate_id;
 }
 
 /**
@@ -206,12 +217,16 @@ function* serialize(edges: CrosswalkEdgeRow[], options: StrmExportOptions): Gene
 			omissions.skip(edge, LINEAGE_NOT_REPRESENTABLE_REASON);
 			continue;
 		}
-		const relationship = STRM_TO_OLIR[edge.predicate_id] ?? 'intersects with';
+		const knownPredicate = Object.prototype.hasOwnProperty.call(STRM_TO_OLIR, edge.predicate_id);
+		const relationship = knownPredicate ? STRM_TO_OLIR[edge.predicate_id] : 'intersects with';
 		// Read like the crosswalk mapping file export does (slice 2): older notes
 		// from that importer store confidence as text `sssom_confidence`, and
 		// reading only `match_confidence` exported their strength as empty.
 		const confidence = edgeConfidence(edge);
-		const strength = confidenceToOlirStrength(confidence);
+		const { strength, rounded } = confidenceToOlirStrength(confidence);
+		if (edge.predicate_id === 'is_approximate_to') omittedFields.addConversion('approximate_to_overlap');
+		if (rounded) omittedFields.addConversion('confidence_rounded');
+		if (!knownPredicate || hasUnknownOriginalPredicate(edge)) omittedFields.addConversion('unknown_relationship_replaced');
 
 		// Document columns complete the identifiers. Set-level framework labels
 		// (often copied from the first row) are not endpoint identities.

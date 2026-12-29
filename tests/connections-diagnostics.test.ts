@@ -134,4 +134,43 @@ describe('Connections failure diagnostics', () => {
 		expect(consoleError).toHaveBeenCalledTimes(1);
 		expect(modal.contentEl.createEl).toHaveBeenCalledWith('p', { text: expect.stringContaining('An imported set could not be read') });
 	});
+
+	it('renders both-missing controls with plain language and missing IDs rather than internal codes', () => {
+		const { app } = setup();
+		const modal = new ConnectionsModal(app, { openMappingReview: jest.fn() });
+		const texts: string[] = [];
+		const makeNode = () => {
+			const node: Record<string, unknown> = {};
+			const record = (opts?: { text?: string }) => {
+				if (opts?.text) texts.push(opts.text);
+				return makeNode();
+			};
+			node.createDiv = jest.fn(record);
+			node.createEl = jest.fn((_tag: string, opts?: { text?: string }) => record(opts));
+			node.addEventListener = jest.fn();
+			return node;
+		};
+		const container = makeNode();
+		(modal as unknown as { row(el: unknown, row: unknown): void }).row(container, {
+			identity: 'edge:both-missing',
+			owner: 'iset-mmmmmm',
+			category: 'unresolved',
+			subject: { curie: 'alpha:C-2', title: 'alpha:C-2', recordedLabel: null, members: [], state: 'not-found-in-vault' },
+			object: { curie: 'beta:R-2', title: 'beta:R-2', recordedLabel: null, members: [], state: 'not-found-in-vault' },
+			predicate: 'is_equivalent_to',
+			gloss: 'Exactly the same requirement',
+			modifier: null,
+			noRelationship: false,
+			negative: false,
+			locator: { kind: 'note', path: 'Mappings/both-missing.md' },
+			provenance: {},
+			rawFields: {},
+			diagnostic: 'Neither control was found in this vault (alpha:C-2 and beta:R-2). Open the assertion to check whether both controls were removed, then refresh records.',
+		});
+		const combined = texts.join('\n');
+		expect(combined).toContain('Both controls are missing');
+		expect(combined).toContain('Control alpha:C-2 was not found in this vault.');
+		expect(combined).toContain('Control beta:R-2 was not found in this vault.');
+		expect(combined).not.toContain('not-found-in-vault');
+	});
 });

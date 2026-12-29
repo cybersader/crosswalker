@@ -58,10 +58,28 @@ export interface OmittedGroup {
 	names: string[];
 }
 
+export type ExportConversionKind =
+	| 'approximate_to_overlap'
+	| 'confidence_rounded'
+	| 'unknown_relationship_replaced';
+
+export interface ExportConversion {
+	kind: ExportConversionKind;
+	count: number;
+}
+
+const CONVERSION_ORDER: readonly ExportConversionKind[] = [
+	'approximate_to_overlap',
+	'confidence_rounded',
+	'unknown_relationship_replaced',
+];
+
 export interface ExportOmissions {
 	groups: OmittedGroup[];
 	/** Exported mappings that are not approved, by status. Absent when the set does not use reviews. */
 	unapproved?: { exported: number; statuses: { label: string; count: number }[] };
+	/** Exported mapping values that had to be changed to fit the target format. Absent when none changed. */
+	conversions?: ExportConversion[];
 }
 
 const REVIEW_FIELDS = ['review_status', 'reviewer', 'review_date', 'review_notes'];
@@ -80,11 +98,17 @@ function hasOwnTag(tags: unknown): boolean {
 export class OmittedFields {
 	private readonly found = new Map<string, { count: number; names: Set<string> }>();
 	private readonly statuses = new Map<string, number>();
+	private readonly conversionCounts = new Map<ExportConversionKind, number>();
 	private exported = 0;
 	private usesReviews = false;
 
 	/** `carried` is the release record written with the file: a row value it repeats is not lost. */
 	constructor(private readonly options: { carried?: MappingSetRecord; also?: readonly (keyof typeof FORMAT_FIELDS)[] } = {}) {}
+
+	/** Call when an exported row's value had to be changed to fit the output format. */
+	addConversion(kind: ExportConversionKind): void {
+		this.conversionCounts.set(kind, (this.conversionCounts.get(kind) ?? 0) + 1);
+	}
 
 	/** Call for a mapping the file does hold. */
 	addExported(edge: CrosswalkEdgeRow): void {
@@ -137,7 +161,15 @@ export class OmittedFields {
 			const label = statusLabel(status).toLowerCase();
 			return count ? [{ label: status === 'unset' ? `${label} (no review status)` : label, count }] : [];
 		});
-		return { groups: this.groups(), ...(this.usesReviews && statuses.length ? { unapproved: { exported: this.exported, statuses } } : {}) };
+		const conversions = CONVERSION_ORDER.flatMap(kind => {
+			const count = this.conversionCounts.get(kind) ?? 0;
+			return count ? [{ kind, count }] : [];
+		});
+		return {
+			groups: this.groups(),
+			...(this.usesReviews && statuses.length ? { unapproved: { exported: this.exported, statuses } } : {}),
+			...(conversions.length ? { conversions } : {}),
+		};
 	}
 
 	/** Always in the same order, so both storage forms read the same. */
@@ -178,18 +210,43 @@ function unapprovedSentences({ exported, statuses }: NonNullable<ExportOmissions
 	return `${total.toLocaleString()} of the ${exported.toLocaleString()} mappings in this file ${total === 1 ? 'is' : 'are'} not approved: ${split}. The file does not mark ${total === 1 ? 'which one' : 'which ones'}.`;
 }
 
+function describeConversion({ kind, count }: ExportConversion): string {
+	const n = count.toLocaleString();
+	switch (kind) {
+		case 'approximate_to_overlap':
+			return count === 1
+				? '1 approximate match written as an overlap'
+				: `${n} approximate matches written as overlaps`;
+		case 'confidence_rounded':
+			return count === 1
+				? '1 confidence score rounded to tenths'
+				: `${n} confidence scores rounded to tenths`;
+		case 'unknown_relationship_replaced':
+			return count === 1
+				? '1 original relationship name replaced with an overlap'
+				: `${n} original relationship names replaced with overlaps`;
+	}
+}
+
+function conversionSentence(conversions: readonly ExportConversion[]): string {
+	return `Changed to fit this table format: ${conversions.map(describeConversion).join(', ')}.`;
+}
+
 /**
  * The lines a person reads before sharing the file: what in it is not approved,
- * which mappings were skipped, then which fields it lacks. Every exported mapping is stored under `folder`, so
+ * which mappings were skipped, what values changed to fit the format, then which fields it lacks. Every exported mapping is stored under `folder`, so
  * a copy of it does keep the fields the file leaves out.
  */
-export function omissionLines({ groups, unapproved }: ExportOmissions, folder: string, skipReasons: readonly string[] = []): string[] {
+export function omissionLines({ groups, unapproved, conversions }: ExportOmissions, folder: string, skipReasons: readonly string[] = []): string[] {
 	const lines: string[] = [];
 	if (unapproved) {
 		const one = unapproved.statuses.length === 1 && unapproved.statuses[0].count === 1;
 		lines.push(`${unapprovedSentences(unapproved)} Check ${one ? 'it' : 'them'} before you send the file.`);
 	}
 	lines.push(...skipReasons);
+	if (conversions?.length) {
+		lines.push(`${conversionSentence(conversions)} Your vault keeps the original values. Use the crosswalk mapping file export to share them without these changes.`);
+	}
 	if (groups.length) {
 		const path = folder.replace(/^\/+|\/+$/g, '');
 		lines.push(`${sentence(groups, true)} These stay in your vault. If the recipient should have them too, share a copy of ${path ? `the folder “${path}”` : 'your vault'}, which keeps them.`);
@@ -198,9 +255,10 @@ export function omissionLines({ groups, unapproved }: ExportOmissions, folder: s
 }
 
 /** The same facts for the run record, without the person's own field names. */
-export function omissionRecords({ groups, unapproved }: ExportOmissions): { code: string; message: string }[] {
+export function omissionRecords({ groups, unapproved, conversions }: ExportOmissions): { code: string; message: string }[] {
 	return [
 		...(unapproved ? [{ code: 'export.unapproved_mappings', message: unapprovedSentences(unapproved) }] : []),
+		...(conversions?.length ? [{ code: 'export.values_changed', message: conversionSentence(conversions) }] : []),
 		...(groups.length ? [{ code: 'export.fields_omitted', message: sentence(groups, false) }] : []),
 	];
 }

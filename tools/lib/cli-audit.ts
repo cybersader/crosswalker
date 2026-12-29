@@ -42,6 +42,7 @@ import {
 	ED25519_SEED_BYTE_LENGTH,
 	Ed25519Signer,
 	formatExecutionGitCommitMessage,
+	formatSignerTrustVerdict,
 	PinnedKeyTrustAnchor,
 	signPackageManifest,
 	type EphemeralEd25519KeyPair,
@@ -631,7 +632,7 @@ export async function runCliPackageVerify(options: PackageVerifyOptions, io: Cli
 		io.out(message);
 		io.out(`Inventory intact: ${String(report.inventory_intact)} (${report.inventory_status})`);
 		io.out(`Signature valid: ${String(report.signature_valid)} (${report.signature_status})`);
-		io.out(`Signer trusted: ${String(report.signer_trusted)} (${report.signer_trust_status})`);
+		io.out(`Signer trusted: ${formatSignerTrustVerdict(report)}`);
 		if (report.signature_status === 'unsigned') {
 			io.out('Note: Unsigned package (integrity/version history only; not cryptographically authenticated).');
 		}
