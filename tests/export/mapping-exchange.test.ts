@@ -256,13 +256,13 @@ const losses: Array<{
 	name: string; fixed?: boolean; patch: Record<string, string>; viaTyped: File;
 	delta: 'both' | 'content' | 'neither'; notice: RegExp; stored?: Record<string, unknown>;
 }> = [
-	{ name: 'approximate', stored: { predicate_id: 'is_approximate_to' }, patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
+	{ name: 'approximate', fixed: true, stored: { predicate_id: 'is_approximate_to' }, patch: { predicate_id: 'skos:closeMatch' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'both', notice: /approximate|close match|closeMatch/i },
-	{ name: 'rounding', stored: { match_confidence: 0.85 }, patch: { confidence: '0.85' }, viaTyped: changeFirst({ confidence: '0.9' }),
+	{ name: 'rounding', fixed: true, stored: { match_confidence: 0.85 }, patch: { confidence: '0.85' }, viaTyped: changeFirst({ confidence: '0.9' }),
 		delta: 'content', notice: /round|precision|tenths/i },
 	{ name: 'labels', fixed: true, patch: { subject_label: 'Source', object_label: 'Target' }, viaTyped: S,
 		delta: 'neither', notice: /labels?/i },
-	{ name: 'original spelling', stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
+	{ name: 'original spelling', fixed: true, stored: { sssom_predicate: 'demo-a:touches' }, patch: { predicate_id: 'demo-a:touches' }, viaTyped: changeFirst({ predicate_id: 'skos:relatedMatch' }),
 		delta: 'neither', notice: /predicate|original relationship|demo-a:touches/i },
 ];
 

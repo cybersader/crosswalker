@@ -91,7 +91,12 @@ export async function regenerateAll(app: App, debug?: DebugLog): Promise<Regener
 		} else {
 			// Legacy detection — host note with v1 crosswalker_query: frontmatter
 			const fmResult = await readQueryFrontmatter(app, file);
-			if (fmResult.present) {
+			if (fmResult.unreadable) {
+				result.errors.push({
+					note: file.path,
+					reason: fmResult.errors[0] ?? `Could not read ${file.path}. Check that the file is readable and its frontmatter is valid YAML, then try again.`,
+				});
+			} else if (fmResult.present) {
 				result.legacyDetected += 1;
 			}
 		}
@@ -122,6 +127,9 @@ export async function regenerateOne(
 ): Promise<SingleResult> {
 	const fm = await readQueryFrontmatter(app, file);
 
+	if (fm.unreadable) {
+		return fm.errors[0] ?? `Could not read ${file.path}. Check that the file is readable and its frontmatter is valid YAML, then try again.`;
+	}
 	if (!fm.present) {
 		return 'not-applicable';
 	}

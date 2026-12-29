@@ -93,7 +93,12 @@ export interface ConnectionsSnapshot {
 }
 export const CONNECTIONS_MEMBERSHIP_TEXT = 'Connects concepts present in these sets.';
 export const CONNECTIONS_NATIVE_LIMIT = 'Local graph navigation is not available here. Use the note and assertion links below. Native graph lines are file links, not relationship meanings.';
-const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v : null;
+const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim() : null;
+const curiePrefix = (curie: string): string | null => {
+	const idx = curie.indexOf(':');
+	if (idx <= 0) return null;
+	return curie.slice(0, idx).trim() || null;
+};
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
 const cmp = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
 const yieldTurn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -212,6 +217,73 @@ export async function selectConnections(snapshot: ConnectionsSnapshot, selection
 	for (const id of ids) { indexes.set(id, await indexFor(snapshot, id)); check(signal); }
 	const concepts = new Map(snapshot.tree.concepts.map((r) => [r.path, r]));
 	const allCuries = new Set(snapshot.tree.concepts.map((r) => r.curie));
+	const setsById = new Map(snapshot.sets.map((s) => [s.id, s]));
+	const setKeys = new Map<string, Set<string>>();
+	for (const id of ids) {
+		const keys = new Set<string>();
+		const ontology = text(setsById.get(id)?.ontology);
+		if (ontology) keys.add(ontology);
+		const index = indexes.get(id)!;
+		for (const concept of snapshot.tree.concepts) {
+			const stamp = index.provenanceAt(concept.path);
+			if (!stamp || stamp === 'unreadable' || stamp.importSetId !== id) continue;
+			const prefix = curiePrefix(concept.curie);
+			if (prefix) keys.add(prefix);
+		}
+		setKeys.set(id, keys);
+	}
+	const conceptSetsByCurie = new Map<string, Set<string>>();
+	for (const concept of snapshot.tree.concepts) {
+		const setId = importSetIdOf(concept.frontmatter._crosswalker);
+		if (!setId) continue;
+		let owners = conceptSetsByCurie.get(concept.curie);
+		if (!owners) { owners = new Set(); conceptSetsByCurie.set(concept.curie, owners); }
+		owners.add(setId);
+	}
+	const pairKey = (a: string, b: string): string => a <= b ? `${a}\0${b}` : `${b}\0${a}`;
+	const selectedPairKey = pairKey(selection.sourceSet, selection.targetSet);
+	const ownerSetPairs = new Map<string, Set<string>>();
+	for (const edge of snapshot.tree.crosswalkEdges) {
+		const owner = importSetIdOf(edge.frontmatter._crosswalker);
+		if (!owner) continue;
+		const sSets = conceptSetsByCurie.get(edge.subject_id);
+		const oSets = conceptSetsByCurie.get(edge.object_id);
+		if (sSets?.size === 1 && oSets?.size === 1) {
+			const key = pairKey([...sSets][0], [...oSets][0]);
+			let pairs = ownerSetPairs.get(owner);
+			if (!pairs) { pairs = new Set(); ownerSetPairs.set(owner, pairs); }
+			pairs.add(key);
+		}
+	}
+	const matchesSetKeys = (keys: Set<string>, setId: string): boolean => {
+		const target = setKeys.get(setId);
+		if (!target || !keys.size) return false;
+		for (const key of keys) if (target.has(key)) return true;
+		return false;
+	};
+	const matchesBothMissingEdge = (edge: CrosswalkEdgeRow, owner: string | null, release?: MappingSetRecord): boolean => {
+		if (allCuries.has(edge.subject_id) || allCuries.has(edge.object_id)) return false;
+		const fm = edge.frontmatter;
+		const rowId = text(fm.mapping_set_id), rowVersion = text(fm.mapping_set_version);
+		const sameId = !!rowId && rowId === release?.mapping_set_id;
+		const releaseConflict = !!release && !!rowId && (!sameId || !!rowVersion && !!release.mapping_set_version && rowVersion !== release.mapping_set_version);
+		const associated = sameId && !releaseConflict ? release : undefined;
+		const subjectKeys = new Set(
+			[curiePrefix(edge.subject_id), text(fm.source_framework), text(fm.subject_source), text(associated?.subject_source)]
+				.filter((k): k is string => !!k),
+		);
+		const objectKeys = new Set(
+			[curiePrefix(edge.object_id), text(fm.target_framework), text(fm.object_source), text(associated?.object_source)]
+				.filter((k): k is string => !!k),
+		);
+		const matchesFrameworks = ids.length === 1
+			? matchesSetKeys(subjectKeys, ids[0]) && matchesSetKeys(objectKeys, ids[0])
+			: (matchesSetKeys(subjectKeys, ids[0]) && matchesSetKeys(objectKeys, ids[1]))
+				|| (matchesSetKeys(subjectKeys, ids[1]) && matchesSetKeys(objectKeys, ids[0]));
+		if (!matchesFrameworks) return false;
+		const knownPairs = owner ? ownerSetPairs.get(owner) : undefined;
+		return !knownPairs || knownPairs.size === 0 || knownPairs.has(selectedPairKey);
+	};
 	const memberships = (curie: string): EndpointMember[] => ids.flatMap((id) => {
 		const index = indexes.get(id)!;
 		// Inspect collisions BEFORE the single-value getter; never pick its first claimant.
@@ -264,7 +336,9 @@ export async function selectConnections(snapshot: ConnectionsSnapshot, selection
 		const edge = snapshot.tree.crosswalkEdges[i], fm = edge.frontmatter;
 		const subject = endpoint(edge.subject_id, fm.subject_label, fm.subject_note, edge.path);
 		const target = endpoint(edge.object_id, fm.object_label, fm.object_note, edge.path);
-		if (!subject.members.length && !target.members.length) continue;
+		const owner = importSetIdOf(fm._crosswalker), release = owner ? snapshot.releases.get(owner) : undefined;
+		const bothMissing = !subject.members.length && !target.members.length;
+		if (bothMissing && !matchesBothMissingEdge(edge, owner, release)) continue;
 		const assignments = subject.members.flatMap((s) => target.members.filter((o) => ids.length === 1 || s.setId !== o.setId).map((o) => ({ s, o })));
 		const resolved = assignments.length === 1;
 		if (resolved) {
@@ -273,18 +347,25 @@ export async function selectConnections(snapshot: ConnectionsSnapshot, selection
 			}
 		} else if (assignments.length > 1) { subject.state = 'ambiguous'; target.state = 'ambiguous'; }
 		if (selection.focusCurie && ![subject, target].some((e) => e.curie === selection.focusCurie && (resolved ? e.setId === focusSet : e.members.some((m) => m.setId === focusSet)))) continue;
-		const owner = importSetIdOf(fm._crosswalker), release = owner ? snapshot.releases.get(owner) : undefined;
 		const noRelationship = edge.predicate_id === 'no_relationship';
 		const modifier = edge.predicate_modifier ?? null;
 		const hash = edge.path.lastIndexOf('.mapping-table.tsv#');
 		const locator: ConnectionRow['locator'] = hash < 0 ? { kind: 'note', path: edge.path }
 			: { kind: 'table', path: edge.path.slice(0, hash + '.mapping-table.tsv'.length), rowId: edge.path.slice(hash + '.mapping-table.tsv#'.length) };
+		const diagnostic = resolved ? null
+			: assignments.length > 1
+				? 'Ambiguous identity or membership assignment. Inspect the endpoint records; no note was chosen.'
+				: bothMissing
+					? (snapshot.coverage.complete
+						? `Neither control was found in this vault (${subject.curie} and ${target.curie}). Open the assertion to check whether both controls were removed, then refresh records.`
+						: `Neither control could be matched in the readable vault notes (${subject.curie} and ${target.curie}). Check the coverage details below or open the assertion to inspect its endpoints, then refresh records.`)
+					: 'One selected endpoint is present, but the opposite membership cannot be established for this pair.';
 		rows.push({
 			identity: edge.curie, owner, category: resolved ? 'resolved' : 'unresolved', subject, object: target,
 			predicate: edge.predicate_id, gloss: connectionPredicateGloss(edge.predicate_id), modifier, noRelationship,
 			negative: modifier === 'NOT' || noRelationship, locator,
 			provenance: provenanceOf(edge, release), rawFields: rawFieldsOf(edge),
-			diagnostic: resolved ? null : assignments.length > 1 ? 'Ambiguous identity or membership assignment. Inspect the endpoint records; no note was chosen.' : 'One selected endpoint is present, but the opposite membership cannot be established for this pair.',
+			diagnostic,
 		});
 	}
 	rows.sort((a, b) => cmp(JSON.stringify([a.identity, a.owner, a.provenance.mapping_set_id, a.provenance.mapping_set_version, a.subject.curie, a.predicate, a.modifier, a.object.curie]), JSON.stringify([b.identity, b.owner, b.provenance.mapping_set_id, b.provenance.mapping_set_version, b.subject.curie, b.predicate, b.modifier, b.object.curie])) || cmp(JSON.stringify(a.locator), JSON.stringify(b.locator)));

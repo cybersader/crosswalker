@@ -232,7 +232,11 @@ describe('Desktop release scenario', function () {
 		expect(inventory(run, zip)).toHaveLength(26);
 		expect(inspections).toHaveLength(3);
 		for (const [i, { axes, errors }] of inspections.entries()) {
-			expect(axes).toEqual([i ? 'No (corrupted)' : 'Yes (intact)', 'No (unsigned)', 'No (not_applicable)']);
+			expect(axes).toEqual([
+				i ? 'No (corrupted)' : 'Yes (intact)',
+				'No (unsigned)',
+				'Not applicable. This package is not signed, so there is no signer to trust.',
+			]);
 			if (i) expect(errors).toContain(reviewed);
 		}
 		expect(auditEvents(run).map(e => e.event)).toContain('manifest_published');

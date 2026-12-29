@@ -207,4 +207,52 @@ describe('read-only canonical Connections query', () => {
 		const root = make(); const s = await snapshot(root);
 		for (const extra of [{ sourceSet: 'unknown' }, { focusSet: SOURCE }, { focusCurie: 'missing' }, { focusCurie: 'same:A', focusSet: TARGET }]) await expect(selectConnections(s, { ...selection, ...extra })).rejects.toThrow();
 	});
+	it('keeps a mapping as unresolved when both controls are gone from the vault while excluding other frameworks', async () => {
+		const root = fs.mkdtempSync(path.join(path.dirname(make()), 'cw-both-missing-'));
+		roots.push(root);
+		// Intentionally put notes in unrelated folder names so framework matching never relies on paths.
+		concept(root, 'UnrelatedDir1/one.md', 'alpha:C-1', SOURCE, 'Alpha 1');
+		concept(root, 'UnrelatedDir2/two.md', 'beta:R-1', TARGET, 'Beta 1');
+		concept(root, 'UnrelatedDir3/three.md', 'gamma:G-1', 'iset-cccccc', 'Gamma 1');
+		concept(root, 'UnrelatedDir4/four.md', 'delta:D-1', 'iset-dddddd', 'Delta 1');
+
+		assertion(root, 'RandomPlace/present.md', 'edge:present', { subject_id: 'alpha:C-1', object_id: 'beta:R-1' });
+		assertion(root, 'RandomPlace/both-gone.md', 'edge:both-gone', { subject_id: 'alpha:C-2', object_id: 'beta:R-2' });
+		assertion(root, 'RandomPlace/both-gone-rev.md', 'edge:both-gone-rev', { subject_id: 'beta:R-3', object_id: 'alpha:C-3' });
+		// Mappings between other frameworks must stay excluded, even when both their controls are gone.
+		assertion(root, 'RandomPlace/other-present.md', 'edge:other-present', { subject_id: 'gamma:G-1', object_id: 'delta:D-1', _crosswalker: provenance('iset-nnnnnn') });
+		assertion(root, 'RandomPlace/other-gone.md', 'edge:other-gone', { subject_id: 'gamma:G-2', object_id: 'delta:D-2', _crosswalker: provenance('iset-nnnnnn') });
+		// Mapping whose controls exist in unselected sets (same prefix) must stay excluded.
+		concept(root, 'UnrelatedDir5/other-alpha.md', 'alpha:C-9', 'iset-eeeeee', 'Other Alpha 9');
+		concept(root, 'UnrelatedDir6/other-beta.md', 'beta:R-9', 'iset-ffffff', 'Other Beta 9');
+		assertion(root, 'RandomPlace/unselected.md', 'edge:unselected', { subject_id: 'alpha:C-9', object_id: 'beta:R-9', _crosswalker: provenance('iset-pppppp') });
+
+		const s = await snapshot(root);
+		const result = await selectConnections(s, selection);
+		expect(result.totals).toMatchObject({ assertions: 3, resolved: 1, unresolved: 2, positive: 1, negative: 0 });
+		expect(result.rows.map((r) => r.identity)).toEqual(['edge:both-gone', 'edge:both-gone-rev', 'edge:present']);
+		const gone = result.rows.find((r) => r.identity === 'edge:both-gone')!;
+		expect(gone.category).toBe('unresolved');
+		expect(gone.subject).toMatchObject({ curie: 'alpha:C-2', state: 'not-found-in-vault' });
+		expect(gone.object).toMatchObject({ curie: 'beta:R-2', state: 'not-found-in-vault' });
+		expect(gone.diagnostic).toContain('alpha:C-2');
+		expect(gone.diagnostic).toContain('beta:R-2');
+
+		// Symmetric when source and target are reversed.
+		const reversed = await selectConnections(s, { sourceSet: TARGET, targetSet: SOURCE });
+		expect(reversed.rows).toEqual(result.rows);
+
+		// Also works for mapping tables.
+		const rootTable = fs.mkdtempSync(path.join(path.dirname(make()), 'cw-both-missing-table-'));
+		roots.push(rootTable);
+		concept(rootTable, 'A/one.md', 'alpha:C-1', SOURCE, 'Alpha 1');
+		concept(rootTable, 'B/two.md', 'beta:R-1', TARGET, 'Beta 1');
+		table(rootTable, [
+			{ subject_id: 'alpha:C-1', object_id: 'beta:R-1', predicate_id: 'is_equivalent_to' },
+			{ subject_id: 'alpha:C-2', object_id: 'beta:R-2', predicate_id: 'is_equivalent_to' },
+		]);
+		const tableResult = await selectConnections(await snapshot(rootTable), selection);
+		expect(tableResult.totals).toMatchObject({ assertions: 2, resolved: 1, unresolved: 1 });
+		expect(tableResult.rows.find((r) => r.category === 'unresolved')?.diagnostic).toContain('alpha:C-2 and beta:R-2');
+	});
 });

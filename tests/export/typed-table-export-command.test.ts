@@ -367,4 +367,30 @@ describe('runFolderTypedTableExport', () => {
 		expect(exportFolder).toHaveBeenCalledTimes(2);
 		expect(confirmReplace).toHaveBeenCalledTimes(2);
 	});
+
+	it('reports approximate matches, rounded confidence and replaced relationship names with counts while staying quiet on exact rows', async () => {
+		const { app, written } = makeMockApp();
+		written.set('Mappings/approx.md', mappingNote({ curie: 'xwalk:a', predicate_id: 'is_approximate_to', match_confidence: 0.8 }));
+		written.set('Mappings/rounded.md', mappingNote({ curie: 'xwalk:r', predicate_id: 'is_equivalent_to', match_confidence: 0.85 }));
+		written.set('Mappings/unknown.md', mappingNote({ curie: 'xwalk:u', predicate_id: 'intersects_with', sssom_predicate: 'demo-a:touches', match_confidence: 0.5 }));
+		written.set('Mappings/exact.md', mappingNote({ curie: 'xwalk:e', predicate_id: 'is_equivalent_to', sssom_predicate: 'skos:exactMatch', match_confidence: 0.8 }));
+		// Skipped negated row must not count toward conversions.
+		written.set('Mappings/skipped.md', mappingNote({ curie: 'xwalk:s', predicate_id: 'is_approximate_to', predicate_modifier: 'NOT', match_confidence: 0.85 }));
+
+		const outcome = await runFolderTypedTableExport({ app, folder: folder('Mappings', 'Mappings') });
+		expect(outcome.status).toBe('written');
+		expect(outcome.rowCount).toBe(4);
+		expect(outcome.message).toContain(
+			'Changed to fit this table format: 1 approximate match written as an overlap, 1 confidence score rounded to tenths, 1 original relationship name replaced with an overlap. Your vault keeps the original values. Use the crosswalk mapping file export to share them without these changes.',
+		);
+		expect(written.get('Mappings.export.typed-mappings.tsv')).toContain('\tintersects with\t8\t');
+		expect(written.get('Mappings.export.typed-mappings.tsv')).toContain('\tequal\t9\t');
+
+		// Exact-only export says nothing new.
+		const clean = makeMockApp();
+		clean.written.set('Clean/exact.md', mappingNote({ curie: 'xwalk:e', predicate_id: 'is_equivalent_to', sssom_predicate: 'skos:exactMatch', match_confidence: 0.8 }));
+		clean.written.set('Clean/noise.md', mappingNote({ curie: 'xwalk:n', predicate_id: 'is_equivalent_to', match_confidence: 0.1 + 0.2 }));
+		const cleanOutcome = await runFolderTypedTableExport({ app: clean.app, folder: folder('Clean', 'Clean') });
+		expect(cleanOutcome.message).toBe('Exported 2 typed mappings to Clean.export.typed-mappings.tsv.');
+	});
 });

@@ -52,6 +52,7 @@ import {
 	ED25519_PUBLIC_KEY_BYTE_LENGTH,
 	ED25519_SEED_BYTE_LENGTH,
 	Ed25519Signer,
+	formatSignerTrustVerdict,
 	PinnedKeyTrustAnchor,
 	signPackageManifest,
 } from '../attestation';
@@ -430,7 +431,7 @@ export class PackageInspectorModal extends Modal {
 		const axes = root.createDiv({ cls: 'crosswalker-audit-axes' });
 		this.renderAxis(axes, 'Inventory intact', report.inventory_intact, report.inventory_status);
 		this.renderAxis(axes, 'Signature valid', report.signature_valid, report.signature_status);
-		this.renderAxis(axes, 'Signer trusted', report.signer_trusted, report.signer_trust_status);
+		this.renderAxis(axes, 'Signer trusted', report.signer_trusted, report.signer_trust_status, formatSignerTrustVerdict(report));
 
 		const postureNotice = root.createDiv({ cls: 'crosswalker-audit-posture' });
 		if (!report.inventory_intact) {
@@ -568,7 +569,7 @@ export class PackageInspectorModal extends Modal {
 		}
 	}
 
-	private renderAxis(parent: HTMLElement, label: string, ok: boolean, status: string): void {
+	private renderAxis(parent: HTMLElement, label: string, ok: boolean, status: string, displayText?: string): void {
 		const row = parent.createDiv({ cls: 'crosswalker-audit-axis' });
 		row.createSpan({ cls: 'crosswalker-audit-axis-label', text: label });
 		const isErrorStatus = !ok && (
@@ -580,7 +581,7 @@ export class PackageInspectorModal extends Modal {
 		const stateCls = ok ? 'is-ok' : (isErrorStatus ? 'is-error' : 'is-not-ok');
 		row.createSpan({
 			cls: `crosswalker-audit-axis-val ${stateCls}`,
-			text: `${ok ? 'Yes' : 'No'} (${status})`,
+			text: displayText ?? `${ok ? 'Yes' : 'No'} (${status})`,
 		});
 	}
 

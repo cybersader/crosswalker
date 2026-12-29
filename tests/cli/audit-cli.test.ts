@@ -38,6 +38,8 @@ describe('cw runs and cw package CLI subcommands', () => {
 		const plain = captureIo();
 		expect(await runCli(['package', 'verify', zip], plain.io)).toBe(0);
 		expect(plain.out.join('\n')).toMatch(/nothing was recorded/i);
+		expect(plain.out.join('\n')).toContain('Signer trusted: Not applicable. This package is not signed, so there is no signer to trust.');
+		expect(plain.out.join('\n')).not.toContain('false (not_applicable)');
 		expect(fs.existsSync(log)).toBe(false);
 		const files = unzipSync(fs.readFileSync(zip));
 		for (const i of [0, 1, 2]) {

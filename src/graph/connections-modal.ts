@@ -185,7 +185,15 @@ export class ConnectionsModal extends Modal {
 	}
 	private row(el: HTMLElement, row: ConnectionRow): void {
 		const card = el.createDiv({ cls: 'cw-connection-row' });
-		card.createDiv({ cls: 'cw-connection-state', text: row.category === 'unresolved' ? 'Endpoint needs attention' : row.negative ? 'Negative relationship' : 'Recorded connection' });
+		const bothMissing = !row.subject.members.length && !row.object.members.length;
+		const stateLabel = row.category === 'unresolved'
+			? (bothMissing
+				? (row.subject.state === 'not-found-in-vault' && row.object.state === 'not-found-in-vault'
+					? 'Both controls are missing'
+					: 'Both controls could not be matched')
+				: 'Endpoint needs attention')
+			: row.negative ? 'Negative relationship' : 'Recorded connection';
+		card.createDiv({ cls: 'cw-connection-state', text: stateLabel });
 		const relation = card.createDiv({ cls: 'cw-connection-relation' });
 		this.endpoint(relation, row.subject);
 		relation.createDiv({ cls: 'cw-connection-predicate', text: `${row.modifier === 'NOT' ? 'NOT: ' : ''}${row.gloss.includes('not recorded') ? row.predicate : row.gloss}` });
@@ -207,7 +215,21 @@ export class ConnectionsModal extends Modal {
 		box.createDiv({ text: endpoint.title }); box.createEl('code', { text: endpoint.curie });
 		if (endpoint.recordedLabel) box.createDiv({ cls: 'setting-item-description', text: `Recorded mapping label: ${endpoint.recordedLabel}` });
 		if (endpoint.path && endpoint.state === 'resolved') this.button(box, 'Open concept note', () => { void this.openNote(endpoint.path!); });
-		else box.createDiv({ cls: 'setting-item-description', text: `${endpoint.state}. Inspect the source assertion or repair its endpoint records, then refresh. No note chosen.` });
+		else box.createDiv({ cls: 'setting-item-description', text: this.endpointStatusText(endpoint) });
+	}
+	private endpointStatusText(endpoint: ConnectionEndpoint): string {
+		switch (endpoint.state) {
+			case 'not-found-in-vault':
+				return `Control ${endpoint.curie} was not found in this vault. Open the assertion to check or remove it, then refresh records.`;
+			case 'absent-from-selected-sets':
+				return `Control ${endpoint.curie} exists in the vault, but not in the selected sets. Choose the matching set or inspect the assertion, then refresh records.`;
+			case 'ambiguous':
+				return `More than one note matches ${endpoint.curie} in the selected sets. Inspect the assertion to disambiguate it, then refresh records.`;
+			case 'unreadable-evidence':
+				return `Control ${endpoint.curie} could not be matched because some vault files were not readable. Check the coverage details above or inspect the assertion, then refresh records.`;
+			default:
+				return `Control ${endpoint.curie} could not be resolved. Inspect the source assertion or repair its endpoint records, then refresh records.`;
+		}
 	}
 	private async openNote(path: string): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(path);
