@@ -120,9 +120,17 @@ function buildSyntheticMappingTable(): string {
 		mapping_date: '2026-12-01',
 		subject_source: 'synth-csf',
 		object_source: 'synth-iso',
-		import_set: 'synth-review-set',
+		import_set: 'iset-phn301',
 		source_framework: 'synth-csf',
 		target_framework: 'synth-iso',
+		crosswalker_provenance: {
+			import_set: {
+				id: 'iset-phn301',
+				scheme: 'endpoint-v1',
+				mapping_form: 'table',
+				destination: `${FIXTURE_ROOT}/Mappings`,
+			},
+		},
 	};
 	const rows = assignMappingRowIds([
 		{
