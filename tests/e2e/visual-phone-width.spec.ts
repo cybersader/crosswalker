@@ -861,12 +861,15 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 		});
 		expect(step3Ready).toBe(true);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '03-wizard-step3-review',
 				rootSelector: '.crosswalker-wizard-modal',
 			});
+			if (mode === 'phone') {
+				expect(obs.overflowing.some((item) => item.selector.includes('crosswalker-nav-row'))).toBe(false);
+			}
 		}
 		await closeAllOverlays();
 		await clearAllDrafts();
@@ -881,7 +884,7 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 			{ timeout: 15_000, interval: 150, timeoutMsg: 'Run history modal did not render selected receipt' },
 		);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '04-run-history',
@@ -902,6 +905,14 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 					};
 				}),
 			});
+			if (mode === 'phone') {
+				expect(obs.details.stacked).toBe(true);
+				expect(Number(obs.details.detailWidth)).toBeGreaterThanOrEqual(280);
+				expect(obs.outsideViewport).toEqual([]);
+			} else {
+				expect(obs.details.stacked).toBe(false);
+				expect(Number(obs.details.detailWidth)).toBeGreaterThanOrEqual(500);
+			}
 		}
 		await closeAllOverlays();
 
@@ -935,7 +946,7 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 		});
 		await browser.pause(150);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '05-package-inspector',
@@ -956,6 +967,14 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 					};
 				}),
 			});
+			const axisBoxes = obs.details.axisBoxes as Array<{ scrollWidth: number; clientWidth: number }>;
+			expect(axisBoxes).toHaveLength(3);
+			for (const box of axisBoxes) {
+				expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 2);
+			}
+			if (mode === 'desktop') {
+				expect(String(obs.details.axesGridCols).trim().split(/\s+/)).toHaveLength(3);
+			}
 		}
 		await closeAllOverlays();
 
@@ -990,13 +1009,16 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 			});
 		}
 		// Open the details drawer via dblclick on row 0 to inspect drawer geometry at phone width.
-		await browser.execute(() => {
+		await browser.execute((currentMode: Mode) => {
 			const row = document.querySelector<HTMLElement>('.crosswalker-mapping-review .crosswalker-mr-row');
 			row?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-		});
+			if (currentMode === 'phone') {
+				document.querySelector<HTMLElement>('.crosswalker-mr-drawer')?.scrollIntoView({ block: 'nearest' });
+			}
+		}, mode);
 		await browser.pause(200);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '07-mapping-review-drawer',
@@ -1014,6 +1036,14 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 					};
 				}),
 			});
+			expect(obs.details.drawerOpen).toBe(true);
+			if (mode === 'phone') {
+				expect(obs.details.bodyFlexDirection).toBe('column');
+				expect(Number(obs.details.drawerWidth)).toBeGreaterThanOrEqual(300);
+			} else {
+				expect(obs.details.bodyFlexDirection).toBe('row');
+				expect(Number(obs.details.drawerWidth)).toBe(340);
+			}
 		}
 		await closeAllOverlays();
 
@@ -1026,7 +1056,7 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 			{ timeout: 15_000, interval: 150, timeoutMsg: 'Saved query browser rows did not render' },
 		);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '08-saved-query-browser',
@@ -1041,6 +1071,14 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 					};
 				}),
 			});
+			if (mode === 'phone') {
+				expect(obs.details.actionsOpacity).toBe('1');
+				expect(Number(obs.details.iconBtnWidth)).toBeGreaterThanOrEqual(44);
+				expect(Number(obs.details.iconBtnHeight)).toBeGreaterThanOrEqual(44);
+				expect(obs.overflowing).toEqual([]);
+			} else {
+				expect(obs.details.actionsOpacity).toBe('0');
+			}
 		}
 		await closeAllOverlays();
 
@@ -1052,7 +1090,7 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 		);
 		await browser.pause(400);
 		for (const theme of themes) {
-			await captureAndMeasure({
+			const obs = await captureAndMeasure({
 				mode,
 				theme,
 				screen: '09-workspace',
@@ -1066,6 +1104,11 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 					};
 				}),
 			});
+			if (mode === 'phone') {
+				expect(obs.details.copyBtnOpacity).toBe('1');
+			} else {
+				expect(obs.details.copyBtnOpacity).toBe('0');
+			}
 		}
 		await closeAllOverlays();
 
