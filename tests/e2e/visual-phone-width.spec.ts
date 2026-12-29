@@ -43,7 +43,7 @@ import { requireFrontmatterIndexed } from './helpers/vault-readiness';
 
 const OUT = path.resolve(process.env.CW_PHONE_OUT ?? 'test-screenshots/phone-width');
 const FIXTURE_ROOT = 'PhoneWidthTest';
-const MAPPING_TABLE_PATH = `${FIXTURE_ROOT}/Mappings/synth-review.tsv`;
+const MAPPING_TABLE_PATH = `${FIXTURE_ROOT}/Mappings/synth-review.mapping-table.tsv`;
 const EVIDENCE_NOTE_PATH = `${FIXTURE_ROOT}/Evidence/Synthetic Access Policy.md`;
 const QUERIES_ROOT = '_crosswalker/queries';
 const QUERY_SLUGS = ['synth-controls-by-family', 'synth-mapping-coverage-matrix'];
@@ -528,6 +528,8 @@ async function captureAndMeasure(args: {
 		for (const el of interactive) {
 			const style = getComputedStyle(el);
 			if (style.display === 'none' || style.visibility === 'hidden') continue;
+			const closedDetails = el.closest('details:not([open])');
+			if (closedDetails && !el.closest('summary')) continue;
 			const r = el.getBoundingClientRect();
 			if (r.width === 0 || r.height === 0) continue;
 			if (r.width < 44 || r.height < 44) {
@@ -808,6 +810,30 @@ describe('Visual — phone-width (390x844 emulated mobile) and desktop (1280x800
 						contentScrollWidth: content?.scrollWidth ?? 0,
 						contentClientWidth: content?.clientWidth ?? 0,
 						colCount: table?.querySelectorAll('thead th').length ?? 0,
+					};
+				}),
+			});
+		}
+
+		// Also scroll the column table into view so the wide table itself is visible.
+		await browser.execute(() => {
+			document.querySelector('.crosswalker-column-table')?.scrollIntoView({ block: 'start' });
+		});
+		await browser.pause(150);
+		for (const theme of themes) {
+			await captureAndMeasure({
+				mode,
+				theme,
+				screen: '02b-wizard-step2-table',
+				rootSelector: '.crosswalker-wizard-modal',
+				extraDetails: async () => browser.execute(() => {
+					const table = document.querySelector<HTMLElement>('.crosswalker-column-table');
+					const content = document.querySelector<HTMLElement>('.crosswalker-wizard-content');
+					return {
+						tableWidth: table ? Math.round(table.getBoundingClientRect().width) : 0,
+						contentClientWidth: content?.clientWidth ?? 0,
+						contentScrollWidth: content?.scrollWidth ?? 0,
+						horizontalOverflow: Boolean(content && content.scrollWidth > content.clientWidth + 2),
 					};
 				}),
 			});
