@@ -11,7 +11,7 @@ tags: [etl, import, recipe, schema, transforms]
 A control such as `AC-2` can arrive in a workbook, in a nested catalog or from your own database.
 You can use Crosswalker to extract, transform and load the data (ETL), or write the notes yourself.
 
-**Status last verified:** 2026-12-13, against `spec/tier1.schema.json`, `spec/recipe.schema.json`, `src/import/import-wizard.ts`, `src/import/parsers/`, `src/source/`, `src/render/`, `src/generation/generation-engine.ts`, `cli/crosswalker.ts` and the sources below.
+**Status last verified:** 2026-12-13, against `spec/tier1.schema.json`, `spec/recipe.schema.json`, `src/import/import-wizard.ts`, `src/import/parsers/`, `src/source/`, `src/render/`, `src/generation/generation-engine.ts`, `cli/crosswalker.ts` and the sources below. Command-line refresh behavior rechecked 2026-12-29 against `cli/crosswalker.ts` and `tests/cli/refresh-kept-recipe.test.ts`.
 
 <span id="the-reframe--schema-is-the-primitive-etl-is-convenience"></span>
 <span id="the-two-mode-architecture--bundled-projector-or-direct-emission"></span>
@@ -24,7 +24,7 @@ For a [concept](/concepts/terminology/#concept) such as a control, the [Tier 1 n
 It does not require a particular importer.
 
 - **In Obsidian:** use the [import wizard](/features/import-wizard/) to choose a source, preview its records and decide how they should appear in the vault. Save those instructions as a [recipe](/concepts/terminology/#recipe) for reuse.
-- **From the command line:** use [`cw import`](/concepts/producing-vaults-outside-obsidian/) to run the same engine against a folder. For a recipe-based import, `cw replay` uses the recorded recipe revision and a source file you supply to refresh a chosen set.
+- **From the command line:** use [`cw import`](/concepts/producing-vaults-outside-obsidian/) to run the same engine against a folder. Refreshing an existing set with `cw import --set <id>` without `--recipe` reuses the recipe kept for that set so notes stay in the same layout; `cw replay` runs a set again with its kept recipe revision and lets you pick one with `--digest` when a set holds more than one.
 - **From your own tool:** [emit valid Markdown notes directly](/development/emit-tier-1/). Your tool is a first-class producer. It needs neither a Crosswalker recipe nor a running copy of Obsidian.
 
 The wizard and command line are [two hosts for one engine](/concepts/system-architecture/#two-hosts-one-import-engine). Direct production bypasses that engine, not the contract.

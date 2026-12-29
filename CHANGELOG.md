@@ -8,6 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: refreshing a set with cw import now keeps its existing note layout (2026-12-29)
+
+Refreshing a set with `cw import --set <id>` without `--recipe` used to detect a fresh command line layout instead of using the recipe the set already ran. For a list imported in the plugin wizard with title-based file names such as `Review access.md`, that renamed the notes to folder-and-ID paths such as `AC/AC-1.md`, added group notes, and broke links in other notes.
+
+- **`cw import --set <id>` reuses the set's kept recipe.** When you omit `--recipe`, `cw import` loads the exact recipe revision recorded for that set's active controls, prints one line naming the recipe and revision, and updates notes in their existing layout without creating unexpected group notes. Removed controls and generated group notes no longer block later refreshes or `cw replay` after an explicit `--recipe` switch.
+- **New unread columns are named once.** If a refreshed file adds columns that were not in the previous import and that the kept recipe does not read, `cw import` prints one line naming those columns and how to include them, without repeating it on the next refresh of the same file.
+- **Unsafe refreshes stop before writing anything.** If no recipe was kept for the set, if active control notes record more than one recipe revision, or if the source file lacks columns that the kept recipe needs, `cw import` stops with zero vault writes and explains how to continue (such as running `cw replay --digest`, passing `--recipe`, or checking `--sheet` and `--header-row` on a workbook).
+- **Explicit choices stay unchanged.** Passing `--recipe <id|path>` still chooses that recipe explicitly, `cw replay` behaves as before, and refreshing mapping files (`.sssom.tsv` and typed mapping tables) with `--set` behaves as before.
+
 ### Fixed: imports report case-only path collisions on every platform (2026-12-29)
 
 Two new notes whose file or folder paths differ only by upper or lower case (such as `AC-1` and `ac-1`, folders `Identify` and `IDENTIFY`, or accented letters like `É` and `é`) used to become two separate files on Linux while collapsing into one file when synced to Windows, macOS or phones. Imports now report the second new control row as a path collision naming both notes and leave the existing note untouched, without marking any controls as removed from the source. If a new group note (a folder hub, facet note or implied concept) differs only in letter case from another note, Crosswalker skips that group note with a warning naming both notes so the import still succeeds and checks for removed controls.

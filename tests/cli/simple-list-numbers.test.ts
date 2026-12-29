@@ -135,14 +135,14 @@ describe('cw import of a control list with a column of plain numbers', () => {
 
 		list(false);
 		const again = captureIo();
-		expect(await runCli([...args, '--set', setId], again.io)).toBe(0);
+		expect(await runCli([...args, '--set', setId, '--recipe', 'default'], again.io)).toBe(0);
 		expect(again.err.filter((line) => line.includes('Mapping links from an earlier import were left as they are'))).toHaveLength(1);
 		expect(links()).toEqual(before);
 
 		// A damaged set id elsewhere in the vault does not fail a finished import.
 		fs.writeFileSync(path.join(vault, 'Damaged.md'), '---\ntitle: Damaged\n_crosswalker:\n  import_set:\n    id: iset-not-valid\n---\n');
 		const damaged = captureIo();
-		const code = await runCli([...args, '--set', setId], damaged.io);
+		const code = await runCli([...args, '--set', setId, '--recipe', 'default'], damaged.io);
 		expect({ code, stopped: damaged.err.filter((line) => /failed/i.test(line)) }).toEqual({ code: 0, stopped: [] });
 	}, 60000);
 
