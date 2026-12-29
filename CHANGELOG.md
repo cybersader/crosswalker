@@ -21,6 +21,9 @@ When you import or check mappings from the command line or the plugin, Crosswalk
 ### Fixed: mapping set record notes keep edits made during a refresh (2026-12-29)
 
 If you or a sync edit a mapping set's release record note while a refresh is running, Crosswalker now reads the note again to combine your text and custom properties with the updated release record instead of writing over them. If the note changes again, is moved or deleted, or its properties cannot be read, Crosswalker keeps your version untouched and reports the note so you can import again once it is ready.
+### Fixed: large pivot views stop before building unused cells (2026-12-29)
+
+Opening a pivot view with more than 250,000 row-by-column cells used to allocate every cell in memory before showing the size limit message. Crosswalker now counts the distinct row and column labels first and stops before building any cell when the total exceeds 250,000. The message states the grid size, the 250,000-cell limit, and how to narrow the view by filtering it or choosing another row or column property.
 
 ### Changed: controls that left your source no longer count in the coverage report (2026-12-26)
 

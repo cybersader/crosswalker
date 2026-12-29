@@ -7,7 +7,8 @@ import { load } from 'js-yaml';
 import * as codec from '../src/mappings/mapping-table';
 import { TFile, type App } from 'obsidian';
 import { assignMappingRowIds, edgeFrontmatterToTableRow, MAPPING_TABLE_FORMAT, serializeMappingTable } from '../src/mappings/mapping-table';
-import { buildCrosswalkerPivotViewFactory } from '../src/views/crosswalker-pivot-view';
+import { buildCrosswalkerPivotViewFactory, formatPivotTooLargeMessage } from '../src/views/crosswalker-pivot-view';
+import * as pivotGrid from '../src/views/pivot-grid';
 import { loadImportSetChoices } from '../src/views/import-set-options';
 import { renderRecipeTemplate } from '../src/views/recipe-templates';
 import { MAPPING_TABLE_TRADE_OFF } from '../src/import/mapping-form-copy';
@@ -373,12 +374,31 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		expect(root.textContent).toBe('');
 	});
 
-	it('still stops before rendering a matrix above the cell ceiling', async () => {
-		const rows = Array.from({ length: 501 }, (_, i) => ({ ...edges[0], subject_id: `s${i}`, object_id: `o${i}` }));
-		const result = open(vault({ 'set.mapping-table.tsv': table(rows) }));
-		for (let i = 0; i < 100 && !result.root.querySelector('.crosswalker-pivot-empty'); i++) await tick();
-		expect(result.root.textContent).toMatch(/too large to render.*501 rows.*501 cols/);
-		expect(result.grid()).toEqual([]);
+	it('stops before building or rendering cells when a matrix exceeds the cell limit', async () => {
+		const computeSpy = jest.spyOn(pivotGrid, 'computePivotGrid');
+		try {
+			const rows = Array.from({ length: 501 }, (_, i) => ({ ...edges[0], subject_id: `s${i}`, object_id: `o${i}` }));
+			const result = open(vault({ 'set.mapping-table.tsv': table(rows) }));
+			for (let i = 0; i < 100 && !result.root.querySelector('.crosswalker-pivot-empty'); i++) await tick();
+			const message = result.root.textContent?.trim() ?? '';
+			expect(message).toBe(formatPivotTooLargeMessage({ rows: 501, cols: 501, cells: 251_001, limit: 250_000 }));
+			expect(message).toMatch(/501 rows and 501 columns \(251,001 cells\)/);
+			expect(message).toContain('250,000 cells');
+			expect(message).toMatch(/Filter the view or choose another row or column property/);
+			expect(message).not.toMatch(/[—·•∙]/);
+			expect(result.grid()).toEqual([]);
+			expect(computeSpy).toHaveBeenCalledTimes(1);
+			expect(computeSpy.mock.results[0]?.value).toMatchObject({
+				cells: [],
+				tooLarge: { rows: 501, cols: 501, cells: 251_001, limit: 250_000 },
+			});
+		} finally { computeSpy.mockRestore(); }
+	});
+
+	it('formats the size limit message with singular and plural counts', () => {
+		expect(formatPivotTooLargeMessage({ rows: 1, cols: 250_001, cells: 250_001, limit: 250_000 })).toBe(
+			'This pivot has 1 row and 250,001 columns (250,001 cells), which is over the limit of 250,000 cells. Filter the view or choose another row or column property to narrow it.',
+		);
 	});
 
 	it('offers a standalone table by provenance with a row count, but not an empty one', async () => {

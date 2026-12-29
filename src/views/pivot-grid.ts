@@ -42,6 +42,17 @@ export interface PivotEntry {
 	[key: string]: unknown;
 }
 
+/** Maximum number of grid cells (rows * cols) built before refusing to allocate the grid. */
+export const PIVOT_MAX_CELLS = 250_000;
+
+/** Details returned when a pivot exceeds `maxCells` before cell arrays are created. */
+export interface PivotTooLarge {
+	rows: number;
+	cols: number;
+	cells: number;
+	limit: number;
+}
+
 /** Configuration for a pivot computation. */
 export interface PivotConfig {
 	/** Property name (or extractor function) that yields the row key per entry. */
@@ -63,6 +74,12 @@ export interface PivotConfig {
 	 * the result has `sparsePivotWarning: true`. Default: 100_000.
 	 */
 	sparsePivotWarn?: number;
+	/**
+	 * Hard cell-count limit. Distinct row and column labels are counted first; if
+	 * `rows * cols > maxCells`, `computePivotGrid` stops before bucketing or creating
+	 * any cell arrays and returns `tooLarge` with `cells: []`. Default: 250_000.
+	 */
+	maxCells?: number;
 }
 
 /** Cell value in the pivot grid. `null` = gap (no entries fell in this cell when empty='gap'). */
@@ -80,17 +97,18 @@ export interface PivotGridResult {
 	sparsePivotWarning: boolean;
 	/** Cell value range; useful for heatmap normalization. min/max ignore null. */
 	range: { min: number; max: number } | null;
+	/** Present when distinct rows * distinct cols exceeds `maxCells`; no cell arrays are created. */
+	tooLarge?: PivotTooLarge;
 }
 
 /**
  * Compute a pivot grid from a flat list of entries.
  *
  * Pseudocode:
- *   1. For each entry, extract (rowKey, colKey). Skip entries where either is null/undefined/empty.
- *   2. Build sets of unique row + col keys.
+ *   1. Count distinct non-empty row and column keys. If rows * cols > maxCells, stop early without allocating cells.
+ *   2. For each valid entry, bucket matching cell values by (rowKey, colKey).
  *   3. Sort row + col keys (alphabetical asc/desc, or original order with 'none').
- *   4. For each (row, col) pair, collect matching entries' cell values (or count if cellOp='count').
- *   5. Reduce each bucket with the chosen aggregation op. Empty buckets → null/empty/zero per `empty`.
+ *   4. Reduce each bucket with the chosen aggregation op. Empty buckets → null/empty/zero per `empty`.
  *
  * Numeric ops (sum/avg/min/max) coerce via Number(); non-numeric values produce NaN
  * which then gets filtered out before aggregation.
@@ -101,13 +119,13 @@ export function computePivotGrid(entries: PivotEntry[], config: PivotConfig): Pi
 	const rowSort = config.rowSort ?? 'asc';
 	const colSort = config.colSort ?? 'asc';
 	const sparseLimit = config.sparsePivotWarn ?? 100_000;
+	const maxCells = config.maxCells ?? PIVOT_MAX_CELLS;
 
 	const extractRow = makeExtractor(config.rowsBy);
 	const extractCol = makeExtractor(config.colsBy);
 	const extractValue = config.cellOf !== undefined ? makeExtractor(config.cellOf) : null;
 
-	// Pass 1: bucket entries by (rowKey, colKey)
-	const buckets = new Map<string, Map<string, unknown[]>>();
+	// Pass 1: count distinct row and column labels before allocating buckets or cells.
 	const rowKeySet = new Set<string>();
 	const colKeySet = new Set<string>();
 
@@ -116,11 +134,49 @@ export function computePivotGrid(entries: PivotEntry[], config: PivotConfig): Pi
 		const colKeyRaw = extractCol(entry);
 		if (rowKeyRaw === null || rowKeyRaw === undefined || rowKeyRaw === '') continue;
 		if (colKeyRaw === null || colKeyRaw === undefined || colKeyRaw === '') continue;
+		rowKeySet.add(String(rowKeyRaw));
+		colKeySet.add(String(colKeyRaw));
+	}
+
+	const cellCount = rowKeySet.size * colKeySet.size;
+	if (cellCount > maxCells) {
+		return {
+			rowKeys: [],
+			colKeys: [],
+			cells: [],
+			totalEntries: entries.length,
+			sparsePivotWarning: cellCount > sparseLimit,
+			range: null,
+			tooLarge: {
+				rows: rowKeySet.size,
+				cols: colKeySet.size,
+				cells: cellCount,
+				limit: maxCells,
+			},
+		};
+	}
+
+	if (cellCount === 0) {
+		return {
+			rowKeys: [],
+			colKeys: [],
+			cells: [],
+			totalEntries: entries.length,
+			sparsePivotWarning: false,
+			range: null,
+		};
+	}
+
+	// Pass 2: bucket entries by (rowKey, colKey)
+	const buckets = new Map<string, Map<string, unknown[]>>();
+
+	for (const entry of entries) {
+		const rowKeyRaw = extractRow(entry);
+		const colKeyRaw = extractCol(entry);
+		if (rowKeyRaw === null || rowKeyRaw === undefined || rowKeyRaw === '') continue;
+		if (colKeyRaw === null || colKeyRaw === undefined || colKeyRaw === '') continue;
 		const rowKey = String(rowKeyRaw);
 		const colKey = String(colKeyRaw);
-
-		rowKeySet.add(rowKey);
-		colKeySet.add(colKey);
 
 		let row = buckets.get(rowKey);
 		if (!row) {
@@ -150,7 +206,7 @@ export function computePivotGrid(entries: PivotEntry[], config: PivotConfig): Pi
 	if (rowSort !== 'none') sortInPlace(rowKeys, rowSort);
 	if (colSort !== 'none') sortInPlace(colKeys, colSort);
 
-	// Pass 2: reduce buckets to cells
+	// Pass 3: reduce buckets to cells
 	const cells: PivotCell[][] = [];
 	let cellMin: number | null = null;
 	let cellMax: number | null = null;
@@ -175,7 +231,7 @@ export function computePivotGrid(entries: PivotEntry[], config: PivotConfig): Pi
 		cells.push(rowOut);
 	}
 
-	const sparsePivotWarning = rowKeys.length * colKeys.length > sparseLimit;
+	const sparsePivotWarning = cellCount > sparseLimit;
 	const range = cellMin !== null && cellMax !== null ? { min: cellMin, max: cellMax } : null;
 
 	return {

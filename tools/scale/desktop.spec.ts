@@ -86,12 +86,12 @@ describe('10,000 mappings in a single table', function () {
 				}, matrixLoading), wait);
 				console.log('[scale] pivot outcome:', outcome);
 				// Ignore locale-specific thousands separators, but never accept an empty pivot.
-				expect(String(outcome).replace(/(\d)[^\d](?=\d{3}\b)/g, '$1')).toMatch(/too large to render: 1000 rows × 1000 cols = 1000000 cells/);
+				expect(String(outcome).replace(/(\d)[^\d](?=\d{3}\b)/g, '$1')).toMatch(/1000 rows and 1000 columns \(1000000 cells\), which is over the limit of 250000 cells/);
 			} finally {
 				const changes = await stopObservingPivot();
 				const visible = changes.map(c => c.text).filter(Boolean);
 				if (visible[0] === matrixLoading) visible.shift();
-				expect(visible).toEqual([expect.stringContaining('too large to render:')]);
+				expect(visible).toEqual([expect.stringContaining('over the limit of')]);
 			}
 		});
 	});

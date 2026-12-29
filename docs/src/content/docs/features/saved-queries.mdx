@@ -93,7 +93,7 @@ A reader with the same vault data and Bases enabled can use the standard tables 
 
 **Known limit:** The matrix relies on how Obsidian exposes a note's properties to custom Bases views, which is undocumented and was verified in Obsidian 1.15.1 (`src/views/crosswalker-pivot-view.ts`).
 
-If the pivot exceeds **250,000 cells** (distinct rows times distinct columns, including empty pairs), Crosswalker stops before displaying it. Try a smaller mapping set or a tighter filter (source: `src/views/crosswalker-pivot-view.ts`, `HARD_CELL_CEILING`).
+If the pivot exceeds **250,000 cells** (distinct rows times distinct columns, including empty pairs), Crosswalker counts the distinct row and column labels first and stops before building or displaying the grid. Filter the view or choose another row or column property to narrow it (source: `src/views/pivot-grid.ts`, `PIVOT_MAX_CELLS`).
 
 To record the settings, open the query's **`index.md`** in the editor, not the review note containing the embed. Run **Crosswalker: Explore data: save a snapshot of the current query**.
 
