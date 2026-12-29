@@ -40,6 +40,16 @@ When both controls of a mapping were removed from the vault, **Explore framework
 
 Exporting a folder as a typed mapping table used to turn approximate matches into overlaps, round confidence scores such as 0.85 to 9, and replace unknown original relationship names with overlaps without saying so. Both the Obsidian command and `cw export --format strm` now report those changes with counts alongside left-out fields, and record them in the run record. Exact exports (including tenth-step confidence scores such as 0.8) stay quiet, and the exported table file bytes are unchanged.
 
+### Fixed: main screens stay readable and usable at phone width (2026-12-29)
+
+Opening Crosswalker at phone width (390 by 844 pixels in Obsidian mobile emulation) previously squeezed detail panes, hid hover-only actions, clipped verdict labels, and overlapped the wizard header button with the close button. Narrow container and touch styles now keep these screens usable without changing desktop layouts.
+
+- **Run history and package inspector stack cleanly below 640 pixels.** Run history stacks the receipt list above the detail panel instead of squeezing details into a narrow right column. Package inspector stacks its three verification verdict cards and key-value rows into single columns so long values and labels no longer clip or break mid-word.
+- **Saved query browser actions appear on touch devices and mobile mode.** Row actions (embed and delete) now stay visible without hover, meet a 44-pixel touch target minimum, and let long query names and metadata wrap instead of cutting off.
+- **Import wizard header and narrow table controls fit phone width.** The wizard header wraps cleanly clear of Obsidian's mobile close button so the continue action is never covered, and small touch controls such as tracking chips and preset summaries expand to 44 pixels on touch and mobile.
+- **Mapping review stacks its details drawer and scrolls on phones.** Below 640 pixels, the details drawer stacks full-width beneath the grid with single-column fields, status filter pills expand to 44-pixel touch targets, and the view scrolls vertically with room above Obsidian's mobile navigation bar. Desktop layouts remain unchanged, and larger redesign items (card layouts for wide tables, tap affordances for mapping details, browser-download-only exports, and tooltip-only text) remain documented for later mobile work.
+- **Workspace copy actions stay visible and reachable on mobile.** Copy summary buttons appear in mobile mode at 44 by 44 pixels, and the installed frameworks list scrolls cleanly above Obsidian's mobile navigation bar.
+
 ### Fixed: clearer command line and mapping import messages, plus typed mapping table imports in cw (2026-12-29)
 
 When you import or check mappings from the command line or the plugin, Crosswalker now tells you what it read, changed, ignored or did not check instead of staying silent or failing on valid publisher files.
