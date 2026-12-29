@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **SSSOM** (*Simple Standard for Sharing Ontological Mappings*) is a tabular exchange format for [crosswalks](/concepts/terminology/#crosswalk), the assertions connecting concepts in different ontologies. Crosswalker imports SSSOM TSV and exports a supported SSSOM 1.0 subset today; it is not a candidate awaiting adoption.
 
-**Status last verified:** 2026-12-24 for left-out fields against `src/export/omitted-fields.ts` and `tests/export/mapping-exchange.test.ts`. Checked 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/sssom-conformance.test.ts`. Other product behavior checked 2026-12-14 against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. The predicate and TSV identifier rules below were checked against the publisher’s specification.
+**Status last verified:** 2026-12-29 for CLI warning printing and ignored-column reporting against `cli/crosswalker.ts`, `src/import/sssom-importer.ts` and `tests/export/mapping-exchange.test.ts`. Checked 2026-12-24 for left-out fields against `src/export/omitted-fields.ts` and `tests/export/mapping-exchange.test.ts`. Checked 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/sssom-conformance.test.ts`. Other product behavior checked 2026-12-14 against `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `src/export/sssom-exporter.ts`, `src/main.ts`, `cli/crosswalker.ts`, `src/settings/settings-data.ts` and `spec/tier1.schema.json`. The predicate and TSV identifier rules below were checked against the publisher’s specification.
 
 ## Import a mapping file
 
@@ -38,7 +38,7 @@ The stored `predicate_id` uses Crosswalker's [STRM-based vocabulary](/reference/
 
 Source: `SKOS_TO_STRM` and `normalizePredicate` in `src/import/sssom-importer.ts`; direction regression in `tests/sssom-importer.test.ts`.
 
-Unknown predicates become `intersects_with` with a warning; they are not silently treated as exact matches. Negation input is normalized to internal `predicate_modifier: NOT`. The parser reads confidence numerically and accepts supported legacy column aliases. This is not a promise that every SSSOM column survives every storage form: the notes-form synthetic recipe does not project arbitrary columns such as `comment` or `source_relation` (source: `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`).
+Unknown predicates become `intersects_with` with a warning printed by `cw import` to stderr; they are not silently treated as exact matches. Negation input is normalized to internal `predicate_modifier: NOT`. The parser reads confidence numerically and accepts supported legacy column aliases. Columns Crosswalker does not import (such as `comment`, `match_type` or custom columns) are not stored, and both `cw import` and the plugin's import summary list the ignored column names (source: `src/import/sssom-parser.ts`, `src/import/sssom-importer.ts`, `cli/crosswalker.ts`).
 
 ## Export a mapping folder
 

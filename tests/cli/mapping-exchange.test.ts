@@ -46,24 +46,77 @@ beforeAll(() => {
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-// The registered import-typed-mappings CLI gap. Keep the full acceptance test
-// alongside the current refusal so a new dispatch must reconcile both.
-it.failing('CLI: all four commands succeed and return the same release without a plugin step', () => {
+it('CLI: all four commands succeed and return the same release without a plugin step', () => {
 	expect(imported).toEqual({ status: 0, stderr: '', stdout: expect.stringContaining('4 written') });
 	expect(exported).toEqual({ status: 0, stderr: '', stdout: expect.stringContaining('Release record: recorded.') });
 	expect(read(cliOut)).toBe(read(source));
 });
 
-it('CLI: a typed table takes the generic source route, not the mapping importer', async () => {
-	expect(imported).toEqual({ status: 1, stdout: '', stderr: [1, 2, 3, 4].map(i =>
-		`Row ${i}: Tier 1 validation failed for row ${i} (Maps/X${i}.md): (root): must have required property 'subject_id'; (root): must have required property 'predicate_id'; (root): must have required property 'object_id'; (root): must match "then" schema. Fix the source data or configuration, then run the import again.\n`,
-	).join('') });
-	const tree = await readVaultTree(createFsApp(cliOnly) as never, 'Maps');
-	expect(tree.crosswalkEdges).toHaveLength(0);
-	expect(fs.existsSync(cliOut)).toBe(false);
-	expect(exported).toEqual({
-		status: 1, stdout: '', stderr: 'Nothing to export from Maps as sssom. Check the folder holds mappings. No files were written. Any earlier export at this location is unchanged and out of date.\n',
+it('CLI: a typed table with a plain .tsv filename and companion release file routes to the typed importer', () => {
+	const plainTable = join(root, 'plain-export.tsv');
+	const plainSidecar = join(root, 'plain-export.mapping-set.json');
+	const plainVault = join(root, 'plain-vault');
+	const plainOut = join(root, 'plain-out.sssom.tsv');
+	fs.mkdirSync(plainVault);
+	expect(exportFile(first, 'strm', plainTable)).toEqual({
+		status: 0, stderr: '', stdout: `Exported 4 rows from Maps to ${plainTable}.\nRelease record: recorded. Release file written to ${plainSidecar}.\n`,
 	});
+	expect(cw(plainVault, 'import', '--source', plainTable, '--destination', 'Maps')).toEqual({
+		status: 0, stderr: '', stdout: expect.stringContaining('4 written'),
+	});
+	expect(exportFile(plainVault, 'sssom', plainOut)).toEqual({
+		status: 0, stderr: '', stdout: expect.stringContaining('Release record: recorded.'),
+	});
+	expect(read(plainOut)).toBe(read(source));
+}, 35_000);
+
+it('CLI: prints importer warnings, N/A strength counts, and ignored columns without keeping unknown columns', async () => {
+	const warnVault = join(root, 'warn-vault');
+	const naVault = join(root, 'na-vault');
+	const badVault = join(root, 'bad-vault');
+	for (const dir of [warnVault, naVault, badVault]) fs.mkdirSync(dir);
+
+	const warnFile = join(root, 'warn.sssom.tsv');
+	fs.writeFileSync(warnFile, [
+		'subject_id\tpredicate_id\tobject_id\tmapping_justification\tcustom_rating',
+		'demo-a:X-1\tdemo-a:touches\tdemo-b:Y-1\tsemapv:ManualMappingCuration\tgold',
+	].join('\n') + '\n');
+	const warnRun = cw(warnVault, 'import', '--source', warnFile, '--destination', 'Maps');
+	expect(warnRun.status).toBe(0);
+	expect(warnRun.stderr).toContain('warning: Crosswalker does not know the relationship "demo-a:touches", so it stored those mappings as an overlap ("intersects_with").');
+	expect(warnRun.stdout).toContain('Ignored 1 column that Crosswalker does not import: custom_rating.');
+	const warnTree = await readVaultTree(createFsApp(warnVault) as never, 'Maps');
+	expect(warnTree.crosswalkEdges).toHaveLength(1);
+	expect(warnTree.crosswalkEdges[0].frontmatter).not.toHaveProperty('custom_rating');
+
+	const naFile = join(root, 'na-strength.typed-mappings.tsv');
+	fs.writeFileSync(naFile, [
+		'Focal Document\tFocal Document Element\tReference Document\tReference Document Element\tRelationship\tStrength of Relationship (Optional)\tRationale\textra_col',
+		'demo-a\tX-1\tdemo-b\tY-1\tequal\t n/a \tNot peers.\tgold',
+		'demo-a\tX-2\tdemo-b\tY-2\tsubset of\t8\tPartial.\tsilver',
+	].join('\n') + '\n');
+	const naRun = cw(naVault, 'import', '--source', naFile, '--destination', 'Maps');
+	expect(naRun.status).toBe(0);
+	expect(naRun.stderr).toBe('');
+	expect(naRun.stdout).toContain('1 mapping row had strength N/A and was imported with no strength recorded.');
+	expect(naRun.stdout).toContain('Ignored 1 column that Crosswalker does not import: extra_col.');
+	const naTree = await readVaultTree(createFsApp(naVault) as never, 'Maps');
+	expect(naTree.crosswalkEdges).toHaveLength(2);
+	const x1 = naTree.crosswalkEdges.find((edge) => edge.subject_id === 'demo-a:X-1')!;
+	const x2 = naTree.crosswalkEdges.find((edge) => edge.subject_id === 'demo-a:X-2')!;
+	expect(x1.match_confidence).toBeUndefined();
+	expect(x1.frontmatter).not.toHaveProperty('extra_col');
+	expect(x2.match_confidence).toBe(0.8);
+
+	const badFile = join(root, 'bad-strength.typed-mappings.tsv');
+	fs.writeFileSync(badFile, [
+		'Focal Document\tFocal Document Element\tReference Document\tReference Document Element\tRelationship\tStrength of Relationship (Optional)\tRationale',
+		'demo-a\tX-1\tdemo-b\tY-1\tequal\t11\tOut of range.',
+	].join('\n') + '\n');
+	const badRun = cw(badVault, 'import', '--source', badFile, '--destination', 'Maps');
+	expect(badRun.status).toBe(1);
+	expect(badRun.stderr).toContain('1 mapping row has a strength that is not a whole number from 0 to 10 (row 1).');
+	expect(badRun.stderr).not.toContain('Row -1:');
 }, 35_000);
 
 it('CLI: with the plugin importer for the STRM step, the final SSSOM is byte identical', async () => {

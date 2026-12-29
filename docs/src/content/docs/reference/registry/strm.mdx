@@ -10,7 +10,7 @@ date: 2026-04-10
 
 **STRM** (*Set Theory Relationship Mapping*) describes how concepts in different frameworks relate. Crosswalker stores [crosswalk assertions](/concepts/terminology/#crosswalk) using a vocabulary based on these set-theory relations and imports and exports spreadsheet-friendly typed mapping tables today.
 
-**Status last verified:** 2026-12-24 for left-out fields against `src/export/omitted-fields.ts` and `tests/export/mapping-exchange.test.ts`. Checked 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/strm-tsv-exporter.test.ts`. Other product behavior checked 2026-12-14 against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
+**Status last verified:** 2026-12-29 for CLI typed-table import, `N/A` strength handling, and ignored-column reporting against `src/import/strm-importer.ts`, `cli/crosswalker.ts`, `tests/strm-import-roundtrip.test.ts` and `tests/cli/mapping-exchange.test.ts`. Checked 2026-12-24 for left-out fields against `src/export/omitted-fields.ts` and `tests/export/mapping-exchange.test.ts`. Checked 2026-12-16 for row attribution against `tests/export/mapping-exchange.test.ts` and `tests/export/strm-tsv-exporter.test.ts`. Other product behavior checked 2026-12-14 against `spec/tier1.schema.json`, `src/import/strm-importer.ts`, `src/export/strm-tsv-exporter.ts`, `src/main.ts` and `cli/crosswalker.ts`. Publisher specification links below were not revalidated online.
 
 ## Standard relations and stored predicates
 
@@ -31,17 +31,18 @@ Source: `spec/tier1.schema.json` and `STRM_TO_OLIR` in `src/export/strm-tsv-expo
 
 ## Import and export a typed table
 
-Use **Crosswalker: Import and export: import a typed mapping table** or **Crosswalker: Import and export: export folder as a typed mapping table** in the command palette. The importer adapts the table into the shared SSSOM import path rather than implementing a separate note writer. The CLI exports with:
+Use **Crosswalker: Import and export: import a typed mapping table** or **Crosswalker: Import and export: export folder as a typed mapping table** in the command palette. The importer adapts the table into the shared SSSOM import path rather than implementing a separate note writer. The CLI imports and exports typed mapping tables with:
 
 ```bash
+bun run cw -- import --vault <vault> --source <file.typed-mappings.tsv>
 bun run cw -- export --vault <vault> --folder <mapping-folder> --format strm --out <output.tsv>
 ```
 
-The table has seven columns (source: `STRM_COLUMNS` in `src/export/strm-tsv-exporter.ts`): `Focal Document`, `Focal Document Element`, `Reference Document`, `Reference Document Element`, `Relationship`, `Strength of Relationship (Optional)` and `Rationale`.
+The table has seven columns (source: `STRM_COLUMNS` in `src/export/strm-tsv-exporter.ts`): `Focal Document`, `Focal Document Element`, `Reference Document`, `Reference Document Element`, `Relationship`, `Strength of Relationship (Optional)` and `Rationale`. Columns outside those seven are ignored and listed in the import summary. Strength accepts a blank, a whole number from 0 to 10, or `N/A` (any letter case, trimmed), which is imported with no strength recorded and counted in the summary; any other strength value refuses the table.
 
 When the exported set has a [release record](/concepts/terminology/#release-record), it travels alongside the table as `<same-stem>.mapping-set.json`. Import reads declared identity and version from that companion and recomputes digests over the rows actually read, warning if they differ. Without a companion, a new set gets a minted release identity; a chosen refresh keeps its pinned identity (source: `src/import/strm-importer.ts`). Keep both files together when transferring a release.
 
-Use the plugin to import the typed table. `cw import` does not read its companion or recognize it as a typed mapping release. The [typed export](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) writes each row's own identifier [prefixes](/concepts/terminology/#curie) in the document columns. Mixed prefixes can travel on a side without a declared source. The release record can declare only one source per side (`subject_source` and `object_source` in `spec/tier1.schema.json`); a prefix map is not a list of participants. The declared document may have a different name, version label or address from the row prefix. If a declared side uses multiple prefixes, export names them and stops before writing either file. Split the set by source pair and export each separately.
+`cw import` recognizes `.typed-mappings.tsv` files and `.tsv` files whose header row names the required typed-table columns, and reads the companion `<same-stem>.mapping-set.json` beside the file when present (source: `cli/crosswalker.ts`, `src/import/strm-importer.ts`). The [typed export](/concepts/mapping-sets-and-storage/#what-survives-a-round-trip) writes each row's own identifier [prefixes](/concepts/terminology/#curie) in the document columns. Mixed prefixes can travel on a side without a declared source. The release record can declare only one source per side (`subject_source` and `object_source` in `spec/tier1.schema.json`); a prefix map is not a list of participants. The declared document may have a different name, version label or address from the row prefix. If a declared side uses multiple prefixes, export names them and stops before writing either file. Split the set by source pair and export each separately.
 
 On import, a declaration that is a valid prefix can fill a blank document, never replace a named one. Multiple prefixes on a declared side stop the whole import or refresh before writing mappings. The preview names the conflicting documents and mapping rows (the first data row is row 1). Correct the table or the release file, then import again.
 

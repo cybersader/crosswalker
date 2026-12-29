@@ -19,8 +19,8 @@ import { App, ButtonComponent, Modal, Notice, Setting, TFile, type EventRef } fr
 import type CrosswalkerPlugin from '../main';
 import { detectOntologyPair, parseSssomTsv } from './sssom-parser';
 import { capConflictLines, conflictLine } from '../generation/managed-body';
-import { importSssom, SSSOM_CURIE_PREFIX, type SssomImportResult } from './sssom-importer';
-import { runImportStrm, strmToSssomDocument, type StrmReleaseFile } from './strm-importer';
+import { formatIgnoredColumnsMessage, ignoredSssomColumns, importSssom, SSSOM_CURIE_PREFIX, type SssomImportResult } from './sssom-importer';
+import { formatNaStrengthMessage, runImportStrm, strmToSssomDocument, type StrmReleaseFile } from './strm-importer';
 import { releaseFilePathFor } from '../export/strm-tsv-exporter';
 import {
 	discoverImportSets,
@@ -318,6 +318,10 @@ export class SssomImportModal extends Modal {
 				return;
 			}
 			if (conversion.release_warning) previewEl.createEl('p', { text: conversion.release_warning, cls: 'mod-warning' });
+			const naMessage = formatNaStrengthMessage(conversion.naStrengthCount ?? 0);
+			if (naMessage) previewEl.createEl('p', { text: naMessage, cls: 'mod-warning' });
+			const ignoredTypedMessage = formatIgnoredColumnsMessage(conversion.ignoredColumns ?? []);
+			if (ignoredTypedMessage) previewEl.createEl('p', { text: ignoredTypedMessage, cls: 'mod-warning' });
 		}
 		const result = parseSssomTsv(this.parsedTsv);
 		this.parseWarnings = result.warnings;
@@ -365,6 +369,11 @@ export class SssomImportModal extends Modal {
 		}
 		if (typeof result.header.mapping_provider === 'string') {
 			this.dlEntry(list, 'Mapping provider', result.header.mapping_provider);
+		}
+
+		if (!this.typed) {
+			const ignoredMessage = formatIgnoredColumnsMessage(ignoredSssomColumns(result));
+			if (ignoredMessage) previewEl.createEl('p', { text: ignoredMessage, cls: 'mod-warning' });
 		}
 
 		if (result.warnings.length > 0) {

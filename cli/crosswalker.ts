@@ -49,6 +49,7 @@ import { MappingWorkbench } from '../src/import/workbench';
 import { patchRecipeDocument } from '../src/import/recipe-document';
 import { importSssom, SSSOM_CURIE_PREFIX } from '../src/import/sssom-importer';
 import { parseSssomTsv } from '../src/import/sssom-parser';
+import { isTypedMappingTableHeader, runImportStrm, strmToSssomDocument, type StrmReleaseFile } from '../src/import/strm-importer';
 import { candidateCrosswalkCuries } from '../src/generation/generation-engine';
 import { formatLeftControlsCliLines } from '../src/generation/left-controls';
 import { exportFolderAsCsv } from '../src/export/csv-exporter';
@@ -508,6 +509,13 @@ async function workbookHint(file: File, entry: RecipeRegistryEntry): Promise<str
 	return `The import read the first sheet with column names on row 1.${named}${suggested} If the columns are elsewhere, pass --sheet <name> and --header-row <row number>.`;
 }
 
+function isTypedMappingTableSource(name: string, bytes: Buffer): boolean {
+	if (/\.sssom\.tsv$/i.test(name)) return false;
+	if (/\.typed-mappings\.tsv$/i.test(name)) return true;
+	if (!/\.tsv$/i.test(name) || /\.(mapping-table|removed-reviews)\.tsv$/i.test(name)) return false;
+	return isTypedMappingTableHeader(bytes.toString('utf8'));
+}
+
 async function commandImport(flags: Flags, io: Io): Promise<number> {
 	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'deterministic'], 'import');
 	const app = openVault(flags);
@@ -517,38 +525,73 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 	const refreshSetId = qualifiedMappingSet ? undefined : setFlag(flags);
 	const recording = cliVaultRecording(vaultDir);
 
-	if (/\.sssom\.tsv$/i.test(source.name)) {
+	const isSssom = /\.sssom\.tsv$/i.test(source.name);
+	const isTypedTable = !isSssom && isTypedMappingTableSource(source.name, source.bytes);
+	if (isSssom || isTypedTable) {
+		const label = isTypedTable ? 'A typed mapping table' : 'A mapping file (.sssom.tsv)';
 		const destinationFlag = folderFlag(flags, 'destination', false);
 		const ontologyFlag = stringFlag(flags, 'ontology');
 		if (flags.recipe !== undefined) {
-			throw new CliError('A mapping file (.sssom.tsv) imports without a recipe. Remove --recipe, then run the import again.');
+			throw new CliError(`${label} imports without a recipe. Remove --recipe, then run the import again.`);
 		}
 		if (flags['identity-column'] !== undefined) {
-			throw new CliError('A mapping file (.sssom.tsv) identifies each mapping by its two ends. Remove --identity-column, then run the import again.');
+			throw new CliError(`${label} identifies each mapping by its two ends. Remove --identity-column, then run the import again.`);
 		}
 		if (flags['tracking-columns'] !== undefined) {
-			throw new CliError('A mapping file (.sssom.tsv) has no tracking columns. Remove --tracking-columns, then run the import again.');
+			throw new CliError(`${label} has no tracking columns. Remove --tracking-columns, then run the import again.`);
 		}
-		const result = await importSssom(app as never, source.bytes.toString('utf8'), null, null, {
+		const sourceText = source.bytes.toString('utf8');
+		let releaseFile: StrmReleaseFile | undefined;
+		if (isTypedTable) {
+			const releaseAbs = releaseFilePathFor(source.abs);
+			if (fs.existsSync(releaseAbs)) {
+				if (!fs.statSync(releaseAbs).isFile()) {
+					throw new CliError(`Could not read release file ${nodePath.basename(releaseAbs)} because that path is not a file. Rename or remove it, then run the import again.`);
+				}
+				releaseFile = { name: nodePath.basename(releaseAbs), text: fs.readFileSync(releaseAbs, 'utf8') };
+			}
+		}
+		const candidateRows = (() => {
+			if (!isTypedTable) return parseSssomTsv(sourceText).rows;
+			const conversion = strmToSssomDocument(sourceText, releaseFile);
+			return conversion.ok ? parseSssomTsv(conversion.sssomTsv).rows : [];
+		})();
+		const importSet = refreshSetId
+			? { id: refreshSetId }
+			: qualifiedMappingSet
+				? 'new-set-qualified'
+				: await newSetSchemeFor(app as never, SSSOM_CURIE_PREFIX, candidateCrosswalkCuries(candidateRows));
+		const baseOptions = {
 			...(destinationFlag ? { outputFolder: destinationFlag } : {}),
 			...(ontologyFlag ? { sourceOntology: ontologyFlag } : {}),
-			overwriteMode: 'replace',
+			overwriteMode: 'replace' as const,
 			// Explicit isolation for overlapping publisher releases. Preserve the
 			// automatic collision rule; never infer a refresh or change an existing set.
-			importSet: refreshSetId ? { id: refreshSetId } : qualifiedMappingSet ? 'new-set-qualified'
-				: await newSetSchemeFor(app as never, SSSOM_CURIE_PREFIX, candidateCrosswalkCuries(parseSssomTsv(source.bytes.toString('utf8')).rows)),
+			importSet,
 			runTier2Projection: false,
 			...(recording ? {
 				executionRecording: {
 					...recording,
 					sourceLabel: source.name,
 					sourceBytes: new Uint8Array(source.bytes.buffer, source.bytes.byteOffset, source.bytes.byteLength),
-					sourceFormat: 'sssom-tsv',
+					sourceFormat: isTypedTable ? 'strm-tsv' : 'sssom-tsv',
 				},
 			} : {}),
-		}, quietDebug(app));
+		};
+		const result = isTypedTable
+			? await runImportStrm(
+				app as never,
+				sourceText,
+				releaseFile?.text,
+				null,
+				null,
+				{ ...baseOptions, ...(releaseFile ? { releaseFileName: releaseFile.name } : {}) },
+				quietDebug(app),
+			)
+			: await importSssom(app as never, sourceText, null, null, baseOptions, quietDebug(app));
 		const parseErrors = result.parse.errors.map((e) => (typeof e === 'string' ? e : JSON.stringify(e)));
-		const genErrors = (result.generation?.errors ?? []).map((e) => `Row ${e.row}: ${e.message}`);
+		const genErrors = (result.generation?.errors ?? []).map((e) => (e.row >= 0 ? `Row ${e.row}: ${e.message}` : e.message));
+		for (const warning of result.parse.warnings) io.err(`warning: ${warning}`);
 		for (const line of result.summary) io.out(line);
 		if (parseErrors.length > 0 || genErrors.length > 0 || result.skipped === 'parse-error') {
 			for (const line of [...parseErrors, ...genErrors]) io.err(line);
@@ -564,7 +607,7 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 		return 0;
 	}
 
-	if (qualifiedMappingSet) throw new CliError('--set new-set-qualified is for mapping files (.sssom.tsv). Use --set new for a framework import.');
+	if (qualifiedMappingSet) throw new CliError('--set new-set-qualified is for mapping files (.sssom.tsv) and typed mapping tables. Use --set new for a framework import.');
 	return runImport(flags, io, app, source, resolveRecipe(flags), refreshSetId);
 }
 
@@ -797,6 +840,10 @@ async function commandValidate(flags: Flags, io: Io): Promise<number> {
 		throw new CliError(`Folder not found in the vault: ${folder}. Check the spelling, or leave out --folder to check the whole vault.`);
 	}
 	const { checked, skipped, failures } = await validateVault(app, folder);
+	if (checked === 0) {
+		io.out(`Checked 0 Crosswalker notes (${plural(skipped, 'other note')} not checked). Nothing was validated. Check the folder path and confirm that Crosswalker notes have been imported there.`);
+		return 0;
+	}
 	for (const failure of failures) io.out(`${failure.path}: ${failure.message}`);
 	const failedNotes = new Set(failures.map((f) => f.path)).size;
 	const summary = `Checked ${checked} Crosswalker notes (${skipped} other notes not checked): ${failedNotes === 0 ? 'all valid' : `${failedNotes} with problems`}.`;
@@ -1056,10 +1103,10 @@ async function commandReplay(flags: Flags, io: Io): Promise<number> {
 	}
 	const source = readSource(flags);
 	const { recipe, digest } = await keptRecipeForSet(app, setId, digestFlag);
-	if (isMappingTransportRecipe(recipe) || /\.sssom\.tsv$/i.test(source.name)) {
+	if (isMappingTransportRecipe(recipe) || /\.sssom\.tsv$/i.test(source.name) || isTypedMappingTableSource(source.name, source.bytes)) {
 		throw new CliError(
-			`Set ${setId} was imported from a mapping file (.sssom.tsv), which imports without a recipe, so there is no recipe to run again. ` +
-			`Run "bun run cw -- import --vault <dir> --source <file.sssom.tsv> --set ${setId}" instead.`,
+			`Set ${setId} was imported from a mapping file, which imports without a recipe, so there is no recipe to run again. ` +
+			`Run "bun run cw -- import --vault <dir> --source <file> --set ${setId}" instead.`,
 		);
 	}
 	io.out(`Running recipe ${recipe.recipe} (revision ${digest.slice(0, 15)}) again into set ${setId}.`);

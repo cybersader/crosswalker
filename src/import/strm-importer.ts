@@ -46,7 +46,7 @@ import Papa from 'papaparse';
 import type { App } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
 import type { GenerationResult } from '../types/config';
-import { importSssom, strmToSkos, type SssomImportOptions, type SssomImportResult } from './sssom-importer';
+import { formatIgnoredColumnsMessage, importSssom, strmToSkos, type SssomImportOptions, type SssomImportResult } from './sssom-importer';
 import { CROSSWALK_PREDICATES, type CrosswalkPredicate } from './mapping/types';
 import {
 	STRM_COLUMNS,
@@ -94,11 +94,28 @@ export type StrmConversion =
 		rowCount: number;
 		release_file: StrmReleaseFileState;
 		release_warning?: string;
+		naStrengthCount?: number;
+		ignoredColumns?: string[];
 	}
 	| { ok: false; message: string; release_file: StrmReleaseFileState };
 
 const [FOCAL_DOCUMENT, FOCAL_ELEMENT, REFERENCE_DOCUMENT, REFERENCE_ELEMENT, RELATIONSHIP, STRENGTH, RATIONALE] = STRM_COLUMNS;
 const REQUIRED_COLUMNS = [FOCAL_ELEMENT, REFERENCE_ELEMENT, RELATIONSHIP] as const;
+
+/** True when the first non-empty TSV row names the required typed mapping table columns. */
+export function isTypedMappingTableHeader(tsvContent: string): boolean {
+	const firstLine = tsvContent.replace(/^\uFEFF/, '').split(/\r?\n/).find((line) => line.trim() !== '');
+	if (!firstLine) return false;
+	const [fields = []] = Papa.parse<string[]>(firstLine, { delimiter: '\t' }).data;
+	const columns = new Set(fields.map((field) => field.trim()));
+	return REQUIRED_COLUMNS.every((column) => columns.has(column));
+}
+
+/** Plain summary line for rows whose strength was N/A, or undefined if none. */
+export function formatNaStrengthMessage(count: number): string | undefined {
+	if (count <= 0) return undefined;
+	return `${plural(count, 'mapping row')} had strength N/A and ${count === 1 ? 'was' : 'were'} imported with no strength recorded.`;
+}
 
 /**
  * OLIR label to STRM predicate: the exporter's table read backwards, first
@@ -197,6 +214,7 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 	if (missing.length > 0) {
 		return refuse(`This typed mapping table has no ${missing.join(', ')} column. Its first row must name the columns ${STRM_COLUMNS.join(', ')}. Export the table again, or fix its first row, then import again.`);
 	}
+	const ignoredColumns = [...new Set(columns.filter((column) => column !== '' && !(STRM_COLUMNS as readonly string[]).includes(column)))];
 
 	// A release identifies a document, not necessarily its prefix. Collect all
 	// prefixes on each declared side before deciding whether it conflicts.
@@ -216,6 +234,7 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 	const noPrefix: Array<{ row: number; document: string; element: string }> = [];
 	const rows: Array<Record<string, string>> = [];
 	const facts: MappingSetAssertionFacts[] = [];
+	let naStrengthCount = 0;
 
 	parsed.data.forEach((raw, index) => {
 		const rowNumber = index + 1;
@@ -231,9 +250,13 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 		const strengthText = cell(raw, STRENGTH);
 		let confidence: number | undefined;
 		if (strengthText !== '') {
-			const strength = /^\d+$/.test(strengthText) ? Number(strengthText) : NaN;
-			if (!Number.isInteger(strength) || strength < 0 || strength > 10) badStrength.push(rowNumber);
-			else confidence = strength / 10;
+			if (strengthText.toUpperCase() === 'N/A') {
+				naStrengthCount += 1;
+			} else {
+				const strength = /^\d+$/.test(strengthText) ? Number(strengthText) : NaN;
+				if (!Number.isInteger(strength) || strength < 0 || strength > 10) badStrength.push(rowNumber);
+				else confidence = strength / 10;
+			}
 		}
 
 		const focal = cell(raw, FOCAL_DOCUMENT);
@@ -318,6 +341,8 @@ export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleas
 		rowCount: rows.length,
 		release_file,
 		...(release_warning ? { release_warning } : {}),
+		...(naStrengthCount > 0 ? { naStrengthCount } : {}),
+		...(ignoredColumns.length > 0 ? { ignoredColumns } : {}),
 	};
 }
 
@@ -439,7 +464,13 @@ export async function runImportStrm(
 		}
 		: sssomOptions;
 	const result = await importSssom(app, conversion.sssomTsv, runProjection, precomputeClosure, forwardedOptions, debug);
-	if (conversion.release_warning && result.generation?.success) result.summary.push(conversion.release_warning);
+	if (result.generation?.success) {
+		if (conversion.release_warning) result.summary.push(conversion.release_warning);
+		const naMessage = formatNaStrengthMessage(conversion.naStrengthCount ?? 0);
+		if (naMessage) result.summary.push(naMessage);
+		const ignoredMessage = formatIgnoredColumnsMessage(conversion.ignoredColumns ?? []);
+		if (ignoredMessage) result.summary.push(ignoredMessage);
+	}
 	return {
 		...result,
 		release_file: conversion.release_file,

@@ -496,6 +496,8 @@ async function runImportSssom(
 	});
 
 	result.summary = summarizeUnresolvedEndpoints(result.unresolved, unreadable, options.mappingForm ?? 'notes');
+	const ignoredMessage = formatIgnoredColumnsMessage(ignoredSssomColumns(parsed));
+	if (ignoredMessage) result.summary.push(ignoredMessage);
 	let recipe = buildSyntheticRecipe(source, target);
 	let selected: SelectedMappingRecipe | undefined;
 	const assertionFacts: MappingSetAssertionFacts[] = rowsForRecipe.map((row: Record<string, unknown>) => ({
@@ -1178,7 +1180,7 @@ export function normalizePredicate(sssomPredicate: string): { strm: string; warn
 	// predicate) and surface a warning so the user knows the mapping is approximate.
 	return {
 		strm: 'intersects_with',
-		warning: `Unknown SSSOM predicate "${sssomPredicate}"; normalized to STRM "intersects_with". Add a SKOS→STRM mapping if this is wrong.`,
+		warning: `Crosswalker does not know the relationship "${sssomPredicate}", so it stored those mappings as an overlap ("intersects_with"). Check them in case they mean something else.`,
 	};
 }
 
@@ -1257,4 +1259,40 @@ function collectAllColumns(rows: SssomRow[]): string[] {
 		for (const k of Object.keys(row)) cols.add(k);
 	}
 	return Array.from(cols);
+}
+
+/** Columns that importSssom reads and stores in notes or mapping tables. */
+export const KNOWN_SSSOM_COLUMNS: ReadonlySet<string> = new Set([
+	'subject_id',
+	'predicate_id',
+	'object_id',
+	'subject_label',
+	'object_label',
+	'mapping_justification',
+	'confidence',
+	'match_confidence',
+	'mapping_provider',
+	'mapping_set_id',
+	'predicate_modifier',
+]);
+
+const MAX_IGNORED_COLUMN_NAMES = 10;
+const MAX_IGNORED_COLUMN_LENGTH = 40;
+
+/** Columns present in a parsed mapping file that Crosswalker does not import. */
+export function ignoredSssomColumns(parsed: SssomParseResult): string[] {
+	const columns = parsed.columns ?? collectAllColumns(parsed.rows);
+	return [...new Set(columns.filter((col) => col !== '' && !KNOWN_SSSOM_COLUMNS.has(col)))];
+}
+
+/** Plain summary line naming columns dropped during mapping import, or undefined if none. */
+export function formatIgnoredColumnsMessage(columns: readonly string[]): string | undefined {
+	const unique = [...new Set(columns.map((col) => col.replace(/[\p{Cc}\s]+/gu, ' ').trim()).filter((col) => col !== ''))];
+	if (unique.length === 0) return undefined;
+	const shown = unique
+		.slice(0, MAX_IGNORED_COLUMN_NAMES)
+		.map((name) => (name.length > MAX_IGNORED_COLUMN_LENGTH ? `${name.slice(0, MAX_IGNORED_COLUMN_LENGTH)}...` : name))
+		.join(', ');
+	const more = unique.length > MAX_IGNORED_COLUMN_NAMES ? ` and ${unique.length - MAX_IGNORED_COLUMN_NAMES} more` : '';
+	return `Ignored ${plural(unique.length, 'column')} that Crosswalker does not import: ${shown}${more}. Keep the source file if you need ${unique.length === 1 ? 'its' : 'their'} values.`;
 }

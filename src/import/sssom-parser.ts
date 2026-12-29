@@ -81,6 +81,8 @@ export interface SssomHeader {
 export interface SssomParseResult {
 	header: SssomHeader;
 	rows: SssomRow[];
+	/** Unique non-empty column headers in file order. */
+	columns?: string[];
 	/** Any parse warnings (malformed rows, missing required columns, etc.). */
 	warnings: string[];
 	/** Hard errors that prevented parsing. Empty when parse succeeds. */
@@ -150,6 +152,7 @@ export function parseSssomTsv(content: string): SssomParseResult {
 	}
 
 	const headers = (papaResult.meta.fields ?? []).map((h) => h.trim());
+	result.columns = [...new Set(headers.filter((h) => h !== ''))];
 	const missing = REQUIRED_COLUMNS.filter((col) => !headers.includes(col));
 	if (missing.length > 0) {
 		result.errors.push(
