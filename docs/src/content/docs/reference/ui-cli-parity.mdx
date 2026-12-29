@@ -9,7 +9,7 @@ sidebar:
 
 Every user action the plugin performs on a vault must also be reachable from `cw`, or have a tracked gap with a reason and a plan. The reverse applies too: a headless action needs a UI or a tracked gap. This is **engine parity (the same action and result), not UI cloning**.
 
-**Status last verified:** 2026-10-30 — verified against `src/main.ts` command registrations, `cli/crosswalker.ts` dispatch, the import wizard, settings, recipe library, mapping review and evidence editor; inventory recorded in `tools/parity/capabilities.ts`.
+**Status last verified:** 2026-12-29 for typed mapping table import (`tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `tests/cli/mapping-exchange.test.ts`). Earlier full inventory verified 2026-10-30 against `src/main.ts` command registrations, `cli/crosswalker.ts` dispatch, the import wizard, settings, recipe library, mapping review and evidence editor; inventory recorded in `tools/parity/capabilities.ts`.
 
 **Stack build coverage last verified:** 2026-12-10 against `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `src/import/stack/stack-browser-build.ts`, `tests/cli/stack-ui-parity.test.ts` and the [stack build command](/reference/commands/#build-a-vault-from-a-stack-file).
 
@@ -22,7 +22,7 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 {/* parity:generated:start */}
 
 61 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 39; UI 2 (source: tools/parity/capabilities.ts).
+Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 38; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 39; UI
 | import | Browse, save, import, export or delete legacy configurations (config-library) | Settings &gt; Saved configurations; Import wizard &gt; Save configuration; Command: browse-saved-configs | Missing | CLI: CLI consumes portable recipes, not the legacy configuration library. Plan: UI/CLI parity backlog priority 4: recipe library; decide legacy configuration migration there (reference/ui-cli-parity). |
 | import | Resume an import draft (draft-resume) | Command: resume-draft-import | Missing | CLI: CLI accepts complete recipes, not wizard drafts. Plan: Not planned: drafts preserve unfinished interactive wizard state; use a recipe for headless runs. |
 | map | Import a crosswalk mapping file (import-mappings) | Mapping import; Command: import-sssom | cw import --source | Covered |
-| map | Import a typed mapping table (import-typed-mappings) | Typed mapping import; Command: import-typed-mapping-table | Missing | CLI: cw import only dispatches mapping files ending in .sssom.tsv, not typed tables and release files. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
+| map | Import a typed mapping table (import-typed-mappings) | Typed mapping import; Command: import-typed-mapping-table | cw import --source | Covered |
 | map | Create or update an evidence link to a control (evidence-link) | Evidence link editor; Command: link-evidence-to-control | Missing | CLI: Generic import is not the evidence editor with its review safeguards. Plan: UI/CLI parity backlog priority 3: approvals and evidence actions (reference/ui-cli-parity). |
 | map | Review or approve evidence against a control revision (evidence-approve) | Evidence link editor &gt; Status | Missing | CLI: No evidence approval verb or attestation flow. Plan: UI/CLI parity backlog priority 3: approvals (reference/ui-cli-parity). |
 | map | Review and approve mapping table rows (mapping-approve) | Mapping table review &gt; Status; Command: review-mapping-table | Missing | CLI: No mapping review-status writer. Plan: UI/CLI parity backlog priority 3: approvals (reference/ui-cli-parity). |
@@ -99,7 +99,7 @@ The code inventory corrects two assumptions in the initial decision card:
 - **Refresh already exists.** `cw import --set` refreshes a chosen set; `cw replay` uses its kept [recipe](/concepts/terminology/) revision. Set listing and deletion are still gaps. The existing UI deletion command is the protected developer test-import reset, not a general-purpose set-management screen.
 - **A built-in recipe list is not a saved library.** `cw recipes` lists built-ins only. Reading a recipe file with `cw import --recipe` does not save it into the library.
 
-Typed mapping table import and table-form selection are also tracked gaps: `cw import` dispatches `.sssom.tsv` files, not the plugin's separate typed-table importer, and exposes no storage choice. A configurable wizard default is not a new capability for each toggle: import outcomes represent recipe-controlled naming, hierarchy, properties and links. Runtime-only preferences and developer affordances are recorded as not planned where appropriate, never presented as covered.
+Table-form selection is still a tracked gap: `cw import` dispatches both `.sssom.tsv` mapping files and typed mapping tables with their companion release files, and exposes no storage choice. A configurable wizard default is not a new capability for each toggle: import outcomes represent recipe-controlled naming, hierarchy, properties and links. Runtime-only preferences and developer affordances are recorded as not planned where appropriate, never presented as covered.
 
 ## Closure order
 

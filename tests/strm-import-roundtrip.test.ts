@@ -382,10 +382,53 @@ describe('table refusals', () => {
 	it('a strength off the 0 to 10 scale, or a document that cannot prefix an id, is refused with the row', () => {
 		const strength = strmToSssomDocument(strm(['demo-a\tX-1\tdemo-b\tY-1\tequal\t11\t']));
 		expect(!strength.ok && strength.message).toBe('1 mapping row has a strength that is not a whole number from 0 to 10 (row 1). Fix the table, then import again.');
+		const otherText = strmToSssomDocument(strm(['demo-a\tX-1\tdemo-b\tY-1\tequal\tNA\t']));
+		expect(!otherText.ok && otherText.message).toBe('1 mapping row has a strength that is not a whole number from 0 to 10 (row 1). Fix the table, then import again.');
 		const titled = strmToSssomDocument(strm(['Demo Framework A\tX-1\tdemo-b\tY-1\tequal\t\t']));
 		expect(!titled.ok && titled.message).toMatch(/^1 mapping row cannot be given an id \(row 1\): in row 1, "Demo Framework A" and "X-1" do not form an id\./);
 		const missing = strmToSssomDocument('Focal Document Element\tRelationship\nX-1\tequal\n');
 		expect(!missing.ok && missing.message).toMatch(/^This typed mapping table has no Reference Document Element column\./);
+	});
+
+	it.each(['notes', 'table'] as const)('%s form: strength N/A (any case, trimmed) imports as no strength recorded and reports the count', async (form) => {
+		const rows = [
+			'demo-a\tX-1\tdemo-b\tY-1\tequal\tN/A\tNot peers.',
+			'demo-a\tX-2\tdemo-b\tY-2\tsubset of\t n/a \tAlso not peers.',
+			'demo-a\tX-3\tdemo-b\tY-3\tintersects with\t7\tScored.',
+		];
+		const vault = makeVault();
+		const result = await runImportStrm(vault.app, strm(rows), undefined, null, null, {
+			runTier2Projection: false, importSet: 'new-set-qualified', mappingForm: form,
+		});
+		expect(result.generation?.success).toBe(true);
+		expect(result.generation?.errors ?? []).toEqual([]);
+		expect(result.summary).toContain('2 mapping rows had strength N/A and were imported with no strength recorded.');
+		if (form === 'notes') {
+			const x1 = [...vault.written.values()].find((text) => /subject_id: "?demo-a:X-1"?/.test(text))!;
+			const x3 = [...vault.written.values()].find((text) => /subject_id: "?demo-a:X-3"?/.test(text))!;
+			expect(x1).not.toMatch(/match_confidence:/);
+			expect(x3).toMatch(/match_confidence: 0\.7/);
+		} else {
+			const tableText = vault.written.get(result.tablePath!)!;
+			expect(tableText).toContain('demo-a:X-1\tis_equivalent_to\tdemo-b:Y-1');
+			expect(tableText).toContain('demo-a:X-3\tintersects_with\tdemo-b:Y-3');
+		}
+	});
+
+	it('unknown columns in a typed mapping table are listed in the summary and not stored', async () => {
+		const tsv = [
+			`${STRM_HEADER}\tcustom_rating\tteam_note`,
+			'demo-a\tX-1\tdemo-b\tY-1\tequal\t9\tSame.\tgold\treview later',
+		].join('\n') + '\n';
+		const vault = makeVault();
+		const result = await runImportStrm(vault.app, tsv, undefined, null, null, {
+			runTier2Projection: false, importSet: 'new-set-qualified',
+		});
+		expect(result.generation?.success).toBe(true);
+		expect(result.summary).toContain('Ignored 2 columns that Crosswalker does not import: custom_rating, team_note. Keep the source file if you need their values.');
+		const note = [...vault.written.values()].find((text) => /subject_id: "?demo-a:X-1"?/.test(text))!;
+		expect(note).not.toContain('custom_rating');
+		expect(note).not.toContain('team_note');
 	});
 });
 

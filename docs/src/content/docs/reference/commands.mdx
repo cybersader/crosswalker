@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-29 for typed mapping table import in `cw` (`cli/crosswalker.ts`, `tools/parity/capabilities.ts`, `tests/cli/mapping-exchange.test.ts`). 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -31,7 +31,7 @@ Draft auto-save is controlled under [Drafts in settings](/reference/settings/#dr
 | Command | What it does | `cw` equivalent |
 |---|---|---|
 | **Import and export: import crosswalk mapping file** | Imports recorded relationships between frameworks from a crosswalk mapping file. | `cw import --source <file.sssom.tsv>` |
-| **Import and export: import a typed mapping table** | Opens the typed-table importer, which also reads a release file beside the table when present. | None; `cw import` dispatches `.sssom.tsv` mapping files, not this separate typed-table route. |
+| **Import and export: import a typed mapping table** | Opens the typed-table importer, which also reads a release file beside the table when present. | `cw import --source <file.typed-mappings.tsv>` (also recognizes `.tsv` typed mapping tables by header and reads `<same-stem>.mapping-set.json` beside the file when present). |
 | **Review a mapping table** | Opens a mapping table for row-by-row review and approval. | None. |
 
 **Review a mapping table** remains available when **Open mapping tables in Crosswalker** is off, or another plugin has claimed `.tsv` files. That setting controls file-explorer opening, not command availability.

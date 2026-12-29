@@ -283,9 +283,9 @@ describe('source warnings', () => {
 		expect(observed.rows[0].predicate_id).toBe('intersects_with');
 		expect(observed.rows[0].frontmatter).not.toHaveProperty('custom_rating');
 	});
-	knownLoss('cw preserves or identifies the fallback predicate', () =>
+	it('cw preserves or identifies the fallback predicate', () =>
 		preservedOrNamed(observed, { predicate_id: 'demo-a:touches' }, /demo-a:touches|unknown (SSSOM )?predicate/i));
-	knownLoss('cw preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
+	it('cw preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 });
 
 // Independent exchange contract: positive and negated rows, in that order.
@@ -464,7 +464,7 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect(first.rows[0].frontmatter).toMatchObject(facts);
 			if (name === 'original spelling') {
 				expect(first.rows[0].frontmatter).toMatchObject({ predicate_id: 'intersects_with', sssom_predicate: 'demo-a:touches' });
-				expect(first.result.parse.warnings).toContain('Unknown SSSOM predicate "demo-a:touches"; normalized to STRM "intersects_with". Add a SKOS→STRM mapping if this is wrong.');
+				expect(first.result.parse.warnings).toContain('Crosswalker does not know the relationship "demo-a:touches", so it stored those mappings as an overlap ("intersects_with"). Check them in case they mean something else.');
 			}
 			expect(original.tsv).toBe(file.tsv);
 			compare(first.release, (await receive(original, form)).release, 'neither');
@@ -699,14 +699,14 @@ describe.each(['notes', 'table'] as const)('mapping exchange, %s', form => {
 			expect((await typed(state)).tsv).toBe(T.tsv);
 			expect((await sssom(state)).tsv).toBe(S.tsv);
 		});
-		knownLoss('preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
+		it('preserves or names ignored columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 	});
 
 	describe('local fields', () => {
 		const file = changeFirst({ ...local, ...review });
 		let observed: Observation;
 		beforeAll(async () => { observed = await observeImport(file, form); });
-		knownLoss('import preserves or names ignored source columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
+		it('import preserves or names ignored source columns', () => preservedOrNamed(observed, { custom_rating: 'gold' }, /custom_rating/i));
 		const { custom_rating, review_date, ...sourceFields } = local;
 		const written = checkExports(S, form, ['strm', 'sssom'], [
 			[{ ...review, review_date }, /review/i], [{ custom_rating }, /custom|extra|custom_rating/i],

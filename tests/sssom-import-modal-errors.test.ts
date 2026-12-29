@@ -251,3 +251,60 @@ describe('an identity collision reached through the SSSOM importer', () => {
 		expect(noticeText()).not.toMatch(/finished with|failed:/);
 	});
 });
+
+describe('import summary warnings for ignored columns and N/A strength', () => {
+	it('lists ignored columns in the plugin import summary for a crosswalk mapping file', async () => {
+		const vault = makeVault();
+		vault.files.set('CSF/GV.OC-01.md', '---\ncurie: csf:GV.OC-01\n_crosswalker:\n  import_set:\n    id: iset-abcdef\n    scheme: endpoint-v1\n---\n');
+		vault.files.set('ISO/A.5.1.md', '---\ncurie: iso27001:A.5.1\n_crosswalker:\n  import_set:\n    id: iset-abcdef\n    scheme: endpoint-v1\n---\n');
+		const plugin = {
+			settings: {},
+			debug: debugStub,
+			runProjection: null,
+			precomputeClosure: null,
+		} as unknown as CrosswalkerPlugin;
+		const modal = new SssomImportModal(vault.app, plugin, 'mapping-file');
+		const internals = modal as unknown as ModalInternals;
+		const texts: string[] = [];
+		internals.contentEl = makeRecordingEl(texts);
+		internals.parsedTsv = [
+			'subject_id\tpredicate_id\tobject_id\tmapping_justification\tcustom_rating',
+			'csf:GV.OC-01\tskos:exactMatch\tiso27001:A.5.1\tsemapv:ManualMappingCuration\tgold',
+		].join('\n');
+		internals.detectedSource = 'csf';
+		internals.detectedTarget = 'iso27001';
+
+		await internals.runImport();
+		expect(internals.close).not.toHaveBeenCalled();
+		expect(texts).toContain('Ignored 1 column that Crosswalker does not import: custom_rating. Keep the source file if you need its values.');
+	});
+
+	it('lists ignored columns and N/A strength count in the plugin import summary for a typed mapping table', async () => {
+		const vault = makeVault();
+		vault.files.set('CSF/GV.OC-01.md', '---\ncurie: csf:GV.OC-01\n_crosswalker:\n  import_set:\n    id: iset-abcdef\n    scheme: endpoint-v1\n---\n');
+		vault.files.set('ISO/A.5.1.md', '---\ncurie: iso27001:A.5.1\n_crosswalker:\n  import_set:\n    id: iset-abcdef\n    scheme: endpoint-v1\n---\n');
+		const plugin = {
+			settings: {},
+			debug: debugStub,
+			runProjection: null,
+			precomputeClosure: null,
+		} as unknown as CrosswalkerPlugin;
+		const modal = new SssomImportModal(vault.app, plugin, 'typed-table');
+		const internals = modal as unknown as ModalInternals & { typedTableText: string | null };
+		const texts: string[] = [];
+		internals.contentEl = makeRecordingEl(texts);
+		const typedTsv = [
+			'Focal Document\tFocal Document Element\tReference Document\tReference Document Element\tRelationship\tStrength of Relationship (Optional)\tRationale\tcustom_rating',
+			'csf\tGV.OC-01\tiso27001\tA.5.1\tequal\tN/A\tNot peers.\tgold',
+		].join('\n');
+		internals.typedTableText = typedTsv;
+		internals.parsedTsv = typedTsv;
+		internals.detectedSource = 'csf';
+		internals.detectedTarget = 'iso27001';
+
+		await internals.runImport();
+		expect(internals.close).not.toHaveBeenCalled();
+		expect(texts).toContain('1 mapping row had strength N/A and was imported with no strength recorded.');
+		expect(texts).toContain('Ignored 1 column that Crosswalker does not import: custom_rating. Keep the source file if you need its values.');
+	});
+});

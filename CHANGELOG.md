@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: clearer command line and mapping import messages, plus typed mapping table imports in cw (2026-12-29)
+
+When you import or check mappings from the command line or the plugin, Crosswalker now tells you what it read, changed, ignored or did not check instead of staying silent or failing on valid publisher files.
+
+- **Typed mapping tables now import through `cw import`.** Passing a `.typed-mappings.tsv` file, or a `.tsv` file with the typed mapping table columns, now uses the plugin's typed mapping table importer and reads the companion `.mapping-set.json` release file beside it when present. A file written by `cw export --format strm` can now be imported back with `cw import`.
+- **Typed mapping tables accept `N/A` strength.** Rows whose strength is `N/A` (in any letter case, with or without surrounding spaces) are imported with no strength recorded, and the summary says how many rows had `N/A`. Any other invalid strength still refuses the table without writing anything.
+- **Mapping imports list ignored columns.** Columns that Crosswalker does not import from a mapping file or typed mapping table are now named in `cw import` output and in the plugin's import summary instead of being dropped silently. They are not kept as custom fields.
+- **`cw import` prints mapping warnings.** Warnings recorded during mapping import, such as an unrecognized relationship stored as an overlap (`intersects_with`), are now printed to stderr in plain language telling you to check those mappings.
+- **`cw validate` says when nothing was checked.** Running `cw validate` on an empty folder or a folder with only ordinary Markdown notes no longer reports "all valid". It says that nothing was validated and suggests checking the folder path while keeping exit code `0`.
+
 ### Fixed: mapping set record notes keep edits made during a refresh (2026-12-29)
 
 If you or a sync edit a mapping set's release record note while a refresh is running, Crosswalker now reads the note again to combine your text and custom properties with the updated release record instead of writing over them. If the note changes again, is moved or deleted, or its properties cannot be read, Crosswalker keeps your version untouched and reports the note so you can import again once it is ready.
