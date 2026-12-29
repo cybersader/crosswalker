@@ -15,6 +15,7 @@
 import {
 	computePivotGrid,
 	heatmapIntensity,
+	PIVOT_MAX_CELLS,
 	type PivotEntry,
 	type PivotConfig,
 	type PivotGridResult,
@@ -221,6 +222,88 @@ describe('computePivotGrid — sparse-pivot warning', () => {
 		];
 		const r = computePivotGrid(entries, { rowsBy: 'row', colsBy: 'col' });
 		expect(r.sparsePivotWarning).toBe(false);
+	});
+});
+
+describe('computePivotGrid — cell limit before allocation', () => {
+	it('stops before creating cell arrays or reading cell values when over the default 250,000-cell limit', () => {
+		const entries: PivotEntry[] = Array.from({ length: 1_000 }, (_, i) => ({
+			row: `R${i}`,
+			col: `C${i}`,
+			score: i + 1,
+		}));
+		const cellOf = jest.fn((entry: PivotEntry) => entry.score);
+		const r = computePivotGrid(entries, {
+			rowsBy: 'row',
+			colsBy: 'col',
+			cellOp: 'sum',
+			cellOf,
+		});
+		expect(r.tooLarge).toEqual({
+			rows: 1_000,
+			cols: 1_000,
+			cells: 1_000_000,
+			limit: PIVOT_MAX_CELLS,
+		});
+		expect(r.cells).toEqual([]);
+		expect(r.rowKeys).toEqual([]);
+		expect(r.colKeys).toEqual([]);
+		expect(r.range).toBeNull();
+		expect(r.totalEntries).toBe(1_000);
+		expect(r.sparsePivotWarning).toBe(true);
+		expect(cellOf).not.toHaveBeenCalled();
+	});
+
+	it('builds the grid at the exact 250,000-cell boundary and stops at 250,001', () => {
+		// Exact boundary: 500 x 500 = 250,000 cells (allowed)
+		const atLimit: PivotEntry[] = Array.from({ length: 500 }, (_, i) => ({
+			row: `R${String(i).padStart(3, '0')}`,
+			col: `C${String(i).padStart(3, '0')}`,
+		}));
+		// Entries missing either axis must not push the valid count over the boundary.
+		atLimit.push({ row: 'orphan-row' }, { col: 'orphan-col' }, { row: '', col: 'C999' });
+		const ok = computePivotGrid(atLimit, { rowsBy: 'row', colsBy: 'col' });
+		expect(ok.tooLarge).toBeUndefined();
+		expect(ok.rowKeys).toHaveLength(500);
+		expect(ok.colKeys).toHaveLength(500);
+		expect(ok.cells).toHaveLength(500);
+		expect(ok.cells[0]).toHaveLength(500);
+		expect(ok.cells[0][0]).toBe(1);
+		expect(ok.cells[0][1]).toBeNull();
+
+		// One cell above the boundary: 89 x 2,809 = 250,001 cells (blocked before cell creation)
+		const overLimit: PivotEntry[] = Array.from({ length: 2_809 }, (_, i) => ({
+			row: `R${i % 89}`,
+			col: `C${i}`,
+		}));
+		const blocked = computePivotGrid(overLimit, { rowsBy: 'row', colsBy: 'col' });
+		expect(blocked.tooLarge).toEqual({
+			rows: 89,
+			cols: 2_809,
+			cells: 250_001,
+			limit: 250_000,
+		});
+		expect(blocked.cells).toEqual([]);
+		expect(blocked.rowKeys).toEqual([]);
+		expect(blocked.colKeys).toEqual([]);
+	});
+
+	it('leaves normal pivot grids unchanged', () => {
+		const r = computePivotGrid(sample, {
+			rowsBy: 'control',
+			colsBy: 'framework',
+			cellOp: 'count',
+			empty: 'gap',
+		});
+		expect(r.tooLarge).toBeUndefined();
+		expect(r.rowKeys).toEqual(['AC-1', 'AC-2', 'AC-3']);
+		expect(r.colKeys).toEqual(['CIS', 'ISO', 'NIST']);
+		expect(r.cells).toEqual([
+			[null, 1, 1],
+			[1, null, 2],
+			[null, null, 1],
+		]);
+		expect(r.range).toEqual({ min: 1, max: 2 });
 	});
 });
 

@@ -24,15 +24,18 @@
 import { Component, setIcon, type App, type BasesConfigFile, type BasesQueryResult, type CachedMetadata, type TAbstractFile } from 'obsidian';
 import { CONVERSION_MARKER_SUFFIX, importSetIdOf } from '../mappings/conversion-marker';
 import { inspectMappingTable, MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
+import { plural } from '../utils/plural';
 import { familyFilter, familyQuery, type FamilyFilter } from './mapping-families';
 import { renderFamilyMappings } from './mapping-family-table';
 import { customFilterMessage, mappingPivotSource, matrixFilter } from './mapping-pivot';
 import {
 	computePivotGrid,
 	heatmapIntensity,
+	PIVOT_MAX_CELLS,
 	type PivotAggregationOp,
 	type PivotEntry,
 	type PivotGridResult,
+	type PivotTooLarge,
 } from './pivot-grid';
 
 /**
@@ -340,19 +343,11 @@ class CrosswalkerPivotView extends Component {
 			empty: config.empty,
 			rowSort: config.rowSort,
 			colSort: config.colSort,
+			maxCells: PIVOT_MAX_CELLS,
 		});
 
-		// Phase 5 sparse-pivot HARD guard — block render when the result is
-		// degenerate (zero non-empty cells OR over the hard cell-count ceiling).
-		const cellCount = result.rowKeys.length * result.colKeys.length;
-		const HARD_CELL_CEILING = 250_000;
-		if (cellCount > HARD_CELL_CEILING) {
-			this.renderEmpty(
-				`Pivot is too large to render: ${result.rowKeys.length.toLocaleString()} rows × ` +
-				`${result.colKeys.length.toLocaleString()} cols = ${cellCount.toLocaleString()} cells ` +
-				`(ceiling: ${HARD_CELL_CEILING.toLocaleString()}). Narrow the Bases filter, use more ` +
-				`selective row/col axes, or pre-aggregate before pivoting.`,
-			);
+		if (result.tooLarge) {
+			this.renderEmpty(formatPivotTooLargeMessage(result.tooLarge));
 			return;
 		}
 		if (result.rowKeys.length === 0 || result.colKeys.length === 0) {
@@ -626,6 +621,14 @@ class CrosswalkerPivotView extends Component {
 // ============================================================================
 // Helpers
 // ============================================================================
+
+export function formatPivotTooLargeMessage(tooLarge: PivotTooLarge): string {
+	return (
+		`This pivot has ${plural(tooLarge.rows, 'row')} and ${plural(tooLarge.cols, 'column')} ` +
+		`(${plural(tooLarge.cells, 'cell')}), which is over the limit of ${plural(tooLarge.limit, 'cell')}. ` +
+		'Filter the view or choose another row or column property to narrow it.'
+	);
+}
 
 /** Normalize a Bases entry to a flat property-bag for pivot extraction. Frontmatter
  *  lives in `entry.properties`, which across Bases versions is a plain object OR a
