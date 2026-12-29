@@ -34,10 +34,15 @@ import {
 	RECIPE_REGISTRY,
 	applyHeaderAliases,
 	libraryRegistryEntry,
+	normalizeColumn,
 	type RecipeRegistryEntry,
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
+import { identityColumnProblem } from '../src/generation/identity-column';
+import { isRemovedFromSource } from '../src/generation/removed-controls';
+import { isGeneratedGroup } from '../src/utils/generated-group';
+import { interpolationColumn, parseTemplateSegments } from '../src/render/template';
 import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
 import { recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
 import { approvalChangeLines } from '../src/generation/approval-changes';
@@ -63,7 +68,7 @@ import { partialExportLine, type ReleaseRecordState } from '../src/export/export
 import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 import { recipeStampOf } from '../src/export/recipe-for-note';
-import { readImportSetRecipe } from '../src/import/import-set-recipes';
+import { readImportSetRecipe, readImportSetSourceColumns } from '../src/import/import-set-recipes';
 import type { ParsedData } from '../src/types/config';
 import type { CrosswalkerImportRecipe } from '../src/types/generated/recipe';
 import { DebugLog } from '../src/utils/debug';
@@ -105,6 +110,11 @@ const USAGE = [
 	'            [--ontology <id>] [--destination <folder>] [--sheet <name>]',
 	'            [--header-row <n>] [--identity-column <column>|none]',
 	'            [--tracking-columns "<column>,<column>"|none] [--deterministic]',
+	'            Refreshing an existing --set without --recipe reuses the recipe kept for that',
+	'            set so notes stay in the same layout. It stops before writing anything if no',
+	'            recipe was kept, more than one revision is recorded, or the file lacks columns',
+	'            that recipe needs. Pass --recipe to choose a recipe explicitly;',
+	'            one with another layout can rename or duplicate notes.',
 	'            --sheet picks a workbook sheet or a JSON collection; --header-row is the',
 	'            spreadsheet row number (1 = first row) that holds the column names.',
 	'            --identity-column names the column a new import without a recipe recognizes',
@@ -608,7 +618,123 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 	}
 
 	if (qualifiedMappingSet) throw new CliError('--set new-set-qualified is for mapping files (.sssom.tsv) and typed mapping tables. Use --set new for a framework import.');
+	if (refreshSetId && flags.recipe === undefined) {
+		const kept = await keptRecipeForSet(app, refreshSetId, undefined, 'import');
+		if (isMappingTransportRecipe(kept.recipe)) {
+			throw new CliError(
+				`Set ${refreshSetId} was imported from a mapping file, not a control list. ` +
+				`Refresh it from a mapping file (.sssom.tsv or a typed mapping table), or import ${source.name} into a new set.`,
+			);
+		}
+		return runImport(flags, io, app, source, libraryRegistryEntry(kept.recipe), refreshSetId, kept);
+	}
 	return runImport(flags, io, app, source, resolveRecipe(flags), refreshSetId);
+}
+
+/**
+ * Columns a kept recipe requires from a flat source that are missing from
+ * `columns`. Optional interpolations, synthetic `_cw.*` lineage fields, join
+ * aliases, and crosswalk-edge defaults are excluded; nested recipes are left
+ * to the source stage's own preflight.
+ */
+export function missingRecipeColumns(recipe: CrosswalkerImportRecipe, columns: readonly string[]): string[] {
+	if (recipe.source.nest?.length) return [];
+	const available = new Set(columns);
+	const joinAliases = new Set(Object.keys((recipe.source as { joins?: Record<string, unknown> }).joins ?? {}));
+	const leaf = recipe.target.layout[recipe.target.layout.length - 1] as { kind?: string } | undefined;
+	const crosswalkDefaults = leaf?.kind === 'crosswalk-edge'
+		? new Set(['mapping_set_id', 'predicate_modifier'])
+		: null;
+	const missing = new Set<string>();
+	const checkTemplate = (template: string | undefined): void => {
+		if (!template) return;
+		for (const segment of parseTemplateSegments(template)) {
+			if (segment.kind !== 'interp') continue;
+			if (segment.interp.filters.some((filter) => filter.name === 'optional')) continue;
+			const { column, literal } = interpolationColumn(segment.interp);
+			if (!column || column === '_cw' || column.startsWith('_cw.')) continue;
+			const root = segment.interp.path[0]?.name;
+			if (root && joinAliases.has(root)) continue;
+			if (crosswalkDefaults?.has(column)) continue;
+			if (available.has(column)) continue;
+			if (!literal && segment.interp.path.length > 1 && root && available.has(root)) continue;
+			missing.add(column);
+		}
+	};
+	for (const entry of recipe.target.layout) checkTemplate(entry.template);
+	for (const template of recipe.target.also_emit?.tags ?? []) checkTemplate(template);
+	for (const template of recipe.target.also_emit?.aliases ?? []) checkTemplate(template);
+	for (const template of Object.values(recipe.target.also_emit?.frontmatter?.managed ?? {})) checkTemplate(template);
+	for (const link of Object.values(recipe.target.also_emit?.frontmatter?.managed_links ?? {})) checkTemplate(link.template);
+	for (const body of recipe.target.also_emit?.body ?? []) checkTemplate(body.template);
+	for (const edge of recipe.target.graph_edges ?? []) {
+		checkTemplate(edge.from);
+		checkTemplate(edge.via);
+		checkTemplate(edge.to);
+	}
+	const autoHeading = (recipe.target as { auto_heading?: unknown }).auto_heading;
+	if (typeof autoHeading === 'string') checkTemplate(autoHeading);
+	const outlineId = (recipe.source as { outline?: { id?: string } }).outline?.id;
+	if (typeof outlineId === 'string') checkTemplate(outlineId);
+	return [...missing];
+}
+
+/**
+ * Columns a recipe reads anywhere (required or optional), including mapped
+ * header aliases. Used to report newly added source columns that the kept
+ * recipe does not read.
+ */
+export function recipeReadColumns(
+	recipe: CrosswalkerImportRecipe,
+	entry?: Pick<RecipeRegistryEntry, 'headerAliases'>,
+	identityColumn?: string,
+): Set<string> {
+	const read = new Set<string>();
+	const collect = (template: string | undefined): void => {
+		if (!template) return;
+		for (const segment of parseTemplateSegments(template)) {
+			if (segment.kind !== 'interp') continue;
+			const { column } = interpolationColumn(segment.interp);
+			if (column && column !== '_cw' && !column.startsWith('_cw.')) read.add(column);
+			const root = segment.interp.path[0]?.name;
+			if (root && root !== '_cw') read.add(root);
+		}
+	};
+	for (const level of recipe.target.layout) collect(level.template);
+	for (const template of recipe.target.also_emit?.tags ?? []) collect(template);
+	for (const template of recipe.target.also_emit?.aliases ?? []) collect(template);
+	for (const template of Object.values(recipe.target.also_emit?.frontmatter?.managed ?? {})) collect(template);
+	for (const link of Object.values(recipe.target.also_emit?.frontmatter?.managed_links ?? {})) collect(link.template);
+	for (const body of recipe.target.also_emit?.body ?? []) collect(body.template);
+	for (const edge of recipe.target.graph_edges ?? []) {
+		collect(edge.from);
+		collect(edge.via);
+		collect(edge.to);
+	}
+	for (const crosswalk of recipe.target.crosswalks ?? []) {
+		if (crosswalk.column) read.add(crosswalk.column);
+	}
+	const autoHeading = (recipe.target as { auto_heading?: unknown }).auto_heading;
+	if (typeof autoHeading === 'string') collect(autoHeading);
+	const outline = (recipe.source as { outline?: { id?: string; levels?: string[] } }).outline;
+	if (outline) {
+		collect(outline.id);
+		for (const level of outline.levels ?? []) read.add(level);
+	}
+	for (const nest of recipe.source.nest ?? []) {
+		collect(nest.id);
+		if (typeof nest.parent_key === 'string') read.add(nest.parent_key);
+		if (typeof nest.children === 'string') read.add(nest.children);
+		for (const field of nest.carry ?? []) read.add(field);
+	}
+	if (identityColumn) read.add(identityColumn);
+	if (entry?.headerAliases) {
+		for (const [canonical, aliases] of Object.entries(entry.headerAliases)) {
+			if (!read.has(canonical)) continue;
+			for (const alias of aliases) read.add(alias);
+		}
+	}
+	return read;
 }
 
 /**
@@ -691,6 +817,7 @@ async function runImport(
 	source: { name: string; bytes: Buffer },
 	explicit: RecipeRegistryEntry | null,
 	refreshSetId: string | undefined,
+	keptRefresh?: { recipe: CrosswalkerImportRecipe; digest: string; identityColumn?: string },
 ): Promise<number> {
 	const destinationFlag = folderFlag(flags, 'destination', false);
 	const ontologyFlag = stringFlag(flags, 'ontology');
@@ -705,6 +832,7 @@ async function runImport(
 		const cause = error instanceof Error ? error.message : String(error);
 		throw new CliError(`Could not read ${source.name}: ${cause}. Check the file is CSV, TSV, XLSX or JSON, then run the import again.`);
 	}
+	const rawSourceColumns = [...parsedData.columns];
 
 	const identityColumn = await newIdentityColumn(flags, parsedData, explicit !== null || refreshSetId !== undefined);
 	const ontology = ontologyFlag ?? explicit?.ontology ?? slugOf(source.name);
@@ -727,6 +855,49 @@ async function runImport(
 
 	const trackingColumns = await newTrackingColumns(flags, parsedData, explicit !== null || refreshSetId !== undefined,
 		() => entry.recipe as unknown as Parameters<typeof recordableTrackingColumns>[2], identityColumn);
+
+	let ignoredNewColumns: string[] = [];
+	if (keptRefresh && refreshSetId) {
+		const workbookContext = async (): Promise<string> => {
+			if (!/^xlsx?$/i.test(handle.extension)) return '';
+			if (flags.sheet === undefined) return ` ${await workbookHint(sourceFile, entry)}`;
+			if (flags['header-row'] === undefined) {
+				return ` The import read sheet "${flags.sheet}" with column names on row 1. If the column names are on another row, pass --header-row <row number>.`;
+			}
+			return '';
+		};
+		const idProblem = identityColumnProblem(keptRefresh.identityColumn, parsedData.columns);
+		if (idProblem) throw new CliError(`${idProblem}${await workbookContext()}`);
+		const missing = missingRecipeColumns(keptRefresh.recipe, parsedData.columns);
+		if (missing.length > 0) {
+			const needed = missing.length === 1
+				? `the column "${missing[0]}"`
+				: `the columns ${missing.map((column) => `"${column}"`).join(', ')}`;
+			const found = parsedData.columns.length > 0
+				? `Columns in ${source.name}: ${parsedData.columns.join(', ')}.`
+				: `No column headers were found in ${source.name}.`;
+			const hint = await workbookContext();
+			const action = `Restore the missing ${missing.length === 1 ? 'column' : 'columns'} in your file and refresh again, pass another recipe with --recipe <id|path>, or import the file into a new set.`;
+			throw new CliError(
+				`This file does not have ${needed} that set ${refreshSetId}'s kept recipe (${keptRefresh.recipe.recipe}) needs. ` +
+				`${found} Nothing was changed.${hint} ${action}`,
+			);
+		}
+		const previousSourceColumns = await readImportSetSourceColumns(app.vault.adapter, refreshSetId);
+		if (previousSourceColumns) {
+			const previous = new Set(previousSourceColumns);
+			const read = recipeReadColumns(keptRefresh.recipe, entry, keptRefresh.identityColumn);
+			const normalizedRead = entry.headerAliases
+				? new Set([...read].map(normalizeColumn))
+				: null;
+			ignoredNewColumns = rawSourceColumns.filter((column) =>
+				!previous.has(column)
+				&& !read.has(column)
+				&& !(normalizedRead?.has(normalizeColumn(column)) ?? false),
+			);
+		}
+		io.out(`Using the kept recipe ${keptRefresh.recipe.recipe} (revision ${keptRefresh.digest.slice(0, 15)}) for set ${refreshSetId}.`);
+	}
 
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const recording = cliVaultRecording(vaultDir);
@@ -771,6 +942,14 @@ async function runImport(
 		`${outcome.created} created, ${outcome.updated} updated, ${outcome.upToDate} up to date, ${outcome.skipped} skipped.` +
 		(outcome.importSetId ? ` Set id: ${outcome.importSetId}.` : ''),
 	);
+	if (ignoredNewColumns.length > 0) {
+		const one = ignoredNewColumns.length === 1;
+		io.out(
+			`This set's recipe does not read ${one ? 'a new column' : 'new columns'} in your file, so ${one ? 'it was' : 'they were'} not imported: ${ignoredNewColumns.join(', ')}. ` +
+			// Never suggest `default`: it detects a new layout, which renames or duplicates notes.
+			`To include ${one ? 'it' : 'them'}, pass a recipe that reads ${one ? 'it' : 'them'} with --recipe <id|path>. A recipe with another layout can rename notes or add a second copy of them.`,
+		);
+	}
 	const leftLines = formatLeftControlsCliLines(
 		outcome.leftControls ?? [],
 		refreshSetId ? outcome.orphansChecked : undefined,
@@ -1021,17 +1200,30 @@ export async function keptRecipeForSet(
 	app: FsApp,
 	setId: string,
 	digestFlag: string | undefined,
-): Promise<{ recipe: CrosswalkerImportRecipe; digest: string }> {
-	const counts = new Map<string, number>();
+	caller: 'replay' | 'import' = 'replay',
+): Promise<{ recipe: CrosswalkerImportRecipe; digest: string; identityColumn?: string }> {
+	const activeCounts = new Map<string, number>();
+	const allCounts = new Map<string, number>();
 	let notes = 0;
+	let identityColumn: string | undefined;
 	for (const file of app.vault.getMarkdownFiles() as TFile[]) {
 		const frontmatter = app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
 		if (!frontmatter) continue;
 		const stamp = recipeStampOf(frontmatter);
 		if (stamp.setId !== setId) continue;
 		notes++;
+		const importSetBlock = (frontmatter._crosswalker as { import_set?: { identity_column?: unknown } } | undefined)?.import_set;
+		if (typeof importSetBlock?.identity_column === 'string' && importSetBlock.identity_column.trim() !== '') {
+			identityColumn ??= importSetBlock.identity_column;
+		}
 		// Notes from before digests were stamped name no revision; they cannot pick one.
-		if (stamp.digest) counts.set(stamp.digest, (counts.get(stamp.digest) ?? 0) + 1);
+		if (!stamp.digest) continue;
+		allCounts.set(stamp.digest, (allCounts.get(stamp.digest) ?? 0) + 1);
+		// Leave out notes a refresh no longer writes (controls marked removed from
+		// the source and Crosswalker's own group notes) unless nothing else is left.
+		if (!isRemovedFromSource(frontmatter) && !isGeneratedGroup(frontmatter)) {
+			activeCounts.set(stamp.digest, (activeCounts.get(stamp.digest) ?? 0) + 1);
+		}
 	}
 	if (notes === 0) {
 		throw new CliError(
@@ -1039,6 +1231,7 @@ export async function keptRecipeForSet(
 			'Pass that id with --set.',
 		);
 	}
+	const counts = activeCounts.size > 0 ? activeCounts : allCounts;
 	const noKeptCopy = (digest?: string): CliError => new CliError(
 		`Set ${setId} has no kept copy of the recipe revision ${digest ? `${digest} ` : ''}it ran. ` +
 		'The set was imported before copies were kept, or the copy was removed. ' +
@@ -1046,7 +1239,7 @@ export async function keptRecipeForSet(
 	);
 	let digest: string;
 	if (digestFlag !== undefined) {
-		if (!counts.has(digestFlag)) {
+		if (!allCounts.has(digestFlag)) {
 			const known = [...counts.keys()].sort();
 			throw new CliError(
 				`No note in set ${setId} was written by recipe revision ${digestFlag}. ` +
@@ -1057,20 +1250,23 @@ export async function keptRecipeForSet(
 	} else if (counts.size === 0) {
 		throw noKeptCopy();
 	} else if (counts.size > 1) {
-		const listed = [...counts.entries()]
-			.sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))
+		const sorted = [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+		const listed = sorted
 			.map(([d, n]) => `${d} (${n} ${n === 1 ? 'note' : 'notes'})`)
 			.join(', ');
+		const topDigest = sorted[0][0];
+		const nextStep = caller === 'import'
+			? `Choose the revision you want to keep and run "bun run cw -- replay --vault <dir> --set ${setId} --source <file> --digest ${topDigest}" once to bring the current controls onto one revision, or pass a recipe with --recipe <id|path>.`
+			: `Pass the revision to run again with --digest, for example --digest ${topDigest}.`;
 		throw new CliError(
-			`Set ${setId} holds notes written by more than one recipe revision: ${listed}. ` +
-			'Pass the one to run again with --digest <revision>.',
+			`Set ${setId} has control notes written by more than one recipe revision: ${listed}. ${nextStep}`,
 		);
 	} else {
 		digest = [...counts.keys()][0];
 	}
 	const recipe = await readImportSetRecipe(app.vault.adapter, setId, digest);
 	if (!recipe) throw noKeptCopy(digest);
-	return { recipe, digest };
+	return { recipe, digest, ...(identityColumn ? { identityColumn } : {}) };
 }
 
 /** A kept recipe the import path cannot run: the recipe a mapping file (.sssom.tsv) import builds for itself. */

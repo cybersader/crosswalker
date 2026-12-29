@@ -138,6 +138,12 @@ describe('cw replay', () => {
 		expect(copies).toHaveLength(2);
 		const revised = copies.map((p) => /recipe-(sha256-[0-9a-f]{64})\.json$/.exec(p)![1]).find((d) => d !== first)!;
 
+		// Leave AU-3 as an active (non-removed) control on the first revision so two
+		// real revisions remain among current controls (removed controls and group
+		// notes are ignored when picking a revision).
+		const au3Path = path.join(vault, DESTINATION, 'AU', 'AU-3.md');
+		fs.writeFileSync(au3Path, fs.readFileSync(au3Path, 'utf8').replace(/^  removed_from_source: true\r?\n/m, ''));
+
 		const refused = await replay(vault, ['--source', SOURCE]);
 		expect(refused.code).not.toBe(0);
 		expect(refused.err).toContain('more than one recipe revision');
@@ -149,7 +155,7 @@ describe('cw replay', () => {
 		expect(ran.err).toBe('');
 		expect(ran.code).toBe(0);
 		expect(ran.out).toContain(`(revision ${revised.slice(0, 15)})`);
-		expect(fs.readFileSync(path.join(vault, DESTINATION, 'AU', 'AU-3.md'), 'utf8')).toContain('family_label: AU');
+		expect(fs.readFileSync(au3Path, 'utf8')).toContain('family_label: AU');
 	}, 90000);
 
 	// Prevents: the help text still telling users replay is not available.

@@ -9,7 +9,7 @@ sidebar:
 
 **You can build the vault on disk and open it without repeating the import.** Use `cw`, the [Crosswalker command line](/development/setup/#command-line-verbs), for the plugin's import behavior. A script or agent can also write the notes directly. The important difference at handoff is whether the files record enough information for the next [refresh](/concepts/terminology/#refresh), an update to an existing import.
 
-**Status last verified:** 2026-12-13 — verified against `cli/crosswalker.ts`, `cli/fs-app.ts`, `spec/tier1.schema.json`, `src/validation/validator.ts`, `src/generation/import-set.ts`, `src/discovery/installed-frameworks.ts`, `src/main.ts`, `src/tier2/projector.ts` and the graph and demo sources below.
+**Status last verified:** 2026-12-13, verified against `cli/crosswalker.ts`, `cli/fs-app.ts`, `spec/tier1.schema.json`, `src/validation/validator.ts`, `src/generation/import-set.ts`, `src/discovery/installed-frameworks.ts`, `src/main.ts`, `src/tier2/projector.ts` and the graph and demo sources below. Command-line refresh behavior rechecked 2026-12-29 against `cli/crosswalker.ts` and `tests/cli/refresh-kept-recipe.test.ts`.
 
 ## Build a small vault
 
@@ -23,7 +23,7 @@ bun run cw -- frameworks --vault ../cw-sample
 
 Keep the **Set id** printed by the import. It identifies the [import set](/concepts/terminology/#import-set), the notes this import owns. The last command should list the sample [framework](/concepts/terminology/#framework) (the catalog you just imported). Discovery uses note identifiers, not the folder name.
 
-For your own source, use a [recipe](/concepts/terminology/#recipe) (import instructions) with `--recipe` if automatic layout detection isn't suitable. For a [crosswalk](/concepts/terminology/#crosswalk) in [SSSOM](/concepts/terminology/#sssom) format, a table of mapping claims, supply the `.sssom.tsv` file to `--source` **without** `--recipe`. See [import choices](/concepts/etl-and-import/) and [what the command line supports](/reference/ui-cli-parity/).
+For your own source, use a [recipe](/concepts/terminology/#recipe) (import instructions) with `--recipe` if automatic layout detection isn't suitable. To refresh an existing set from a newer source file, pass `--set <id>` without `--recipe`. Crosswalker reuses the recipe kept for that set so notes stay in the same layout, and stops before writing anything if no recipe was kept, more than one revision is recorded, or the file lacks columns that recipe needs. Pass `--recipe` to choose a recipe explicitly. For a [crosswalk](/concepts/terminology/#crosswalk) in [SSSOM](/concepts/terminology/#sssom) format, a table of mapping claims, supply the `.sssom.tsv` file to `--source` **without** `--recipe`. See [import choices](/concepts/etl-and-import/) and [what the command line supports](/reference/ui-cli-parity/).
 
 ## Check the handoff, not just the exit code
 

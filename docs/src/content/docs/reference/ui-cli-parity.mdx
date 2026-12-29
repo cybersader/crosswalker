@@ -96,7 +96,7 @@ A green gate means **every registered action is accounted for**, not that all ga
 
 The code inventory corrects two assumptions in the initial decision card:
 
-- **Refresh already exists.** `cw import --set` refreshes a chosen set; `cw replay` uses its kept [recipe](/concepts/terminology/) revision. Set listing and deletion are still gaps. The existing UI deletion command is the protected developer test-import reset, not a general-purpose set-management screen.
+- **Refresh already exists.** `cw import --set` refreshes a chosen set using its kept [recipe](/concepts/terminology/) unless `--recipe` is passed explicitly; `cw replay` also uses the kept recipe revision and adds `--digest` when a set holds more than one. Set listing and deletion are still gaps. The existing UI deletion command is the protected developer test-import reset, not a general-purpose set-management screen.
 - **A built-in recipe list is not a saved library.** `cw recipes` lists built-ins only. Reading a recipe file with `cw import --recipe` does not save it into the library.
 
 Table-form selection is still a tracked gap: `cw import` dispatches both `.sssom.tsv` mapping files and typed mapping tables with their companion release files, and exposes no storage choice. A configurable wizard default is not a new capability for each toggle: import outcomes represent recipe-controlled naming, hierarchy, properties and links. Runtime-only preferences and developer affordances are recorded as not planned where appropriate, never presented as covered.

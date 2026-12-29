@@ -189,13 +189,14 @@ it('lists a group note that is no longer needed apart from the controls, and nev
 	expect(fs.existsSync(path.join(vault, 'Set/sam.md'))).toBe(true);
 	const setId = /Set id: (iset-[a-z0-9]+)\./.exec(first.out.join('\n'))![1];
 	const second = captureIo();
-	expect(await runCli(['import', '--vault', vault, '--source', write(rows.slice(1)), '--set', setId, '--ontology', 'mine', '--deterministic'], second.io)).toBe(0);
+	// Drop one of sam's two controls so sam.md genuinely falls out of use under the same kept recipe.
+	expect(await runCli(['import', '--vault', vault, '--source', write([rows[0], rows[2]]), '--set', setId, '--ontology', 'mine', '--deterministic'], second.io)).toBe(0);
 	const output = second.out.join('\n');
 	const [controls, groups] = output.split(/Group notes no longer in use \(\d+\):/);
 	expect(controls).toContain('Controls no longer in the source (1):');
-	expect(controls).toContain('mine:AC-1 (Review access)');
+	expect(controls).toContain('mine:AC-2 (Remove leavers)');
 	expect(controls).not.toContain('sam.md');
 	expect(groups).toContain('They are not controls');
-	const [, kept] = /^- (.+\.md)$/m.exec(groups)!;
-	expect(fs.readFileSync(path.join(vault, kept), 'utf8')).not.toContain('removed_from_source');
+	expect(groups).toContain('- Set/sam.md');
+	expect(fs.readFileSync(path.join(vault, 'Set/sam.md'), 'utf8')).not.toContain('removed_from_source');
 }, 60000);
