@@ -850,9 +850,8 @@ export async function generateNotes(
 		const recipeHash = await recipeHashForRun(app, ownedIdentityIndex, provenanceRecipeId,
 			recipeDocumentDigestFor(recipe), computeRecipeHash(recipe.target, recipe.source));
 
-		// Track paths emitted in THIS generation pass to detect collisions
-		// (two source rows rendering to the same vault path).
-		const emittedPaths = new Set<string>();
+		// Track exact and case-only path collisions for this run (O(V) setup, O(1) per row).
+		const runPaths = new RunPathIndex(app);
 		const producedCuries = new Set<string>();
 		const sourceControls: SourceControlInput[] = [];
 		const sourceCuriesSeen = new Set<string>();
@@ -1108,13 +1107,20 @@ export async function generateNotes(
 					}
 
 					// Path collision detection — fail loud rather than silently
-					// overwriting one row's output with another's. (Runs in the sync
-					// prefix, so it's deterministic by row order under concurrency.)
-					if (emittedPaths.has(noteData.path) || inFlight.holds(noteData.path, ownedIdentityIndex.get(noteData.curie)?.path)) {
-						result.errors.push({
-							row: rowNum,
-							message: `Path collision: ${noteData.path} already produced by an earlier row in this import. Two source rows resolve to the same target file. Adjust your filename template or hierarchy mappings to disambiguate.`,
-						});
+					// overwriting one row's output with another's (exact or case-only).
+					// (Runs in the sync prefix, so it's deterministic by row order under concurrency.)
+					const fullPath = normalizePath(noteData.path);
+					const pathCollision = runPaths.rowCollision(noteData.path, fullPath, 'wizard', {
+						ownPath: ownedIdentityIndex.get(noteData.curie)?.path,
+						legacyPath: legacyAdoption?.file.path,
+						enrichmentEnabled,
+						overwriteMode: options.overwriteMode,
+						vaultWide: identityIndex,
+						importSetId: importSet.id,
+						inFlight,
+					});
+					if (pathCollision) {
+						result.errors.push({ row: rowNum, message: pathCollision });
 						return;
 					}
 
@@ -1129,7 +1135,6 @@ export async function generateNotes(
 					// address are that check's answer, and letting the second row race the
 					// first row's freshly written file into an address refusal would report a
 					// source problem as a vault problem.
-					const fullPath = normalizePath(noteData.path);
 					// AM-12: the OWNED index resolves. Every row whose identity is held
 					// outside this set was refused above, so a hit here is always a note this
 					// run owns. AM-14: the vault-wide index plus the set id are what the
@@ -1149,40 +1154,47 @@ export async function generateNotes(
 						return;
 					}
 					sourceCuriesSeen.add(noteData.curie);
-					inFlight.reserve(noteData.curie, rowNum, noteData.path);
+					inFlight.reserve(noteData.curie, rowNum, fullPath);
+					const reservedCasePath = options.overwriteMode === 'skip' && target.existingFile instanceof TFile
+						? target.existingFile.path
+						: target.writePath;
+					inFlight.reservePendingPath(reservedCasePath);
 					let takingOverImplied = false;
 					let existingObserved: NoteFrontmatterRead | undefined;
-					if (target.existingFile instanceof TFile) {
-						existingObserved = await readFrontmatterForRun(app, target.existingFile);
-						const sameCurie = ownedIdentityIndex.get(noteData.curie)?.path === target.existingFile.path;
-						const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
-						const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
-						takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
-						if (takingOverImplied && target.existingFile.path !== fullPath) {
-							result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${noteData.curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
+					try {
+						if (target.existingFile instanceof TFile) {
+							existingObserved = await readFrontmatterForRun(app, target.existingFile);
+							const sameCurie = ownedIdentityIndex.get(noteData.curie)?.path === target.existingFile.path;
+							const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
+							const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
+							takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
+							if (takingOverImplied && target.existingFile.path !== fullPath) {
+								result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${noteData.curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
+								return;
+							}
+						}
+						// Identity before path: a different concept at this address is never
+						// merged into. The one exception is the implied-concept takeover decided
+						// above, and only while the row has no note of its own elsewhere in the
+						// set: if it does, the implied note here was moved, not left waiting.
+						if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+							if (!target.identityMismatch.ownPath) {
+								sameFilenameRefusals.push({
+									oldCurie: target.identityMismatch.occupantCurie,
+									oldPath: target.identityMismatch.path,
+									oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
+									newCurie: target.identityMismatch.curie,
+									newTitle: extractControlTitle(noteData.frontmatter),
+									desiredPath: fullPath,
+								});
+							}
+							result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
 							return;
 						}
+						runPaths.recordEmitted(fullPath, reservedCasePath);
+					} finally {
+						inFlight.releasePendingPath(reservedCasePath);
 					}
-					// Identity before path: a different concept at this address is never
-					// merged into. The one exception is the implied-concept takeover decided
-					// above, and only while the row has no note of its own elsewhere in the
-					// set: if it does, the implied note here was moved, not left waiting.
-					if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
-						if (!target.identityMismatch.ownPath) {
-							sameFilenameRefusals.push({
-								oldCurie: target.identityMismatch.occupantCurie,
-								oldPath: target.identityMismatch.path,
-								oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
-								newCurie: target.identityMismatch.curie,
-								newTitle: extractControlTitle(noteData.frontmatter),
-								desiredPath: fullPath,
-							});
-						}
-						result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
-						return;
-					}
-
-					emittedPaths.add(noteData.path);
 
 					// P1 (2026-07-27): stamp source publication order onto concept
 					// notes. Sync prefix — see SourceOrderStamper's determinism note.
@@ -1251,6 +1263,7 @@ export async function generateNotes(
 						const parent = getParentPath(writePath);
 						if (parent && options.createFolders) await ensureFolderOnce(parent);
 						await app.fileManager.renameFile(existingFile, writePath);
+						runPaths.recordMoved(target.moveFrom, writePath);
 						(result.moved ??= []).push({ curie: noteData.curie, from: target.moveFrom, to: writePath });
 						debug?.info('generation', 'identity-move', `Moved ${target.moveFrom} -> ${writePath}`, {
 							curie: noteData.curie, from: target.moveFrom, to: writePath,
@@ -1529,6 +1542,7 @@ export async function generateNotes(
 					rowTakenOverImplied,
 					observedUnjudgedCuries,
 					deviationsSeen,
+					runPaths,
 					debug,
 				);
 			} catch (enrichErr) {
@@ -3922,7 +3936,7 @@ export async function generateFromRecipe(
 		await ensureFolderExists(app, options.basePath);
 	}
 
-	const emittedPaths = new Set<string>();
+	const runPaths = new RunPathIndex(app);
 	const producedCuries = new Set<string>();
 	const sourceControls: SourceControlInput[] = [];
 	const sourceCuriesSeen = new Set<string>();
@@ -4183,12 +4197,18 @@ export async function generateFromRecipe(
 				return;
 			}
 
-			// 4. Path collision detection
-			if (emittedPaths.has(fullPath) || inFlight.holds(fullPath, ownedIdentityIndex.get(curie)?.path)) {
-				result.errors.push({
-					row: rowNum,
-					message: `Path collision: ${fullPath} already produced earlier in this import. Two source rows resolve to the same target file.`,
-				});
+			// 4. Path collision detection (exact and case-only)
+			const pathCollision = runPaths.rowCollision(fullPath, fullPath, 'recipe', {
+				ownPath: ownedIdentityIndex.get(curie)?.path,
+				legacyPath: legacyAdoption?.file.path,
+				enrichmentEnabled,
+				overwriteMode: options.overwriteMode,
+				vaultWide: identityIndex,
+				importSetId: importSet.id,
+				inFlight,
+			});
+			if (pathCollision) {
+				result.errors.push({ row: rowNum, message: pathCollision });
 				return;
 			}
 			// AM-14. The ADDRESS is the last route into a note, so write resolution
@@ -4223,39 +4243,46 @@ export async function generateFromRecipe(
 			}
 			sourceCuriesSeen.add(curie);
 			inFlight.reserve(curie, rowNum, fullPath);
+			const reservedCasePath = options.overwriteMode === 'skip' && target.existingFile instanceof TFile
+				? target.existingFile.path
+				: target.writePath;
+			inFlight.reservePendingPath(reservedCasePath);
 			// The existing note's recorded identity, not its filename, establishes
 			// whether this is an implied-to-row transition. Moving that concept to
 			// another address is a collision, never an implicit takeover.
 			let takingOverImplied = false;
 			let existingObserved: NoteFrontmatterRead | undefined;
-			if (target.existingFile instanceof TFile) {
-				existingObserved = await readFrontmatterForRun(app, target.existingFile);
-				const sameCurie = ownedIdentityIndex.get(curie)?.path === target.existingFile.path;
-				const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
-				const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
-				takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
-				if (takingOverImplied && target.existingFile.path !== fullPath) {
-					result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
+			try {
+				if (target.existingFile instanceof TFile) {
+					existingObserved = await readFrontmatterForRun(app, target.existingFile);
+					const sameCurie = ownedIdentityIndex.get(curie)?.path === target.existingFile.path;
+					const managed = existingObserved.state === 'ok' ? existingObserved.frontmatter[ENGINE_MANAGED_KEYS] : undefined;
+					const managedImplied = Array.isArray(managed) && ['implied_level', 'implied_levels', 'implied_values'].some((key) => managed.includes(key));
+					takingOverImplied = existingObserved.state === 'ok' && existingObserved.frontmatter.implied_level !== undefined && (sameCurie || (target.existingFile.path === fullPath && managedImplied));
+					if (takingOverImplied && target.existingFile.path !== fullPath) {
+						result.errors.push({ row: rowNum, message: `Duplicate identity in this import: ${curie} is an implied concept at ${target.existingFile.path}, but the population row would write it at ${fullPath}. Keep the existing address or resolve the collision before refreshing.` });
+						return;
+					}
+				}
+				// Identity before path: same rule as generateNotes.
+				if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
+					if (!target.identityMismatch.ownPath) {
+						sameFilenameRefusals.push({
+							oldCurie: target.identityMismatch.occupantCurie,
+							oldPath: target.identityMismatch.path,
+							oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
+							newCurie: target.identityMismatch.curie,
+							newTitle: extractControlTitle(conversionPrepared?.frontmatter ?? address.frontmatter),
+							desiredPath: fullPath,
+						});
+					}
+					result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
 					return;
 				}
+				runPaths.recordEmitted(fullPath, reservedCasePath);
+			} finally {
+				inFlight.releasePendingPath(reservedCasePath);
 			}
-			// Identity before path: same rule as generateNotes.
-			if (target.identityMismatch && !(takingOverImplied && !target.identityMismatch.ownPath)) {
-				if (!target.identityMismatch.ownPath) {
-					sameFilenameRefusals.push({
-						oldCurie: target.identityMismatch.occupantCurie,
-						oldPath: target.identityMismatch.path,
-						oldTitle: existingObserved?.state === 'ok' ? extractControlTitle(existingObserved.frontmatter) : null,
-						newCurie: target.identityMismatch.curie,
-						newTitle: extractControlTitle(conversionPrepared?.frontmatter ?? address.frontmatter),
-						desiredPath: fullPath,
-					});
-				}
-				result.errors.push({ row: rowNum, message: identityMismatchMessage(target.identityMismatch) });
-				return;
-			}
-
-			emittedPaths.add(fullPath);
 
 			// 5. Compose frontmatter
 			const frontmatter: Record<string, any> = { ...(conversionPrepared?.frontmatter ?? address.frontmatter) };
@@ -4369,6 +4396,7 @@ export async function generateFromRecipe(
 				const parentPath = getParentPath(writePath);
 				if (parentPath && createFolders) await ensureFolderOnce(parentPath);
 				await app.fileManager.renameFile(existingFile, writePath);
+				runPaths.recordMoved(target.moveFrom, writePath);
 				(result.moved ??= []).push({ curie, from: target.moveFrom, to: writePath });
 				debug?.info('generation', 'identity-move', `Moved ${target.moveFrom} -> ${writePath}`, {
 					curie, from: target.moveFrom, to: writePath,
@@ -4633,6 +4661,7 @@ export async function generateFromRecipe(
 				rowTakenOverImplied,
 				observedUnjudgedCuries,
 				deviationsSeen,
+				runPaths,
 				debug,
 			);
 		} catch (enrichErr) {
@@ -6011,6 +6040,7 @@ async function applyHubRelocation(
 	 * loop relocates first, the level-hub loop resolves second.
 	 */
 	producedThisRun: Set<string>,
+	runPaths: RunPathIndex,
 	debug?: DebugLog,
 ): Promise<string> {
 	if (!target.moveFrom || !target.existingFile) return target.writePath;
@@ -6022,11 +6052,14 @@ async function applyHubRelocation(
 		});
 		return target.existingFile.path;
 	}
-	if (app.vault.getAbstractFileByPath(target.writePath)) {
+	const caseOther = runPaths.liveCaseConflict(target.writePath, target.existingFile.path);
+	if (app.vault.getAbstractFileByPath(target.writePath) || caseOther) {
 		result.warnings ??= [];
 		result.warnings.push({
 			row: 0,
-			message: `Hub ${curie ?? target.existingFile.path}: left at ${target.moveFrom} because ${target.writePath} is already occupied.`,
+			message: caseOther
+				? `Hub ${curie ?? target.existingFile.path}: left at ${target.moveFrom} because ${target.writePath} differs only in letter case from ${caseOther}.`
+				: `Hub ${curie ?? target.existingFile.path}: left at ${target.moveFrom} because ${target.writePath} is already occupied.`,
 		});
 		return target.existingFile.path;
 	}
@@ -6035,6 +6068,7 @@ async function applyHubRelocation(
 	await app.vault.rename(target.existingFile, target.writePath);
 	// AM-20. A hub this run relocated is a note this run produced.
 	producedThisRun.add(normalizePath(target.writePath));
+	runPaths.recordMoved(target.moveFrom, target.writePath);
 	result.moved ??= [];
 	result.moved.push({ curie: curie ?? '', from: target.moveFrom, to: target.writePath });
 	debug?.info('generation', 'hub-relocated', `Hub ${curie ?? ''} moved`, { from: target.moveFrom, to: target.writePath });
@@ -6210,6 +6244,7 @@ async function applyEnrichment(
 	 * a handshake between two passes that saw different populations.
 	 */
 	deviationsSeen: Set<string>,
+	runPaths: RunPathIndex,
 	debug?: DebugLog,
 ): Promise<void> {
 	const config = recipe.target.enrichment ?? {};
@@ -6348,14 +6383,17 @@ async function applyEnrichment(
 			continue;
 		}
 		const toPath = normalizePath(reloc.to);
-		if (app.vault.getAbstractFileByPath(toPath)) {
-			// Shouldn't happen — enrich() already guards against in-batch path
-			// collisions. Something outside this batch occupies the target;
-			// leave the note where it is rather than risk clobbering it.
+		const relocCaseOther = runPaths.liveCaseConflict(toPath, file.path);
+		if (app.vault.getAbstractFileByPath(toPath) || relocCaseOther) {
+			// Shouldn't happen: enrich() already guards against in-batch path
+			// collisions. Something outside this batch occupies the target, or a
+			// path that differs only in case does; leave the note where it is.
 			result.warnings ??= [];
 			result.warnings.push({
 				row: 0,
-				message: `parent_note: could not relocate ${reloc.curie}. ${toPath} already exists in the vault (not produced by this import).`,
+				message: relocCaseOther
+					? `parent_note: could not relocate ${reloc.curie}. ${toPath} differs only in letter case from ${relocCaseOther}, which is the same file on Windows, macOS and phones.`
+					: `parent_note: could not relocate ${reloc.curie}. ${toPath} already exists in the vault (not produced by this import).`,
 			});
 			continue;
 		}
@@ -6363,6 +6401,7 @@ async function applyEnrichment(
 		if (relocParentPath) await ensureFolderExists(app, relocParentPath).catch(() => {});
 		await app.vault.rename(file, toPath);
 		producedThisRun.add(toPath);
+		runPaths.recordMoved(reloc.from, toPath);
 		// AM-60. The note this pass may write is the same note at its new address.
 		writePaths.delete(reloc.from);
 		writePaths.add(toPath);
@@ -6560,6 +6599,13 @@ async function applyEnrichment(
 			frontmatter.curie = target.retainedLevelCurie;
 			frontmatter.kind = 'hub';
 		}
+		if (!(target.existingFile instanceof TFile) && hub.hasWriteSetMember) {
+			const caseOther = runPaths.liveCaseConflict(fullPath);
+			if (caseOther) {
+				(result.warnings ??= []).push({ row: 0, message: groupNoteCaseWarning(fullPath, caseOther) });
+				continue;
+			}
+		}
 		// AM-31. The within-run duplicate guard, at a hub writer. A facet value and
 		// a row identity, or two facet values whose slug collapses (`Access Control`
 		// and `access-control`), can produce one curie; before this the second was
@@ -6598,7 +6644,7 @@ async function applyEnrichment(
 				recordedFacetProvenance = undefined;
 			}
 		}
-		const writePath = await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, debug);
+		const writePath = await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, runPaths, debug);
 		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
 		const incoming = { ...frontmatter };
 		for (let attempt = 1; existing instanceof TFile; attempt++) {
@@ -6725,6 +6771,7 @@ async function applyEnrichment(
 			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', facetContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
+			runPaths.recordEmitted(writePath);
 		}
 	}
 
@@ -6763,6 +6810,13 @@ async function applyEnrichment(
 			// The enrichment pass already names every skipped legacy folder in one deviation.
 			continue;
 		}
+		if (!(existing instanceof TFile) && !note.heldFolder) {
+			const caseOther = runPaths.liveCaseConflict(fullPath);
+			if (caseOther) {
+				(result.warnings ??= []).push({ row: 0, message: groupNoteCaseWarning(fullPath, caseOther) });
+				continue;
+			}
+		}
 		const first = claimProducedCurie(producedCuries, curieOrigins, curie,
 			{ row: 0, path: fullPath, kind: 'implied' });
 		if (first) {
@@ -6785,7 +6839,7 @@ async function applyEnrichment(
 				sourceVersion: options.sourceVersion, sourceHash: options.sourceHash,
 				recipeId: recipe.recipe, recipeHash, recipeDocumentDigest: recipeDocumentDigestFor(recipe), importSet, executionId: effectiveExecutionId }, PLUGIN_VERSION) };
 		const writePath = note.heldFolder && existing instanceof TFile ? existing.path
-			: await applyHubRelocation(app, target, curie, result, options.overwriteMode, producedThisRun, debug);
+			: await applyHubRelocation(app, target, curie, result, options.overwriteMode, producedThisRun, runPaths, debug);
 		let body = note.body;
 		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
 		const incoming = { ...frontmatter };
@@ -6853,6 +6907,7 @@ async function applyEnrichment(
 			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', impliedContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(writePath);
+			runPaths.recordEmitted(writePath);
 		}
 	}
 	// 3. Synthetic level-hub notes (level_hubs='notes', pure structural folders
@@ -6946,6 +7001,13 @@ async function applyEnrichment(
 				continue;
 			}
 		}
+		if (!(target.existingFile instanceof TFile) && (!hub.heldFolder || hub.importRoot)) {
+			const caseOther = runPaths.liveCaseConflict(fullPath);
+			if (caseOther) {
+				(result.warnings ??= []).push({ row: 0, message: groupNoteCaseWarning(fullPath, caseOther) });
+				continue;
+			}
+		}
 		// AM-31. Same guard as the facet hubs above, at the other hub writer. One
 		// rule, all writers: a level hub that would take an identity this run
 		// already produced is refused by name rather than written into a collision.
@@ -7022,7 +7084,7 @@ async function applyEnrichment(
 		// writer that could still have performed one.
 		const writePath = hub.heldFolder && existing instanceof TFile
 			? existing.path
-			: await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, debug);
+			: await applyHubRelocation(app, target, hubCurie, result, options.overwriteMode, producedThisRun, runPaths, debug);
 		// H3. At most two rounds: "continue" merges again after an edit, "break" is done.
 		const incoming = { ...frontmatter };
 		for (let attempt = 1; existing instanceof TFile; attempt++) {
@@ -7260,6 +7322,7 @@ async function applyEnrichment(
 			await recordNoteWrite(app, options.executionRecorder, writePath, 'created', hubContent, frontmatter);
 			result.created.push(writePath);
 			producedThisRun.add(normalizePath(writePath));
+			runPaths.recordEmitted(writePath);
 		}
 	}
 }
@@ -7749,6 +7812,135 @@ function identityColumnPinProblem(recipe: Recipe, importSet: ImportSetReference,
 	return identityColumnProblem(column, sourceColumns(parsedData));
 }
 
+function casePathKey(path: string): string {
+	return normalizePath(path).normalize('NFC').toLowerCase();
+}
+
+function addToCaseMap(map: Map<string, string | Set<string>>, norm: string): void {
+	const key = casePathKey(norm);
+	const cur = map.get(key);
+	if (cur === undefined) map.set(key, norm);
+	else if (typeof cur === 'string') { if (cur !== norm) map.set(key, new Set([cur, norm])); }
+	else cur.add(norm);
+}
+
+function removeFromCaseMap(map: Map<string, string | Set<string>>, norm: string): void {
+	const key = casePathKey(norm);
+	const cur = map.get(key);
+	if (cur === undefined) return;
+	if (typeof cur === 'string') { if (cur === norm) map.delete(key); return; }
+	cur.delete(norm);
+	if (cur.size === 0) map.delete(key);
+	else if (cur.size === 1) map.set(key, [...cur][0]);
+}
+
+function findCaseOther(
+	map: ReadonlyMap<string, string | Set<string>>,
+	norm: string,
+	own?: string,
+	filter?: (candidate: string) => boolean,
+): string | null {
+	const entry = map.get(casePathKey(norm));
+	if (entry === undefined) return null;
+	if (typeof entry === 'string') {
+		return entry !== norm && entry !== own && (!filter || filter(entry)) ? entry : null;
+	}
+	for (const candidate of entry) {
+		if (candidate !== norm && candidate !== own && (!filter || filter(candidate))) return candidate;
+	}
+	return null;
+}
+
+/**
+ * Single cross-platform path collision index for one generation run.
+ * Built once over the vault (O(V)) and queried in O(1) per row or group note.
+ */
+class RunPathIndex {
+	private readonly emittedExact = new Set<string>();
+	private readonly emittedByLower = new Map<string, string | Set<string>>();
+	private readonly vaultByLower = new Map<string, string | Set<string>>();
+	/** Notes that already had a case-only twin when the run began. They keep refreshing and moving as they always did. */
+	private readonly alreadyPaired = new Set<string>();
+
+	constructor(private readonly app: App) {
+		const files = typeof app.vault.getFiles === 'function' ? app.vault.getFiles() : app.vault.getMarkdownFiles();
+		for (const file of files) addToCaseMap(this.vaultByLower, normalizePath(file.path));
+		for (const same of this.vaultByLower.values()) if (typeof same !== 'string' && same.size > 1) for (const path of same) this.alreadyPaired.add(path);
+	}
+
+	recordEmitted(renderedPath: string, actualPath = renderedPath): void {
+		this.emittedExact.add(normalizePath(renderedPath));
+		addToCaseMap(this.emittedByLower, normalizePath(actualPath));
+	}
+
+	recordMoved(fromPath: string, toPath: string): void {
+		const from = normalizePath(fromPath);
+		const to = normalizePath(toPath);
+		removeFromCaseMap(this.vaultByLower, from);
+		removeFromCaseMap(this.emittedByLower, from);
+		addToCaseMap(this.vaultByLower, to);
+		addToCaseMap(this.emittedByLower, to);
+	}
+
+	/** Live case-only occupant currently on disk (for enrichment, hubs and relocations). */
+	liveCaseConflict(path: string, ownPath?: string): string | null {
+		const norm = normalizePath(path);
+		const own = ownPath ? normalizePath(ownPath) : undefined;
+		if (own !== undefined && this.alreadyPaired.has(own)) return null;
+		const live = (candidate: string) => this.app.vault.getAbstractFileByPath(candidate) instanceof TFile;
+		return findCaseOther(this.emittedByLower, norm, own, live)
+			?? findCaseOther(this.vaultByLower, norm, own, live);
+	}
+
+	/** Check a source row's target path before `resolveWriteTarget`. */
+	rowCollision(
+		displayPath: string,
+		fullPath: string,
+		entry: 'wizard' | 'recipe',
+		opts: {
+			ownPath?: string;
+			legacyPath?: string;
+			enrichmentEnabled: boolean;
+			overwriteMode?: 'skip' | 'replace' | 'error';
+			vaultWide: IdentityIndex;
+			importSetId: string;
+			inFlight: RowsInFlight;
+		},
+	): string | null {
+		const own = opts.ownPath ? normalizePath(opts.ownPath) : undefined;
+		if (this.emittedExact.has(fullPath) || opts.inFlight.holds(fullPath, own)) {
+			return entry === 'wizard'
+				? `Path collision: ${displayPath} already produced by an earlier row in this import. Two source rows resolve to the same target file. Adjust your filename template or hierarchy mappings to disambiguate.`
+				: `Path collision: ${displayPath} already produced earlier in this import. Two source rows resolve to the same target file.`;
+		}
+		const stamp = opts.vaultWide.provenanceAt(fullPath);
+		const staysInPlace = (own !== undefined && this.alreadyPaired.has(own))
+			|| (opts.overwriteMode === 'skip' && (own !== undefined || opts.legacyPath !== undefined))
+			|| own === fullPath
+			|| (opts.enrichmentEnabled && own !== undefined && own === folderNoteCandidatePath(fullPath))
+			|| (opts.legacyPath !== undefined && normalizePath(opts.legacyPath) === fullPath)
+			|| (stamp !== null && stamp !== 'unreadable' && stamp.importSetId === opts.importSetId && !stamp.curie);
+		if (staysInPlace) return null;
+		const runOther = findCaseOther(this.emittedByLower, fullPath)
+			?? opts.inFlight.holdsCaseOther(fullPath, own);
+		if (runOther !== null) {
+			return `Path collision: ${displayPath} differs only in letter case from ${runOther}, which an earlier row in this import already produced. On Windows, macOS and phones those paths are the same file. Adjust your filename template or hierarchy mappings to disambiguate.`;
+		}
+		if (!(this.app.vault.getAbstractFileByPath(fullPath) instanceof TFile)) {
+			const live = (candidate: string) => this.app.vault.getAbstractFileByPath(candidate) instanceof TFile;
+			const vaultOther = findCaseOther(this.vaultByLower, fullPath, own, live);
+			if (vaultOther !== null) {
+				return `Path collision: ${displayPath} differs only in letter case from ${vaultOther}, which already exists in the vault. On Windows, macOS and phones those paths are the same file. Adjust your filename template or hierarchy mappings to disambiguate.`;
+			}
+		}
+		return null;
+	}
+}
+
+function groupNoteCaseWarning(path: string, otherPath: string): string {
+	return `Skipped ${path} because its name differs only in letter case from ${otherPath}, which is the same file on Windows, macOS and phones. Rename one of the source values or adjust your file name or folder mapping if you want both notes.`;
+}
+
 /**
  * Rows of a set with an ID column that are past every refusal but still being
  * read. Notes are read between the duplicate check and the claim, so two rows
@@ -7757,6 +7949,8 @@ function identityColumnPinProblem(recipe: Recipe, importSet: ImportSetReference,
 class RowsInFlight {
 	private readonly curies = new Map<string, ProducedCurieOrigin>();
 	private readonly paths = new Set<string>();
+	private readonly pathsLower = new Map<string, string | Set<string>>();
+	private readonly pendingLower = new Map<string, string | Set<string>>();
 	constructor(private readonly active: boolean) {}
 	claimant(curie: string): ProducedCurieOrigin | undefined { return this.curies.get(curie); }
 	/**
@@ -7765,11 +7959,19 @@ class RowsInFlight {
 	 * both would drop the owner's update.
 	 */
 	holds(path: string, ownPath?: string): boolean { return path !== ownPath && this.paths.has(path); }
+	holdsCaseOther(path: string, ownPath?: string): string | null {
+		return findCaseOther(this.pathsLower, path, ownPath)
+			?? findCaseOther(this.pendingLower, path, ownPath);
+	}
 	reserve(curie: string, row: number, path: string): void {
 		if (!this.active) return;
-		this.curies.set(curie, { row, path, kind: 'row' });
-		this.paths.add(path);
+		const norm = normalizePath(path);
+		this.curies.set(curie, { row, path: norm, kind: 'row' });
+		this.paths.add(norm);
+		addToCaseMap(this.pathsLower, norm);
 	}
+	reservePendingPath(path: string): void { addToCaseMap(this.pendingLower, normalizePath(path)); }
+	releasePendingPath(path: string): void { removeFromCaseMap(this.pendingLower, normalizePath(path)); }
 }
 
 /** The duplicate refusal for one row: names the ID column when that is what repeats. */
