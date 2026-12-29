@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: imports report case-only path collisions on every platform (2026-12-29)
+
+Two new notes whose file or folder paths differ only by upper or lower case (such as `AC-1` and `ac-1`, folders `Identify` and `IDENTIFY`, or accented letters like `É` and `é`) used to become two separate files on Linux while collapsing into one file when synced to Windows, macOS or phones. Imports now report the second new control row as a path collision naming both notes and leave the existing note untouched, without marking any controls as removed from the source. If a new group note (a folder hub, facet note or implied concept) differs only in letter case from another note, Crosswalker skips that group note with a warning naming both notes so the import still succeeds and checks for removed controls.
+
+- **Existing vaults that already hold both notes keep refreshing both as before**, with no refusal, no rename and no new error.
+- **A control whose own title changes only in letter case** (such as `Access control` to `Access Control`, including parent folder notes) still renames its own note as before.
+
 ### Fixed: clearer command line and mapping import messages, plus typed mapping table imports in cw (2026-12-29)
 
 When you import or check mappings from the command line or the plugin, Crosswalker now tells you what it read, changed, ignored or did not check instead of staying silent or failing on valid publisher files.
@@ -21,6 +28,7 @@ When you import or check mappings from the command line or the plugin, Crosswalk
 ### Fixed: mapping set record notes keep edits made during a refresh (2026-12-29)
 
 If you or a sync edit a mapping set's release record note while a refresh is running, Crosswalker now reads the note again to combine your text and custom properties with the updated release record instead of writing over them. If the note changes again, is moved or deleted, or its properties cannot be read, Crosswalker keeps your version untouched and reports the note so you can import again once it is ready.
+
 ### Fixed: large pivot views stop before building unused cells (2026-12-29)
 
 Opening a pivot view with more than 250,000 row-by-column cells used to allocate every cell in memory before showing the size limit message. Crosswalker now counts the distinct row and column labels first and stops before building any cell when the total exceeds 250,000. The message states the grid size, the 250,000-cell limit, and how to narrow the view by filtering it or choosing another row or column property.
