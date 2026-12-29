@@ -1185,6 +1185,11 @@
 	margin: 1em 0;
 }
 
+.crosswalker-family-filter-notice {
+	margin: 4px 0 8px;
+	line-height: 1.45;
+}
+
 .crosswalker-insert-row {
 	margin-top: 1em;
 	padding-top: 0.75em;

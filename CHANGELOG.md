@@ -49,6 +49,18 @@ If you or a sync edit a mapping set's release record note while a refresh is run
 
 Opening a pivot view with more than 250,000 row-by-column cells used to allocate every cell in memory before showing the size limit message. Crosswalker now counts the distinct row and column labels first and stops before building any cell when the total exceeds 250,000. The message states the grid size, the 250,000-cell limit, and how to narrow the view by filtering it or choosing another row or column property.
 
+### Fixed: Query index file setting clarifies local app storage and removes vault folder suggestions (2026-12-29)
+
+The **Query index file** setting in **Advanced** used to describe a file relative to the vault root and offered vault folder suggestions, even though the index lives in Obsidian's private local storage and never appears in the vault. The description now says that Obsidian keeps the index in its own storage on this device, and the vault folder picker has been removed from this field. The stored setting and its behavior are unchanged.
+
+### Fixed: Controls by family matches family prefixes and explains missing family properties (2026-12-29)
+
+The **Controls by family** query asked for a family ID prefix such as `AC`, but matched only exact `family` property values, so `AC-1` was missed. It now matches the exact family or any recorded `family` value starting with that prefix before `-`, `.`, `/`, `(`, or a space, so `AC` matches `AC` and `AC-1` without matching `ACX` or `AU`. When the chosen framework does not record a `family` property on its notes (for example, when families exist only as folders), the query picker explains this before creating the view and suggests leaving the filter blank, choosing another framework, or re-importing with the family saved as a property.
+
+### Fixed: choosing a file from the vault runs the same recipe recognition as choosing from disk (2026-12-29)
+
+When you picked a source file from your vault in the import wizard, it skipped automatic recipe recognition, exact-match auto-apply and saved-configuration matching, and went straight to column mapping. Both file pickers now run the same post-parse recognition step, and nested JSON files chosen from the vault inspect their record lists before parsing. Hand-chosen library recipes, resumed drafts and explicit refresh choices continue to take precedence, and recognition never selects an existing import set for refresh automatically.
+
 ### Changed: controls that left your source no longer count in the coverage report (2026-12-26)
 
 **Your coverage percentage may change after your next refresh.** When a publisher removed a control from its list, the control stayed in your total forever. After a refresh that read the whole list, the report now counts only the controls still in it. With evidence approved for four controls, dropping one gives 3 of 3. A separate section, **Controls no longer in the source**, names each one and links its note, its evidence links and the documents.

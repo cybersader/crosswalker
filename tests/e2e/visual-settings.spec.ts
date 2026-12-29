@@ -175,6 +175,46 @@ describe('Visual — redesigned settings tab', function () {
 		}
 	});
 
+	it('describes Query index file as local app storage with no folder suggestions, in both themes (#189)', async () => {
+		for (const theme of ['light', 'dark']) {
+			await setTheme(theme);
+			await openSection('Advanced');
+			const info = await browser.executeObsidian(async () => {
+				const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+				const item = Array.from(document.querySelectorAll<HTMLElement>('.crosswalker-settings .setting-item'))
+					.find((el) => el.querySelector('.setting-item-name')?.textContent === 'Query index file');
+				if (!item) return { found: false as const };
+				item.scrollIntoView({ block: 'center' });
+				await sleep(150);
+				const input = item.querySelector<HTMLInputElement>('input[type="text"]');
+				input?.focus();
+				input?.dispatchEvent(new Event('input', { bubbles: true }));
+				await sleep(200);
+				const preview = item.nextElementSibling as HTMLElement | null;
+				return {
+					found: true as const,
+					desc: item.querySelector('.setting-item-description')?.textContent ?? '',
+					placeholder: input?.placeholder ?? '',
+					value: input?.value ?? '',
+					previewLabel: preview?.querySelector('.crosswalker-setting-preview-label')?.textContent ?? '',
+					previewChip: preview?.querySelector('.crosswalker-wb-chip')?.textContent ?? '',
+					suggestPopovers: document.querySelectorAll('.suggestion-container').length,
+				};
+			});
+			expect(info.found).toBe(true);
+			if (info.found) {
+				expect(info.desc).not.toMatch(/relative to the vault root/i);
+				expect(info.desc).toMatch(/its own storage on this device/i);
+				expect(info.placeholder).toBe('.crosswalker.sqlite');
+				expect(info.value).toBe('.crosswalker.sqlite');
+				expect(info.previewLabel).toBe('Local app storage');
+				expect(info.previewChip).toBe('.crosswalker.sqlite');
+				expect(info.suggestPopovers).toBe(0);
+			}
+			await browser.saveScreenshot(path.join(OUT, `settings-07-query-index-${theme}.png`));
+		}
+	});
+
 	it('switching the column display settings off changes step 2 of the wizard', async () => {
 		/** Read a synthetic CSV and report what step 2 and the notices show. */
 		const readSource = async (state: string) => {

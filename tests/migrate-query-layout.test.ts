@@ -73,7 +73,8 @@ it('moves a v1 query once, preserving user settings, unrelated files and subsequ
 	});
 	expect(bodies.get(index)).toContain('![[controls-by-family-list/view.base]]');
 	expect(bodies.get(view)).toContain('note._crosswalker.import_set.id == "iset-demo12"');
-	expect(bodies.get(view)).toContain('family == "AC"');
+	expect(bodies.get(view)).toContain('family.toString() == "AC"');
+	expect(bodies.get(view)).toContain('family.toString().startsWith("AC-")');
 	for (const [path, original] of originals) if (path !== host) expect(bodies.get(path)).toBe(original);
 
 	// The index, not the old host or generated view, now owns the definition.

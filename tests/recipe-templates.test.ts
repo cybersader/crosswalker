@@ -121,7 +121,7 @@ describe('renderRecipeTemplate — section conditionals', () => {
 			family_filter: 0 as unknown as string,
 		});
 		expect(out).not.toBeNull();
-		expect(out).not.toContain('family ==');
+		expect(out).not.toContain('family.toString()');
 	});
 
 	it('renders conditional when params[name] is boolean true', () => {
@@ -263,8 +263,9 @@ describe('renderRecipeTemplate — inverted sections', () => {
 	it('keeps side-by-side sections independent', () => {
 		const withFamily = renderRecipeTemplate('controls-by-family-list', { framework_set: 'iset-x', family_filter: 'AC' }) ?? '';
 		const withoutFamily = renderRecipeTemplate('controls-by-family-list', { framework_set: 'iset-x' }) ?? '';
-		expect(withFamily).toContain('family == "AC"');
+		expect(withFamily).toContain('family.toString() == "AC"');
+		expect(withFamily).toContain('family.toString().startsWith("AC-")');
 		expect(withFamily).toContain('import_set.id == "iset-x"');
-		expect(withoutFamily).not.toContain('family ==');
+		expect(withoutFamily).not.toContain('family.toString()');
 	});
 });

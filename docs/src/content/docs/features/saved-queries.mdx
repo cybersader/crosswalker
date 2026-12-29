@@ -49,7 +49,7 @@ These names come from the [shipped recipes](https://github.com/cybersader/Crossw
 | **Mapping coverage matrix** | Counts mappings in one set by source and target, excluding negated mappings. |
 | **Mapping coverage matrix by tactic** | Adds an optional exact match on the mapping's `tactic` property, not a separate axis. |
 | **Crosswalk density by framework pair** | Lists non-negated mapping notes (not table rows) across sets with a framework-pair label and a count summary, not one ranked row per pair. |
-| **Controls by family** | Lists entries from one framework; the optional filter needs an exact `family` property value, so a folder name alone will not match. |
+| **Controls by family** | Lists entries from one framework; the optional filter matches an exact `family` property value or a prefix before `-`, `.`, `/`, `(`, or a space (so `AC` matches `AC` and `AC-1` without matching `ACX`). If the chosen framework does not record a `family` property on its notes, the picker warns you before creating the view. |
 | **Framework hierarchy** | Shows folder, parent and file name in a table because the tree renderer is reserved. |
 | **Evidence for a control** | [See which links count today](#check-evidence-for-one-control) and why others do not. |
 | **Approved evidence links by control** | Lists approved full or partial evidence links, but this registered template has no shipped picker entry and does not check all the conditions of the coverage report. |

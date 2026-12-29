@@ -25,6 +25,8 @@ import type { App, EventRef } from 'obsidian';
 import type { LoadedRecipe, RecipeParam, RecipeParamType } from './recipe-loader';
 import { familyQuery, familyHelp } from './mapping-families';
 import { getRecipeParams } from './recipe-loader';
+import { importSetIdOf } from '../mappings/conversion-marker';
+import { RELATIONSHIP_NOTE_KINDS } from './workspace-view-helpers';
 import {
 	importSetParamLabel,
 	loadImportSetChoices,
@@ -139,6 +141,14 @@ export function renderParameterEditor(
 				ctx.notify = families.refresh;
 				dispose = families.dispose;
 			}
+		} else if (recipe.id === 'controls-by-family-list' && p.name === 'family_filter' && app) {
+			const notify = ctx.notify;
+			const controlsFamily = controlsFamilyFilterParameter(app, section, p, values, (ready) => {
+				familyReady = ready;
+				notify();
+			});
+			ctx.notify = controlsFamily.refresh;
+			dispose = controlsFamily.dispose;
 		} else {
 			renderParamRow(section, p, values);
 		}
@@ -232,6 +242,116 @@ function familyParameters(app: App, section: HTMLElement, values: Record<string,
 		d.onChange(value => { values.group_side = value; refresh(); });
 	});
 	return { refresh, dispose: () => { revision++; cancelRetry(); } };
+}
+
+export type FrameworkFamilyPropertyCheck =
+	| { state: 'indexing' }
+	| { state: 'has-family'; notesWithFamily: number; totalNotes: number }
+	| { state: 'no-family'; totalNotes: number };
+
+/**
+ * Inspect whether notes in a chosen framework import set record a `family`
+ * frontmatter property. Never infers a family from folder paths, and reports
+ * indexing rather than absence when Obsidian's metadata cache is still cold.
+ */
+export function inspectFrameworkFamilyProperty(app: App, setId: string): FrameworkFamilyPropertyCheck {
+	let totalNotes = 0;
+	let notesWithFamily = 0;
+	for (const file of app.vault.getMarkdownFiles()) {
+		const cache = app.metadataCache.getFileCache(file);
+		if (!cache) return { state: 'indexing' };
+		const fm = cache.frontmatter;
+		if (!fm || importSetIdOf(fm._crosswalker) !== setId) continue;
+		const kind = typeof fm.kind === 'string' ? fm.kind : '';
+		if (kind === 'hub' || kind === 'facet' || RELATIONSHIP_NOTE_KINDS.has(kind)) continue;
+		totalNotes += 1;
+		const family: unknown = fm.family;
+		if ((typeof family === 'string' && family.trim().length > 0) || typeof family === 'number') {
+			notesWithFamily += 1;
+		}
+	}
+	return notesWithFamily > 0
+		? { state: 'has-family', notesWithFamily, totalNotes }
+		: { state: 'no-family', totalNotes };
+}
+
+const NO_FAMILY_BLANK_MESSAGE =
+	'This framework does not record a family property on its notes, so filtering by family will not match any controls. Leave the family filter blank to list all controls, choose a framework whose notes include a family property, or re-import this source with its family column saved as a property.';
+
+const NO_FAMILY_FILTERED_MESSAGE =
+	'This framework does not record a family property on its notes, so this family filter would return an empty list. Clear the family filter to list all controls, choose a framework whose notes include a family property, or re-import this source with its family column saved as a property.';
+
+function controlsFamilyFilterParameter(
+	app: App,
+	section: HTMLElement,
+	param: RecipeParam,
+	values: Record<string, unknown>,
+	ready: (ok: boolean) => void,
+) {
+	let retry: EventRef | undefined;
+	let disposed = false;
+	const cancelRetry = () => {
+		if (retry) app.metadataCache.offref(retry);
+		retry = undefined;
+	};
+
+	const setting = new Setting(section).setName('Family filter');
+	if (param.description) setting.setDesc(param.description);
+	let inputEl: HTMLInputElement | null = null;
+	setting.addText((t) => {
+		inputEl = t.inputEl;
+		const cur = values[param.name];
+		t.setValue(typeof cur === 'string' ? cur : typeof cur === 'number' ? String(cur) : '');
+		t.onChange((raw: string) => {
+			values[param.name] = raw;
+			refresh();
+		});
+	});
+	const notice = section.createEl('p', { cls: 'crosswalker-family-filter-notice' });
+	notice.hidden = true;
+
+	const showNotice = (text: string, warning: boolean) => {
+		notice.textContent = text;
+		notice.hidden = text.length === 0;
+		notice.classList.toggle('crosswalker-warning', warning);
+		notice.classList.toggle('setting-item-description', !warning);
+	};
+
+	const refresh = () => {
+		if (disposed) return;
+		cancelRetry();
+		const currentVal = typeof values[param.name] === 'string' ? (values[param.name] as string) : '';
+		if (inputEl && inputEl.value !== currentVal) inputEl.value = currentVal;
+		const setId = values.framework_set;
+		if (typeof setId !== 'string' || !setId) {
+			showNotice('', false);
+			ready(true);
+			return;
+		}
+		const check = inspectFrameworkFamilyProperty(app, setId);
+		if (check.state === 'indexing') {
+			showNotice('Obsidian is still indexing notes. Crosswalker will check for a family property when indexing finishes.', false);
+			ready(false);
+			retry = app.metadataCache.on('resolved', () => refresh());
+			return;
+		}
+		if (check.state === 'no-family') {
+			const hasFilter = currentVal.trim().length > 0;
+			showNotice(hasFilter ? NO_FAMILY_FILTERED_MESSAGE : NO_FAMILY_BLANK_MESSAGE, true);
+			ready(!hasFilter);
+			return;
+		}
+		showNotice('', false);
+		ready(true);
+	};
+
+	return {
+		refresh,
+		dispose: () => {
+			disposed = true;
+			cancelRetry();
+		},
+	};
 }
 
 /** No app to read the vault with: nothing can be offered, so nothing is complete. */

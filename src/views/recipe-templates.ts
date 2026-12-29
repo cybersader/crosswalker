@@ -165,13 +165,11 @@ views:
     summaries:
       subject: Count`,
 
-	// TODO: a default wizard import turns a family column into a folder level and writes no family property, so family_filter matches nothing there.
 	'controls-by-family-list': `filters:
   and:
 {{#framework_set}}    - 'note._crosswalker.import_set.id == "{{framework_set}}"'
 {{/framework_set}}{{^framework_set}}    - file.inFolder("Frameworks/CIS-Controls-v8")
-{{/framework_set}}{{#family_filter}}    - 'family == "{{family_filter}}"'
-{{/family_filter}}views:
+{{/framework_set}}{{family_prefix:family_filter}}views:
   - type: list
     name: "{{#framework_set}}Controls by family{{/framework_set}}{{^framework_set}}CIS Controls by family{{/framework_set}}"
     order:
@@ -288,10 +286,52 @@ function isTruthy(v: unknown): boolean {
 	);
 }
 
+/**
+ * Delimiters that separate a family prefix from a child code in bundled
+ * framework recipes: `-` (NIST 800-53, CSF, CRI, SCF), `.` (CSF, CRI, CIS,
+ * ATT&CK, SCF), `/` (CRI), `(` (NIST 800-53 enhancements), and space.
+ */
+export const FAMILY_PREFIX_SEPARATORS = ['-', '.', '/', '(', ' '] as const;
+
+function yamlSingleQuoted(expression: string): string {
+	return `'${expression.replace(/'/g, "''")}'`;
+}
+
+/**
+ * Render the Bases YAML filter lines for an optional `family` prefix.
+ * Matches the exact value or a value starting with the prefix followed by a
+ * hierarchy separator, so `AC` matches `AC` and `AC-1` without matching `ACX`.
+ */
+export function buildFamilyPrefixFilterYaml(rawPrefix: unknown): string {
+	if (typeof rawPrefix !== 'string') return '';
+	const prefix = rawPrefix.trim();
+	if (!prefix) return '';
+	const endsWithSeparator = FAMILY_PREFIX_SEPARATORS.some((sep) => prefix.endsWith(sep));
+	if (endsWithSeparator) {
+		return [
+			"    - '!family.isEmpty()'",
+			`    - ${yamlSingleQuoted(`family.toString().startsWith(${JSON.stringify(prefix)})`)}`,
+			'',
+		].join('\n');
+	}
+	const branches = [
+		`        - ${yamlSingleQuoted(`family.toString() == ${JSON.stringify(prefix)}`)}`,
+		...FAMILY_PREFIX_SEPARATORS.map((sep) =>
+			`        - ${yamlSingleQuoted(`family.toString().startsWith(${JSON.stringify(prefix + sep)})`)}`),
+	];
+	return [
+		"    - '!family.isEmpty()'",
+		'    - or:',
+		...branches,
+		'',
+	].join('\n');
+}
+
 function interpolatePlain(s: string, params: Record<string, unknown>): string {
 	// JSON strings are quoted YAML scalars, including family names with quotes or newlines.
-	return s.replace(/\{\{(json:)?([\w_]+)\}\}/g, (_match, json: string | undefined, name: string) => {
-		if (json) return JSON.stringify(params[name] ?? '');
+	return s.replace(/\{\{(json:|family_prefix:)?([\w_]+)\}\}/g, (_match, modifier: string | undefined, name: string) => {
+		if (modifier === 'json:') return JSON.stringify(params[name] ?? '');
+		if (modifier === 'family_prefix:') return buildFamilyPrefixFilterYaml(params[name]);
 		const v = params[name];
 		if (v === undefined || v === null) return '';
 		return String(v);
