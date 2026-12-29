@@ -6,7 +6,7 @@ tags: [import-config, obsidian, settings]
 
 Open **Settings → Crosswalker** for import actions and section cards. Open a card to see its controls and previews; **All sections** returns to the overview. This page follows the same section order and uses the controls' exact labels.
 
-**Status last verified:** 2026-12-24 — verified against `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `src/import/import-wizard.ts`, `src/import/column-display.ts`, `src/config/config-manager.ts`, `src/import/import-preset-guide.ts`, and `src/import/recipe-registry.ts`.
+**Status last verified:** 2026-12-29 — verified against `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `src/import/import-wizard.ts`, `src/import/column-display.ts`, `src/config/config-manager.ts`, `src/import/import-preset-guide.ts`, and `src/import/recipe-registry.ts`.
 
 Defaults below come from `DEFAULT_SETTINGS` (source: `src/settings/settings-data.ts`); labels, choices, ranges, and conditional controls come from `src/settings/settings-tab.ts`. **Action** means a button row, not a saved preference. A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; [frontmatter](/concepts/terminology/) is the properties block at the top of a note. Imports can override defaults where the wizard offers a choice.
 
@@ -73,7 +73,7 @@ The four display settings change only what the wizard shows, never the notes it 
 | Detect data patterns | On | Counts matching value shapes, such as control identifiers, toward a saved configuration's score. |
 | Skip the recognized-source card on exact matches | Off | Applies an exactly matched built-in recipe and goes directly to review, without the extra recognized-source card. |
 
-**Skipping the card never skips review or creates files automatically.** It requires an exact match and a built-in recipe that has not been superseded by a newer recommendation; a close match, a saved recipe of your own, or a superseded recipe still shows the card (source: `src/import/import-wizard.ts`, `shouldAutoApplyRecognizedMatch` and `validateCurrentStep`). This is separate from **Match confidence**, which controls saved-config suggestions.
+**Skipping the card never skips review or creates files automatically.** It requires an exact match and a built-in recipe that has not been superseded by a newer recommendation; a close match, a saved recipe of your own, or a superseded recipe still shows the card (source: `src/import/import-wizard.ts`, `shouldAutoApplyRecognizedMatch` and `afterStep1Parse`). This is separate from **Match confidence**, which controls saved-config suggestions.
 
 ## Drafts
 
@@ -97,7 +97,7 @@ The **Advanced** group is expanded when you open its section page (source: `src/
 | Fast query index | On | Maintains a rebuildable background search index for fast queries and reports whether it is stored on this device or rebuilt in memory at startup. |
 | Evidence link folder | `Evidence/Junctions` | Sets the destination for links created by the evidence-link command. |
 | Coverage report folder | `Reports` | Sets the destination for evidence coverage reports. Crosswalker keeps the previous report if [every attempted evidence file check is inconclusive](/concepts/evidence-coverage-and-review/#check-the-evidence-document). |
-| Query index file | `.crosswalker.sqlite` | Sets the background index file location relative to the vault root. Today this value is only a name inside the app's private storage; no index file appears in the vault and it does not sync ([issue 189](https://github.com/cybersader/crosswalker/issues/189)). |
+| Query index file | `.crosswalker.sqlite` | Sets the name of the background index. Obsidian keeps it in its own storage on this device, so it never appears in your vault or syncs with your notes. |
 
 **Notes or table:** table storage keeps a mapping set in a single spreadsheet-style file rather than individual notes, so it is not visible to native Bases views, graph view, or backlinks. The [saved mapping matrices](/features/saved-queries/#create-a-mapping-matrix) can read either form. Turning off **Open mapping tables in Crosswalker** does not remove the **Review a mapping table** command or the Installed stacks route; reload Obsidian for file-explorer behavior to change.
 

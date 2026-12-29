@@ -57,7 +57,7 @@
       "family_filter": {
         "type": "string",
         "default": "",
-        "description": "Optional family ID prefix to narrow the list (e.g. 'AC', 'AU')."
+        "description": "Show one family only, such as AC. This also finds AC-1 and AC.2, but not ACX. Leave it blank to show all."
       }
     },
     "view": {

@@ -1,5 +1,5 @@
 {
-  "$comment": "Frozen 2026-10-27: what each shipped query template rendered before templates gained a set parameter. A saved query whose params lack the set parameter must regenerate byte-identically to these. crosswalk-density-by-framework is deliberately absent: it moved from a folder filter to kind == crosswalk-edge. Updated 2026-10-28: the confidence filter reads the typed match_confidence and keeps unrated edges; the old filter named a field no note carries, so every edge was dropped. Saved queries regenerate to this deliberately.",
+  "$comment": "Frozen 2026-10-27: what each shipped query template rendered before templates gained a set parameter. A saved query whose params lack the set parameter must regenerate byte-identically to these. crosswalk-density-by-framework is deliberately absent: it moved from a folder filter to kind == crosswalk-edge. Updated 2026-10-28: the confidence filter reads the typed match_confidence and keeps unrated edges; the old filter named a field no note carries, so every edge was dropped. Updated 2026-12-29: controls-by-family-list matches the promised family ID prefix (exact or followed by -, ., /, (, or space) rather than exact equality only. Saved queries regenerate to this deliberately.",
   "cases": [
     {
       "recipe": "nist-csf-coverage-matrix",
@@ -36,7 +36,7 @@
       "params": {
         "family_filter": "AC"
       },
-      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\n    - 'family == \"AC\"'\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - family\n      - id"
+      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\n    - '!family.isEmpty()'\n    - or:\n        - 'family.toString() == \"AC\"'\n        - 'family.toString().startsWith(\"AC-\")'\n        - 'family.toString().startsWith(\"AC.\")'\n        - 'family.toString().startsWith(\"AC/\")'\n        - 'family.toString().startsWith(\"AC(\")'\n        - 'family.toString().startsWith(\"AC \")'\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - family\n      - id"
     },
     {
       "recipe": "skos-hierarchy-narrower",

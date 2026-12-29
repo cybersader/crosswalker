@@ -843,7 +843,7 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 		let refreshSidecar = () => {};
 		new Setting(details)
 			.setName('Query index file')
-			.setDesc('Where the background index is stored, relative to the vault root.')
+			.setDesc('The name of the background index. Obsidian keeps it in its own storage on this device, so it never appears in your vault or syncs with your notes.')
 			.addText((text) => {
 				text
 					.setPlaceholder('.crosswalker.sqlite')
@@ -853,15 +853,8 @@ export class CrosswalkerSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 						refreshSidecar();
 					});
-				new FolderSuggest(this.app, text.inputEl, (value) => {
-					void (async () => {
-						this.plugin.settings.tier2SidecarPath = value || DEFAULT_TIER2_SIDECAR_PATH;
-						await this.plugin.saveSettings();
-						refreshSidecar();
-					})();
-				});
 			});
-		refreshSidecar = this.addPreview(details, 'Index file', (el) => {
+		refreshSidecar = this.addPreview(details, 'Local app storage', (el) => {
 			// S14 (2026-09-04). Through the accessor, like every other reader of this
 			// setting. Reading the field raw showed the text as typed while
 			// `openSidecar` and `clearSidecar` act on the normalized value, so the

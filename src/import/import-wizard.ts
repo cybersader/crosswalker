@@ -931,6 +931,19 @@ export class ImportFlow {
 			} else {
 				const text = await this.app.vault.read(tfile);
 				file = new File([text], name);
+				if (this.sourceType === 'json') {
+					try {
+						this.jsonStructure = suggestIterators(text);
+						const known = this.jsonStructure.candidates.map((candidate) => candidate.iterator);
+						if (!this.jsonIterator || (this.runAgain?.source.iterator === this.jsonIterator && known.length > 0 && !known.includes(this.jsonIterator))) {
+							const best = this.jsonStructure.candidates[0];
+							this.jsonIterator = best ? best.iterator : '';
+						}
+					} catch (error) {
+						const cause = error instanceof Error ? error.message : String(error);
+						new Notice(`Could not inspect JSON structure: ${cause}. Pick the record list by hand.`);
+					}
+				}
 			}
 			this.sourceFile = file;
 			return await this.parseSourceFile();
@@ -1081,12 +1094,13 @@ export class ImportFlow {
 		this.jsonIterator = '';
 		this.jsonNest = null;
 		this.pickedSourceDigest = null;
+		this.parseError = null;
 	}
 
 	/**
-	 * Select an in-vault file as the import source (the vault picker path —
-	 * same journey as the file-menu prefill: reset, re-parse from the vault,
-	 * land on step 2).
+	 * Select an in-vault file as the import source. Resets, re-parses from the
+	 * vault, and runs the same post-parse recognition and matching step as the
+	 * disk picker (`afterStep1Parse`).
 	 */
 	private async selectVaultFile(file: TFile): Promise<void> {
 		this.resetForNewSource();
@@ -1094,12 +1108,65 @@ export class ImportFlow {
 		this.sourceType = name.endsWith('.csv') ? 'csv' : name.endsWith('.json') ? 'json' : 'xlsx';
 		this.applyRunAgainBinding();
 		const ok = await this.reparseFromVault(file.path, file.name);
-		if (ok && this.presetLibraryRecipeId) {
-			await this.applyLibraryPreset();
+		if (!ok) {
+			this.renderStep();
 			return;
 		}
-		if (ok) this.currentStep = 2;
-		this.renderStep();
+		if (await this.afterStep1Parse()) {
+			this.currentStep = 2;
+			this.renderStep();
+		}
+	}
+
+	/**
+	 * Shared post-parse routing for Step 1 (used by both the disk picker and the
+	 * vault picker): hand-chosen library preset, recipe recognition and
+	 * exact-match auto-apply, then saved-configuration matching. Returns true
+	 * when the flow should advance directly to Step 2, or false when it already
+	 * moved to review or held on Step 1 to show a card or suggestion.
+	 */
+	private async afterStep1Parse(): Promise<boolean> {
+		// A recipe the user chose by hand wins over any guess.
+		if (this.presetLibraryRecipeId) {
+			await this.applyLibraryPreset();
+			return false;
+		}
+		// Recognized-source fast path (spec §7m): a confident vetted-recipe
+		// match holds on Step 1 to present the trust card as the lead.
+		if (!this.recognizedDismissed) {
+			await this.loadLibraryRecognition();
+			this.computeRecognizedMatch();
+			if (this.recognizedMatch) {
+				// Auto-apply gate (settings § Suggestions, "Skip the recognized
+				// source card on exact matches"): a 100% match skips the card
+				// and lands straight on the review screen with the built-in
+				// configuration applied. Review stays mandatory either way —
+				// this never jumps straight to generate. Anything below 100
+				// always shows the card, regardless of this setting.
+				// A saved recipe of yours is only ever offered, never applied silently.
+				if (this.recognizedMatch.entry.origin !== 'user'
+					&& shouldAutoApplyRecognizedMatch(this.plugin.settings.autoApplyExactMatch, this.recognizedMatch.score, this.recognizedMatch.entry)) {
+					this.plugin.debug.info('wizard', 'recognized-auto-applied', `Auto-applied "${this.recognizedMatch.entry.id}" (100% match, card skipped)`, {
+						recipeId: this.recognizedMatch.entry.id,
+					});
+					await this.startRecognizedRecipe(3);
+					return false;
+				}
+				this.renderStep();
+				return false;
+			}
+		}
+		// After successful parse, check for matching configs
+		// If we have matches and suggestions are enabled, stay on Step 1 to show them
+		if (this.plugin.settings.enableConfigSuggestions && !this.appliedConfig) {
+			this.findMatchingConfigsForFile();
+			if (this.configMatches.length > 0) {
+				// Re-render to show config suggestions, don't advance yet
+				this.renderStep();
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Refresh saved recipes as recognition candidates. An unreadable library is empty here. */
@@ -1257,6 +1324,8 @@ export class ImportFlow {
 		// Update both actions in place: rebuilding Step 1 would steal input focus.
 		this.host.containerEl.querySelectorAll<HTMLButtonElement>('button.crosswalker-step-continue')
 			.forEach(button => button.setText(this.continuationLabel()));
+		this.host.containerEl.querySelectorAll('.crosswalker-recognized-card, .crosswalker-config-suggestion')
+			.forEach((element) => element.remove());
 	}
 
 	/** Step-1 sheet choice. Assignment plus invalidation, never one without the other. */
@@ -4895,49 +4964,8 @@ export class ImportFlow {
 				// Parse file before moving to step 2
 				if (!this.parsedData) {
 					const parseSuccess = await this.parseSourceFile();
-					if (parseSuccess) {
-						// A recipe the user chose by hand wins over any guess.
-						if (this.presetLibraryRecipeId) {
-							await this.applyLibraryPreset();
-							return false;
-						}
-						// Recognized-source fast path (spec §7m): a confident vetted-recipe
-						// match holds on Step 1 to present the trust card as the lead.
-						if (!this.recognizedDismissed) {
-							await this.loadLibraryRecognition();
-							this.computeRecognizedMatch();
-							if (this.recognizedMatch) {
-								// Auto-apply gate (settings § Suggestions, "Skip the recognized
-								// source card on exact matches"): a 100% match skips the card
-								// and lands straight on the review screen with the built-in
-								// configuration applied. Review stays mandatory either way —
-								// this never jumps straight to generate. Anything below 100
-								// always shows the card, regardless of this setting.
-								// A saved recipe of yours is only ever offered, never applied silently.
-								if (this.recognizedMatch.entry.origin !== 'user'
-									&& shouldAutoApplyRecognizedMatch(this.plugin.settings.autoApplyExactMatch, this.recognizedMatch.score, this.recognizedMatch.entry)) {
-									this.plugin.debug.info('wizard', 'recognized-auto-applied', `Auto-applied "${this.recognizedMatch.entry.id}" (100% match, card skipped)`, {
-										recipeId: this.recognizedMatch.entry.id,
-									});
-									this.startRecognizedRecipe(3);
-									return false;
-								}
-								this.renderStep();
-								return false;
-							}
-						}
-						// After successful parse, check for matching configs
-						// If we have matches and suggestions are enabled, stay on Step 1 to show them
-						if (this.plugin.settings.enableConfigSuggestions && !this.appliedConfig) {
-							this.findMatchingConfigsForFile();
-							if (this.configMatches.length > 0) {
-								// Re-render to show config suggestions, don't advance yet
-								this.renderStep();
-								return false;
-							}
-						}
-					}
-					return parseSuccess;
+					if (!parseSuccess) return false;
+					return await this.afterStep1Parse();
 				}
 				return true;
 			case 2: {
