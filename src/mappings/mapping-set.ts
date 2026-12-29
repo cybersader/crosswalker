@@ -21,7 +21,17 @@ import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { ExecutionRecorder } from '../audit/execution';
 import type { App, TFile } from 'obsidian';
 import { sha256Hex } from '../generation/hash';
+import {
+	ExistingNoteReadError,
+	changedDuringImport,
+	noteRemovedSince,
+	parseNoteText,
+	readNoteText,
+	writeNoteIfUnchanged,
+} from '../generation/existing-note';
+import { mergeFrontmatter } from '../generation/frontmatter-merge';
 import { buildNoteContent, sanitizeFileName } from '../generation/generation-engine';
+import { conflictLine } from '../generation/managed-body';
 import { readNoteFrontmatterState } from '../export/vault-reader';
 import { normalizeFolderSetting } from '../settings/folder-settings';
 import type { DiscoveredImportSet } from '../generation/import-set';
@@ -620,16 +630,29 @@ export function mappingSetNoteDestination(folderInput: string, record: MappingSe
  return pathFor(n);
 }
 
-function bodyOf(content: string): string {
-	const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(content);
-	return (match ? content.slice(match[0].length) : content).replace(/^\n+/, '');
-}
+/** Schema-owned keys of a mapping set record note; any other key a person added survives refresh. */
+const MANAGED_SET_NOTE_KEYS = new Set<string>([
+	'kind',
+	'mapping_set_id',
+	'id_origin',
+	'curie_map',
+	...DECLARED_TEXT_FIELDS,
+	'creator_id',
+	'license',
+	'assertion_count',
+	'membership_digest',
+	'content_digest',
+	'_crosswalker',
+]);
 
 /**
  * Write the set note of `record` in `folder`. An existing set note of the same
  * set is rewritten in place (wherever the user moved or renamed it), keeping its
- * body; otherwise a new note is created, named from the title or the id's local
- * part, taking ` 2`, ` 3`... when that name is taken. Returns its path.
+ * user properties and body through `writeNoteIfUnchanged`; if it changed during
+ * the run, Crosswalker reads it again once to combine the edit, and throws a
+ * plain-language conflict error when the two cannot be combined. Otherwise a new
+ * note is created, named from the title or the id's local part, taking ` 2`,
+ * ` 3`... when that name is taken. Returns its path.
  */
 export async function writeMappingSetNote(
 	app: App,
@@ -639,15 +662,54 @@ export async function writeMappingSetNote(
 	const existing = await findMappingSetNotes(app, input.record.importSetId, { folder: input.folder });
 	if (existing.length > 0) {
 		const [note, ...extra] = existing;
-		const current = await app.vault.read(note.file);
-		const bytes = buildNoteContent(frontmatter, bodyOf(current));
-		await app.vault.modify(note.file, bytes);
-		await recordVaultOutput(app, input.recorder, { path: note.file.path, action: 'updated', kind: 'mapping-set', previousBytes: current }, bytes);
+		let previousBytes = '';
+		let writtenBytes = '';
+		for (let attempt = 1; ; attempt++) {
+			const readPath = note.file.path;
+			let current: string;
+			try {
+				current = await readNoteText(app, note.file);
+			} catch (err) {
+				const gone = noteRemovedSince(app, note.file, { path: readPath, text: '' });
+				if (gone) throw new Error(conflictLine({ path: readPath, code: gone.code, detail: gone.detail }));
+				if (err instanceof ExistingNoteReadError) {
+					throw new Error(conflictLine({ path: readPath, code: err.code, detail: err.detail }));
+				}
+				throw err;
+			}
+			let parsed: ReturnType<typeof parseNoteText>;
+			try {
+				parsed = parseNoteText(current);
+			} catch (err) {
+				if (err instanceof ExistingNoteReadError) {
+					throw new Error(conflictLine({ path: readPath, code: err.code, detail: err.detail }));
+				}
+				throw err;
+			}
+			if (
+				parsed.frontmatter.kind !== MAPPING_SET_KIND
+				|| importSetIdOf(parsed.frontmatter._crosswalker) !== input.record.importSetId
+			) {
+				const changed = changedDuringImport();
+				throw new Error(conflictLine({ path: readPath, code: changed.code, detail: changed.detail }));
+			}
+			const merged = mergeFrontmatter(parsed.frontmatter, frontmatter, MANAGED_SET_NOTE_KEYS);
+			const bytes = buildNoteContent(merged, parsed.body);
+			const write = await writeNoteIfUnchanged(app, note.file, { path: readPath, text: current }, bytes);
+			if (write.ok) {
+				previousBytes = current;
+				writtenBytes = bytes;
+				break;
+			}
+			if (write.code === 'changed-during-import' && attempt === 1) continue;
+			throw new Error(conflictLine({ path: readPath, code: write.code, detail: write.detail }));
+		}
+		await recordVaultOutput(app, input.recorder, { path: note.file.path, action: 'updated', kind: 'mapping-set', previousBytes }, writtenBytes);
 		for (const duplicate of extra) {
 			const path = duplicate.file.path;
-			const previousBytes = input.recorder && new Uint8Array(await app.vault.readBinary(duplicate.file));
+			const dupPreviousBytes = input.recorder && new Uint8Array(await app.vault.readBinary(duplicate.file));
 			await app.vault.trash(duplicate.file, false);
-			input.recorder?.recordDeletedOutput({ path, previousBytes, kind: 'mapping-set' });
+			input.recorder?.recordDeletedOutput({ path, previousBytes: dupPreviousBytes, kind: 'mapping-set' });
 		}
 		return note.file.path;
 	}
