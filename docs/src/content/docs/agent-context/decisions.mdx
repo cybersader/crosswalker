@@ -25,6 +25,7 @@ Use the first link in each entry for current behavior and the remaining links fo
 ## Import sets, identity and refresh
 
 - The [import set](/concepts/import-ownership-and-refresh/) owns its records. Refresh is explicit and matches identities even after a move. [Ownership](/agent-context/zz-log/2026-08-21-import-set-ownership/) and [identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/)
+- In a new import of your own list, recognize each control [by its ID column](/concepts/import-ownership-and-refresh/#recognize-controls-by-an-id-column), so a new title does not make a new control. An existing set keeps its rule. [Contract for the recorded column](/agent-context/v0-1-schema-spec/)
 - [Shared prefixes](/concepts/import-ownership-and-refresh/#when-catalogs-share-identifiers) alone do not prove a collision. Compare exact identifiers and keep an existing set's identity rules fixed. [Collision decision](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/)
 
 ## Mappings, storage and release records
@@ -50,6 +51,7 @@ Use the first link in each entry for current behavior and the remaining links fo
 ## Query layer
 
 - Use [Obsidian Bases for output](/concepts/system-architecture/#how-queries-reach-the-reader). Keep the saved query's definition beside its generated view. [Bases decision](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/) and [query location](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/)
+- Save query results only when asked, as a new dated file that never replaces an older one. [Snapshot decision (D1, 2026-05-08)](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018). The [current command](/features/saved-queries/#share-a-view-or-save-a-snapshot) saves settings without results, which is [issue 213](https://github.com/cybersader/crosswalker/issues/213).
 - Build the [SQLite index](/concepts/system-architecture/#how-the-index-rebuilds) from vault records. Use a worker for persistent storage where available, with a visible fallback. [Index decision](/agent-context/zz-log/2026-10-03-tier2-worker-persistence-synthesis/) The index runs on `@sqlite.org/sqlite-wasm`; libSQL and Turso were rejected. [Storage decision](/agent-context/zz-log/2026-05-04-tier-2-substrate-synthesis/)
 
 ## Audit records and packages

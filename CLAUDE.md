@@ -4,6 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Start here: `docs/src/content/docs/agent-context/index.mdx`. Unfinished work: `docs/src/content/docs/reference/roadmap/milestones/index.mdx`, then GitHub issues (`gh issue list -R cybersader/crosswalker`).
 
+Before you ask the owner how something should behave or look, search `docs/src/content/docs/agent-context/decisions.mdx` and the pages it links. Say in the question what is already decided, or that you found nothing. When a worker prepares a choice, name that page in the brief and have the result list the decisions it checked.
+
 ## Project Overview
 
 Crosswalker is an Obsidian plugin for importing structured ontologies (frameworks, taxonomies, any hierarchical data) into Obsidian with folder structures, typed links, and metadata. Primary use cases include compliance frameworks (NIST, CIS, MITRE) but designed for any domain.
