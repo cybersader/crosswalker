@@ -19,8 +19,8 @@ A [Schema Contract](/concepts/terminology/#schema-contract) defines what a valid
 
 | File | Identifier (`$id`) | Version | Governs | Root |
 |---|---|---|---|---|
-| [spec/tier1.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) | `https://crosswalker.dev/spec/tier1.schema.json` | 1.10.0 | [Note properties](#tier-1-note-frontmatter) | Open in every branch |
-| [spec/recipe.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) | `https://crosswalker.dev/spec/recipe.schema.json` | 1.23.0 | [Import instructions](#4-recipe-schema-contract-and-importrecipe-specification) | Closed |
+| [spec/tier1.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) | `https://crosswalker.dev/spec/tier1.schema.json` | 1.15.0 | [Note properties](#tier-1-note-frontmatter) | Open in every branch |
+| [spec/recipe.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) | `https://crosswalker.dev/spec/recipe.schema.json` | 1.24.0 | [Import instructions](#4-recipe-schema-contract-and-importrecipe-specification) | Closed |
 | [spec/execution-record.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/execution-record.schema.json) | `https://crosswalker.dev/spec/execution-record.schema.json` | 1.0.0 | [Receipt for a completed run](#execution-record) | Closed |
 | [spec/package-manifest.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/package-manifest.schema.json) | `https://crosswalker.dev/spec/package-manifest.schema.json` | 1.0.0 | [Distributed files and signatures](#package-manifest) | Closed |
 | [spec/stack.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/stack.schema.json) | `https://crosswalker.dev/spec/stack/v0` | v0 | [Workspace build plan](#stack-file) | Closed |
@@ -92,14 +92,14 @@ A [junction note](/concepts/terminology/#evidence-link) stores one evidence link
 | `coverage` | No | `full`, `partial`, `none`, `n/a` | States how much the evidence covers. |
 | `status` | No | `proposed`, `in_review`, `approved`, `deprecated` | Records the review state. |
 | `reviewer` | No | String | Names the reviewer. |
-| `review_date` | No | Timestamp | Records when review happened. |
+| `review_date` | No | Date, year first | Records when review happened: a day (`2026-12-31`), a local time or a timestamp. |
 | `reviewed_against` | No | Closed object | Captures the subject as approved by a human, not a producer's guess. |
 | `reviewed_against.curie` | Yes | CURIE | Records which subject was approved. |
 | `reviewed_against.review_cid` | Yes | Digest | Records the subject's normalized fingerprint at approval. |
 | `reviewed_against.review_groups` | No | [Review groups](#_crosswalker-provenance-block) | Records the complete breakdown at approval if available. |
 | `confidence` | No | Number, 0 to 1 | Measures confidence in the assessment. |
 | `scope` | No | String | Limits the assessment to a context. |
-| `expires_at` | No | Timestamp | States when the assessment expires. |
+| `expires_at` | No | Date, year first | States when the assessment expires. A day alone lasts until that day ends. |
 | `notes` | No | String | Holds reviewer comments. |
 | `tags` | No | Tag[] | Classifies the link. |
 | `_crosswalker` | Yes | Provenance object | Describes production of this link, not the subject. |
@@ -193,6 +193,7 @@ Provenance records how an item arrived. All record kinds require this **closed**
 | `concept_cid` | No | Digest | Fingerprints concept identity and content independently of layout. |
 | `review_cid` | No | Digest | Fingerprints normalized content, without the set's `tracking_columns`, to distinguish substantive edits from cosmetic changes. |
 | `removed_from_source` | No | `true` only | Marks a concept note whose entry a complete refresh no longer found in the source. Coverage leaves it out and lists it apart. Never set for an entry that is still in the source but filtered out, folded into another note or refused. Producing the note again removes it. Absent means nothing was confirmed gone. |
+| `withdrawn_in_source` | No | `true` only | Marks a concept note whose entry is in the source and is marked as withdrawn there, as the recipe's `source.withdrawn` states. Coverage leaves it out and lists it apart. Never derived from `status` or from a word in the text. Producing the note again without the statement removes it. |
 | `review_groups` | No | Object | Explains a changed review fingerprint; the same structure is used in `reviewed_against`. |
 | `review_groups.wording` | Yes | Digest | Covers source content projected into the body. |
 | `review_groups.scope` | Yes | Digest | Covers managed properties and links. |
@@ -305,7 +306,9 @@ All `source.detect` fields are optional. The wizard offers a candidate rather th
 
 #### Filters and joins
 
-A predicate is an expression that must return true or false. For `source.where` and secondary `where`, use the restricted JSONata subset: field references, literals, arrays, comparisons, `in`, `and`, `or`, `&`, `$not`, `$exists`, `$trim`, `$lowercase`, `$uppercase`, `$string`, `$number`, `$contains`. The second `$contains` argument must be a string literal. Unknown fields, non-boolean results and rejecting every row of a nonempty input are errors. These are evaluation rules, not checks on the JSON string's length alone (source: `spec/recipe.schema.json`, `source.where`; `src/source/index.ts`).
+A predicate is an expression that must return true or false. For `source.where` and secondary `where`, use the restricted JSONata subset: field references, literals, arrays, comparisons, `in`, `and`, `or`, `&`, `$not`, `$exists`, `$trim`, `$lowercase`, `$uppercase`, `$string`, `$number`, `$contains`, `$substring`, `$substringAfter`. The second argument of `$contains` and `$substringAfter` must be a string literal, and `$substring` takes a start and a length written as whole numbers. Unknown fields, non-boolean results and rejecting every row of a nonempty input are errors. These are evaluation rules, not checks on the JSON string's length alone (source: `spec/recipe.schema.json`, `source.where`; `src/source/index.ts`).
+
+`source.withdrawn` states how the publisher's file marks an entry as withdrawn. It has a required `where`, the same kind of predicate, and optional `joins` that only this predicate can see. The entry still becomes a note, and its provenance carries `withdrawn_in_source`. The row, the identity, both fingerprints and the recipe hash stay the same. If the file lacks a field or collection it names, the import goes on with a warning and marks nothing. Ask for the marker's exact place, for example `$substring($trim(text), 0, 10) = 'Withdrawn:'`, because the word can also stand in a requirement (source: `spec/recipe.schema.json`, `source.withdrawn`; `src/source/index.ts`).
 
 A join looks up related records **within the same input bytes**. Each key of `source.joins` must match `^[a-z][a-z0-9_]*$`; that alias keeps matches separate from primary fields. Each value has this shape (source: `spec/recipe.schema.json`, `source_join`, `source_join_from`).
 
@@ -643,9 +646,10 @@ The [Tier 2 projection](/concepts/terminology/#projection) is a rebuildable SQLi
 |---|---|
 | `schema_meta` | `key`, `value` |
 | `ontologies` | `id`, `name`, `version`, `base_path`, `upstream_url`, `recipe_id`, `imported_at`, `control_count` |
-| `concepts` | `ontology_id`, `curie`, `vault_path`, `source_hash`, `import_set_id`, `title`, `review_cid`, `review_wording_cid`, `review_scope_cid`, `review_housekeeping_cid`, `parent_curie`, `status`, `imported_at`, `modified_at` |
+| `concepts` | `ontology_id`, `curie`, `vault_path`, `source_hash`, `import_set_id`, `title`, `review_cid`, `review_wording_cid`, `review_scope_cid`, `review_housekeeping_cid`, `parent_curie`, `is_group`, `is_removed`, `is_withdrawn`, `status`, `imported_at`, `modified_at` |
 | `mappings` | `import_set_id`, `mapping_set_id`, `subject_id`, `predicate_id`, `predicate_modifier`, `object_id`, `match_type`, `match_confidence`, `mapping_justification`, `mapping_provider`, `mapping_date`, `creator_id`, `review_status`, `source_path`, `source_hash` |
 | `junction_notes` | `vault_path`, `curie`, `subject`, `subject_curie`, `predicate`, `object`, `object_curie`, `coverage`, `reviewer`, `review_date`, `status`, `confidence`, `scope`, `expires_at`, `notes`, `reviewed_against_curie`, `reviewed_against_cid`, `reviewed_wording_cid`, `reviewed_scope_cid`, `reviewed_housekeeping_cid`, `import_set_id`, `source_hash`, `modified_at` |
+| `framework_entries` | The `concepts` a coverage total may count: no group notes, no removed and no withdrawn entries |
 | `junction_notes_with_freshness` | All junction columns plus computed `freshness`, `subject_baseline`, and `change_kind` |
 | `closure_cache` | `subject_id`, `predicate_id`, `object_id`, `shortest_depth`, `computed_at` |
 | `closure_cache_state` | `subject_id`, `predicate_id`, `computed_max_depth`, `computed_at` |
@@ -665,11 +669,11 @@ The index reads notes and [mapping tables](/concepts/mapping-sets-and-storage/) 
 9. Prune unseen rows only on an explicit, complete `full` pass. Path filters are incompatible with `full`; aborts, errors, unreadable frontmatter or files still awaiting indexing prevent pruning.
 10. Project the reviewed CURIE and fingerprint together or neither. Only complete, valid `review_groups` digest triples are projected (source: `src/generation/hash.ts`, `src/tier2/projector.ts`).
 
-In `junction_notes_with_freshness`, `change_kind` is `NULL` unless the reviewed and current whole-row fingerprints both exist and differ. On change, missing group hashes or a wording difference yield `wording`; otherwise a scope difference yields `scope`; otherwise the result is `housekeeping` (source: `src/tier2/schema.sql`).
+In `junction_notes_with_freshness`, `freshness` is `subject-changed`, `not-set` (no dates) or `dated`. The view judges no date: `src/tier2/evidence-dates.ts` does, on the reader's clock. `change_kind` is `NULL` unless the reviewed and current whole-row fingerprints both exist and differ. On change, missing group hashes or a wording difference yield `wording`; otherwise a scope difference yields `scope`; otherwise the result is `housekeeping` (source: `src/tier2/schema.sql`).
 
 ### Schema-version migration
 
-`tier2-sqlite-v8` is the index version, independent of Tier 1 and recipe revisions. On mismatch, `src/tier2/migrations.ts` recreates the index tables. The caller must repopulate them from the canonical records. This is not a migration of the notes themselves. See [reading older data](/development/schema-evolution/#reading-older-data-today).
+`tier2-sqlite-v9` is the index version, independent of Tier 1 and recipe revisions. On mismatch, `src/tier2/migrations.ts` recreates the index tables. The caller must repopulate them from the canonical records. This is not a migration of the notes themselves. See [reading older data](/development/schema-evolution/#reading-older-data-today).
 
 ## Known gaps between descriptions and enforcement
 
@@ -706,6 +710,8 @@ Source: `spec/tier1.schema.json`, `$comment`.
 | 1.11.0 | 2026-12-26 | `declared-column-v1` derivation and `import_set.identity_column` |
 | 1.12.0 | 2026-12-26 | `import_set.tracking_columns` |
 | 1.13.0 | 2026-12-26 | `removed_from_source` on concept provenance |
+| 1.14.0 | 2026-12-29 | `withdrawn_in_source` on concept provenance |
+| 1.15.0 | 2026-12-29 | A day alone or a local time in `review_date` and `expires_at` |
 
 ### Recipe versions
 
@@ -736,6 +742,7 @@ Source: `spec/recipe.schema.json`, `$comment`.
 | 1.21.0 | 2026-11-02 | List expansion in tags |
 | 1.22.0 | 2026-11-02 | Facet membership source |
 | 1.23.0 | 2026-11-02 | Row-ordered outline |
+| 1.24.0 | 2026-12-29 | `source.withdrawn`, `$substring` and `$substringAfter` |
 
 ### Other contract versions
 

@@ -17,13 +17,13 @@ A [Schema Contract](/concepts/terminology/#schema-contract) defines what counts 
 
 | Contract and file | `$id` | Version and location | Reader | Status |
 |---|---|---|---|---|
-| [Tier 1](/concepts/terminology/#tier-1-authority), note [frontmatter](/concepts/terminology/#core-terms) (YAML properties), `spec/tier1.schema.json` | `https://crosswalker.dev/spec/tier1.schema.json` | `1.10.0` in `$comment`; `_crosswalker.spec_version` must equal `$id` | `src/validation/validator.ts` | Evolving |
-| [ImportRecipe](/concepts/terminology/#import-recipe), `spec/recipe.schema.json` | `https://crosswalker.dev/spec/recipe.schema.json` | `1.23.0` in `$comment`; optional `spec_version` must equal `$id` if present | `src/validation/validator.ts` | Evolving |
+| [Tier 1](/concepts/terminology/#tier-1-authority), note [frontmatter](/concepts/terminology/#core-terms) (YAML properties), `spec/tier1.schema.json` | `https://crosswalker.dev/spec/tier1.schema.json` | `1.15.0` in `$comment`; `_crosswalker.spec_version` must equal `$id` | `src/validation/validator.ts` | Evolving |
+| [ImportRecipe](/concepts/terminology/#import-recipe), `spec/recipe.schema.json` | `https://crosswalker.dev/spec/recipe.schema.json` | `1.24.0` in `$comment`; optional `spec_version` must equal `$id` if present | `src/validation/validator.ts` | Evolving |
 | [Shape preset](/concepts/terminology/#recipe-roles), a layout template, `spec/preset.schema.json` | `https://crosswalker.dev/spec/preset.schema.json` | `1.0.0` in `$comment` only | `src/import/mapping/presets.ts` uses typed presets; `tests/mapping.test.ts` validates built-ins | No freeze recorded |
 | [Stack file](/concepts/terminology/#stack-file), a workspace build plan, `spec/stack.schema.json` | `https://crosswalker.dev/spec/stack/v0` | `v0` in `$id` and required `stack` | `src/import/stack/stack-file-contract.ts` | No freeze recorded |
 | [Execution Record](/concepts/terminology/#execution-record), a run receipt, `spec/execution-record.schema.json` | `https://crosswalker.dev/spec/execution-record.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
 | [Package Manifest](/concepts/terminology/#package-manifest), a file inventory, `spec/package-manifest.schema.json` | `https://crosswalker.dev/spec/package-manifest.schema.json` | `1.0.0` in `$comment` and required `schema_version` | `src/audit/contracts/validators.ts` | Frozen |
-| [Tier 2](/concepts/terminology/#projection), the rebuildable SQLite index, `src/tier2/schema.sql` | No JSON `$id` | `tier2-sqlite-v8` in SQL header and `TIER2_SCHEMA_VERSION`; stored under `schema_meta` key `schema_version` | `src/tier2/migrations.ts` | Evolving cache |
+| [Tier 2](/concepts/terminology/#projection), the rebuildable SQLite index, `src/tier2/schema.sql` | No JSON `$id` | `tier2-sqlite-v9` in SQL header and `TIER2_SCHEMA_VERSION`; stored under `schema_meta` key `schema_version` | `src/tier2/migrations.ts` | Evolving cache |
 
 ## Rules for changing a contract
 

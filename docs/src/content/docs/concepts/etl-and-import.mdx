@@ -96,6 +96,8 @@ Use `nest` or `outline`, not both (sources: `spec/recipe.schema.json`, `src/sour
 
 **Shipped:** `source.where` is a predicate, a test that must return true or false. For example, `family = "AC"` keeps just the AC rows. If a filter excludes every row of a nonempty collection, the engine reports an error. The filter runs **before** `source.joins`, so it cannot refer to a value supplied by a join.
 
+`source.withdrawn` states how a publisher's file marks an entry as withdrawn. It changes neither the row nor the note's content. The [coverage report](/concepts/evidence-coverage-and-review/#when-the-publisher-withdraws-a-control) leaves those entries out of its total.
+
 A join looks up a key in another sheet of the same workbook or another collection in the same JSON document. It adds matches under a name you choose, without multiplying the input rows. A single CSV has no second collection.
 
 - `one` accepts at most one match. A second match for the requested key is an error.
