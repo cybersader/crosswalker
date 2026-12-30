@@ -871,11 +871,16 @@ async function collectObservations(
 		if (snapshot && ++visited % 128 === 0) await yieldToHost();
 		if (!isWithinDestination(file.path, basePath)) continue;
 		let fm = snapshot ? snapshot.properties(file) : app.metadataCache.getFileCache(file)?.frontmatter;
-		if ((!fm || typeof fm !== 'object') && basePath !== undefined) {
+		if ((!fm || typeof fm !== 'object') && (basePath !== undefined || (onlyId !== undefined && !app.metadataCache.getFileCache(file)))) {
 			// Cache lag is not evidence that a destination has no owned notes. Read only
 			// cache-cold files inside the destination so mint-vs-reuse stays correct
 			// without turning discovery into a whole-vault raw-content scan.
-			fm = await readRawFrontmatter(app, file);
+			// A named set is looked up in every file the cache has no entry for at all:
+			// Obsidian drops a note while it reads a change, and a set whose notes were
+			// all just written would lose its naming rule and be written a second time.
+			// There, an unreadable file is somebody else's problem and is passed over.
+			const read = readRawFrontmatter(app, file);
+			fm = await (basePath !== undefined ? read : read.catch(() => undefined));
 		}
 		if (!fm || typeof fm !== 'object' || Array.isArray(fm)) continue;
 		const provenance = (fm as Record<string, unknown>)._crosswalker;

@@ -707,6 +707,9 @@ export async function writeMappingSetNote(
 		await recordVaultOutput(app, input.recorder, { path: note.file.path, action: 'updated', kind: 'mapping-set', previousBytes }, writtenBytes);
 		for (const duplicate of extra) {
 			const path = duplicate.file.path;
+			// Whose note it is comes from the file: Obsidian's cache can be behind a sync.
+			const { frontmatter: held } = parseNoteText(await readNoteText(app, duplicate.file));
+			if (held.kind !== MAPPING_SET_KIND || importSetIdOf(held._crosswalker) !== input.record.importSetId) continue;
 			const dupPreviousBytes = input.recorder && new Uint8Array(await app.vault.readBinary(duplicate.file));
 			await app.vault.trash(duplicate.file, false);
 			input.recorder?.recordDeletedOutput({ path, previousBytes: dupPreviousBytes, kind: 'mapping-set' });

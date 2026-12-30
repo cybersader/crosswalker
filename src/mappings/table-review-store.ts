@@ -467,7 +467,7 @@ export class TableReviewStore {
 			const { rows, applied, missing } = applyEdits(table.rows, targets ? retarget(edits, targets.ids, dropped) : edits);
 			missing.push(...dropped);
 			if (applied > 0) {
-				await writeMappingTable(this.app, { path: this.path, header: table.header, rows });
+				await writeMappingTable(this.app, { path: this.path, header: table.header, rows, expected: content });
 				this.content = serializeMappingTable(table.header, rows);
 				this.scheduleProjection();
 			} else {

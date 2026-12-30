@@ -9,7 +9,7 @@ sidebar:
 
 After an update, older notes can still validate without a run identifier, and [recipes](/concepts/terminology/#recipe) (saved import instructions) can omit newer optional fields. [Project policy](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/) calls for a transition period and your consent before a destructive migration (converting existing data). That is not a guarantee that every historical file will load, or that an older plugin can read files saved by a newer one.
 
-**Status last verified:** 2026-12-12, verified against `spec/*.schema.json`, `spec/README.md`, the readers and tests below, `package.json` and `.github/workflows/*.yml`.
+**Status last verified:** 2026-12-30 for upgrading older files (`src/upgrades/file-upgrades.ts`). 2026-12-12 for the rest, verified against `spec/*.schema.json`, `spec/README.md`, the readers and tests below, `package.json` and `.github/workflows/*.yml`.
 
 ## Contract inventory
 
@@ -50,10 +50,35 @@ A [Schema Contract](/concepts/terminology/#schema-contract) defines what counts 
 | Missing or unfamiliar `kind` | `allOf` with `if`/`then` selects [evidence links](/concepts/terminology/#evidence-link) (`junction-note`), [crosswalks](/concepts/terminology/#crosswalk) (`crosswalk-edge`) or [release records](/concepts/terminology/#release-record) (`mapping-set`). Everything else must satisfy the concept-note rules. | `spec/tier1.schema.json` |
 | Missing ownership or identity fields | No [import set](/concepts/terminology/#import-set) stamp means no recorded owner. An existing set without `derivation` keeps `filename-stem-v1`. [Ownership decision](/agent-context/zz-log/2026-08-21-import-set-ownership/): “a set's identity scheme is fixed when the set is minted.” | `src/generation/import-set.ts`, `tests/identity-derivation.test.ts` |
 | [Legacy `xwalk:` link](/agent-context/zz-log/2026-09-22-xwalk-legacy-identity-space/) | A [refresh of the owning set](/concepts/import-ownership-and-refresh/#older-notes-and-related-imports) matches the endpoint pair and keeps the note's [CURIE](/concepts/terminology/#curie) (stable identifier) and path. The importer refuses ambiguous, unowned or foreign-owned matches. | `src/generation/generation-engine.ts`, `tests/generate-from-recipe-identity.test.ts` |
+| Mapping set from 0.1.3 to 0.1.6, without a saved recipe | The next refresh or conversion [upgrades it](#upgrading-older-files). Sets from 0.1.0 to 0.1.2 and anything unverified are refused before a write. | `src/mappings/older-mapping-set.ts`, `tests/older-mapping-sets.test.ts` |
 | Classic column settings | The compatibility adapter turns `hierarchy` into ordered folders and filename into a file step at run time. | `src/generation/legacy-recipe-shim.ts`, `tests/generation-modules.test.ts` |
 | [SavedConfig](/concepts/terminology/#data-flow-and-implementation-terms) (wizard settings) | `migrateConfig()` supplies a missing `schemaVersion` as `1`. Applying a configuration prefills the wizard; [the fidelity decision](/agent-context/zz-log/2026-07-21-portable-import-recipe-fidelity-synthesis/) says “no automatic SavedConfig → ImportRecipe migration”. | `src/config/config-manager.ts`, `src/import/import-wizard.ts` |
 | Old logging settings | A valid `logLevel` wins, then `debugLogLevel`, then `info`. Loading sets both keys to the result. | `src/main.ts` |
 | Missing or different index version | [Index decision](/agent-context/zz-log/2026-05-06-v0-1-5-tier-2-sidecar-shipped/): “drop-and-recreate strategy on version mismatch”. Migration recreates empty index tables and signals that the caller must refill them from vault data. It does not rewrite notes. | `src/tier2/migrations.ts`, `tests/tier2-closure-cache-depth.test.ts` |
+
+## Upgrading older files
+
+When a release changes one of Crosswalker's own files, the next operation that needs the current form can upgrade the older file. `src/upgrades/file-upgrades.ts` holds the ordered list of steps (`STEPS`), the function that finds the step for a record (`findUpgrade`), and the two functions that check every file (`planUpgrade`) and write the result (`writeUpgrade`). [Mapping sets from 0.1.3 to 0.1.6](/concepts/mapping-sets-and-storage/#sets-made-by-older-versions) are the first and only step. The reasons are in the [decision log](/agent-context/zz-log/2026-12-30-upgrading-older-files-synthesis/).
+
+A step is one function. It gets a file's `_crosswalker` record and returns nothing unless it recognizes the record. Otherwise it returns an `Upgrade` that states three things:
+
+| Part | What the step states | Mapping sets from 0.1.3 to 0.1.6 |
+|---|---|---|
+| Recognition | The exact recorded content of the older form. Never a version number, date, path or guess. | The recipe ID and effective hash equal a frozen recipe, there is no document digest, and the set uses `sssom:` identities. |
+| `check` | The upgraded text, or what is wrong and how to put it right. It judges the text on disk, including which set owns the file, because Obsidian's cache can be behind. Nothing outside Crosswalker's own record may differ. | Compare owner, storage form, naming scheme and recipe with the record that was recognized. Render the frozen recipe from the note's own facts and compare the result with the note. Add the digest line, read both texts back and compare them. |
+| `prepare` | What to save and verify before any file changes. It must be safe to repeat. | The recipe copy under `_crosswalker/import-sets/`, read back after writing. |
+
+`planUpgrade` checks every file and reports all problems at once. `writeUpgrade` writes a file only if it still holds the text that was checked. A crash can leave a mix of older and upgraded files. The caller must recognize each file on its own, accept the mix, and pass every file of the set to `planUpgrade` while one is still waiting, upgraded ones included. A person may have edited one since.
+
+**To add the next step:**
+
+1. Freeze what the older release wrote, next to the format it belongs to. For a changed default mapping recipe, append the old one to `frozenMappingRecipes` in `src/mappings/frozen-mapping-recipes.ts`.
+2. Write the step function there and add it to `STEPS`.
+3. Call `findUpgrade` where the current code would refuse the older record, then `planUpgrade`, then every other check of the operation, destination included, and only then `writeUpgrade`. If one file is replaced as a whole anyway, as a mapping table is, check it and let that single write carry the upgrade.
+4. Make fixtures by running the tagged release's code, as `tests/fixtures/older-mapping-sets/README.md` describes. Cover an unchanged result, a hand-edited file, a damaged record, a file that belongs to another set on disk, an edit saved while it runs, an interruption at each write followed by an edit, and a second run that writes nothing.
+5. Say once in the results that the upgrade happened. A set that is refused needs the cause and the next action.
+
+These existing special cases still live where they were written, and could become steps later: endpoint matching for `xwalk:` links in `src/generation/generation-engine.ts`, adoption of note bodies without region markers in `src/generation/managed-body.ts`, the `filename-stem-v1` default for sets without a `derivation`, and the readers that accept `sssom_confidence` beside `match_confidence`. The last one would change a property people query, so it needs an owner decision first.
 
 ## Contributor checklist
 
@@ -72,6 +97,7 @@ From the repository root, follow `CLAUDE.md` and `package.json`:
 
 ## Related
 
+- [Upgrading files from older versions](/agent-context/zz-log/2026-12-30-upgrading-older-files-synthesis/)
 - [Emit valid notes from your own tools](/development/emit-tier-1/)
 - [Import ownership and refresh](/concepts/import-ownership-and-refresh/)
 - [Artifact roles and authority](/concepts/artifact-roles-and-authority/)

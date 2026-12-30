@@ -35,7 +35,7 @@ const ALLOWED_MIDDLE_DOTS: AllowlistEntry[] = [
 		reason: 'READABLE_SSSOM_FILE_TEMPLATE names mapping notes; changing it affects existing vaults and requires an explicit owner decision (issue #223).',
 	},
 	{
-		file: 'src/mappings/mapping-recipe.ts',
+		file: 'src/mappings/frozen-mapping-recipes.ts',
 		match: '{subject_id|regex(^(?:[^:]*:)?([\\s\\S]*)$)|truncate(60)|name-safe|trim(.)|default(unnamed)} · {object_id|',
 		reason: 'Frozen mapping recipe filename template compared by fingerprint for existing vaults (issue #223).',
 	},

@@ -124,6 +124,7 @@ import { recordReviewReset } from '../mappings/mapping-review-refresh';
 // so it asks that reader rather than carrying a second copy of the fence rule.
 import {
 	mergeExistingNote,
+	holdsAnotherNote,
 	readExistingNote,
 	splitNoteText,
 	ExistingNoteReadError,
@@ -4427,6 +4428,12 @@ export async function generateFromRecipe(
 			// A move is part of replacement, never part of skip mode. Use Obsidian's
 			// rename API so links to the canonical note follow its new address.
 			if (existingFile instanceof TFile && target.moveFrom && options.overwriteMode !== 'skip') {
+				const held = await readExistingNote(app, existingFile).catch(() => undefined);
+				if (held && holdsAnotherNote(app, existingFile, held.frontmatter, frontmatter, takingOverImplied ? 'implied-to-row' : 'note')) {
+					const { code, detail } = changedDuringImport();
+					recordConflict(result, debug, target.moveFrom, curie, code, detail);
+					return;
+				}
 				const parentPath = getParentPath(writePath);
 				if (parentPath && createFolders) await ensureFolderOnce(parentPath);
 				await app.fileManager.renameFile(existingFile, writePath);

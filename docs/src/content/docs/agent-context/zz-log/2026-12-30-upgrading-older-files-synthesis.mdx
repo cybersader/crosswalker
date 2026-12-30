@@ -1,0 +1,75 @@
+---
+title: "Upgrading files from older versions"
+description: "Crosswalker upgrades its own older files the next time they are refreshed or converted, starting with mapping sets from 0.1.3 to 0.1.6. It recognizes them by recorded content, proves that nothing else changes, and refuses the rest."
+tags: [decision, synthesis, crosswalks, migration]
+date: 2026-12-30
+sidebar:
+  label: "12-30 · Upgrading older files"
+  order: -20261230
+---
+
+:::tip[What this settles]
+[Issue 210](https://github.com/cybersader/crosswalker/issues/210): [mapping sets](/concepts/mapping-sets-and-storage/) made by versions 0.1.3 to 0.1.6 could not be refreshed or converted. It also settles how later format changes bring older files along.
+:::
+
+## The verdict
+
+The owner was asked on 2026-12-30:
+
+> Should I build a small, reusable way for Crosswalker to upgrade its own older files, starting with mapping sets from versions 0.1.3 to 0.1.6? Those sets can't be refreshed today. The upgrade would keep their reviews, notes, filenames and links, and refuse anything it can't verify.
+
+The answer was **"Yes, build it (Recommended)"**, described as:
+
+> Old sets get upgraded at their next refresh, and future format changes can use the same step. I first free some download space, because only 427 bytes are left under the limit. Nothing is released without asking you.
+
+| Question | Decision | Rejected alternative |
+|---|---|---|
+| What happens to an old set? | It is upgraded in place at its next refresh or conversion. | Move the reviews into a new set, which breaks links to the old notes and saved queries. Or keep refusing. |
+| How is an old set recognized? | Its recorded [recipe](/concepts/terminology/#recipe) ID and hash equal a frozen recipe that the tagged code really used. | Version number, date or folder. |
+| What proves the upgrade is safe? | Every note is rendered again from its own facts and compared. Then the old and new text may differ only in the added digest. | Trust the hash alone. |
+| What if notes fail the check? | Refuse the whole set, and name them all at once with what to put back, up to ten in full. | Skip that note, or overwrite the edit. |
+| Where does it live? | One list of steps in `src/upgrades/file-upgrades.ts`. | A migration framework, a setting or a command. |
+
+## What the old releases really wrote
+
+The tagged code of 0.1.0, 0.1.2, 0.1.3, 0.1.4, 0.1.5 and 0.1.6 was run on invented mappings. The results are the test fixtures.
+
+| Made by | Finding | Result |
+|---|---|---|
+| 0.1.3 to 0.1.6 | One recipe with one hash, in notes, in tables and after a conversion. | Upgraded |
+| 0.1.2, later refreshed by 0.1.6 | Identical to a 0.1.6 set. | Upgraded |
+| 0.1.2 | An older recipe without endpoint links. In a trial it verified as cleanly as 0.1.3. | Refused, because the decision starts at 0.1.3 |
+| 0.1.0, even if later refreshed by 0.1.6 | Its set names mappings after the source framework, not `sssom:`. Current code would give the same mappings other names. | Refused |
+
+0.1.1 was not run. Its importer recipe, hashing and generation code are identical to 0.1.0.
+
+## Why a separate step before the refresh
+
+The refresh could have added the missing digest as it rewrote each note. Three cases argue against it: a mapping the new file dropped would never be rewritten, a conversion compares the record before it writes, and a crash would leave a set whose notes disagree. So the upgrade runs first, over every file of the set, and each file is recognized on its own. An interrupted run is finished by running it again, after checking the files that were already done, because a person may have edited one since. A table is one file, so there the refresh carries the upgrade in its single write.
+
+## What an independent review changed
+
+A reviewer attacked the first version with sets made by the tagged releases. Four rules came out of it, and they hold for current sets too:
+
+| Rule | What went wrong without it |
+|---|---|
+| Replace a file only if it still holds the text the change was worked out from. | A review saved while a table refresh ran disappeared. |
+| A refresh that stops takes back what it had already copied. A decision is never restored over a newer one. | An approval withdrawn during a refresh came back when its mapping returned. |
+| Before a write, ask the file who owns it. Obsidian's cache can be behind. | A refresh took over another set's note, with its approval. |
+| Finish every check, destination included, before the first write, and say only what is known about what was written. | A conversion changed its source and then reported that it had not started. |
+
+The review also found that a file for another framework pair could replace a whole table. A refresh now compares the pair with the set's recorded recipe. It refuses only when neither the framework names nor any mapping's identifier prefixes match (for web addresses, the host and path, because the scheme says nothing about whose identifiers they are), because files with the pair reversed, with several pairs or with other framework names refresh correctly today.
+
+## What this does not do
+
+- It does not rename notes or change `sssom_confidence` to `match_confidence`. The two built-in coverage matrices therefore show older mappings below the confidence threshold too. Changing the property needs its own decision.
+- It does not add, remove or reset a review.
+- It does not move existing special cases into the list. The [schema evolution page](/development/schema-evolution/#upgrading-older-files) names the candidates.
+
+## Related
+
+- [Mapping sets and storage](/concepts/mapping-sets-and-storage/#sets-made-by-older-versions)
+- [Schema evolution](/development/schema-evolution/#upgrading-older-files): how to add the next step
+- [Import ownership and refresh](/concepts/import-ownership-and-refresh/)
+- [Mapping and evidence trust rules](/agent-context/zz-log/2026-12-16-mapping-and-evidence-trust-rules-synthesis/)
+- [Foundation commitments](/agent-context/zz-log/2026-05-01-foundation-commitments-and-followon-research/): the transition and consent policy

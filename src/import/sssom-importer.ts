@@ -27,7 +27,7 @@
  * already SSSOM-shaped per v0.1.5 P3.
  */
 
-import type { App } from 'obsidian';
+import type { App, TFile } from 'obsidian';
 import type { ParsedData, GenerationResult } from '../types/config';
 import { generateFromRecipe } from '../generation/generation-engine';
 import { capConflictLines, conflictLine } from '../generation/managed-body';
@@ -42,7 +42,9 @@ import {
 	type SssomRow,
 } from './sssom-parser';
 import { computeRecipeDocumentDigest, computeRecipeHash } from '../generation/hash';
-import { normalizedMappingRecipe, selectMappingRecipe, mappingRecipeForGeneration, type SelectedMappingRecipe } from '../mappings/mapping-recipe';
+import { MAPPING_SET_UPGRADED, normalizedMappingRecipe, selectMappingRecipe, mappingRecipeForGeneration, sameRecipeStamp, wrongPairRefusal, type SelectedMappingRecipe } from '../mappings/mapping-recipe';
+import { planUpgrade, writeUpgrade } from '../upgrades/file-upgrades';
+import { frozenMappingRecipes } from '../mappings/frozen-mapping-recipes';
 import { keepImportSetRecipe, readImportSetRecipe, vaultImportSetRecipeFiles } from './import-set-recipes';
 import { readNoteFrontmatterState } from '../export/vault-reader';
 import { TIER1_EDGE_PREDICATE_IDS, extractTier1Curie } from '../validation/validator';
@@ -62,11 +64,13 @@ import type { CrosswalkerProvenance } from '../generation/import-set-block';
 import {
 	MAPPING_TABLE_FORMAT,
 	assignMappingRowIds,
+	serializeMappingTable,
 	type MappingTableHeader,
 	type MappingTableRow,
 	type MappingTableRowFacts,
 } from '../mappings/mapping-table';
-import { readMappingTables } from '../mappings/mapping-table-reader';
+import { mappingTableFromContent, readMappingTables, type MappingTableFile } from '../mappings/mapping-table-reader';
+import { importSetIdOf } from '../mappings/conversion-marker';
 import {
 	buildMappingSetRecord,
 	mappingSetRefreshRefusal,
@@ -84,6 +88,9 @@ import { mappingTablePath, mergeReviewColumns, writeMappingTable } from '../mapp
 import {
 	REMOVED_REVIEWS_FORMAT,
 	appendRemovedReviews,
+	compareRemovedReviews,
+	conflictingReviewsSummary,
+	takeBackRemovedReviews,
 	hasPersonWork,
 	keptReviewsSummary,
 	readRemovedReviewsFile,
@@ -500,6 +507,7 @@ async function runImportSssom(
 	if (ignoredMessage) result.summary.push(ignoredMessage);
 	let recipe = buildSyntheticRecipe(source, target);
 	let selected: SelectedMappingRecipe | undefined;
+	let upgraded = false;
 	const assertionFacts: MappingSetAssertionFacts[] = rowsForRecipe.map((row: Record<string, unknown>) => ({
 		subject_id: String(row.subject_id),
 		predicate_id: String(row.predicate_id),
@@ -523,6 +531,7 @@ async function runImportSssom(
 			identity,
 			assertionFacts,
 			importSet: options.importSet,
+			skipExisting: options.overwriteMode === 'skip',
 			result,
 			...(effectiveExecutionId ? { executionId: effectiveExecutionId } : {}),
 			...(recorder ? { executionRecorder: recorder } : {}),
@@ -556,11 +565,19 @@ async function runImportSssom(
 		try {
 			selected = await selectMappingRecipe(app, { setId: existing.id, operation: 'refresh-notes' });
 			recipe = selected.original as unknown as Recipe;
+			// Skipping leaves every existing note as it is, so only the recipe that new notes point at is saved.
+			const wrongPair = wrongPairRefusal(selected, source, target, rowsForRecipe);
+			if (wrongPair) throw new Error(wrongPair);
+			if (selected.upgrade && options.overwriteMode === 'skip') await selected.upgrade.step.prepare(app);
+			else if (selected.upgrade) {
+				upgraded = await writeUpgrade(app, await planUpgrade(app, selected.upgrade.step, selected.upgrade.paths), recorder);
+				if (upgraded) result.summary.unshift(MAPPING_SET_UPGRADED);
+			}
 		} catch (error) {
 			const msg = error instanceof Error ? error.message : 'The original mapping recipe could not be read. Restore it from backup, or import into a new set.';
 			result.generation = failedGeneration(existing.id, msg);
 			recorder?.addError({ code: 'sssom.recipe_unreadable', message: msg, stage: 'preflight' });
-			return finalizeResult('failed', 'Mapping recipe could not be verified before write stage.');
+			return recorder?.hasRetainedWrites ? finalizeResult('partial') : finalizeResult('failed', 'Mapping recipe could not be verified before write stage.');
 		}
 	}
 	const generatedColumns = [
@@ -601,6 +618,8 @@ async function runImportSssom(
 	result.summary.push(...capConflictLines((gen.conflicts ?? []).map(conflictLine)));
 
 	if (!gen.success) {
+		// A failed run shows its errors and not its summary, so say it there too.
+		if (upgraded && gen.errors.length) gen.errors[gen.errors.length - 1].message += ` ${MAPPING_SET_UPGRADED}`;
 		debug?.error('sssom-import', 'generation-failed', 'SSSOM import: generation failed', {
 			errors: gen.errors,
 		});
@@ -775,6 +794,7 @@ interface TableSetInput {
 	identity: MappingSetIdentity;
 	assertionFacts: MappingSetAssertionFacts[];
 	importSet?: ImportSetOption;
+	skipExisting: boolean;
 	result: SssomImportResult;
 	executionId?: ExecutionId;
 	executionRecorder?: ExecutionRecorder;
@@ -900,12 +920,22 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 	let companionPath: string | undefined;
 	let companionHeader: RemovedReviewsHeader | undefined;
 	let companionEntries: RemovedReviewEntry[] = [];
-	let companionWrittenBeforeTable = false;
+	/** What this run added to the removed reviews file before the table was replaced, and how to take it back. */
+	let takeBack: (() => Promise<string>) | undefined;
+	const conflicts: string[] = [];
+	let companionText: string | undefined;
+	/** Refresh only: the table's text every decision below is made from. The replacement is refused if it changed. */
+	let snapshot: string | undefined;
+	let recorded: CrosswalkerProvenance | undefined;
+	let upgraded = false;
 	let keptCandidates: MappingTableRow[] = [];
 	let restoredCount = 0;
 	let restoredReviewsCarried = 0;
 	let restoredCompanionIndices = new Set<number>();
 	if (refresh) {
+		if (input.skipExisting) {
+			return failedGeneration(importSet.id, 'This mapping set is stored as one table, so a refresh replaces the whole table and cannot skip existing mappings. Nothing was changed. Refresh it without skipping (with cw, without --skip-existing), which keeps every review whose relationship is the same, or import the file as a new set.');
+		}
 		const owned = (await readMappingTables(app)).filter((table) => {
 			const block = table.header.crosswalker_provenance?.import_set;
 			return !!block && typeof block === 'object' && (block as Record<string, unknown>).id === importSet.id;
@@ -915,22 +945,43 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 				? `Import set ${importSet.id} has no mapping table in the vault. Import the source as a new set instead.`
 				: `Import set ${importSet.id} has ${owned.length} mapping tables: ${owned.map((table) => table.path).join(', ')}. Delete or move all but one, then run the import again.`);
 		}
-		const [existing] = owned;
-		if (existing.errors.length || existing.rowErrors.length) {
-			// Rewriting would silently drop the reviews on rows that could not be read.
-			const problems = [...existing.errors, ...existing.rowErrors];
+		// Rewriting would silently drop the reviews on rows that could not be read.
+		const unreadable = (table: MappingTableFile): GenerationResult | undefined => {
+			const problems = [...table.errors, ...table.rowErrors];
+			if (!problems.length) return undefined;
 			const detail = problems.length === 1 ? problems[0] : `${problems[0]} (and ${problems.length - 1} more)`;
-			return failedGeneration(importSet.id, `Mapping table ${existing.path} has rows Crosswalker could not read, so refreshing it would lose their reviews. Fix or remove those rows in the file, then run the import again. Detail: ${detail}`);
-		}
+			return failedGeneration(importSet.id, `Mapping table ${table.path} has rows Crosswalker could not read, so refreshing it would lose their reviews. Fix or remove those rows in the file, then run the import again. Detail: ${detail}`);
+		};
+		let blocked = unreadable(owned[0]);
+		if (blocked) return blocked;
+		let selected: SelectedMappingRecipe;
 		try {
-			const selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
+			selected = await selectMappingRecipe(app, { setId: importSet.id, operation: 'refresh-table' });
 			provenance.recipe = selected.provenanceRecipe;
+			const wrongPair = wrongPairRefusal(selected, input.source, input.target, input.rows);
+			if (wrongPair) return failedGeneration(importSet.id, wrongPair);
+			const file = app.vault.getAbstractFileByPath(owned[0].path);
+			if (!file) throw new Error(`${owned[0].path} was moved or deleted while this refresh was starting. Nothing was changed. Run the refresh again.`);
+			snapshot = await app.vault.read(file as TFile);
+			// Checked here and written with the refreshed table below, in one write.
+			const planned = selected.upgrade && await planUpgrade(app, selected.upgrade.step, selected.upgrade.paths);
+			upgraded = !!planned?.changes.length;
 		} catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : 'The original mapping recipe could not be verified. Restore it from backup, or import into a new set.'); }
+		const existing = mappingTableFromContent(owned[0].path, snapshot);
+		blocked = unreadable(existing);
+		if (blocked) return blocked;
+		recorded = existing.header.crosswalker_provenance;
+		if (importSetIdOf(recorded) !== importSet.id || (!selected.upgrade && !sameRecipeStamp(recorded, selected))) {
+			return failedGeneration(importSet.id, `${existing.path} changed while this refresh was starting, for example through a sync. Nothing was changed. Run the refresh again.`);
+		}
 		companionPath = removedReviewsPathFor(existing.path);
 		const existingCompanion = await readRemovedReviewsFile(app, companionPath, importSet.id);
 		if ('error' in existingCompanion) {
 			return failedGeneration(importSet.id, existingCompanion.error);
 		}
+		if (existingCompanion.exists) companionText = existingCompanion.text;
+		try { await selected.upgrade?.step.prepare(app); }
+		catch (error) { return failedGeneration(importSet.id, error instanceof Error ? error.message : String(error)); }
 		merged = mergeReviewColumns(rows, existing.rows, startTime, existing.header.mapping_set_id);
 		const restored = restoreRemovedReviews(
 			merged.rows,
@@ -947,7 +998,13 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		restoredCount = restored.restoredCount;
 		restoredReviewsCarried = restored.restoredReviewsCarried;
 		restoredCompanionIndices = restored.restoredCompanionIndices;
-		keptCandidates = sortRemovedCandidates(merged.droppedRows.filter(hasPersonWork));
+		// A row whose claim the file already holds leaves with its present decision, even an
+		// empty one. Otherwise the older decision would return alone (see `compareRemovedReviews`).
+		const entrySetId = existingCompanion.exists ? existingCompanion.header.mapping_set_id : existing.header.mapping_set_id;
+		const { earlier } = compareRemovedReviews(merged.droppedRows, existingCompanion.entries, existing.header.mapping_set_id, entrySetId);
+		keptCandidates = sortRemovedCandidates(merged.droppedRows.filter((row) => hasPersonWork(row) || earlier.has(row)));
+		for (const index of compareRemovedReviews(rows, existingCompanion.entries, header.mapping_set_id, entrySetId).settled) restoredCompanionIndices.add(index);
+		conflicts.push(...conflictingReviewsSummary(rows.filter((row) => merged!.unmatchedIncomingIds.has(row.row_id)), existingCompanion.entries, companionPath, header.mapping_set_id, entrySetId));
 		companionHeader = {
 			crosswalker_format: REMOVED_REVIEWS_FORMAT,
 			import_set: importSet.id,
@@ -965,14 +1022,18 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 			}));
 			const appended = appendRemovedReviews(existingCompanion.entries, incomingEntries);
 			companionEntries = appended.entries;
+			conflicts.push(...conflictingReviewsSummary([...earlier], appended.entries, companionPath, existing.header.mapping_set_id, entrySetId));
 			if (!existingCompanion.exists || appended.added.length > 0) {
 				try {
 					input.executionRecorder?.markOutputsReached();
-					await writeRemovedReviewsFile(app, companionPath, companionHeader, appended.entries, input.executionRecorder);
-					companionWrittenBeforeTable = true;
+					const [keptAt, before] = [companionPath, existingCompanion.exists ? existingCompanion.header : undefined];
+					// The decision copied here may change before the table is replaced, so no older copy may stay behind.
+					takeBack = () => takeBackRemovedReviews(app, keptAt, before, importSet.id, appended.added, input.executionRecorder)
+						.then(() => '', () => ` The reviews this refresh had just copied to ${keptAt} could not be taken back, so that file may hold a decision older than the one in the table. Crosswalker will not restore an older decision over a newer one by itself.`);
+					companionText = await writeRemovedReviewsFile(app, companionPath, companionHeader, appended.entries, input.executionRecorder, companionText);
 				} catch (error) {
 					const cause = error instanceof Error ? error.message : String(error);
-					return failedGeneration(importSet.id, `Could not save removed reviews to ${companionPath}, so the mapping table was not changed. ${cause}`);
+					return failedGeneration(importSet.id, `Could not save removed reviews to ${companionPath}, so the mapping table was not changed. ${cause}${await takeBack?.() ?? ''} Run the refresh again.`);
 				}
 			}
 		}
@@ -1000,24 +1061,28 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		}
 		retainedPath = kept.path;
 	}
-	try {
+	// Only the run's own facts would differ: leave the file, as a notes refresh does.
+	const { execution_id: _run, ...lasting } = provenance;
+	const unchanged = snapshot !== undefined && serializeMappingTable({ ...header, crosswalker_provenance: {
+		...lasting, produced_at: recorded!.produced_at, ...(recorded!.execution_id ? { execution_id: recorded!.execution_id } : {}),
+	} }, rows) === snapshot;
+	if (!unchanged) try {
 		input.executionRecorder?.markOutputsReached();
-		const written = await writeMappingTable(app, { path, header, rows }, input.executionRecorder);
+		const written = await writeMappingTable(app, { path, header, rows, expected: snapshot }, input.executionRecorder);
 		debug?.info('sssom-import', 'table-written', `SSSOM import: wrote mapping table ${path}`, {
 			path, rows: rows.length, bytes: written.bytes, created: written.created,
 		});
 	} catch (error) {
 		const cause = error instanceof Error ? error.message : String(error);
+		const leftBehind = await takeBack?.() ?? '';
 		return failedGeneration(importSet.id, retainedPath
 			? 'The original mapping recipe was saved, but the table write did not finish. A partial table may remain. Check that the destination is writable and inspect it before importing into a new set; saved files were not rolled back.'
-			: companionWrittenBeforeTable && companionPath
-				? `Removed reviews were saved to ${companionPath}, but the mapping table write did not finish. ${cause}`
-				: cause);
+			: snapshot === undefined ? cause : `${cause}${leftBehind} Run the refresh again.`);
 	}
 	if (restoredCompanionIndices.size > 0 && companionPath && companionHeader) {
 		const pruned = companionEntries.filter((_, index) => !restoredCompanionIndices.has(index));
 		try {
-			await writeRemovedReviewsFile(app, companionPath, companionHeader, pruned, input.executionRecorder);
+			await writeRemovedReviewsFile(app, companionPath, companionHeader, pruned, input.executionRecorder, companionText);
 		} catch {
 			result.summary.push(`The mapping table was updated and restored reviews were applied, but Crosswalker could not remove the restored entries from ${companionPath}. Duplicate copies may remain in that file until the next refresh.`);
 		}
@@ -1035,6 +1100,8 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		result.reviewsDropped = 0;
 		result.reviewsKept = keptCandidates.length;
 		result.reviewsRestored = restoredCount;
+		result.summary.unshift(...conflicts);
+		if (upgraded) result.summary.unshift(MAPPING_SET_UPGRADED);
 	}
 	result.tablePath = path;
 	result.rowsWritten = rows.length;
@@ -1043,7 +1110,7 @@ async function writeTableSet(app: App, input: TableSetInput, debug?: DebugLog): 
 		importSetId: importSet.id,
 		created: [],
 		updated: [],
-		upToDate: [],
+		upToDate: unchanged ? [path] : [],
 		skipped: [],
 		errors: [],
 		duration: Date.now() - startTime,
@@ -1069,8 +1136,7 @@ export const READABLE_SSSOM_FILE_TEMPLATE = '{subject_id|regex(^(?:[^:]*:)?([\\s
 
 /** Closed historical producer variants, including the normalized table stamps. */
 export function knownSssomRecipeDigests(source: string, target: string): string[] {
-	return [LEGACY_SSSOM_FILE_TEMPLATE, READABLE_SSSOM_FILE_TEMPLATE].flatMap(template => {
-		const raw = buildSyntheticRecipe(source, target, template);
+	return frozenMappingRecipes(source, target).flatMap(raw => {
 		const normalized = normalizedMappingRecipe(raw);
 		return [computeRecipeHash(raw.target, raw.source), computeRecipeHash(normalized.target, normalized.source)];
 	});

@@ -13,6 +13,7 @@ import Papa from 'papaparse';
 import { TFile, normalizePath, type App } from 'obsidian';
 import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { ExecutionRecorder } from '../audit/execution';
+import { replaceIfUnchanged } from '../generation/existing-note';
 import { createFolderEnsurer } from '../generation/generation-engine';
 import { normalizeMappingSetId } from '../utils/mapping-provenance';
 import {
@@ -243,6 +244,54 @@ export function sortRemovedCandidates<T extends MappingTableRow>(rows: readonly 
 	);
 }
 
+const reviewWorkKey = (row: MappingTableRow): string =>
+	JSON.stringify(canonicalValue([row.review_status ?? '', row.reviewer ?? '', row.notes ?? {}, row.extra ?? {}]));
+
+/**
+ * What the file already says about rows of a refresh, for claims that carry the
+ * same evidence. `earlier` rows have an entry, so a decision made since must be
+ * recorded beside it when they leave, or the older one would come back alone.
+ * `settled` entries repeat what an active row holds: a cleanup that failed.
+ */
+export function compareRemovedReviews(rows: readonly MappingTableRow[], entries: readonly RemovedReviewEntry[], rowSetId?: string, entrySetId?: string): { earlier: Set<MappingTableRow>; settled: number[] } {
+	const byClaim = new Map<string, Set<string>>();
+	const claims = new Set(entries.map((entry) => refreshContentKey(entry, entrySetId)));
+	const earlier = new Set<MappingTableRow>();
+	if (claims.size) for (const row of rows) {
+		const key = refreshContentKey(row, rowSetId);
+		if (!claims.has(key)) continue;
+		earlier.add(row);
+		if (hasPersonWork(row)) byClaim.set(key, (byClaim.get(key) ?? new Set()).add(reviewWorkKey(row)));
+	}
+	return { earlier, settled: entries.flatMap((entry, index) => byClaim.get(refreshContentKey(entry, entrySetId))?.has(reviewWorkKey(entry)) ? [index] : []) };
+}
+
+/** Claims for which the file holds different decisions. None is restored until a person settles it, so name them. */
+export function conflictingReviewsSummary(rows: readonly MappingTableRow[], entries: readonly RemovedReviewEntry[], path: string, rowSetId?: string, entrySetId?: string): string[] {
+	const work = new Map<string, Set<string>>();
+	for (const entry of entries) {
+		const key = refreshContentKey(entry, entrySetId);
+		work.set(key, (work.get(key) ?? new Set()).add(reviewWorkKey(entry)));
+	}
+	const unsettled = rows.filter((row) => (work.get(refreshContentKey(row, rowSetId))?.size ?? 0) > 1);
+	if (!unsettled.length) return [];
+	const named = unsettled.slice(0, 3).map((row) => `${row.subject_id} to ${row.object_id}`).join(', ');
+	const more = unsettled.length > 3 ? ` and ${unsettled.length - 3} more` : '';
+	return [`${path} holds more than one decision for ${unsettled.length === 1 ? '1 mapping' : `${unsettled.length} mappings`}: ${named}${more}. Crosswalker does not restore any of them by itself. Delete the lines that no longer apply, and review the mapping again if it is in the table.`];
+}
+
+/**
+ * Take back only the entries one refresh added, whatever else changed in the
+ * file since. Throws when that cannot be done.
+ */
+export async function takeBackRemovedReviews(app: App, path: string, before: RemovedReviewsHeader | undefined, importSetId: string, added: readonly RemovedReviewEntry[], recorder?: ExecutionRecorder): Promise<void> {
+	const current = await readRemovedReviewsFile(app, path, importSetId);
+	if ('error' in current) throw new Error(current.error);
+	const mine = new Set(added.map(removedReviewIdentityKey));
+	const others = current.entries.filter((entry) => !mine.has(removedReviewIdentityKey(entry)));
+	if (current.exists && others.length < current.entries.length) await writeRemovedReviewsFile(app, path, before ?? current.header, others, recorder, current.text);
+}
+
 /** Append new entries to earlier ones without losing or duplicating identical entries. */
 export function appendRemovedReviews(
 	existing: readonly RemovedReviewEntry[],
@@ -340,7 +389,7 @@ export function restoreRemovedReviews(
 
 export type ReadRemovedReviewsOutcome =
 	| { exists: false; entries: [] }
-	| { exists: true; header: RemovedReviewsHeader; entries: RemovedReviewEntry[] }
+	| { exists: true; header: RemovedReviewsHeader; entries: RemovedReviewEntry[]; text: string }
 	| { error: string };
 
 export async function readRemovedReviewsFile(
@@ -362,7 +411,7 @@ export async function readRemovedReviewsFile(
 	}
 	const parsed = parseRemovedReviews(content, expectedImportSetId, normalized);
 	if (parsed.errors.length) return { error: parsed.errors[0] };
-	return { exists: true, header: parsed.header, entries: parsed.entries };
+	return { exists: true, header: parsed.header, entries: parsed.entries, text: content };
 }
 
 function parentOf(path: string): string {
@@ -370,19 +419,25 @@ function parentOf(path: string): string {
 	return slash === -1 ? '' : path.slice(0, slash);
 }
 
-/** Write the companion file and read it back byte-for-byte before returning. */
+/**
+ * Write the companion file and read it back byte-for-byte before returning. An
+ * existing file is replaced only if it still holds `expected`, the text the
+ * entries were worked out from. Returns the new text.
+ */
 export async function writeRemovedReviewsFile(
 	app: App,
 	path: string,
 	header: RemovedReviewsHeader,
 	entries: readonly RemovedReviewEntry[],
 	recorder?: ExecutionRecorder,
-): Promise<{ created: boolean }> {
+	expected = '',
+): Promise<string> {
 	const normalized = normalizePath(path);
 	const content = serializeRemovedReviews(header, entries);
+	const existing = app.vault.getAbstractFileByPath(normalized);
+	if (!existing && expected) await replaceIfUnchanged(app, null, normalized, expected, content);
 	const parent = parentOf(normalized);
 	if (parent) await createFolderEnsurer(app)(parent);
-	const existing = app.vault.getAbstractFileByPath(normalized);
 	if (existing && !(existing instanceof TFile)) {
 		throw new Error(`Could not write removed reviews file ${normalized} because a folder already exists there. Rename or move that folder, then run the import again.`);
 	}
@@ -391,7 +446,7 @@ export async function writeRemovedReviewsFile(
 	let previousBytes: Uint8Array | undefined;
 	if (existing) {
 		if (recorder) previousBytes = new Uint8Array(await app.vault.readBinary(existing));
-		await app.vault.modify(existing, content);
+		await replaceIfUnchanged(app, existing, normalized, expected, content);
 		file = existing;
 		created = false;
 	} else {
@@ -400,7 +455,7 @@ export async function writeRemovedReviewsFile(
 	}
 	if (recorder) {
 		await recordVaultOutput(app, recorder, { path: normalized, action: created ? 'created' : 'updated', previousBytes, kind: 'removed-reviews' }, content);
-		return { created };
+		return content;
 	}
 	let readBack: string | undefined;
 	try {
@@ -411,7 +466,7 @@ export async function writeRemovedReviewsFile(
 	if (readBack !== content) {
 		throw new Error(`Could not verify the removed reviews file after writing ${normalized}. Check the folder is writable and not synced by another tool, then run the import again.`);
 	}
-	return { created };
+	return content;
 }
 
 /** Name the kept mappings, up to three of them, the file and the next step. A kept row may hold only notes or fields. */

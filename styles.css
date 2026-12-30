@@ -3577,6 +3577,7 @@ button.crosswalker-settings-card { height: auto; }
 .crosswalker-stack-muted { color: var(--text-muted); font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .crosswalker-stack-connection { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .crosswalker-stack-connection > :last-child:nth-child(3) { grid-column: 2; }
+.crosswalker-stack-warning, .crosswalker-error-item { white-space: pre-line; }
 .crosswalker-stack-warning { border-left: 3px solid var(--text-warning); padding: 8px 12px; background: var(--background-secondary); }
 .crosswalker-stack-checklist-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) minmax(100px, 150px); align-items: start; }
 .crosswalker-stack-drop { border: 1px dashed var(--background-modifier-border); background: var(--background-secondary); border-radius: 8px; padding: 16px; margin: 8px 0; text-align: center; }

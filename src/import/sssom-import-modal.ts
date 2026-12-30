@@ -38,6 +38,7 @@ import type { GenerationError, GenerationResult } from '../types/config';
 import type { MappingForm } from '../generation/import-set-block';
 import { refreshFormText, renderMappingFormChoice } from './mapping-form-choice';
 import { REMOVED_REVIEWS_SUFFIX } from '../mappings/removed-reviews';
+import { MAPPING_SET_UPGRADED } from '../mappings/mapping-recipe';
 import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
 
 /**
@@ -804,7 +805,7 @@ export class SssomImportModal extends Modal {
 			summary.createEl('p', { text: `Skipped: ${plural(gen.skipped.length, 'existing note')}` });
 		}
 		summary.createEl('p', { text: `Errors: ${gen.errors.length}`, cls: 'mod-warning' });
-		for (const message of unresolved) summary.createEl('p', { text: this.say(message), cls: 'mod-warning' });
+		for (const message of unresolved) summary.createEl('p', { text: this.say(message), cls: message === MAPPING_SET_UPGRADED ? '' : 'mod-warning' });
 
 		if (gen.errors.length > 0) contentEl.createEl('h4', { text: 'Errors' });
 		const list = contentEl.createDiv({ cls: 'crosswalker-error-list' });

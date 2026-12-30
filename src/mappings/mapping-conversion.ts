@@ -30,8 +30,9 @@ import { importSetRecipePath } from '../import/import-set-recipes';
 import { normalizeMappingSetId, normalizePredicateModifierInput } from '../utils/mapping-provenance';
 import { validateTier1Frontmatter } from '../validation/validator';
 import { wrapManagedBody, scanRegions } from '../generation/managed-body';
-import { conversionManagedKeys, conversionRecipe, conversionRow, expectedConvertedNote } from './mapping-conversion-recipe';
-import { selectMappingRecipe, mappingRecipeForGeneration, type SelectedMappingRecipe } from './mapping-recipe';
+import { changedManagedKey, conversionManagedKeys, conversionRecipe, conversionRow, expectedConvertedNote, noteTableHeader, noteToRowFacts } from './mapping-conversion-recipe';
+import { MAPPING_SET_UPGRADED, sameRecipeStamp, selectMappingRecipe, mappingRecipeForGeneration, type SelectedMappingRecipe } from './mapping-recipe';
+import { planUpgrade, writeUpgrade } from '../upgrades/file-upgrades';
 import {
 	discoverImportSets,
 	requireVaultIndexed,
@@ -154,6 +155,7 @@ export async function startConversion(
 	onProgress?: Progress,
 ): Promise<ConversionResult> {
 	const from: MappingForm = to === 'table' ? 'notes' : 'table';
+	let upgraded = false;
 	try {
 		await requireVaultIndexed(app);
 		const markerFiles = (await readConversionMarkerFiles(app)).filter((entry) =>
@@ -172,6 +174,8 @@ export async function startConversion(
 			return stopped(setId, from, to, 'not-started', `Import set ${setId} already stores its mappings as ${formLabel(to)}. Nothing needs converting.`);
 		}
 		const selected = await selectMappingRecipe(app, { setId, operation: to === 'table' ? 'notes-to-table' : 'table-to-notes' });
+		// Everything about the source and the destination is checked before the first write.
+		const planned = selected.upgrade && await planUpgrade(app, selected.upgrade.step, selected.upgrade.paths);
 		const plan = await planConversion(app, set, to, selected);
 		if ('reason' in plan) return stopped(setId, from, to, 'not-started', plan.reason);
 		const marker: ConversionMarker = {
@@ -187,10 +191,11 @@ export async function startConversion(
 			path: conversionMarkerPath(plan.folder, setId),
 		};
 		await prepareConversion(app, marker, selected);
+		if (planned) upgraded = await writeUpgrade(app, planned);
 		await app.vault.create(marker.path, serializeConversionMarker(marker));
-		return await runPhases(app, deps, marker, onProgress);
+		return await runPhases(app, deps, marker, onProgress, upgraded);
 	} catch (error) {
-		return stopped(setId, from, to, 'not-started', `Could not start converting import set ${setId} to ${formLabel(to)}: ${messageOf(error)}`);
+		return stopped(setId, from, to, 'not-started', `Could not start converting import set ${setId} to ${formLabel(to)}: ${messageOf(error)}${upgraded ? ` ${MAPPING_SET_UPGRADED}` : ''}`);
 	}
 }
 
@@ -223,15 +228,32 @@ export async function cancelConversion(app: App, marker: ConversionMarker): Prom
 		throw new Error(`The conversion of import set ${live.import_set} to ${formLabel(live.to)} is past the point where it can be cancelled: the ${live.to === 'table' ? 'table' : 'notes'} are verified and the old ${live.from === 'table' ? 'table' : 'notes'} are partly in the trash. Finish the conversion instead.`);
 	}
 	if (live.to === 'table') {
-		await trashIfPresent(app, live.target_path);
-		await removeAdapterFile(app, `${live.target_path}.tmp`);
+		// Whatever sits at the recorded path now may not be what this conversion wrote.
+		if (app.vault.getAbstractFileByPath(live.target_path) || await readTextAt(app, live.target_path) !== undefined) {
+			if (!await wroteTable(app, live, live.target_path)) {
+				throw new ConversionCancelRefused(`${live.target_path} does not hold the table this conversion wrote, for example after a sync or a restore. Nothing was moved or deleted. Move that file somewhere else, then cancel again.`);
+			}
+			await trashIfPresent(app, live.target_path);
+		}
+		if (await wroteTable(app, live, `${live.target_path}.tmp`)) await removeAdapterFile(app, `${live.target_path}.tmp`);
 	} else {
 		const written = await readSetEdgeNotes(app, live.import_set, parentOf(live.path));
 		for (const note of [...written.notes, ...written.releaseNotes]) {
-			await app.vault.trash(note.file, false);
+			// Whose note it is comes from the file: Obsidian's cache can be behind a sync.
+			if (await rawSetId(app, note.file.path) === live.import_set) await app.vault.trash(note.file, false);
 		}
 	}
 	await deleteConversionMarker(app, live);
+}
+
+/** Why a cancellation left everything in place, in words for the person. */
+export class ConversionCancelRefused extends Error {}
+
+/** Whether the file itself says this conversion wrote it: this set's table, made since the conversion started. */
+async function wroteTable(app: App, marker: ConversionMarker, path: string): Promise<boolean> {
+	const { header } = parseMappingTable(await readTextAt(app, path) ?? '');
+	const provenance = header.crosswalker_provenance as { produced_at?: unknown } | undefined;
+	return importSetIdOf(provenance) === marker.import_set && !(Date.parse(String(provenance?.produced_at)) < Date.parse(marker.started_at));
 }
 
 async function rereadMarker(app: App, marker: ConversionMarker): Promise<{ marker: ConversionMarker } | { reason: string }> {
@@ -246,7 +268,7 @@ async function rereadMarker(app: App, marker: ConversionMarker): Promise<{ marke
 // The phase loop
 // ---------------------------------------------------------------------------
 
-async function runPhases(app: App, deps: ConversionDeps, start: ConversionMarker, onProgress?: Progress): Promise<ConversionResult> {
+async function runPhases(app: App, deps: ConversionDeps, start: ConversionMarker, onProgress?: Progress, upgraded = false): Promise<ConversionResult> {
 	const marker: ConversionMarker = { ...start };
 	const { import_set: setId, from, to } = marker;
 	let trashed = 0;
@@ -254,8 +276,15 @@ async function runPhases(app: App, deps: ConversionDeps, start: ConversionMarker
 		onProgress?.({ phase, done, total, message });
 	try {
 		for (;;) {
+			// Obsidian forgets a note for a moment after each write, the upgrade's writes included.
+			await settleVaultIndex(app, 30_000);
 			const selected = await selectMappingRecipe(app, { setId, operation: 'resume' });
 			conversionRecipe(selected);
+			// Only for a conversion an older release started and did not finish.
+			if (selected.upgrade) {
+				if (await writeUpgrade(app, await planUpgrade(app, selected.upgrade.step, selected.upgrade.paths))) upgraded = true;
+				selected.upgrade = undefined;
+			}
 			const prepared = marker.phase === 'retiring' ? undefined : await prepareConversion(app, marker, selected);
 			if (!prepared) await validateTargetLineage(app, marker, selected);
 			if (marker.phase === 'writing') {
@@ -274,7 +303,7 @@ async function runPhases(app: App, deps: ConversionDeps, start: ConversionMarker
 				const mismatch = await verifyParity(app, marker, selected);
 				if (mismatch) {
 					return stopped(setId, from, to, 'verifying',
-						`Converting import set ${setId} to ${formLabel(to)} stopped because the ${to === 'table' ? 'written table does' : 'written notes do'} not match the ${from === 'table' ? 'table' : 'notes'}: ${mismatch}. Nothing was changed or moved to the trash. Restore the exact converted output before finishing, or cancel the conversion.`,
+						`Converting import set ${setId} to ${formLabel(to)} stopped because the ${to === 'table' ? 'written table does' : 'written notes do'} not match the ${from === 'table' ? 'table' : 'notes'}: ${mismatch}. Nothing was moved to the trash. Restore the exact converted output before finishing, or cancel the conversion.`,
 						marker.target_path);
 				}
 				await assertPreparedSafe(app, marker, prepared!, true);
@@ -292,10 +321,11 @@ async function runPhases(app: App, deps: ConversionDeps, start: ConversionMarker
 				done += 1;
 				report('retiring', done, sources.length, `Moving the old ${from === 'table' ? 'table' : 'notes'} of import set ${setId} to the trash...`);
 			}
-			if (to === 'table') await removeAdapterFile(app, `${marker.target_path}.tmp`);
+			if (to === 'table' && await wroteTable(app, marker, `${marker.target_path}.tmp`)) await removeAdapterFile(app, `${marker.target_path}.tmp`);
 			await deleteConversionMarker(app, marker);
 			const summary = await summarizeTarget(app, marker);
 			const warnings = await projectAndPrecompute(app, deps, summary.frameworks);
+			if (upgraded) warnings.unshift(MAPPING_SET_UPGRADED);
 			return {
 				ok: true, setId, from, to, rows: summary.rows, reviewsCarried: summary.reviews,
 				targetPath: marker.target_path, trashed, phaseReached: 'done', warnings,
@@ -602,45 +632,6 @@ function notesToTableProblem(setId: string, notes: EdgeNote[], selected: Selecte
 		return `Notes ${clash[0].name} and ${clash[1].name} in import set ${setId} both map ${clash[0].facts.subject_id} to ${clash[0].facts.object_id}, and the notes form keeps one note for each subject and object pair. Delete or merge one of the two notes, then convert again.`;
 	}
 	return null;
-}
-
-/**
- * Edge-note fields the engine writes as text but YAML can hand back typed
- * (an older note's `sssom_confidence: 0.9` reads as a number; the current
- * `match_confidence` is a number on purpose and is not listed). Put back to text before the
- * codec routes them, so a typed read does not move a managed fact into
- * `extra` and fail the parity check.
- */
-const TEXT_FIELDS = [
-	'subject_label', 'object_label', 'mapping_justification', 'mapping_provider', 'mapping_set_id',
-	'sssom_predicate', 'predicate_modifier', 'subject_note', 'object_note', 'review_status', 'reviewer',
-	'sssom_confidence',
-] as const;
-
-/**
- * One edge note as table row facts, through the shared codec. The fields the
- * table header or the notes form regenerates (`kind`, the framework pair) are
- * dropped from `extra` when they agree with the header, so a converted table
- * matches one the importer would write. A `curie` the set derives is already
- * dropped by the codec itself (`derivedEdgeCurie`).
- */
-function noteToRowFacts(frontmatter: Record<string, unknown>, header: MappingTableHeader): MappingTableRowFacts {
-	const normalized: Record<string, unknown> = { ...frontmatter };
-	for (const key of TEXT_FIELDS) {
-		const value = normalized[key];
-		if (typeof value === 'number' || typeof value === 'boolean') normalized[key] = String(value);
-	}
-	const converted = edgeFrontmatterToTableRow(normalized, header);
-	if (!converted.row) throw new Error(converted.error ?? 'A mapping note could not be read as a table row.');
-	const row = converted.row;
-	if (row.extra) {
-		if (row.extra.kind === 'crosswalk-edge') delete row.extra.kind;
-		if (row.extra.source_framework === header.source_framework) delete row.extra.source_framework;
-		if (row.extra.target_framework === header.target_framework) delete row.extra.target_framework;
-		delete row.extra._crosswalker_managed_keys;
-		if (!Object.keys(row.extra).length) delete row.extra;
-	}
-	return row;
 }
 
 function agreedFrameworks(notes: Array<Record<string, unknown>>): { source?: string; target?: string } {
@@ -977,12 +968,6 @@ async function projectAndPrecompute(app: App, deps: ConversionDeps, frameworks: 
 }
 
 
-function sameRecipeStamp(provenance: unknown, selected: SelectedMappingRecipe): boolean {
- const recipe = provenance && typeof provenance === 'object' ? (provenance as Record<string, unknown>).recipe : undefined;
- if (!recipe || typeof recipe !== 'object') return false;
- const stamp = recipe as Record<string, unknown>;
- return stamp.id === selected.provenanceRecipe.id && stamp.hash === selected.provenanceRecipe.hash && stamp.recipe_document_digest === selected.provenanceRecipe.recipe_document_digest;
-}
 async function validateTargetLineage(app: App, marker: ConversionMarker, selected: SelectedMappingRecipe): Promise<void> {
  if (marker.to === 'table') {
   const file = app.vault.getAbstractFileByPath(marker.target_path);
@@ -992,18 +977,18 @@ async function validateTargetLineage(app: App, marker: ConversionMarker, selecte
   if ((marker.phase !== 'writing' && parsed.rows.length !== marker.source_count) || parsed.errors.length || parsed.rowErrors.length || importSetIdOf(parsed.header.crosswalker_provenance) !== marker.import_set || !sameRecipeStamp(parsed.header.crosswalker_provenance, selected)) throw new Error('The partial or verified target table has unverifiable ownership, contents or recipe lineage. It was left unchanged. Restore its exact saved version before finishing the conversion.');
  } else {
   const read = await readSetEdgeNotes(app, marker.import_set, marker.target_path);
-  if ((marker.phase !== 'writing' && read.notes.length !== marker.source_count) || read.unreadable.length || read.others.length || read.notes.some(n => (marker.target_path && !n.file.path.startsWith(`${marker.target_path.replace(/\/$/, '')}/`)) || !sameRecipeStamp(n.frontmatter._crosswalker, selected))) throw new Error('The partial or verified target notes have unverifiable ownership or recipe lineage. They were left unchanged. Restore their exact saved versions before finishing the conversion.');
+  // From the files: right after an upgrade Obsidian's cache still holds the older records.
+  for (const note of read.notes) note.frontmatter = rawNote(await readTextAt(app, note.file.path) ?? '').frontmatter;
+  if ((marker.phase !== 'writing' && read.notes.length !== marker.source_count) || read.unreadable.length || read.others.length || read.notes.some(n => (marker.target_path && !n.file.path.startsWith(`${marker.target_path.replace(/\/$/, '')}/`)) || importSetIdOf(n.frontmatter._crosswalker) !== marker.import_set || !sameRecipeStamp(n.frontmatter._crosswalker, selected))) throw new Error('The partial or verified target notes have unverifiable ownership or recipe lineage. They were left unchanged. Restore their exact saved versions before finishing the conversion.');
  }
 }
 async function notesFidelityProblem(app: App, notes: EdgeNote[], selected: SelectedMappingRecipe, supplied?: MappingTableHeader): Promise<string | null> {
  for (const note of notes) {
   const fm = note.frontmatter;
-  const header: MappingTableHeader = supplied ?? { crosswalker_format: MAPPING_TABLE_FORMAT, source_framework: String(fm.source_framework), target_framework: String(fm.target_framework), crosswalker_provenance: fm._crosswalker as CrosswalkerProvenance, tags: fm.tags as string[] };
+  const header = supplied ?? noteTableHeader(fm);
   const expected = expectedConvertedNote(selected, header, noteToRowFacts(fm, header));
-  for (const [key, value] of Object.entries(expected.address.frontmatter)) {
-   if (['review_status', 'reviewer'].includes(key)) continue;
-   if (JSON.stringify(fm[key]) !== JSON.stringify(value)) return `Note ${note.file.path} has a different recipe-managed ${key}, which the selected original cannot reproduce from the table`;
-  }
+  const key = changedManagedKey(fm, expected.address.frontmatter);
+  if (key) return `Note ${note.file.path} has a different recipe-managed ${key}, which the selected original cannot reproduce from the table`;
   const text = await app.vault.read(note.file);
   const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').replace(/\r\n/g, '\n');
   const scan = scanRegions(body);
@@ -1034,6 +1019,9 @@ function rawNote(text: string): { frontmatter: Record<string, unknown>; body: st
  const frontmatter = parseYaml(frontmatterText) as unknown;
  if (!frontmatter || typeof frontmatter !== 'object' || Array.isArray(frontmatter)) conversionConflict('A conversion note has unreadable properties');
  return { frontmatter: frontmatter as Record<string, unknown>, body };
+}
+async function rawSetId(app: App, path: string): Promise<string | null | undefined> {
+ try { return importSetIdOf(rawNote(await readTextAt(app, path) ?? '').frontmatter._crosswalker); } catch { return undefined; }
 }
 function canonical(value: unknown): string {
  const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sort(x)])) : v;
@@ -1096,13 +1084,19 @@ async function prepareConversion(app: App, marker: ConversionMarker, selected: S
  const plan: PreparedConversion = { sources: new Map(), sourceStats: new Map(), sourceAssertions: [], sourceReleases: [], markerText: await readTextAt(app, marker.path), artifacts: new Map() };
  const originalPath = importSetRecipePath(marker.import_set, selected.provenanceRecipe.recipe_document_digest);
  if (!originalPath) conversionConflict('The retained original has no valid storage address');
- await captureSource(app, plan, originalPath);
+ // Before an upgrade is written, judge the files as they will be after it.
+ if (!selected.upgrade) await captureSource(app, plan, originalPath);
+ const current = (path: string, text: string): string => {
+  const checked = selected.upgrade?.step.check(path, text) ?? { text };
+  return 'text' in checked ? checked.text : conversionConflict(`${path}: ${checked.problem}`);
+ };
  if (marker.to === 'table') {
   const read = await readSetEdgeNotes(app, marker.import_set, parentOf(marker.path));
   if (read.unreadable.length || read.others.length || read.releaseNotes.length > 1) conversionConflict('The source notes or duplicate release records cannot be verified');
   for (const note of [...read.notes, ...read.releaseNotes]) {
    const assertion = read.notes.includes(note);
-   note.frontmatter = rawNote(await captureSource(app, plan, note.file.path)).frontmatter;
+   const text = await captureSource(app, plan, note.file.path);
+   note.frontmatter = rawNote(assertion ? current(note.file.path, text) : text).frontmatter;
    if (importSetIdOf(note.frontmatter._crosswalker) !== marker.import_set || note.frontmatter.kind !== (assertion ? 'crosswalk-edge' : MAPPING_SET_KIND) || (assertion && !sameRecipeStamp(note.frontmatter._crosswalker, selected))) conversionConflict('The raw source ownership, kind or recipe changed after selection');
   }
   plan.sourceAssertions = read.notes.map(note => note.file.path).sort(); plan.sourceReleases = read.releaseNotes.map(note => note.file.path).sort();
@@ -1114,7 +1108,7 @@ async function prepareConversion(app: App, marker: ConversionMarker, selected: S
   plan.table = { header, rows }; plan.artifacts.set(marker.target_path, serializeMappingTable(header, rows));
  } else {
   const owned = await ownedTable(app, marker.import_set); if ('reason' in owned) conversionConflict(owned.reason);
-  const text = await captureSource(app, plan, owned.table.path); const parsed = parseMappingTable(text);
+  const parsed = parseMappingTable(current(owned.table.path, await captureSource(app, plan, owned.table.path)));
   const table = { ...owned.table, ...parsed }; plan.sourceAssertions = [table.path];
   if (parsed.errors.length || parsed.rowErrors.length || importSetIdOf(parsed.header.crosswalker_provenance) !== marker.import_set || !sameRecipeStamp(parsed.header.crosswalker_provenance, selected)) conversionConflict('The raw source table changed after selection');
   const problem = notesFormProblem(marker.import_set, table, selected); if (problem) conversionConflict(problem);

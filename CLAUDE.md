@@ -175,6 +175,7 @@ Start at `src/main.ts` for plugin setup and command registration. See [system ar
 | `src/tier2/` | Build and query the SQLite index of vault content |
 | `src/types/` | Import configuration types and generated schema types |
 | `src/ui/` | Entry-point helpers and vault file picker |
+| `src/upgrades/` | Bring files written by older versions to the current form |
 | `src/utils/` | Shared helpers and debug logging |
 | `src/validation/` | Validate frontmatter and recipes against their schemas |
 | `src/views/` | Workspace, Bases queries, mapping review and reports |

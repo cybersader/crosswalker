@@ -71,7 +71,7 @@ describe('operation-aware mapping recipe selection (read only)', () => {
   const stamp: Record<string, unknown> = { ...f.stamp };
   if (value === undefined) delete stamp.recipe_document_digest; else stamp.recipe_document_digest = value;
   f.fm.get('moved/assertion.md')!._crosswalker = { import_set: { id: SET }, recipe: stamp };
-  await expect(selectMappingRecipe(f.app, { setId: SET, operation: 'refresh-notes' })).rejects.toThrow(value === undefined ? /legacy/ : /corrupt/);
+  await expect(selectMappingRecipe(f.app, { setId: SET, operation: 'refresh-notes' })).rejects.toThrow(value === undefined ? /older version of Crosswalker/ : /corrupt/);
  });
  it('includes orphan assertions but excludes release and concept votes', async () => {
   const f = fixture();

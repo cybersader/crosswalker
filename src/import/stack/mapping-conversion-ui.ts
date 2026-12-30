@@ -20,6 +20,7 @@ import { plural } from '../../utils/plural';
 import type { DiscoveredImportSet, MappingForm } from '../../generation/import-set';
 import {
 	cancelConversion,
+	ConversionCancelRefused,
 	resumeConversion,
 	startConversion,
 	type ConversionDeps,
@@ -314,7 +315,7 @@ export async function cancelConversionForSet(app: App, setId: string, label: str
 		plugin?.debug?.warn('mappings', 'conversion-cancel-failed', 'Cancelling a mapping set conversion failed', {
 			setId, error: error instanceof Error ? error.message : String(error),
 		});
-		new Notice(cancelFailureText(label, marker.to), 0);
+		new Notice(error instanceof ConversionCancelRefused ? error.message : cancelFailureText(label, marker.to), 0);
 	}
 	onDone();
 }

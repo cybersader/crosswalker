@@ -49,7 +49,7 @@ import { missingTrackingColumns, recordableTrackingColumns, takesTrackingColumns
 import { approvalChangeLines, withdrawnControlsText } from '../src/generation/approval-changes';
 import { skippedChangeLines } from '../src/generation/skipped-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
-import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
+import { discoverImportSet, discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
 import { listXLSXSheets } from '../src/import/parsers/xlsx-parser';
 import { analyzeColumns } from '../src/import/parsers/csv-parser';
 import { MappingWorkbench } from '../src/import/workbench';
@@ -592,7 +592,12 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 			: qualifiedMappingSet
 				? 'new-set-qualified'
 				: await newSetSchemeFor(app as never, SSSOM_CURIE_PREFIX, candidateCrosswalkCuries(candidateRows));
+		// A refresh keeps the form its set already has. Asking for notes here would refuse every table set.
+		const mappingForm = refreshSetId
+			? (await discoverImportSet(app as never, refreshSetId))?.mapping_form
+			: undefined;
 		const baseOptions = {
+			...(mappingForm ? { mappingForm } : {}),
 			...(destinationFlag ? { outputFolder: destinationFlag } : {}),
 			...(ontologyFlag ? { sourceOntology: ontologyFlag } : {}),
 			overwriteMode: (flags['skip-existing'] ? 'skip' : 'replace') as 'skip' | 'replace',
@@ -633,7 +638,7 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 			io.err(`${source.name} has no mapping rows. Check that the file has a header line and at least one mapping.`);
 			return 1;
 		}
-		io.out(`Imported ${source.name} into ${result.folder ?? result.tablePath ?? '(vault)'}: ${result.generation ? result.generation.created.length + result.generation.updated.length : result.rowsWritten ?? 0} written.`
+		io.out(`Imported ${source.name} into ${result.tablePath ?? result.folder ?? '(vault)'}: ${result.generation?.upToDate.includes(result.tablePath ?? '') ? 0 : result.rowsWritten ?? (result.generation ? result.generation.created.length + result.generation.updated.length : 0)} written.`
 			+ (result.generation?.importSetId ? ` Set id: ${result.generation.importSetId}.` : ''));
 		return 0;
 	}
