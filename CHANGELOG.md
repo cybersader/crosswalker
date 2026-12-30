@@ -2659,9 +2659,9 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
-## [0.1.10] (draft)
+## [0.1.10] - 2026-12-30
 
-Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+Tenth public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
 
 **Your coverage percentages can change with this update.** The report now leaves out controls that no longer apply, and stops counting evidence whose dates cannot be read. Your controls, mappings and approvals are not changed by the update itself.
 
@@ -2695,7 +2695,7 @@ Desktop tester prerelease candidate. Downloads become available after publicatio
 ### Requirements and installation (2026-12-29)
 
 - Obsidian 1.10.0 or newer.
-- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+- Install through BRAT (add `cybersader/crosswalker`), or [verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) and copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
 
 ## [0.1.9] - 2026-12-25
 
