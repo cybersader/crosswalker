@@ -7,7 +7,7 @@ import { checkedFooter, metafilePath } from "./scripts/third-party-notices.mjs";
 import {
 	RELEASE_DIR,
 	RELEASE_FILES,
-	createQueryTemplateCommentStripPlugin, createSchemaAnnotationStripPlugin,
+	createQueryTemplateCommentStripPlugin, createSchemaAnnotationStripPlugin, createSlimXlsxPlugin,
 	minifyStylesheet,
 } from "./scripts/production-assets.mjs";
 import {
@@ -27,6 +27,7 @@ const prod = (process.argv[2] === "production");
 const outdir = prod ? "./" : "test-vault/.obsidian/plugins/crosswalker/";
 const sqliteAssets = resolveSqlitePackageAssets();
 let workerMetafile;
+let slimXlsxApplied = false;
 
 if (!prod && !existsSync(outdir)) {
 	mkdirSync(outdir, { recursive: true });
@@ -40,6 +41,15 @@ const verifyBundlePlugin = {
 			try {
 				if (!result.metafile) throw new Error("esbuild did not return the required metafile");
 				if (prod) {
+					if (!slimXlsxApplied) {
+						throw new Error("Production xlsx slimming plugin did not run. Check XLSX_MODULE_FILTER against the installed xlsx entry point.");
+					}
+					const xlsxBytes = Object.entries(result.metafile.outputs["main.js"]?.inputs ?? {})
+						.filter(([inputPath]) => /(?:^|[\\/])node_modules[\\/]xlsx[\\/]/.test(inputPath))
+						.reduce((sum, [, info]) => sum + Number(info.bytesInOutput ?? 0), 0);
+					if (xlsxBytes === 0 || xlsxBytes > 270_000) {
+						throw new Error(`Production xlsx bundle size guard failed: got ${xlsxBytes} bytes (expected 1..270000 after slimming; unmodified is ~373 KB).`);
+					}
 					const meta = { ...result.metafile, worker: workerMetafile };
 					try {
 						// Only now do we know which packages survived minification. Append a
@@ -108,9 +118,13 @@ const context = await esbuild.context({
 	metafile: true,
 	write: !prod,
 	plugins: [
-		// Release builds drop schema annotations and query template comments that
-		// nothing reads (spec/ and recipes/ are unchanged).
-		...(prod ? [createSchemaAnnotationStripPlugin(), createQueryTemplateCommentStripPlugin()] : []),
+		// Release builds drop schema annotations, query template comments, and
+		// unused xlsx writers/formats (spec/, recipes/ and node_modules/ are unchanged).
+		...(prod ? [
+			createSchemaAnnotationStripPlugin(),
+			createQueryTemplateCommentStripPlugin(),
+			createSlimXlsxPlugin({ onApplied: () => { slimXlsxApplied = true; } }),
+		] : []),
 		createInlineSqliteAssetsPlugin(sqliteAssets, {
 			minifyWorker: prod,
 			onWorkerMetafile: meta => { workerMetafile = meta; },
