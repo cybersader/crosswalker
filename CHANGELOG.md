@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: coverage matrices now apply confidence thresholds to older mapping sets (2026-12-30)
+
+**Coverage matrix counts can go down for mapping sets imported by versions 0.1.3 to 0.1.6.** Notes from those releases store confidence under `sssom_confidence` instead of `match_confidence`. Both built-in coverage matrices previously checked only `match_confidence` and treated mappings without it as unscored, so a mapping with `sssom_confidence: 0.5` still appeared at a threshold of 0.7 ([#352](https://github.com/cybersader/crosswalker/issues/352)).
+
+- **Both matrices now read `match_confidence` first and fall back to `sssom_confidence`.** **Mapping coverage matrix** and **Mapping coverage matrix by tactic** now apply the confidence threshold to `sssom_confidence` (whether stored as a number or text) whenever `match_confidence` is missing or empty. If a note carries both properties, `match_confidence` decides. Mappings with neither property still count. Live Bases views, mapping tables, saved snapshots and `cw snapshot` all produce the same counts, matching **Mappings to a family**, the query index and exports.
+- **Unchanged saved views from any earlier release (0.1.0 through 0.1.10) update automatically when Obsidian opens.** You do not need to recreate them or run a command. Startup no longer overwrites a `view.base` file whose contents differ from the generated templates for `index.md`'s settings, so manual edits to `view.base` stay intact. If you edit `params` in `index.md`, or if you edited `view.base` and want to rebuild it from `index.md`, run **Crosswalker: Maintenance: refresh saved query views** (copy `view.base` outside the query folder first if you want to keep manual edits to it).
+- **`cw snapshot` and saved table views still recognize unchanged views saved by earlier releases.** Running `cw snapshot` on an unchanged 0.1.7 to 0.1.10 saved matrix before Obsidian refreshes `view.base` produces the updated counts instead of refusing the view. Older folder-based queries from 0.1.0 to 0.1.6 keep their message asking you to create a new query for a mapping set.
+
 ### Fixed: saved query snapshots now keep the results you reviewed (2026-12-30)
 
 **Explore data: save a snapshot of the current query** now lets you choose a saved query from any tab. Both mapping coverage matrices, **Mappings to a family** and **Evidence for a control** open a new dated Markdown note with results, settings and exclusions. You can read the note without Crosswalker. The command line uses the same calculation with `cw snapshot --vault <folder> --query <slug>`.
@@ -29,7 +37,7 @@ Mapping sets made by versions 0.1.3 to 0.1.6 stopped with a message about a "pro
 - **Sets that cannot be verified are still refused, now in plain words.** This covers sets from 0.1.0 to 0.1.2 and notes whose generated title or text was edited by hand. One message names up to ten such notes, each with what to put back, and nothing is changed.
 - **Framework stacks offer these sets for refresh and show why a refresh was refused.** They used to say only to check the mapping file and destination.
 - **`cw import --set` refreshes a set stored as a table.** It used to ask for notes and stop, for current sets too. `--skip-existing` is refused for a table, because a table is replaced as a whole.
-- **Older notes keep `sssom_confidence`.** The two built-in coverage matrices filter on `match_confidence`, so they show these mappings whatever their confidence. See [Mapping sets and storage](https://crosswalker.io/concepts/mapping-sets-and-storage/#sets-made-by-older-versions).
+- **Older notes keep `sssom_confidence`.** Both built-in coverage matrices, **Mappings to a family**, the query index and exports read `match_confidence` first and fall back to `sssom_confidence`. See [Mapping sets and storage](https://crosswalker.io/concepts/mapping-sets-and-storage/#sets-made-by-older-versions).
 
 ### Fixed: a mapping refresh no longer overwrites work saved while it runs, or accepts the wrong file (2026-12-30)
 

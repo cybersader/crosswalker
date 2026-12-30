@@ -12,7 +12,14 @@ type MatrixFilter = { set: string } & (MatrixCriteria | { custom: true });
 /** The saved matrix uses the same predicate for notes as for table rows. */
 function matchesMatrix(edge: PivotEntry, filter: MatrixCriteria): boolean {
 	if (edge.predicate_modifier === 'NOT' || (filter.tactic && edge.tactic !== filter.tactic)) return false;
-	return edge.match_confidence == null || edge.match_confidence === '' || Number(edge.match_confidence) >= filter.threshold;
+	const score = edge.match_confidence != null && edge.match_confidence !== ''
+		? edge.match_confidence
+		: edge.sssom_confidence;
+	if (score == null || score === '') return true;
+	const value = typeof score === 'string' ? score.trim() : score;
+	if (value === '') return false;
+	const numeric = Number(value);
+	return Number.isFinite(numeric) && numeric >= filter.threshold;
 }
 
 /** Only a required equality scopes the whole query to one set. A set named
@@ -30,6 +37,11 @@ function alternatives(clause: BasesConfigFileFilter, blank: RegExp, comparison: 
 	if (typeof a !== 'string' || typeof b !== 'string') return;
 	return (blank.test(a) ? comparison.exec(b) : blank.test(b) ? comparison.exec(a) : null) ?? undefined;
 }
+
+const NEW_CONFIDENCE_BLANK = /^\s*(?:match_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*&&\s*sssom_confidence\s*\.\s*isEmpty\s*\(\s*\)|sssom_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*&&\s*match_confidence\s*\.\s*isEmpty\s*\(\s*\))\s*$/;
+const NEW_CONFIDENCE_SCORE = /^\s*number\s*\(\s*if\s*\(\s*match_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*,\s*sssom_confidence\s*,\s*match_confidence\s*\)\s*\)\s*>=\s*([-+\d.eE]+)\s*$/;
+const PREVIOUS_CONFIDENCE_BLANK = /^\s*match_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*$/;
+const PREVIOUS_CONFIDENCE_SCORE = /^\s*match_confidence\s*>=\s*([-+\d.eE]+)\s*$/;
 
 /** Read the live filter, including queries saved before conversion. Identify
  * the set separately from recognizing the complete template: a custom clause
@@ -54,7 +66,8 @@ export function matrixFilter(base: BasesConfigFile, viewName?: string): MatrixFi
 			else if (!tactic && value) tactic = value;
 			else return custom;
 		} else {
-			const score = alternatives(clause, /^\s*match_confidence\s*\.\s*isEmpty\s*\(\s*\)\s*$/, /^\s*match_confidence\s*>=\s*([-+\d.eE]+)\s*$/);
+			const score = alternatives(clause, NEW_CONFIDENCE_BLANK, NEW_CONFIDENCE_SCORE)
+				?? alternatives(clause, PREVIOUS_CONFIDENCE_BLANK, PREVIOUS_CONFIDENCE_SCORE);
 			if (threshold === undefined && score) threshold = Number(score[1]);
 			else if (!hasModifier && alternatives(clause, /^\s*predicate_modifier\s*\.\s*isEmpty\s*\(\s*\)\s*$/, /^\s*predicate_modifier\s*!=\s*"NOT"\s*$/)) hasModifier = true;
 			else return custom;

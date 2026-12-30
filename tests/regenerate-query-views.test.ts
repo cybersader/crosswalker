@@ -4,8 +4,11 @@
  * the sibling `view.base` from the validated v2 frontmatter.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { load } from 'js-yaml';
 import { loadAllRecipes } from '../src/views/recipe-loader';
-import { renderRecipeTemplate } from '../src/views/recipe-templates';
+import { renderPreviousRecipeTemplates, renderRecipeTemplate } from '../src/views/recipe-templates';
 import { regenerateAll, regenerateOne, yamlBodyMatches } from '../src/views/regenerate-query-views';
 import { FileManager, TFile, Vault } from 'obsidian';
 import type { CrosswalkerQueryFrontmatter } from '../src/views/query-frontmatter-schema';
@@ -320,5 +323,142 @@ describe('regenerateAll', () => {
 			note: indexPath,
 			reason: expect.stringContaining(`Could not read ${indexPath}.`),
 		}]);
+	});
+
+	it('startup refresh (onlyUnchanged) upgrades an unchanged previous matrix view, even after Bases quote reformatting, and never overwrites a user-edited view', async () => {
+		const unchangedFm: CrosswalkerQueryFrontmatter = {
+			...validFm('unchanged-matrix', 'q-2026-12-30-11111111'),
+			params: { mapping_set: 'iset-demo12', confidence_threshold: 0.7 },
+		};
+		const reformattedFm: CrosswalkerQueryFrontmatter = {
+			...validFm('reformatted-matrix', 'q-2026-12-30-22222222'),
+			params: { mapping_set: 'iset-demo12', confidence_threshold: 0.7 },
+		};
+		const editedFm: CrosswalkerQueryFrontmatter = {
+			...validFm('edited-matrix', 'q-2026-12-30-33333333'),
+			params: { mapping_set: 'iset-demo12', confidence_threshold: 0.7 },
+		};
+		const previousYaml = renderPreviousRecipeTemplates('nist-csf-coverage-matrix', unchangedFm.params)[1];
+		const reformattedYaml = previousYaml.replace(/'match_confidence >= 0\.7'/g, '"match_confidence >= 0.7"');
+		const editedYaml = previousYaml.replace('  and:', '  and:\n    - \'review_status == "approved"\'');
+		const app = makeApp({
+			markdownFiles: [
+				new TFile('_crosswalker/queries/unchanged-matrix/index.md'),
+				new TFile('_crosswalker/queries/reformatted-matrix/index.md'),
+				new TFile('_crosswalker/queries/edited-matrix/index.md'),
+			],
+			frontmatter: {
+				'_crosswalker/queries/unchanged-matrix/index.md': { crosswalker_query: unchangedFm },
+				'_crosswalker/queries/reformatted-matrix/index.md': { crosswalker_query: reformattedFm },
+				'_crosswalker/queries/edited-matrix/index.md': { crosswalker_query: editedFm },
+			},
+			existingBaseFiles: {
+				[unchangedFm.view_file]: `# Auto-generated earlier\n\n${previousYaml}\n`,
+				[reformattedFm.view_file]: reformattedYaml,
+				[editedFm.view_file]: editedYaml,
+			},
+		});
+		const startup = await regenerateAll(app as never, undefined, { onlyUnchanged: true });
+		expect(startup).toMatchObject({ scanned: 3, regenerated: 2, skipped: 1, errors: [] });
+		expect(app.vault.__written.get(unchangedFm.view_file)).toContain('sssom_confidence');
+		expect(app.vault.__written.get(reformattedFm.view_file)).toContain('sssom_confidence');
+		// The hand-edited view was preserved intact on startup.
+		expect(app.vault.__written.get(editedFm.view_file)).toBe(editedYaml);
+
+		// A second startup run is a no-op for all three.
+		const second = await regenerateAll(app as never, undefined, { onlyUnchanged: true });
+		expect(second).toMatchObject({ scanned: 3, regenerated: 0, skipped: 3, errors: [] });
+
+		// Explicit Maintenance: refresh saved query views still rebuilds the edited view from index.md.
+		const manual = await regenerateAll(app as never);
+		expect(manual).toMatchObject({ scanned: 3, regenerated: 1, skipped: 2, errors: [] });
+		expect(app.vault.__written.get(editedFm.view_file)).toContain('sssom_confidence');
+		expect(app.vault.__written.get(editedFm.view_file)).not.toContain('review_status');
+	});
+
+	it.each([
+		['0.1.6', 4, 2],
+		['0.1.9', 4, 4],
+		['0.1.10', 3, 5],
+	] as const)('startup refresh (onlyUnchanged) upgrades every changed view written by real %s code while preserving hand edits', async (release, expectedUpgraded, expectedAlreadyCurrent) => {
+		const fixture = JSON.parse(
+			readFileSync(join(__dirname, 'fixtures/older-query-views', `${release}.json`), 'utf8'),
+		) as {
+			queries: Array<{ slug: string; recipe: string; params: Record<string, unknown>; indexPath: string; viewPath: string }>;
+			files: Record<string, string>;
+		};
+		const markdownFiles: TFile[] = [];
+		const frontmatter: Record<string, Record<string, unknown>> = {};
+		const existingBaseFiles: Record<string, string> = {};
+		for (const q of fixture.queries) {
+			markdownFiles.push(new TFile(q.indexPath));
+			const match = /^---\n([\s\S]*?)\n---/.exec(fixture.files[q.indexPath]);
+			frontmatter[q.indexPath] = load(match![1]) as Record<string, unknown>;
+			existingBaseFiles[q.viewPath] = fixture.files[q.viewPath];
+		}
+		const app = makeApp({ markdownFiles, frontmatter, existingBaseFiles });
+		const first = await regenerateAll(app as never, undefined, { onlyUnchanged: true });
+		expect(first).toEqual({
+			scanned: fixture.queries.length,
+			regenerated: expectedUpgraded,
+			skipped: expectedAlreadyCurrent,
+			legacyDetected: 0,
+			errors: [],
+		});
+		for (const q of fixture.queries) {
+			const expected = renderRecipeTemplate(q.recipe, q.params)!;
+			expect(yamlBodyMatches(app.vault.__written.get(q.viewPath)!, expected)).toBe(true);
+		}
+		// A second startup pass is a no-op.
+		expect(await regenerateAll(app as never, undefined, { onlyUnchanged: true })).toMatchObject({
+			scanned: fixture.queries.length,
+			regenerated: 0,
+			skipped: fixture.queries.length,
+			errors: [],
+		});
+
+		// A hand-edited copy of the first query from that release stays untouched on startup.
+		const firstQuery = fixture.queries[0];
+		const edited = `${fixture.files[firstQuery.viewPath].replace('  and:', '  and:\n    - \'review_status == "approved"\'')}`;
+		app.vault.__written.set(firstQuery.viewPath, edited);
+		expect(await regenerateAll(app as never, undefined, { onlyUnchanged: true })).toMatchObject({
+			regenerated: 0,
+			skipped: fixture.queries.length,
+			errors: [],
+		});
+		expect(app.vault.__written.get(firstQuery.viewPath)).toBe(edited);
+	});
+
+	it('leaves view.base alone on startup when index.md params were edited, and applies them on explicit refresh', async () => {
+		const fm: CrosswalkerQueryFrontmatter = {
+			...validFm('edited-params', 'q-2026-12-30-44444444'),
+			params: { mapping_set: 'iset-demo12', confidence_threshold: 0.7 },
+		};
+		const generated07 = renderRecipeTemplate(fm.recipe, fm.params)!;
+		const app = makeApp({
+			markdownFiles: [new TFile('_crosswalker/queries/edited-params/index.md')],
+			frontmatter: {
+				'_crosswalker/queries/edited-params/index.md': {
+					crosswalker_query: { ...fm, params: { mapping_set: 'iset-demo12', confidence_threshold: 0.9 } },
+				},
+			},
+			existingBaseFiles: { [fm.view_file]: generated07 },
+		});
+		// Startup cannot distinguish an edited index.md from a hand-edited view.base, so it skips.
+		expect(await regenerateAll(app as never, undefined, { onlyUnchanged: true })).toMatchObject({
+			scanned: 1,
+			regenerated: 0,
+			skipped: 1,
+			errors: [],
+		});
+		expect(app.vault.__written.get(fm.view_file)).toBe(generated07);
+		// Explicit Maintenance: refresh saved query views applies the edited index.md params.
+		expect(await regenerateAll(app as never)).toMatchObject({
+			scanned: 1,
+			regenerated: 1,
+			skipped: 0,
+			errors: [],
+		});
+		expect(app.vault.__written.get(fm.view_file)).toContain('>= 0.9');
 	});
 });

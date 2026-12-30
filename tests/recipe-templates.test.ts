@@ -4,7 +4,8 @@
  * semantics (plain substitution + section conditionals).
  */
 
-import { getRecipeTemplate, interpolate, renderRecipeTemplate } from '../src/views/recipe-templates';
+import { createHash } from 'node:crypto';
+import { getBuiltInTemplateIds, getRecipeTemplate, interpolate, renderPreviousRecipeTemplates, renderRecipeTemplate } from '../src/views/recipe-templates';
 
 describe('withdrawn templates stay withdrawn', () => {
 	it('offers no Bases template for the controls-without-evidence question', () => {
@@ -64,9 +65,9 @@ describe('renderRecipeTemplate — plain substitution', () => {
 			confidence_threshold: 0.85,
 		});
 		expect(out).not.toBeNull();
-		expect(out).toContain("'match_confidence >= 0.85'");
+		expect(out).toContain("'number(if(match_confidence.isEmpty(), sssom_confidence, match_confidence)) >= 0.85'");
 		// Unrated edges stay in the matrix: blank confidence is unknown, not low.
-		expect(out).toContain('match_confidence.isEmpty()');
+		expect(out).toContain("'match_confidence.isEmpty() && sssom_confidence.isEmpty()'");
 		// Defaults should not leak as the literal `{{...}}` string
 		expect(out).not.toContain('{{');
 	});
@@ -74,10 +75,67 @@ describe('renderRecipeTemplate — plain substitution', () => {
 	it('substitutes missing params as empty string', () => {
 		const out = renderRecipeTemplate('nist-csf-coverage-matrix', {});
 		expect(out).not.toBeNull();
-		// Pattern: `match_confidence >= ` followed by something
-		expect(out).toContain('match_confidence >=');
+		// Pattern: `number(if(...)) >= ` followed by something
+		expect(out).toContain('number(if(match_confidence.isEmpty(), sssom_confidence, match_confidence)) >=');
 		// Still no leftover Mustache tokens
 		expect(out).not.toMatch(/\{\{[\w_]+\}\}/);
+	});
+
+	it('returns frozen published templates for recipes whose templates changed across releases', () => {
+		const matrixPrev = renderPreviousRecipeTemplates('nist-csf-coverage-matrix', { mapping_set: 'iset-abc', confidence_threshold: 0.7 });
+		expect(matrixPrev).toHaveLength(2);
+		expect(matrixPrev[0]).toContain("'confidence >= 0.7'");
+		expect(matrixPrev[1]).toContain('match_confidence.isEmpty()');
+		expect(matrixPrev[1]).toContain("'match_confidence >= 0.7'");
+		expect(matrixPrev[1]).not.toContain('sssom_confidence');
+
+		expect(renderPreviousRecipeTemplates('nist-csf-to-mitre-coverage', { mapping_set: 'iset-abc', confidence_threshold: 0.5 })).toHaveLength(2);
+		expect(renderPreviousRecipeTemplates('crosswalk-density-by-framework', {})).toHaveLength(1);
+		const listPrev = renderPreviousRecipeTemplates('controls-by-family-list', { framework_set: 'iset-abc', family_filter: 'AC' });
+		expect(listPrev).toHaveLength(1);
+		expect(listPrev[0]).toContain('\'family == "AC"\'');
+		expect(renderPreviousRecipeTemplates('evidence-for-control', { control: 'acme:AC-1' })).toEqual([]);
+	});
+});
+
+describe('built-in template hash guard (frozen-query-templates.ts)', () => {
+	// Pin the exact SHA-256 of every built-in template so no release can edit a
+	// template without first copying its old text into src/views/frozen-query-templates.ts.
+	const EXPECTED_TEMPLATE_HASHES: Record<string, string> = {
+		'controls-by-family-list': '9e2dbe232df74eaa2d82af0487caf7d2ce427994e3a6fc74615e648ceaf5c851',
+		'crosswalk-density-by-framework': '7074964127f769b32a706e163b0f3a829743559e5bd4adf8f79d06330e3fa0ef',
+		'evidence-for-control': 'a060b1a5cfc3bf3920bc8b2d54ac5ae01505b3ea5dd0a393a066158fca89f701',
+		'evidence-junctions-by-control': '3fb6d54e48f0e68fd34df1204840e4ba8cccd2288f406f811e5a61bba2cfbb90',
+		'mappings-by-family': '0682de9798d959819e1c2be9e0593a5fbfd72925f4debd71eec991646eeed2d2',
+		'nist-csf-coverage-matrix': '7fd51b7e5f21c2a8824ce79b57343f196e8d3b84511d11535e30a93ae8d6499e',
+		'nist-csf-to-mitre-coverage': 'efdfacb14763222d5e09e3774c3a5c3d5a770f0ab04dac733a53d0d8739eecdc',
+		'skos-hierarchy-narrower': 'bad06552ca61aaeb05c1b46e3109a8460506e3d8db101400295cc1ff0e467b74',
+	};
+
+	it('pins every built-in template text so template changes cannot be forgotten in frozen-query-templates.ts', () => {
+		const actualIds = getBuiltInTemplateIds();
+		const expectedIds = Object.keys(EXPECTED_TEMPLATE_HASHES).sort();
+		if (JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
+			throw new Error(
+				`Built-in query template inventory changed (${actualIds.join(', ')}). ` +
+				'If you changed or retired an existing template, add its old text to src/views/frozen-query-templates.ts before updating EXPECTED_TEMPLATE_HASHES in tests/recipe-templates.test.ts.',
+			);
+		}
+		for (const id of actualIds) {
+			const actualHash = createHash('sha256').update(getRecipeTemplate(id)!).digest('hex');
+			if (actualHash !== EXPECTED_TEMPLATE_HASHES[id]) {
+				throw new Error(
+					`Built-in query template "${id}" changed (expected ${EXPECTED_TEMPLATE_HASHES[id]}, got ${actualHash}). ` +
+					'Add the previous template text to src/views/frozen-query-templates.ts so unchanged saved views from earlier releases still upgrade on startup and remain accepted by snapshots, then update EXPECTED_TEMPLATE_HASHES in tests/recipe-templates.test.ts.',
+				);
+			}
+		}
+	});
+});
+
+describe('renderRecipeTemplate — plain substitution (continued)', () => {
+	it('preserves non-empty template output for all pinned IDs', () => {
+		expect(getBuiltInTemplateIds()).toHaveLength(8);
 	});
 
 	it('coerces number values via String()', () => {

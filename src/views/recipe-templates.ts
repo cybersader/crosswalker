@@ -34,6 +34,7 @@
 // Only Bases recipes ship in the picker. The orphan-controls reference
 // describes an evidence report, not a view (query.output.target = tier2).
 import { extractTier1Curie } from '../validation/validator';
+import { frozenQueryTemplates } from './frozen-query-templates';
 import evidenceForControl from '../../recipes/v0-1/evidence-for-control.json';
 import coverageMatrix from '../../recipes/v0-1/coverage-matrix.json';
 import crosswalkDensity from '../../recipes/v0-1/crosswalk-density.json';
@@ -43,6 +44,11 @@ import mappingsByFamily from '../../recipes/v0-1/mappings-by-family.json';
 import mitreCoverage from '../../recipes/v0-1/mitre-coverage.json';
 
 export const SHIPPED_RECIPES = [coverageMatrix, crosswalkDensity, hierarchyView, listView, mappingsByFamily, mitreCoverage, evidenceForControl] as const;
+
+const CONFIDENCE_FILTER_NEW = [
+	"        - 'match_confidence.isEmpty() && sssom_confidence.isEmpty()'",
+	"        - 'number(if(match_confidence.isEmpty(), sssom_confidence, match_confidence)) >= {{confidence_threshold}}'",
+].join('\n');
 
 const TEMPLATES: Record<string, string> = {
 	'evidence-for-control': `filters:
@@ -69,8 +75,7 @@ views:
     - 'kind == "crosswalk-edge"'
 {{/mapping_set}}{{^mapping_set}}    - file.inFolder("_crosswalker/mappings/csf-to-800-53")
 {{/mapping_set}}    - or:
-        - match_confidence.isEmpty()
-        - 'match_confidence >= {{confidence_threshold}}'
+${CONFIDENCE_FILTER_NEW}
     - or:
         - predicate_modifier.isEmpty()
         - 'predicate_modifier != "NOT"'
@@ -100,8 +105,7 @@ views:
     - 'kind == "crosswalk-edge"'
 {{/mapping_set}}{{^mapping_set}}    - file.inFolder("_crosswalker/mappings/csf-to-mitre{{#illustrative_set}}-illustrative{{/illustrative_set}}")
 {{/mapping_set}}    - or:
-        - match_confidence.isEmpty()
-        - 'match_confidence >= {{confidence_threshold}}'
+${CONFIDENCE_FILTER_NEW}
     - or:
         - predicate_modifier.isEmpty()
         - 'predicate_modifier != "NOT"'
@@ -241,6 +245,10 @@ export function getRecipeTemplate(recipeId: string): string | null {
 	return result.ok ? result.template : null;
 }
 
+export function getBuiltInTemplateIds(): string[] {
+	return Object.keys(TEMPLATES).sort();
+}
+
 /**
  * Render a recipe template with user-supplied param values. Supports:
  *   - Simple substitution: `{{name}}` → params[name]
@@ -261,6 +269,20 @@ export function renderRecipeTemplate(
 ): string | null {
 	const resolved = resolveQueryTemplate({ id: recipeId, params });
 	return resolved.ok ? interpolate(resolved.template, params) : null;
+}
+
+/**
+ * Render every frozen template a published release wrote for this recipe and
+ * params, so startup refresh and snapshot checks recognize unchanged
+ * `view.base` files from earlier releases without overwriting manual edits.
+ */
+export function renderPreviousRecipeTemplates(
+	recipeId: string,
+	params: Record<string, unknown>,
+): string[] {
+	const resolved = resolveQueryTemplate({ id: recipeId, params });
+	if (!resolved.ok) return [];
+	return frozenQueryTemplates(recipeId).map((template) => interpolate(template, params));
 }
 
 export function interpolate(template: string, params: Record<string, unknown>): string {

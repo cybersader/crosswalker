@@ -13,7 +13,7 @@ import { evidenceStateForEditor, vaultEvidenceResolver } from '../src/tier2/evid
 import { materializeQuery, matrixMarkdown } from '../src/views/materialize';
 import { computePivotGrid, PIVOT_MAX_CELLS } from '../src/views/pivot-grid';
 import { scanQueries } from '../src/views/query-scanner';
-import { renderRecipeTemplate } from '../src/views/recipe-templates';
+import { renderPreviousRecipeTemplates, renderRecipeTemplate } from '../src/views/recipe-templates';
 import { regenerateAll } from '../src/views/regenerate-query-views';
 import { REPO, tempDir } from './cli/helpers';
 
@@ -399,4 +399,57 @@ it.each(['writing', 'verifying', 'retiring'])('shows conversion state on the mat
 		[{ row_id: 'A', subject_id: 'left:A', predicate_id: 'is_equivalent_to', object_id: 'right:X' }]));
 	write(`${params.mapping_set}.converting.json`, JSON.stringify({ format: 'crosswalker-conversion-v1', import_set: params.mapping_set, from: 'notes', to: 'table', phase, target_path: 'set.mapping-table.tsv', source_count: 1, started_at: stamp.toISOString(), plugin_version: '1.0.0' }));
 	expect((await snapshot(query())).text).toContain('Conversion in progress.');
+});
+
+it('applies the threshold to older sssom_confidence notes and accepts an unchanged view saved with the previous filter', async () => {
+	edge('High', { sssom_confidence: 0.9 });
+	edge('LowText', { sssom_confidence: '0.50' });
+	edge('BothLow', { match_confidence: 0.4, sssom_confidence: 0.9 });
+	edge('Unscored');
+	const previousYaml = renderPreviousRecipeTemplates(matrix, params)[1];
+	const app = query(matrix, params, () => previousYaml);
+	const { text } = await snapshot(app);
+	expect(text).toContain('4 mappings read, 2 excluded.');
+	expect(text).toContain('left:High');
+	expect(text).toContain('left:Unscored');
+	expect(text).not.toContain('left:LowText');
+	expect(text).not.toContain('left:BothLow');
+	// CLI snapshot produces the same counts on the unchanged previous view.base.
+	const run = cli();
+	expect(run.stderr).toBe('');
+	expect(run.status).toBe(0);
+	const cliText = readFileSync(join(root, run.stdout.trim()), 'utf8');
+	expect(cliText).toContain('4 mappings read, 2 excluded.');
+	expect(cliText).not.toContain('left:LowText');
+});
+
+it.each(['0.1.9', '0.1.10'] as const)('accepts real unchanged %s matrix views in snapshots without drift and counts older sssom_confidence notes', async release => {
+	const fixture = JSON.parse(
+		readFileSync(join(__dirname, 'fixtures/older-query-views', `${release}.json`), 'utf8'),
+	) as { files: Record<string, string> };
+	const olderSet = { import_set: { id: 'iset-rkwfn4', scheme: 'endpoint-v1' } };
+	note('High.md', { kind: 'crosswalk-edge', _crosswalker: olderSet, subject_id: 'acme:AC-1', object_id: 'beta:B-10', predicate_id: 'is_equivalent_to', sssom_confidence: '0.9' });
+	note('Low.md', { kind: 'crosswalk-edge', _crosswalker: olderSet, subject_id: 'acme:AC-3', object_id: 'beta:B-30', predicate_id: 'is_equivalent_to', sssom_confidence: '0.50' });
+	note('Unscored.md', { kind: 'crosswalk-edge', _crosswalker: olderSet, subject_id: 'acme:AC-2', object_id: 'beta:B-20', predicate_id: 'is_equivalent_to' });
+	write('_crosswalker/queries/set-coverage-matrix/index.md', fixture.files['_crosswalker/queries/set-coverage-matrix/index.md']);
+	write('_crosswalker/queries/set-coverage-matrix/view.base', fixture.files['_crosswalker/queries/set-coverage-matrix/view.base']);
+	const app = createFsApp(root) as unknown as App;
+	const saved = await materializeQuery(app, 'set-coverage-matrix', async () => { throw new Error('No database needed'); }, { now: stamp });
+	if ('error' in saved) throw new Error(saved.error);
+	const text = await app.vault.read(saved.file);
+	expect(text).toContain('3 mappings read, 1 excluded.');
+	expect(text).toContain('acme:AC-1');
+	expect(text).toContain('acme:AC-2');
+	expect(text).not.toContain('acme:AC-3');
+});
+
+it('keeps the folder-query message for a real 0.1.6 saved matrix view instead of reporting drift', async () => {
+	const fixture = JSON.parse(
+		readFileSync(join(__dirname, 'fixtures/older-query-views/0.1.6.json'), 'utf8'),
+	) as { files: Record<string, string> };
+	write('_crosswalker/queries/legacy-coverage-matrix/index.md', fixture.files['_crosswalker/queries/legacy-coverage-matrix/index.md']);
+	write('_crosswalker/queries/legacy-coverage-matrix/view.base', fixture.files['_crosswalker/queries/legacy-coverage-matrix/view.base']);
+	const app = createFsApp(root) as unknown as App;
+	const result = await materializeQuery(app, 'legacy-coverage-matrix', async () => { throw new Error('No database needed'); }, { now: stamp });
+	expect(result).toEqual({ error: expect.stringContaining('This older query selects a folder.') });
 });

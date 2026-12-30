@@ -6,7 +6,7 @@ tags: [queries, bases, crosswalks, grc]
 
 A [saved query](/concepts/terminology/#saved-query) is a question you can reuse. For example, put the same mapping matrix in your audit plan and your weekly review note. Both notes show a [live view](/concepts/terminology/#live-view) of current data. Neither keeps a copy of last week's results.
 
-**Status last verified:** 2026-12-30 for query snapshots against `tests/e2e/materialize-command.spec.ts` and `tests/materialize.test.ts`. 2026-12-14 for evidence (`tests/e2e/flagship-evidence.spec.ts` in Obsidian 1.15.1). Other templates: 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
+**Status last verified:** 2026-12-30 for coverage matrix confidence thresholds (`tests/e2e/matrix-older-confidence.spec.ts` in Obsidian 1.16.2, `tests/mapping-pivot.test.ts`, `tests/regenerate-query-views.test.ts`) and query snapshots (`tests/e2e/materialize-command.spec.ts`, `tests/materialize.test.ts`). 2026-12-14 for evidence (`tests/e2e/flagship-evidence.spec.ts` in Obsidian 1.15.1). Other templates: 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
 
 ## Create a mapping matrix
 
@@ -23,7 +23,7 @@ The note gets an embed, a reference to the saved view. Each cell counts matching
 
 Both built-in matrices follow the chosen set when you [convert it](/concepts/mapping-sets-and-storage/#choose-where-to-review). Crosswalker reads the table directly, without rebuilding the index. Use the query settings to filter it. Custom Bases filters and views that target a folder instead of a set work only with notes (source: `src/views/mapping-pivot.ts`).
 
-**Older confidence scores:** Bases treats a note with only `sssom_confidence: "0.5"` and no `match_confidence` as unscored, but conversion stores the numeric score `0.5`, so a threshold above `0.5` excludes that mapping from the table matrix (source: `src/mappings/mapping-table.ts`).
+**Older confidence scores:** Both built-in coverage matrices apply the confidence threshold to `match_confidence`, and fall back to `sssom_confidence` (whether stored as a number or text) when `match_confidence` is missing or empty. If a note carries both properties, `match_confidence` decides. Mappings with neither score still qualify. Notes and tables produce the same counts in live views and snapshots (sources: `src/views/recipe-templates.ts`, `src/views/mapping-pivot.ts`).
 
 ## Find mappings to a family
 
@@ -82,8 +82,8 @@ Sources: `src/views/embed-existing-query-modal.ts`, `src/views/browse-queries-mo
 
 Each query owns a [folder](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/) under `_crosswalker/queries/`. For example, a new matrix might insert `![[mapping-coverage-matrix/view.base]]` in your note. Open the corresponding `mapping-coverage-matrix` folder to find:
 
-- **`index.md`** holds the settings in `crosswalker_query` in the [frontmatter](/concepts/terminology/#frontmatter), the properties at the top of the note. To change a parameter, edit its value under `params` here.
-- **`view.base`** is generated. Run **Crosswalker: Maintenance: refresh saved query views** to rebuild views from their settings. Refresh skips matching views and can replace edits to the generated file, so **do not hand-edit `view.base`**. For an independent view, copy it outside the query folder and edit the copy instead.
+- **`index.md`** holds the settings in `crosswalker_query` in the [frontmatter](/concepts/terminology/#frontmatter), the properties at the top of the note. To change a parameter, edit its value under `params` here, then run **Crosswalker: Maintenance: refresh saved query views** to apply it to `view.base`. Restarting Obsidian does not apply edited `index.md` settings automatically because startup leaves any `view.base` that differs from the generated templates for `index.md` untouched so manual edits to `view.base` are never overwritten.
+- **`view.base`** is generated. When Obsidian starts, Crosswalker updates unchanged `view.base` files from any earlier release (0.1.0 through 0.1.10) if a built-in template changed, recreates a missing `view.base`, and leaves hand-edited `view.base` files alone. Run **Crosswalker: Maintenance: refresh saved query views** to rebuild views from their settings in `index.md`. That command skips matching views and replaces manual edits to `view.base`, so **do not hand-edit `view.base`** inside the query folder. For an independent view, copy it outside the query folder and edit the copy instead.
 
 Refreshing rebuilds view definitions. You do not need to recreate a query to see changes to the notes it reads (sources: `src/views/query-frontmatter-schema.ts`, `src/views/regenerate-query-views.ts`).
 

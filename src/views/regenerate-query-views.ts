@@ -15,16 +15,20 @@
  *   - `regenerateAll(app, debug)` — scan + regenerate every query
  *   - `regenerateOne(app, file, debug)` — single index.md
  *
- * Runs on plugin load (onLayoutReady) as stale-state recovery + as the
- * explicit `Crosswalker: Maintenance: refresh saved query views` command.
+ * Runs on plugin load (onLayoutReady) with `onlyUnchanged: true` to upgrade
+ * unchanged views from older published templates and recreate missing
+ * `view.base` files without overwriting manual edits, and as the explicit
+ * `Crosswalker: Maintenance: refresh saved query views` command to rebuild all
+ * saved views from `index.md`.
  */
 
-import type { App, TFile } from 'obsidian';
+import { parseYaml, type App, type TFile } from 'obsidian';
+import { canonicalJsonString } from '../audit/contracts/canonical-json';
 import type { DebugLog } from '../utils/debug';
 import { plural } from '../utils/plural';
 import type { MigrateResult } from './migrate-query-layout';
 import { readQueryFrontmatter } from './query-frontmatter-io';
-import { interpolate, resolveQueryTemplate } from './recipe-templates';
+import { interpolate, renderPreviousRecipeTemplates, resolveQueryTemplate } from './recipe-templates';
 import { buildBaseFileContent } from './apply-query-to-note';
 
 const QUERY_FOLDER_PREFIX = '_crosswalker/queries/';
@@ -60,7 +64,11 @@ export function migrationNotice(result: MigrateResult): string {
  * and regenerate each one's view.base. Also detects legacy Phase 4.5 host-note
  * frontmatter for migration prompting.
  */
-export async function regenerateAll(app: App, debug?: DebugLog): Promise<RegenerateResult> {
+export async function regenerateAll(
+	app: App,
+	debug?: DebugLog,
+	opts: { onlyUnchanged?: boolean } = {},
+): Promise<RegenerateResult> {
 	const result: RegenerateResult = {
 		scanned: 0,
 		regenerated: 0,
@@ -76,7 +84,7 @@ export async function regenerateAll(app: App, debug?: DebugLog): Promise<Regener
 		if (isCanonical) {
 			result.scanned += 1;
 			try {
-				const subResult = await regenerateOne(app, file, debug, { _shared: true });
+				const subResult = await regenerateOne(app, file, debug, { _shared: true, onlyUnchanged: opts.onlyUnchanged });
 				if (subResult === 'skipped') result.skipped += 1;
 				else if (subResult === 'regenerated') result.regenerated += 1;
 				else if (subResult === 'not-applicable') {
@@ -123,7 +131,7 @@ export async function regenerateOne(
 	app: App,
 	file: TFile,
 	debug?: DebugLog,
-	opts: { _shared?: boolean } = {},
+	opts: { _shared?: boolean; onlyUnchanged?: boolean } = {},
 ): Promise<SingleResult> {
 	const fm = await readQueryFrontmatter(app, file);
 
@@ -164,8 +172,22 @@ export async function regenerateOne(
 		const existingFile = existing as TFile;
 		try {
 			const existingContent = await app.vault.read(existingFile);
-			if (yamlBodyMatches(existingContent, newContent)) {
+			if (yamlBodyMatches(existingContent, newContent) || yamlSemanticallyMatches(existingContent, baseBody)) {
 				return 'skipped';
+			}
+			if (opts.onlyUnchanged) {
+				const matchesPrevious = renderPreviousRecipeTemplates(recipe, params)
+					.some((prev) => yamlBodyMatches(existingContent, prev) || yamlSemanticallyMatches(existingContent, prev));
+				if (!matchesPrevious) {
+					debug?.info('view', 'regenerate-skipped-edited', `Preserving edited view.base: ${viewFile}`, {
+						note: file.path,
+						viewFile,
+						queryId,
+						slug,
+						recipe,
+					});
+					return 'skipped';
+				}
 			}
 			await app.vault.modify(existingFile, newContent);
 		} catch {
@@ -210,6 +232,17 @@ export async function regenerateOne(
  */
 export function yamlBodyMatches(a: string, b: string): boolean {
 	return stripHeaderComments(a) === stripHeaderComments(b);
+}
+
+function yamlSemanticallyMatches(a: string, b: string): boolean {
+	try {
+		const left = parseYaml(a) as unknown;
+		const right = parseYaml(b) as unknown;
+		if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+		return canonicalJsonString(left) === canonicalJsonString(right);
+	} catch {
+		return false;
+	}
 }
 
 function stripHeaderComments(content: string): string {

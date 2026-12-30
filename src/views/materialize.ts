@@ -13,7 +13,7 @@ import { mappingPivotSource, matrixFilter } from './mapping-pivot';
 import { computePivotGrid, PIVOT_MAX_CELLS, type PivotGridResult } from './pivot-grid';
 import { readQueryFrontmatter } from './query-frontmatter-io';
 import { indexFileFor, queryFolderFor, viewFileFor } from './query-frontmatter-schema';
-import { renderRecipeTemplate, SHIPPED_RECIPES } from './recipe-templates';
+import { renderPreviousRecipeTemplates, renderRecipeTemplate, SHIPPED_RECIPES } from './recipe-templates';
 
 const native = 'Obsidian calculates this view and Crosswalker cannot read its rows. For a native table, open view.base and run “Bases: Copy table to clipboard”. For other views, take a screenshot of the rows you need.';
 const drift = 'This view differs from its saved settings in index.md. “Crosswalker: Maintenance: refresh saved query views” rebuilds saved views and replaces manual changes to view.base. To keep a custom filter, copy view.base outside the query folder before refreshing. The snapshot uses the saved settings only.';
@@ -229,7 +229,10 @@ export async function materializeQuery(app: App, slug: string, evidence: () => P
 		// A saved Bases edit can change the answer even if index.md did not change.
 		const base = parseYaml(await app.vault.read(view)) as BasesConfigFile;
 		const checked = type === 'crosswalker-evidence';
-		if (resultView(base, checked) !== resultView(expected, checked)) return { error: drift };
+		const matchesCurrent = resultView(base, checked) === resultView(expected, checked);
+		const matchesPrevious = !matchesCurrent && renderPreviousRecipeTemplates(query.recipe, query.params)
+			.some(prev => resultView(base, checked) === resultView(parseYaml(prev) as BasesConfigFile, checked));
+		if (!matchesCurrent && !matchesPrevious) return { error: drift };
 		failure = query.recipe === 'evidence-for-control' ? 'Could not check the evidence. Check the saved query and reopen it.' : mappingError;
 		const answer = await results(app, base, at, evidence);
 		if ('error' in answer) return answer;

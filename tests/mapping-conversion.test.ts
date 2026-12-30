@@ -308,7 +308,7 @@ describe('startConversion notes to table', () => {
 		db.close();
 	});
 
-	it('applies the matrix threshold to a legacy text score only after conversion normalizes it', async () => {
+	it('applies the matrix threshold to a legacy text score both before and after conversion', async () => {
 		const vault = makeVault();
 		// Use a retained original that actually wrote the legacy field. Merely
 		// editing today's managed key would (correctly) block the conversion.
@@ -330,9 +330,11 @@ describe('startConversion notes to table', () => {
 		const legacy = vault.frontmatterOf(path);
 		expect(legacy).toMatchObject({ sssom_confidence: '0.5' });
 		expect(legacy).not.toHaveProperty('match_confidence');
-		// Only the legacy note passes the template's match_confidence.isEmpty() branch.
+		// Both notes and converted tables exclude a legacy sssom_confidence below threshold.
 		const filter = { set, threshold: 0.95 };
-		expect((await mappingPivotSource(vault.app, filter, [legacy], () => true)).entries).toEqual([legacy]);
+		const before = await mappingPivotSource(vault.app, filter, undefined, () => true);
+		expect(before.entries).toEqual([]);
+		expect(before.message).toMatch(/no mappings match/i);
 		const conversion = await startConversion(vault.app, {}, set, 'table');
 		expect(conversion.reason).toBeUndefined();
 		expect(conversion.ok).toBe(true);
