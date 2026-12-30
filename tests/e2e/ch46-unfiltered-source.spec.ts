@@ -282,19 +282,11 @@ describeCh46('Ch 46 — a recipe points at its own unfiltered source (XLSX)', fu
 		const written = await basenamesUnder(destination);
 		expect(written).toEqual([]);
 
-		// FINDING (verification 2026-08-27) — the two entry points differ here.
-		// generateFromRecipe runs prepareSourceStage at generation-engine.ts:1931
-		// and ensureFolderExists at :1949, so preflight really does precede the
-		// first folder, exactly as its comment claims. generateNotes creates the
-		// base folder at :325 and only reaches prepareSourceStage at :414, so
-		// THIS path leaves an empty destination folder behind on a failed
-		// preflight. No note is written either way, so nothing is lost or wrong;
-		// it is an inconsistency between two paths and a small contradiction of
-		// the stated "zero writes" property. Pinned rather than glossed, so a
-		// fix that moves the stage earlier is noticed here.
+		// Not even an empty destination folder. This path used to leave one behind
+		// (found 2026-08-27); both entry points now check the source first.
 		const folderExists = await browser.executeObsidian(
 			async ({ app }, root) => Boolean(app.vault.getAbstractFileByPath(root)), destination);
-		expect(folderExists).toBe(true); // known divergence, generateNotes only
+		expect(folderExists).toBe(false);
 	});
 
 	it('LOUDNESS: the native recipe entry point fails preflight before creating anything', async () => {
