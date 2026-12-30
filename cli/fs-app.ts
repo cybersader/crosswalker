@@ -295,7 +295,7 @@ export function createFsApp(rootDir: string): FsApp {
 			if (entries.has(key)) throw new Error('File already exists.');
 			ensureFolderEntry(parentPath(key));
 			fs.mkdirSync(nodePath.dirname(abs(key)), { recursive: true });
-			fs.writeFileSync(abs(key), content, 'utf8');
+			fs.writeFileSync(abs(key), content, { encoding: 'utf8', flag: 'wx' });
 			const file = makeFile(key, content);
 			entries.set(key, file);
 			attach(file);
@@ -316,7 +316,9 @@ export function createFsApp(rootDir: string): FsApp {
 		createFolder: async (path: string) => {
 			const key = vaultKey(path);
 			if (entries.has(key)) throw new Error('Folder already exists.');
-			fs.mkdirSync(abs(key), { recursive: true });
+			fs.mkdirSync(nodePath.dirname(abs(key)), { recursive: true });
+			// Claim the leaf exclusively, even when another process just created it.
+			fs.mkdirSync(abs(key));
 			return ensureFolderEntry(key);
 		},
 		rename: async (file: AnyFile, newPath: string) => {
@@ -384,6 +386,13 @@ export function createFsApp(rootDir: string): FsApp {
 			const file = makeFile(key, text);
 			entries.set(key, file);
 			attach(file);
+		},
+		rmdir: async (path: string, recursive: boolean) => {
+			const key = vaultKey(path);
+			if (!key || recursive) throw new Error('Only empty vault subfolders can be removed.');
+			fs.rmdirSync(abs(key));
+			const entry = entries.get(key);
+			if (entry) { entries.delete(key); detach(entry); }
 		},
 		mkdir: async (path: string) => {
 			const key = vaultKey(path);

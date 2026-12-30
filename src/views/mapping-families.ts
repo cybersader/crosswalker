@@ -19,6 +19,7 @@ export interface FamilyResult {
 	message?: string;
 	duplicates?: number;
 	indexing?: boolean;
+	read?: number;
 }
 
 export function familyHelp(result: FamilyResult): string {
@@ -96,20 +97,21 @@ function compare(a: MappingRow, b: MappingRow): number {
 /** In the picker there is no Bases query yet: offer cached note candidates to
  * the same ownership and conversion checks. The live view uses only its own
  * Bases results, never these candidates as a substitute for missing results. */
-export async function familyQuery(app: App, filter: FamilyFilter, results: PivotEntry[] | undefined, current: () => boolean, onTable?: (path: string) => void): Promise<FamilyResult> {
+export async function familyQuery(app: App, filter: FamilyFilter, results: PivotEntry[] | undefined, current: () => boolean, onTable?: (path: string) => void, requireComplete = false): Promise<FamilyResult> {
 	const answer: FamilyResult = { groups: [], rows: [], negated: [] };
 	const notes: { path: string; fm: PivotEntry }[] = [];
 	const edges: PivotEntry[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
 		const cache = app.metadataCache.getFileCache(file);
-		if (!cache) return { ...answer, indexing: true, message: 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.' };
+		if (!cache || (requireComplete && cache.frontmatterPosition && !cache.frontmatter)) return { ...answer, indexing: true, message: 'Obsidian is still indexing notes. Wait for indexing to finish, then reopen the query.' };
 		const fm = cache.frontmatter;
 		if (!fm) continue;
 		if (fm.kind === 'crosswalk-edge' && importSetIdOf(fm._crosswalker) === filter.set) edges.push(fm);
 		else if (fm.curie) notes.push({ path: file.path, fm });
 	}
-	const source = await mappingPivotSource(app, { set: filter.set, details: true, expectedNotes: edges.length, onTable }, results ?? edges, current);
+	const source = await mappingPivotSource(app, { set: filter.set, details: true, expectedNotes: edges.length, onTable }, results ?? edges, current, requireComplete);
 	answer.message = source.message;
+	answer.read = source.read;
 	if (!current() || !source.entries.length) return answer;
 	const duplicates = new Set<string>();
 	const concepts = familyIndex(notes, duplicates);

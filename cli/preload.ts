@@ -8,8 +8,8 @@
  *   virtual:sqlite3-mjs-text     -> tests/fixtures/sqlite-mjs-asset.ts
  *   virtual:tier2-worker-text    -> tests/fixtures/tier2-worker-text.ts
  *
- * Keep this table in step with `jest.config.js`. The command line never runs
- * the query database, so the sqlite entries only need to resolve.
+ * Keep this table in step with `jest.config.js`. The command line uses SQLite in memory
+ * for evidence snapshots and never loads the browser worker assets.
  */
 import { plugin, type PluginBuilder } from 'bun';
 import { readdirSync, readFileSync } from 'node:fs';

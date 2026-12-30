@@ -1,12 +1,12 @@
 ---
 title: Saved queries
-description: Create a live framework list or mapping matrix, reuse it in review notes and record the settings without mistaking them for a copy of the results.
+description: Create a live framework list or mapping matrix, reuse it in review notes and keep a dated copy of the results.
 tags: [queries, bases, crosswalks, grc]
 ---
 
 A [saved query](/concepts/terminology/#saved-query) is a question you can reuse. For example, put the same mapping matrix in your audit plan and your weekly review note. Both notes show a [live view](/concepts/terminology/#live-view) of current data. Neither keeps a copy of last week's results.
 
-**Status last verified:** 2026-12-14 for evidence (`tests/e2e/flagship-evidence.spec.ts` in Obsidian 1.15.1). Other templates: 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
+**Status last verified:** 2026-12-30 for query snapshots against `tests/e2e/materialize-command.spec.ts` and `tests/materialize.test.ts`. 2026-12-14 for evidence (`tests/e2e/flagship-evidence.spec.ts` in Obsidian 1.15.1). Other templates: 2026-12-13, verified against `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts`, `src/views/apply-query-to-note.ts`, `src/views/materialize.ts` and the sources below. The query picker and mapping matrix were also checked in both themes in Obsidian (`tests/e2e/query-picker.spec.ts`, `tests/e2e/table-pivot.spec.ts`).
 
 ## Create a mapping matrix
 
@@ -74,7 +74,7 @@ The [coverage report's checks](/concepts/evidence-coverage-and-review/) apply. A
 
 - **Reuse a view:** Open another Markdown note, place the cursor and run **Crosswalker: Explore data: embed a saved query in the current note**. In **Embed an existing query**, select a query. Both notes now refer to the same view.
 - **Find the settings:** Run **Crosswalker: Explore data: browse saved queries**. In **Browse queries**, select a row to open the query's `index.md`. With a Markdown editor open, the row action **Embed in active note** inserts the view there instead.
-- **Remove a reference:** Delete just the embed from your note. **Delete query folder** in the browser deletes the whole query after confirmation and breaks its embeds in other notes.
+- **Remove a reference:** Delete just the embed from your note. **Delete query folder** in the browser deletes the whole query, including its snapshots, after confirmation and breaks its embeds in other notes.
 
 Sources: `src/views/embed-existing-query-modal.ts`, `src/views/browse-queries-modal.ts` and `src/views/insert-base-block.ts`.
 
@@ -95,9 +95,23 @@ A reader with the same vault data and Bases enabled can use the standard tables 
 
 If the pivot exceeds **250,000 cells** (distinct rows times distinct columns, including empty pairs), Crosswalker counts the distinct row and column labels first and stops before building or displaying the grid. Filter the view or choose another row or column property to narrow it (source: `src/views/pivot-grid.ts`, `PIVOT_MAX_CELLS`).
 
-To record the settings, open the query's **`index.md`** in the editor, not the review note containing the embed. Run **Crosswalker: Explore data: save a snapshot of the current query**.
+Run **Crosswalker: Explore data: save a snapshot of the current query** from any tab. Choose a saved query. Crosswalker checks the current data and opens a [snapshot](/concepts/terminology/#materialized-snapshot) in reading view. You can also use `cw snapshot --vault <folder> --query mapping-coverage-matrix`, replacing `mapping-coverage-matrix` with the query folder name.
 
-The [snapshot](/concepts/terminology/#materialized-snapshot) records the query ID, folder name, recipe ID, view shape, parameters and timestamp, **not the displayed rows or pivot cells**. Each save replaces `materialized/result.json` in the query folder. If you need a dated record of what you reviewed, keep the results separately.
+- **Mapping coverage matrix** and **Mapping coverage matrix by tactic** save the counts for each source and target pair in the selected mapping set. A dash means no matching mapping. The note records the threshold, any tactic filter and how many mappings were read and excluded. If a conversion between notes and a table is in progress, both the live view and the snapshot say so.
+- **Mappings to a family** includes every page. A separate table lists negated mappings that do not count toward the totals. Missing or ambiguous control notes are labeled.
+- **Evidence for a control** waits for any indexing pass already in progress, then starts a fresh pass for **Counts today**. A missing document is listed with its expected path. If Crosswalker cannot check a vault document, it stops without saving. Wait for the vault to finish loading and try again. The command line rebuilds the same index in memory.
+
+An evidence snapshot identifies vault documents by their paths. For an external address or an empty target it also names the evidence link note. A web address shows the site only, so a login, private path or access token is not copied into the snapshot. Other locations, such as file paths and email addresses, can still identify people or systems. Check the note before sharing it. The explanations below the table include [approval baseline warnings](/concepts/evidence-coverage-and-review/#read-the-report-before-counting-links) and reasons links did not count.
+
+Every save creates a new Markdown note under `_crosswalker/queries/<slug>/snapshots/<timestamp>/`. The heading shows your local date and time with the UTC offset, for example `2026-12-30 22:00:00 (UTC-05:00)`. That same moment determines whether evidence has expired. The folder name and `saved_at` property use UTC. Open or share just that note to read it without the plugin. Names are plain text so each save does not add backlinks. You can include the note in an [audit package](/features/run-history-and-packages/#create-a-package-or-audit-snapshot). Review it for sensitive data before sharing. Refreshing a view never updates earlier snapshots. Old `materialized/result.json` files contain settings only and stay untouched.
+
+If you use Git, add `_crosswalker/queries/*/snapshots/` to the vault’s `.gitignore` to keep new snapshots out of commits by default. Crosswalker does not edit your Git settings.
+
+Crosswalker refuses to save if it cannot verify the results. Wait for indexing to finish or fix any unreadable rows, then try again. Wide matrices repeat the source labels in groups of eight target columns. Tables repeat their headers every 100 rows. A snapshot above the cell limit or 2 MiB is refused in full. Narrow the query or choose a smaller set (sources: `src/views/materialize.ts`, `src/views/pivot-grid.ts`).
+
+**When the view differs from its settings:** To keep a custom filter, copy `view.base` outside the query folder first. **Crosswalker: Maintenance: refresh saved query views** rebuilds views from the settings in `index.md` and replaces manual changes to `view.base`. You can then save the results of those settings. Changes confined to **Recorded links (no counts)** do not change the **Counts today** snapshot. For an older matrix that selects a folder, create a new query and choose a mapping set. Refreshing alone cannot choose the set.
+
+**When Obsidian calculates the rows:** Crosswalker cannot save **Controls by family**, **Framework hierarchy** or **Crosswalk density by framework pair**. For a native table, open `view.base`, run **Bases: Copy table to clipboard** and paste the rows into a dated note. For other views, take a screenshot of the rows you need.
 
 ## Related
 

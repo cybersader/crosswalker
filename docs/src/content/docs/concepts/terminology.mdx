@@ -8,7 +8,7 @@ sidebar:
 
 A [crosswalk](#crosswalk) compares controls. An [evidence link](#evidence-link) says a document supports a control. Use this glossary to tell similar terms apart, then follow a term to its guide or specification.
 
-**Status last verified:** 2026-12-12, verified against `spec/*.schema.json`, `src/main.ts`, `src/config/config-manager.ts`, `src/import/recipe-runs.ts`, `src/render/types.ts`, `src/generation/identity-index.ts`, `src/mappings/mapping-table.ts`, `src/tier2/projector.ts`, `src/tier2/evidence-coverage.ts` and the sources cited below.
+**Status last verified:** 2026-12-30 for query snapshots against `src/views/materialize.ts`. 2026-12-12, verified against `spec/*.schema.json`, `src/main.ts`, `src/config/config-manager.ts`, `src/import/recipe-runs.ts`, `src/render/types.ts`, `src/generation/identity-index.ts`, `src/mappings/mapping-table.ts`, `src/tier2/projector.ts`, `src/tier2/evidence-coverage.ts` and the sources cited below.
 
 ## Core terms
 
@@ -118,7 +118,7 @@ Start with a [template](#recipe-template) or save your own instructions. A [spec
 | --- | --- |
 | <span id="saved-query"></span>**[Saved query](/reference/commands/#explore-frameworks-and-saved-queries)** | A reusable question with a template, parameters and view shape. Its folder holds the definition in `index.md` and the generated `view.base` you can embed in notes (source: `src/views/apply-query-to-note.ts`). [Saved queries](/features/saved-queries/): create, embed and refresh a view. |
 | <span id="live-view"></span>**[Live view](/concepts/metadata-ecosystem/#obsidian-bases)** | A view that reads current data when it runs or refreshes. Embedding it does not freeze what the reader sees. |
-| <span id="materialized-snapshot"></span>**[Materialized snapshot](/reference/commands/#explore-frameworks-and-saved-queries)** | A point-in-time copy. **Save a snapshot of the current query** records the question, parameters and timestamp, not all the displayed results (source: `src/main.ts`, `src/views/materialize.ts`). |
+| <span id="materialized-snapshot"></span>**[Materialized snapshot](/features/saved-queries/#share-a-view-or-save-a-snapshot)** | A dated Markdown copy of the results of a supported saved query. It includes settings, counts and exclusions. It stays unchanged when the data changes (source: `src/views/materialize.ts`). |
 | <span id="query-verbs"></span>**[Query verbs (query primitives)](/concepts/query-primitives/)** | Operations that define a question. The eight verbs are `filter`, `traverse`, `bind`, `project`, `aggregate`, `anti-join`, `set-op` and `diff` (source: `concepts/query-primitives.mdx`). |
 | <span id="view-shape"></span>**[View shape](/concepts/view-shapes/)** | How to display the answer. A pivot groups results by rows and columns, rather than adding another query verb. |
 | **[Query recipe or report](/concepts/query-primitives/)** | A named way to combine operations with a presentation, such as a matrix of mappings by framework pair. A query recipe is not an import recipe. |

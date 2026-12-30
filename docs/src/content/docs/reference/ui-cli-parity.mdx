@@ -22,7 +22,7 @@ The UI stays primary. Wizard steps, previews, pickers and navigation need no com
 {/* parity:generated:start */}
 
 61 capabilities (source: tools/parity/capabilities.ts).
-Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 38; UI 2 (source: tools/parity/capabilities.ts).
+Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 37; UI 2 (source: tools/parity/capabilities.ts).
 
 | Stage | Action | UI | cw | Gap and plan |
 | --- | --- | --- | --- | --- |
@@ -47,7 +47,7 @@ Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 38; UI
 | map | Review and approve mapping table rows (mapping-approve) | Mapping table review &gt; Status; Command: review-mapping-table | Missing | CLI: No mapping review-status writer. Plan: UI/CLI parity backlog priority 3: approvals (reference/ui-cli-parity). |
 | map | Import a mapping set as one table instead of notes (mapping-new-table) | Mapping import &gt; Storage; Settings &gt; Default mapping storage | Missing | CLI: cw import does not expose the mapping storage choice and uses the default notes form. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | query | Create a saved query in a note (saved-query-create) | Query builder; Command: insert-query-into-note | Missing | CLI: No saved-query generation verb. Plan: UI/CLI parity backlog priority 2: saved queries and graph colors; stack builds can write standalone queries, not embed one in an existing note (reference/ui-cli-parity). |
-| query | List direct mappings by source or target family (mappings-by-family) | Query builder &gt; Mappings to a family | Missing | CLI: Stack builds can write a view, but cw does not execute saved Bases queries or resolve their live family choices. Plan: UI/CLI parity backlog priority 2: reuse family grouping for a mapping report with text and JSON output (reference/ui-cli-parity). |
+| query | List direct mappings by source or target family (mappings-by-family) | Query builder &gt; Mappings to a family | Missing | CLI: cw snapshot reads a saved family query but cannot choose a new family. Plan: UI/CLI parity backlog priority 2: reuse family grouping for a mapping report with text and JSON output (reference/ui-cli-parity). |
 | query | Color the graph by framework (graph-colors) | Workspace &gt; Color graph; Command: color-graph-by-framework | cw graph configure --mode colors --apply | Covered |
 | query | Find entries without a crosswalk to another installed framework (unmapped-framework-entries) | Browse queries &gt; Unmapped framework entries; Command: unmapped-framework-entries | cw frameworks --unmapped --framework --json | Covered |
 | query | Summarize installed frameworks: notes, parents, links, crosswalks and properties (framework-summary) | Workspace &gt; Installed frameworks &gt; Copy summary | cw frameworks --framework --json | Covered |
@@ -55,8 +55,8 @@ Stages: import: 14; map: 6; query: 12; share: 10; maintain: 19. Gaps: CLI 38; UI
 | query | Preview and apply a framework graph overview (graph-overview) | Configure framework graph &gt; Preview and apply; Command: configure-framework-graph | cw graph configure --mode overview --apply | Covered |
 | query | Embed a saved query in the current note (query-embed) | Command: embed-existing-query | Missing | CLI: No query embedding writer. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | query | Browse saved queries (query-browse) | Command: browse-queries | Missing | CLI: No saved-query listing verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
-| query | Save a snapshot of the current query (query-snapshot) | Command: materialize-query | Missing | CLI: No query execution or snapshot verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
-| query | See which evidence links count for one control (control-evidence) | Create a query &gt; Evidence for a control | Missing | CLI: Stack builds can write the view, but the CLI has no coverage query or vault document resolver. Plan: UI/CLI parity backlog priority 3: approvals and evidence actions (reference/ui-cli-parity). |
+| query | Save a snapshot of the current query (query-snapshot) | Command: materialize-query | cw snapshot --query | Covered |
+| query | See which evidence links count for one control (control-evidence) | Create a query &gt; Evidence for a control | Missing | CLI: cw snapshot checks a saved control query but cannot choose a different control. Plan: UI/CLI parity backlog priority 3: approvals and evidence actions (reference/ui-cli-parity). |
 | query | Create an evidence coverage report (evidence-report) | Command: evidence-coverage-report | Missing | CLI: No coverage report verb. Plan: CLI and live demo near-term roadmap: extend cw after the ordered parity backlog (reference/roadmap). |
 | share | Export a saved recipe for sharing (recipe-share) | Import recipes &gt; Export | Missing | CLI: No recipe-library export verb. Plan: UI/CLI parity backlog priority 4: recipe library (reference/ui-cli-parity). |
 | share | Copy the troubleshooting log to the clipboard (debug-export) | Settings &gt; Export log to clipboard; Command: export-debug-log | Missing | CLI: CLI has no clipboard log export. Plan: Not planned: cw reports to stdout and stderr, not a plugin clipboard. |

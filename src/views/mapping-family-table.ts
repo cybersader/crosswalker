@@ -4,6 +4,32 @@ import { familyHelp, type FamilyFilter, type FamilyResult } from './mapping-fami
 
 const PAGE_SIZE = 100;
 
+export function familySummary(filter: FamilyFilter, { rows, negated, groups }: FamilyResult) {
+	const family = groups.find(g => g.id === filter.family)?.label ?? (filter.family || 'All families');
+	const sources = new Set(rows.map(row => row.source.id)).size;
+	const targets = new Set(rows.map(row => row.target.id)).size;
+	return {
+		heading: `${filter.side === 'source' ? 'Source' : 'Target'}: ${family}`,
+		totals: `${plural(rows.length, 'mapping')}, ${plural(sources, 'source control')}, ${plural(targets, 'target control')}`,
+		excluded: `${plural(negated.length, 'negated mapping')} excluded from totals.`,
+	};
+}
+
+export function familyTable(list: FamilyResult['rows'], denied: boolean) {
+	const reviews = list.some(row => row.review);
+	function control({ id, path, title }: typeof list[number]['source']) {
+		const text = title && title !== id ? `${id} ${title}` : id;
+		return { text: path ? text : `${text} (no note found, or more than one)`, path };
+	}
+	return {
+		headers: ['Source control', denied ? 'Denied relationship' : 'Relationship', 'Target control', 'Confidence', ...(reviews ? ['Review'] : [])],
+		cells: (row: typeof list[number]): { text: string; path?: string }[] => [
+			control(row.source), { text: row.relationship }, control(row.target), { text: row.confidence || 'Unscored' },
+			...(reviews ? [{ text: row.review || 'Not recorded' }] : []),
+		],
+	};
+}
+
 export function renderFamilyMappings(app: App, root: HTMLElement, filter: FamilyFilter, result: FamilyResult, state = { offset: 0, denied: false }): void {
 	root.empty();
 	if (result.message) root.createEl('p', { text: result.message, attr: { role: 'status' } });
@@ -12,13 +38,11 @@ export function renderFamilyMappings(app: App, root: HTMLElement, filter: Family
 		if (result.duplicates) root.createEl('p', { text: familyHelp(result) });
 		return;
 	}
-	const family = groups.find(g => g.id === filter.family)?.label ?? (filter.family || 'All families');
-	root.createEl('strong', { text: `${filter.side === 'source' ? 'Source' : 'Target'}: ${family}` });
-	const sources = new Set(rows.map(row => row.source.id)).size;
-	const targets = new Set(rows.map(row => row.target.id)).size;
-	root.createEl('p', { text: `${plural(rows.length, 'mapping')}, ${plural(sources, 'source control')}, ${plural(targets, 'target control')}` });
+	const { heading, totals, excluded } = familySummary(filter, result);
+	root.createEl('strong', { text: heading });
+	root.createEl('p', { text: totals });
 	const controls = root.createDiv({ cls: 'crosswalker-family-controls' });
-	controls.createSpan({ text: `${plural(negated.length, 'negated mapping')} excluded from totals.` });
+	controls.createSpan({ text: excluded });
 	const toggleLabel = () => state.denied ? 'Back to included mappings' : 'Show negated mappings';
 	const toggle = negated.length || state.denied ? controls.createEl('button', { text: toggleLabel() }) : undefined;
 	const page = root.createDiv();
@@ -43,31 +67,20 @@ export function renderFamilyMappings(app: App, root: HTMLElement, filter: Family
 		}
 		const table = page.createEl('table');
 		const header = table.createEl('thead').createEl('tr');
-		const reviews = list.some(row => row.review);
-		for (const text of ['Source control', denied ? 'Denied relationship' : 'Relationship', 'Target control', 'Confidence', ...(reviews ? ['Review'] : [])]) {
-			header.createEl('th', { text, attr: { scope: 'col' } });
-		}
+		const { headers, cells } = familyTable(list, denied);
+		for (const text of headers) header.createEl('th', { text, attr: { scope: 'col' } });
 		const body = table.createEl('tbody');
 		for (const row of list.slice(offset, offset + PAGE_SIZE)) {
 			const tr = body.createEl('tr');
-			const control = ({ id, path, title }: typeof row.source) => {
+			for (const { text, path } of cells(row)) {
 				const cell = tr.createEl('td');
-				const text = title && title !== id ? `${id} ${title}` : id;
-				if (!path) {
-					cell.setText(`${text} (no note found, or more than one)`);
-					return;
-				}
+				if (!path) { cell.setText(text); continue; }
 				const link = cell.createEl('a', { text, attr: { href: path } });
 				link.onclick = event => {
 					event.preventDefault();
 					void app.workspace.openLinkText(path, '', event.ctrlKey || event.metaKey);
 				};
-			};
-			control(row.source);
-			tr.createEl('td', { text: row.relationship });
-			control(row.target);
-			tr.createEl('td', { text: row.confidence || 'Unscored' });
-			if (reviews) tr.createEl('td', { text: row.review || 'Not recorded' });
+			}
 		}
 	}
 	if (toggle) toggle.onclick = () => {

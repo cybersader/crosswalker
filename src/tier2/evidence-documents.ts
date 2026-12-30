@@ -100,14 +100,31 @@ export interface EvidenceHostApp {
 		getAbstractFileByPath?: (path: string) => unknown;
 		read?: (file: never) => Promise<string>;
 	};
-	metadataCache?: { getFirstLinkpathDest?: (linkpath: string, sourcePath: string) => unknown };
+	metadataCache?: {
+		getFirstLinkpathDest?: (linkpath: string, sourcePath: string) => unknown;
+		getFileCache?: (file: never) => { frontmatter?: Record<string, unknown> } | null;
+	};
 	workspace?: { layoutReady?: unknown };
 }
 
-function isFile(entry: unknown): boolean {
-	return entry !== null
-		&& typeof entry === 'object'
-		&& typeof (entry as { extension?: unknown }).extension === 'string';
+type FileState = EvidenceDocumentState | { unindexed: object; fallback: EvidenceDocumentState };
+
+function evidenceFile(app: EvidenceHostApp, entry: unknown): FileState | undefined {
+	if (!entry || typeof entry !== 'object') return;
+	const { extension } = entry as { extension?: unknown };
+	if (typeof extension !== 'string') return;
+	// An audit copy must never satisfy a missing-document link, even after a rename.
+	if (extension === 'md' && app.metadataCache?.getFileCache) {
+		const cache = app.metadataCache.getFileCache(entry as never);
+		// Ordinary Markdown exists as soon as the vault resolves it. Only a
+		// possible generated copy needs to wait for its properties to arrive.
+		if (!cache) {
+			const path = (entry as { path?: string }).path ?? '';
+			return { unindexed: entry, fallback: /^_crosswalker\/queries\/[^/]+\/snapshots\//.test(path) ? 'unknown' : 'present' };
+		}
+		if (cache.frontmatter?.['crosswalker.materialized'] === true && cache.frontmatter.do_not_edit === true) return 'missing';
+	}
+	return 'present';
 }
 
 /**
@@ -115,19 +132,28 @@ function isFile(entry: unknown): boolean {
  *
  * Order: (1) if the host says its workspace is not ready yet, `unknown`;
  * (2) link resolution the way Obsidian resolves a wikilink, which reads the
- * vault's file list rather than any per-note index, so it does not lag behind
- * indexing; (3) a direct file lookup by the path as written, and with `.md`
+ * vault's file list. For Markdown, also check the generated snapshot flag; (3) a direct file lookup by the path as written, and with `.md`
  * added, which covers a host whose link resolution only knows Markdown names;
  * (4) `missing` only when link resolution was available and answered, and the
  * direct lookup answered too. Any lookup that throws, or a host without link
  * resolution, answers `unknown`.
  */
 export function vaultEvidenceResolver(app: EvidenceHostApp): EvidenceDocumentResolver {
-	return (linkpath, junctionPath) => resolveInVault(app, linkpath, junctionPath);
+	return (linkpath, junctionPath) => {
+		const result = resolveInVault(app, linkpath, junctionPath);
+		if (typeof result === 'string') return result;
+		if (!app.vault?.read) return result.fallback;
+		// A newly moved snapshot may have no cache entry. Only this cold path
+		// reads the file, checking the two literal flags the snapshot writer emits.
+		return app.vault.read(result.unindexed as never).then(text => {
+			const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? '';
+			return /^crosswalker\.materialized: true$/m.test(header) && /^do_not_edit: true$/m.test(header) ? 'missing' : 'present';
+		});
+	};
 }
 
 /** The synchronous core of `vaultEvidenceResolver`. May throw. */
-function resolveInVault(app: EvidenceHostApp, linkpath: string, junctionPath: string): EvidenceDocumentState {
+function resolveInVault(app: EvidenceHostApp, linkpath: string, junctionPath: string): FileState {
 	{
 		if (app.workspace && app.workspace.layoutReady === false) return 'unknown';
 
@@ -136,12 +162,14 @@ function resolveInVault(app: EvidenceHostApp, linkpath: string, junctionPath: st
 		if (typeof resolveLink !== 'function' && typeof lookup !== 'function') return 'unknown';
 
 		if (typeof resolveLink === 'function') {
-			if (isFile(resolveLink.call(app.metadataCache, linkpath, junctionPath))) return 'present';
+			const state = evidenceFile(app, resolveLink.call(app.metadataCache, linkpath, junctionPath));
+			if (state) return state;
 		}
 		if (typeof lookup === 'function') {
 			const direct = linkpath.replace(/^\/+/, '');
 			for (const candidate of [direct, `${direct}.md`]) {
-				if (isFile(lookup.call(app.vault, candidate))) return 'present';
+				const state = evidenceFile(app, lookup.call(app.vault, candidate));
+				if (state) return state;
 			}
 		}
 		return typeof resolveLink === 'function' ? 'missing' : 'unknown';
@@ -163,7 +191,8 @@ export function evidenceStateForEditor(
 	const target = parseEvidenceTarget(`[[${evidencePath}]]`);
 	if (target.kind !== 'vault') return target.kind === 'empty' ? 'missing' : 'unknown';
 	try {
-		return resolveInVault(app, target.linkpath, sourcePath);
+		const result = resolveInVault(app, target.linkpath, sourcePath);
+		return typeof result === 'string' ? result : result.fallback;
 	} catch {
 		return 'unknown';
 	}

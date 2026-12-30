@@ -9,7 +9,7 @@ sidebar:
 
 A [view shape](/concepts/terminology/#view-shape) is how a query displays its answer. A table can list individual mappings. A pivot can show how many mappings connect each pair of entries. Counting is a [query operation](/concepts/query-primitives/); arranging the counts in a grid is presentation.
 
-**Status last verified:** 2026-12-14 for the evidence table (`tests/e2e/flagship-evidence.spec.ts`). Other shapes: 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts` and `src/views/crosswalker-pivot-view.ts`.
+**Status last verified:** 2026-12-30 for query snapshots against `src/views/materialize.ts`. 2026-12-14 for the evidence table (`tests/e2e/flagship-evidence.spec.ts`). Other shapes: 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/recipe-picker-modal.ts`, `src/views/recipe-templates.ts` and `src/views/crosswalker-pivot-view.ts`.
 
 ## Which shapes render today?
 
@@ -59,7 +59,7 @@ The [saved query picker](/features/saved-queries/#choose-a-template) offers only
 
 A [live view](/concepts/terminology/#live-view) reads current data. With Bases enabled and access to the same notes, a reader can still use generated native tables and lists without Crosswalker. The `.base` files remain, but the family mapping table needs Crosswalker and the [custom grid](https://github.com/cybersader/Crosswalker/blob/main/src/views/crosswalker-pivot-view.ts) needs the plugin.
 
-The [design rule](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09) requires a durable export of each custom view's results so people can read them without the plugin. **That export is still missing for the pivot and family mapping table.** The [snapshot command](/features/saved-queries/#share-a-view-or-save-a-snapshot) records the query settings and timestamp, not the rows or grid cells (sources: `src/main.ts`, `src/views/materialize.ts`).
+The [design rule](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#ch-30--view-shape-taxonomy-2026-05-09) requires a durable export of each custom view's results so people can read them without the plugin. The [snapshot command](/features/saved-queries/#share-a-view-or-save-a-snapshot) saves a dated Markdown copy of the results for the built-in mapping matrices, family mapping table and checked evidence view (sources: `src/main.ts`, `src/views/materialize.ts`).
 
 ## Related
 

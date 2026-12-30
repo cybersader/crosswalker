@@ -483,7 +483,7 @@ export default class CrosswalkerPlugin extends Plugin {
 		return { app: this.app, openTier2: this.openTier2, refreshForReport: () => this.runProjection('coverage') };
 	}
 
-	runProjection = async (mode: 'full' | 'coverage' = 'full'): Promise<ProjectionResult> => {
+	runProjection = async (mode: 'full' | 'coverage' = 'full', options: { fresh?: boolean } = {}): Promise<ProjectionResult> => {
 		if (this.tier2TeardownInProgress || this.tier2Unloaded) {
 			// A reset is deleting the database right now. Starting here would do
 			// up to a full yield-interval of work against a file that is about to
@@ -500,10 +500,13 @@ export default class CrosswalkerPlugin extends Plugin {
 		// initialize and prune through the first pass's marks, so overlapping callers
 		// share the already-running result instead of opening another pass.
 		if (this.tier2InFlightProjection) {
-			if (this.tier2InFlightMode === mode) return this.tier2InFlightProjection;
+			if (!options.fresh && this.tier2InFlightMode === mode) return this.tier2InFlightProjection;
+			// A snapshot must not inherit a pass that began before the request.
+			// Any pass started after this one settles is new enough to share.
 			// A report can disclose damaged links. Ordinary index callers cannot,
 			// so serialize unlike passes rather than sharing their results.
-			await this.tier2InFlightProjection;
+			try { await this.tier2InFlightProjection; }
+			catch (error) { if (!options.fresh) throw error; }
 			return this.runProjection(mode);
 		}
 		const run = (async (): Promise<ProjectionResult> => {
@@ -1050,57 +1053,28 @@ export default class CrosswalkerPlugin extends Plugin {
 			},
 		});
 
-		// v0.1.6 Phase 5: materialize the current query (write a snapshot
-		// JSON to <slug>/materialized/result.json). Opt-in, audit/share use
-		// case per Ch 32 deliverable B. Default browse stays live.
 		this.addCommand({
 			id: 'materialize-query',
 			name: 'Explore data: save a snapshot of the current query',
-			editorCallback: async (_editor, ctx) => {
-				const file = ctx.file;
-				if (!file) {
-					new Notice('Open a Markdown note (query index.md or host) before materializing.', 5000);
-					return;
-				}
-				const traceId = this.debug.newTraceId();
-				await this.debug.withTrace(traceId, async () => {
-					const { materializeQuery, lookupQuery } = await import('./views/materialize');
-					const { readQueryFrontmatter } = await import('./views/query-frontmatter-io');
-
-					// Resolve target slug: prefer canonical index.md (file is the query itself)
-					let slug: string | null = null;
-					if (file.path.startsWith('_crosswalker/queries/') && file.path.endsWith('/index.md')) {
-						const fm = await readQueryFrontmatter(this.app, file);
-						if (fm.present && fm.data) slug = fm.data.slug;
-					}
-					if (!slug) {
-						new Notice('Open a query\'s index.md (under _crosswalker/queries/) and re-run this command.', 6000);
+			callback: async () => {
+				const { EmbedExistingQueryModal } = await import('./views/embed-existing-query-modal');
+				const { materializeQuery } = await import('./views/materialize');
+				new EmbedExistingQueryModal(this.app, async result => {
+					if (result.action === 'cancel') return;
+					const saved = await materializeQuery(this.app, result.slug, async () => ({
+						...this.evidenceViewDeps, refreshForReport: () => this.runProjection('coverage', { fresh: true }),
+					}), { queryId: result.queryId });
+					if ('error' in saved) {
+						const modal = new Modal(this.app);
+						modal.setTitle('Snapshot not saved');
+						modal.contentEl.createEl('p', { text: saved.error });
+						new ButtonComponent(modal.contentEl).setButtonText('Close').onClick(() => modal.close());
+						modal.open();
 						return;
 					}
-					const q = await lookupQuery(this.app, slug);
-					if (!q) {
-						new Notice(`Could not look up query "${slug}".`, 5000);
-						return;
-					}
-
-					// Minimal Phase 5 snapshot: record the recipe+params + a timestamp.
-					// The view-shape-specific resolved data is written by view-side
-					// materialization helpers in v0.1.7+ (table/list/pivot/hierarchy
-					// each contribute their snapshot via materializeQuery as needed).
-					const r = await materializeQuery(this.app, {
-						slug,
-						queryId: q.queryId,
-						recipe: q.recipe,
-						shape: q.shape,
-						data: { note: 'Phase 5 baseline snapshot — view-shape-specific resolved data lands in v0.1.7+.', params: q.params },
-						metadata: { phase: '5-baseline' },
-					}, this.debug);
-					if (r.ok) {
-						new Notice(`Materialized "${slug}" → ${r.resultPath} (${r.bytesWritten} bytes)`, 5000);
-					} else {
-						new Notice(`Materialize failed: ${r.error}`, 6000);
-					}
-				});
+					try { await this.app.workspace.getLeaf(false).openFile(saved.file, { state: { mode: 'preview' }, active: true }); }
+					catch { new Notice(`The snapshot was saved but could not open. Open ${saved.file.path} in the file explorer.`, 10000); }
+				}, true).open();
 			},
 		});
 

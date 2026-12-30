@@ -10,26 +10,38 @@
  */
 
 import { App, Modal, ButtonComponent } from 'obsidian';
+import { SHIPPED_RECIPES } from './recipe-templates';
 import type { QueryEntry } from './query-scanner';
 import { scanQueries, formatParamsSummary } from './query-scanner';
 
 export type EmbedPickResult =
-	| { action: 'embed'; slug: string; viewFile: string }
+	| { action: 'embed'; slug: string; viewFile: string; queryId: string }
 	| { action: 'cancel' };
 
 export class EmbedExistingQueryModal extends Modal {
 	private resolved = false;
+	private current?: QueryEntry;
 	private entries: QueryEntry[] = [];
 	private filterValue = '';
 	private listContainer: HTMLElement | null = null;
 
-	constructor(app: App, private onResult: (result: EmbedPickResult) => void) {
+	constructor(app: App, private onResult: (result: EmbedPickResult) => void | Promise<void>, private snapshot = false) {
 		super(app);
 	}
 
 	async onOpen(): Promise<void> {
 		this.modalEl.addClass('crosswalker-embed-modal');
+		const file = this.snapshot && this.app.workspace.getActiveFile();
 		this.entries = await scanQueries(this.app);
+		if (file) {
+			const links = new Set(this.app.metadataCache.getFileCache(file)?.embeds?.map(embed =>
+				this.app.metadataCache.getFirstLinkpathDest(embed.link, file.path)?.path));
+			const matches = this.entries.filter(entry => entry.indexFile === file.path || entry.viewFile === file.path || links.has(entry.viewFile));
+			if (matches.length === 1) {
+				this.current = matches[0];
+				this.entries = [this.current, ...this.entries.filter(entry => entry !== this.current)];
+			}
+		}
 		this.renderUI();
 	}
 
@@ -38,9 +50,9 @@ export class EmbedExistingQueryModal extends Modal {
 		contentEl.empty();
 
 		const header = contentEl.createDiv({ cls: 'crosswalker-browse-header' });
-		header.createEl('h2', { text: 'Embed an existing query', cls: 'crosswalker-browse-title' });
+		header.createEl('h2', { text: this.snapshot ? 'Save a query snapshot' : 'Embed an existing query', cls: 'crosswalker-browse-title' });
 		header.createEl('div', {
-			text: 'Click a query to insert its embed at your cursor. No scan happens here. Embedding is just a reference.',
+			text: this.snapshot ? 'Choose a saved query to check its results and open a new dated Markdown note in its snapshots folder.' : 'Click a query to insert its embed at your cursor. No scan happens here. Embedding is just a reference.',
 			cls: 'crosswalker-browse-count',
 		});
 
@@ -73,7 +85,7 @@ export class EmbedExistingQueryModal extends Modal {
 		this.renderCancelOnly(contentEl);
 
 		// Autofocus filter for fast keyboard nav
-		setTimeout(() => filterInput.focus(), 50);
+		setTimeout(() => (this.current ? this.listContainer?.querySelector<HTMLElement>('.crosswalker-browse-row') : filterInput)?.focus(), 50);
 	}
 
 	private renderList(): void {
@@ -85,6 +97,7 @@ export class EmbedExistingQueryModal extends Modal {
 					(e) =>
 						e.slug.toLowerCase().includes(this.filterValue) ||
 						e.recipe.toLowerCase().includes(this.filterValue) ||
+						(this.snapshot && SHIPPED_RECIPES.find(item => item.recipe === e.recipe)?.query.title.toLowerCase().includes(this.filterValue)) ||
 						e.shape.toLowerCase().includes(this.filterValue),
 			  )
 			: this.entries;
@@ -106,11 +119,11 @@ export class EmbedExistingQueryModal extends Modal {
 		const row = parent.createDiv({ cls: 'crosswalker-browse-row' });
 		row.setAttr('tabindex', '0');
 		row.setAttr('role', 'button');
-		row.setAttr('aria-label', `Embed query: ${entry.slug}`);
+		row.setAttr('aria-label', `${this.snapshot ? 'Save snapshot' : 'Embed query'}: ${entry.slug}`);
 		row.setAttr('title', `Params: ${formatParamsSummary(entry.params)}`);
 
 		const embed = (): void => {
-			this.resolve({ action: 'embed', slug: entry.slug, viewFile: entry.viewFile });
+			this.resolve({ action: 'embed', slug: entry.slug, viewFile: entry.viewFile, queryId: entry.queryId });
 		};
 		row.addEventListener('click', embed);
 		row.addEventListener('keydown', (e) => {
@@ -125,6 +138,11 @@ export class EmbedExistingQueryModal extends Modal {
 
 		const relTime = formatRelativeTime(entry.generatedAt);
 		const metaLine = content.createDiv({ cls: 'crosswalker-browse-row-meta' });
+		if (this.snapshot) {
+			const title = SHIPPED_RECIPES.find(item => item.recipe === entry.recipe)?.query.title ?? entry.recipe;
+			metaLine.setText(`${entry === this.current ? 'Current query: ' : ''}${title}${entry.recipe === 'evidence-for-control' ? ' (Counts today)' : ''}`);
+			return;
+		}
 		metaLine.createSpan({ text: entry.recipe, cls: 'crosswalker-browse-meta-recipe' });
 		metaLine.createSpan({ text: ', ', cls: 'crosswalker-browse-meta-sep' });
 		metaLine.createSpan({ text: entry.shape, cls: 'crosswalker-browse-meta-shape' });
@@ -147,14 +165,14 @@ export class EmbedExistingQueryModal extends Modal {
 	private resolve(result: EmbedPickResult): void {
 		if (this.resolved) return;
 		this.resolved = true;
-		this.onResult(result);
+		void this.onResult(result);
 		this.close();
 	}
 
 	onClose(): void {
 		if (!this.resolved) {
 			this.resolved = true;
-			this.onResult({ action: 'cancel' });
+			void this.onResult({ action: 'cancel' });
 		}
 	}
 }

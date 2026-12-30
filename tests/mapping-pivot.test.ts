@@ -334,6 +334,7 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 			const result = open(vault({ 'set.mapping-table.tsv': table(), [`${id}.converting.json`]: JSON.stringify({ ...marker, phase }) }), matrix(), [edges[0]]);
 			await tick();
 			expect(result.grid()).toHaveLength(phase === 'writing' ? 2 : 3);
+			expect(result.root.textContent).toContain('Conversion in progress.');
 		}
 	});
 

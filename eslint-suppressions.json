@@ -535,11 +535,6 @@
       "count": 1
     }
   },
-  "src/views/materialize.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "src/views/migrate-query-layout.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 2

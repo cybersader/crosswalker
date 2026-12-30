@@ -8,7 +8,7 @@ sidebar:
 
 Crosswalker writes files into an [Obsidian vault](https://obsidian.md/help/data-storage), a folder of notes. **Start with what you want to read.** An editor can open the notes, a view can list their properties, and Crosswalker can check which requirements still lack evidence.
 
-**Status last verified:** 2026-12-13 — verified against [Obsidian's Properties](https://obsidian.md/help/properties) and [Bases](https://obsidian.md/help/bases) documentation, `spec/tier1.schema.json`, `src/main.ts`, `src/mappings/mapping-table.ts`, `src/tier2/evidence-coverage.ts` and `cli/crosswalker.ts`.
+**Status last verified:** 2026-12-30 for query snapshots against `src/views/materialize.ts`. 2026-12-13 — verified against [Obsidian's Properties](https://obsidian.md/help/properties) and [Bases](https://obsidian.md/help/bases) documentation, `spec/tier1.schema.json`, `src/main.ts`, `src/mappings/mapping-table.ts`, `src/tier2/evidence-coverage.ts` and `cli/crosswalker.ts`.
 
 ## What another tool can read
 
@@ -30,7 +30,7 @@ Suppose the same access review report supports several controls. A reviewer appr
 
 ## What stays with a saved view?
 
-A [saved query](/concepts/terminology/#saved-query) keeps the instructions for a view. When you [embed it in another note](/features/saved-queries/#embed-or-browse-saved-queries), that note points to the [live view](/concepts/terminology/#live-view), which reads current data. Even the [query snapshot](/concepts/terminology/#materialized-snapshot) saves the settings and time, not the displayed rows (source: `src/main.ts`). For a dated review, [keep the results separately](/features/saved-queries/#share-a-view-or-save-a-snapshot).
+A [saved query](/concepts/terminology/#saved-query) keeps the instructions for a view. When you [embed it in another note](/features/saved-queries/#embed-or-browse-saved-queries), that note points to the [live view](/concepts/terminology/#live-view), which reads current data. For a dated review, [save a snapshot](/features/saved-queries/#share-a-view-or-save-a-snapshot) of a mapping matrix, mappings to a family or evidence for a control. The Markdown note keeps the results even when you remove the plugin.
 
 ## Send files outside the vault
 
