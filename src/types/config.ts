@@ -503,6 +503,8 @@ export interface GenerationResult {
 	otherLeft?: import('../generation/left-controls').OtherLeftNotes;
 	/** What this refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: import('../generation/approval-changes').ApprovalChanges;
+	/** Skipped controls that differ in the incoming file or have no recorded fingerprint. Absent when all skipped controls are unchanged. */
+	skippedChanges?: import('../generation/skipped-changes').SkippedChanges;
 	/**
 	 * AM-7. Whether orphan detection actually ran.
 	 *

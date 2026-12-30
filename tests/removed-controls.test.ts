@@ -12,7 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createFsApp } from '../cli/fs-app';
 import { generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
-import { approvalChangeLines } from '../src/generation/approval-changes';
+import { approvalChangeLines, withdrawnControlsText } from '../src/generation/approval-changes';
 import { leftControlDoubtText, leftControlsIntro, removedControlsText } from '../src/generation/left-controls';
 import { conflictCountText, conflictLine } from '../src/generation/managed-body';
 import { isRemovedFromSource, isWithdrawnInSource, withRemovedMark } from '../src/generation/removed-controls';
@@ -865,6 +865,20 @@ describe('controls the publisher withdrew', () => {
 		const back = await v.refresh('recipe', LIST, { recipe: stating(), mode: 'skip' });
 		expect(back.updated).toEqual([v.note('AC-1')]);
 		expect([marks(v), v.marked()]).toEqual([[], []]);
+	});
+
+	it.each<Entry>(['wizard', 'recipe'])('says through the %s entry point that withdrawn controls still count when their notes were skipped', async (entry) => {
+		const v = vault();
+		const rows = withdraw('AC-1', 'AC-2');
+		await v.refresh(entry, rows);
+		const kept = await v.refresh(entry, rows, { recipe: stating(), mode: 'skip' });
+		expect(kept.skippedChanges).toMatchObject({ withdrawnKept: 2, changed: [], uncomparable: [] });
+		expect(withdrawnControlsText(kept.withdrawn!, kept.skippedChanges!.withdrawnKept)).toBe('The publisher marks 2 controls in this file as withdrawn. They still count in the coverage report, because existing notes were skipped. To leave withdrawn controls out, refresh this set again and replace existing notes.');
+		expect(await v.coverage()).toMatchObject({ total: 4 });
+		await v.refresh(entry, rows, { recipe: stating() });
+		expect(await v.coverage()).toMatchObject({ total: 2 });
+		// Now the notes say it, so skipping them again says nothing more.
+		expect((await v.refresh(entry, rows, { recipe: stating(), mode: 'skip' })).skippedChanges).toBeUndefined();
 	});
 
 	it('takes the mark off when existing notes are skipped, and never adds one there', async () => {

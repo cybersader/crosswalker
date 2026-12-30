@@ -83,6 +83,7 @@ import {
 } from './identity-column';
 import { missingTrackingColumns, recordableTrackingColumns, requirementScope } from './tracking-columns';
 import { ApprovalChangeLog } from './approval-changes';
+import { SkippedChangeTracker } from './skipped-changes';
 import { hasRemovedMark, setRemovedMark } from './removed-controls';
 import { SourceLookup } from './source-lookup';
 import { isGeneratedGroup } from '../utils/generated-group';
@@ -864,6 +865,7 @@ export async function generateNotes(
 		const inFlight = new RowsInFlight(!!importSet.identity_column);
 		const columns = sourceColumns(parsedData);
 		const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
+		const skippedChanges = options.overwriteMode === 'skip' ? new SkippedChangeTracker(importSet) : null;
 		const optionalMissing = missingTrackingColumns(importSet.tracking_columns, columns, recipe, importSet.identity_column);
 		const rowTakenOverImplied = new Map<string, string>();
 		const sourceOrderStamper = new SourceOrderStamper();
@@ -1316,6 +1318,14 @@ export async function generateNotes(
 								existedBeforeRun: ownedIdentityIndex.get(noteData.curie) !== null,
 							});
 							result.skipped.push(skippedPath);
+							skippedChanges?.record({
+								curie: noteData.curie,
+								path: skippedPath,
+								matchedByIdentity: ownedIdentityIndex.get(noteData.curie)?.path === skippedPath,
+								existingState: existingObserved?.state ?? 'none',
+								existingFrontmatter: existingObserved?.state === 'ok' ? existingObserved.frontmatter : undefined,
+								incomingFrontmatter: noteData.frontmatter,
+							});
 							debug?.info('generation', 'skipped-existing', `Skipped existing file ${skippedPath}`, { path: skippedPath });
 							// AM-2. Record what was kept so the post-stream bookkeeping pass
 							// can derive the hubs these rows imply. `path` is the note that
@@ -1611,6 +1621,8 @@ export async function generateNotes(
 			debug,
 		);
 		await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
+		const skippedSummary = skippedChanges?.finish();
+		if (skippedSummary) result.skippedChanges = skippedSummary;
 
 		recordConflictWarnings(options.executionRecorder, result);
 		await applyDeclaredCrosswalks(
@@ -3964,6 +3976,7 @@ export async function generateFromRecipe(
 	const inFlight = new RowsInFlight(!!importSet.identity_column);
 	const columns = sourceColumns(parsedData);
 	const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
+	const skippedChanges = options.overwriteMode === 'skip' ? new SkippedChangeTracker(importSet) : null;
 	const optionalMissing = missingTrackingColumns(importSet.tracking_columns, columns, recipe, importSet.identity_column);
 	// A row can supersede an observed implied note only at that note's address.
 	const rowTakenOverImplied = new Map<string, string>();
@@ -4455,6 +4468,14 @@ export async function generateFromRecipe(
 						existedBeforeRun: ownedIdentityIndex.get(curie) !== null,
 					});
 					result.skipped.push(existingFile.path);
+					skippedChanges?.record({
+						curie,
+						path: existingFile.path,
+						matchedByIdentity: ownedIdentityIndex.get(curie)?.path === existingFile.path,
+						existingState: existingObserved?.state ?? 'none',
+						existingFrontmatter: existingObserved?.state === 'ok' ? existingObserved.frontmatter : undefined,
+						incomingFrontmatter: frontmatter,
+					});
 					// AM-2. Record what was kept so the post-stream bookkeeping pass can
 					// derive the hubs these rows imply. Keyed on the note that ACTUALLY
 					// exists, never the desired path: bookkeeping against a path the run
@@ -4733,6 +4754,8 @@ export async function generateFromRecipe(
 		debug,
 	);
 	await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
+	const skippedSummary = skippedChanges?.finish();
+	if (skippedSummary) result.skippedChanges = skippedSummary;
 
 	recordConflictWarnings(options.executionRecorder, result);
 	await applyDeclaredCrosswalks(

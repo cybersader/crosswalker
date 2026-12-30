@@ -92,6 +92,62 @@ export interface SssomParseResult {
 /** Required columns per SSSOM 0.15+ spec. Parsing fails if any are missing. */
 const REQUIRED_COLUMNS = ['subject_id', 'predicate_id', 'object_id'] as const;
 
+const CROSSWALKER_MAPPING_TABLE_FORMAT = 'crosswalker-mapping-table-v1';
+const CROSSWALKER_REMOVED_REVIEWS_FORMAT = 'crosswalker-removed-reviews-v1';
+
+/**
+ * Refuse Crosswalker's own internal mapping ledger and removed-reviews files
+ * from their parsed header metadata, never from their filename or path.
+ * Returns null for ordinary SSSOM files, including Crosswalker's own SSSOM exports.
+ */
+export function crosswalkerInternalMappingRefusal(header: SssomHeader): string | null {
+	const format = typeof header.crosswalker_format === 'string' ? header.crosswalker_format.trim() : '';
+	if (format === CROSSWALKER_MAPPING_TABLE_FORMAT) {
+		return 'This file is Crosswalker\'s own stored mapping table, not a crosswalk mapping file. '
+			+ 'Open it with "Review a mapping table", refresh the set from its original mapping source file, '
+			+ 'or export a shareable copy with "Import and export: export folder as a crosswalk mapping file" '
+			+ '(or "cw export --format sssom").';
+	}
+	if (format === CROSSWALKER_REMOVED_REVIEWS_FORMAT) {
+		return 'This file is Crosswalker\'s removed mapping reviews file, not a crosswalk mapping file. '
+			+ 'Crosswalker reads it automatically when you refresh the mapping set from a source file; '
+			+ 'import the original mapping source file instead.';
+	}
+	if (format !== '') {
+		return `This file is an internal Crosswalker file (${format}), not a crosswalk mapping file. Import a crosswalk mapping file instead.`;
+	}
+	if (header.crosswalker_provenance !== undefined) {
+		return 'This file is Crosswalker\'s own stored mapping table, not a crosswalk mapping file. '
+			+ 'Open it with "Review a mapping table", refresh the set from its original mapping source file, '
+			+ 'or export a shareable copy with "Import and export: export folder as a crosswalk mapping file" '
+			+ '(or "cw export --format sssom").';
+	}
+	return null;
+}
+
+/**
+ * Inspect only the leading `#`-comment header block of raw text to detect
+ * Crosswalker's own mapping-table or removed-reviews files before any parse or write.
+ */
+export function crosswalkerInternalMappingRefusalFromText(content: string): string | null {
+	if (!content) return null;
+	const stripped = content.replace(/^\uFEFF/, '');
+	const lines = stripped.split(/\r?\n/);
+	const headerLines: string[] = [];
+	for (const line of lines) {
+		if (line.startsWith('#')) {
+			headerLines.push(line);
+		} else if (line.length === 0) {
+			continue;
+		} else {
+			break;
+		}
+	}
+	if (headerLines.length === 0) return null;
+	const header = parseHeader(headerLines, []);
+	return crosswalkerInternalMappingRefusal(header);
+}
+
 /**
  * Parse SSSOM TSV content from a string. Returns a structured result with
  * header metadata, rows, warnings, and errors. Does NOT throw — call sites
@@ -110,13 +166,15 @@ export function parseSssomTsv(content: string): SssomParseResult {
 		return result;
 	}
 
-	// Split header (lines starting with `# `) from data.
-	const lines = content.split(/\r?\n/);
+	// Split header (leading lines starting with `#`, with or without a space after `#`) from data.
+	// Once the first non-blank, non-comment line (the TSV column header) is seen, every later
+	// line is data even if its first cell starts with `#`.
+	const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/);
 	const headerLines: string[] = [];
 	const dataLines: string[] = [];
 	let inHeader = true;
 	for (const line of lines) {
-		if (inHeader && line.startsWith('# ')) {
+		if (inHeader && line.startsWith('#')) {
 			headerLines.push(line);
 		} else if (line.length === 0 && inHeader) {
 			// Blank line between header and data; skip it.
@@ -129,6 +187,14 @@ export function parseSssomTsv(content: string): SssomParseResult {
 
 	// Parse the header block (simple line-by-line YAML-ish key:value).
 	result.header = parseHeader(headerLines, result.warnings);
+
+	// Refuse Crosswalker's own internal mapping tables and removed-reviews files
+	// before reading rows or writing anything.
+	const internalRefusal = crosswalkerInternalMappingRefusal(result.header);
+	if (internalRefusal) {
+		result.errors.push(internalRefusal);
+		return result;
+	}
 
 	// Parse the TSV body via PapaParse with tab delimiter + header row.
 	if (dataLines.length === 0) {
@@ -226,23 +292,27 @@ export function parseSssomTsv(content: string): SssomParseResult {
 }
 
 /**
- * Parse SSSOM `# `-prefixed header lines into a structured header object.
- * Supports simple `key: value` and `key:` followed by indented `  child: value`
- * (one level of nesting, e.g. `curie_map:`).
+ * Parse SSSOM `#`-prefixed header lines into a structured header object.
+ * Supports `# key: value` and `#key: value`, plus one-level nested maps
+ * (e.g. `curie_map:`) and lists (e.g. `creator_id:`).
  */
 function parseHeader(lines: string[], warnings: string[]): SssomHeader {
 	const header: SssomHeader = {};
 	let currentParent: string | null = null;
+	let parentIndent = 0;
 
 	for (const raw of lines) {
-		// Strip leading "# " marker.
-		const line = raw.replace(/^# /, '');
-		if (line.trim().length === 0) continue;
+		// Strip the leading `#` marker. Measure indentation relative to the parent key
+		// so both `# key:` / `#   child:` and `#key:` / `#  child:` (or `# child:`) parse identically.
+		const afterHash = raw.startsWith('#') ? raw.slice(1) : raw;
+		const trimmed = afterHash.trimStart();
+		if (trimmed.length === 0) continue;
+		const indent = afterHash.length - trimmed.length;
 
 		// One-level list item under a `key:` line, as SSSOM writes creator_id:
 		// "  - orcid:0000". The parent becomes a list on its first item.
-		if (/^\s+/.test(line) && currentParent) {
-			const itemMatch = line.match(/^\s+-\s+(.*)$/);
+		if (currentParent && indent > parentIndent) {
+			const itemMatch = trimmed.match(/^-\s+(.*)$/);
 			if (itemMatch) {
 				const existing = header[currentParent];
 				const list = Array.isArray(existing) ? existing : [];
@@ -250,11 +320,7 @@ function parseHeader(lines: string[], warnings: string[]): SssomHeader {
 				header[currentParent] = list;
 				continue;
 			}
-		}
-
-		// One-level nested child: starts with whitespace + "key: value"
-		if (/^\s+/.test(line) && currentParent) {
-			const childMatch = line.match(/^\s+([A-Za-z_][\w-]*?):\s*(.*)$/);
+			const childMatch = trimmed.match(/^([A-Za-z_][\w-]*?):\s*(.*)$/);
 			if (childMatch) {
 				const [, ck, cv] = childMatch;
 				if (!header[currentParent] || typeof header[currentParent] !== 'object' || Array.isArray(header[currentParent])) {
@@ -266,7 +332,7 @@ function parseHeader(lines: string[], warnings: string[]): SssomHeader {
 		}
 
 		// Top-level key:
-		const topMatch = line.match(/^([A-Za-z_][\w-]*?):\s*(.*)$/);
+		const topMatch = trimmed.match(/^([A-Za-z_][\w-]*?):\s*(.*)$/);
 		if (topMatch) {
 			const [, key, val] = topMatch;
 			currentParent = null;
@@ -274,6 +340,7 @@ function parseHeader(lines: string[], warnings: string[]): SssomHeader {
 				// `key:` with no value — start a nested-object section.
 				header[key] = {} as Record<string, string>;
 				currentParent = key;
+				parentIndent = indent;
 			} else {
 				header[key] = stripQuotes(val);
 			}

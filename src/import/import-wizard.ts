@@ -39,6 +39,15 @@ import {
 	otherLeftSections,
 	type OtherLeftNotes,
 } from '../generation/left-controls';
+import {
+	SKIPPED_CHANGES_DISPLAY_LIMIT,
+	skippedChangedSummaryText,
+	skippedChangeSections,
+	skippedChangesNoticeText,
+	skippedDetailsOnlySummaryText,
+	skippedUncomparableSummaryText,
+	type SkippedChanges,
+} from '../generation/skipped-changes';
 import { shorthandToSourceExpression } from '../source';
 import { findMatchingConfigs, ConfigMatch } from '../config/config-manager';
 import { ConfigBrowserModal } from '../config/config-browser-modal';
@@ -5352,10 +5361,11 @@ export class ImportFlow {
 					: [leftCount > 0 ? `${plural(leftCount, 'orphan')}.` : 'No orphans.', ...other.map((section) => `${section.heading}: ${section.items.length}.`)].join(' ');
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
-				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined;
+				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined || result.skippedChanges !== undefined;
 				const affected = result.approvalChanges?.affected;
 				const approvalText = affected ? ` ${affectedSummaryText(affected)}.` : '';
-				const counts = `${movedText} ${orphanText}${approvalText}${needsResults ? ' See results.' : ''}`;
+				const skippedNotice = result.skippedChanges ? ` ${skippedChangesNoticeText(result.skippedChanges)}` : '';
+				const counts = `${movedText} ${orphanText}${approvalText}${skippedNotice}${needsResults ? ' See results.' : ''}`;
 				const message = `✅ Created or updated ${plural(result.created.length + result.updated.length, 'note')}; ${plural((result.upToDate?.length ?? 0), 'note')} already up to date` +
 					(result.skipped.length > 0 ? `, skipped ${result.skipped.length} existing` : '') +
 					` in ${(result.duration / 1000).toFixed(1)}s. ${counts}`;
@@ -5480,12 +5490,15 @@ export class ImportFlow {
 		otherLeft?: OtherLeftNotes;
 		/** What the refresh did to recorded approvals. Absent when there is nothing to say. */
 		approvalChanges?: ApprovalChanges;
+		/** Skipped controls that differ in the incoming file or have no recorded fingerprint. */
+		skippedChanges?: SkippedChanges;
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
 		orphansChecked?: boolean;
 	}) {
-		const contentEl = this.host.containerEl;
-		contentEl.empty();
+		const hostEl = this.host.containerEl;
+		hostEl.empty();
 
+		const contentEl = hostEl.createDiv({ cls: 'crosswalker-wizard-content' });
 		contentEl.createEl('h2', { text: 'Generation results' });
 
 		// Summary
@@ -5507,6 +5520,15 @@ export class ImportFlow {
 		}
 		if (result.skipped.length > 0) {
 			summary.createEl('p', { text: `⏭️ Skipped: ${plural(result.skipped.length, 'existing note')}` });
+		}
+		const skippedChanges = result.skippedChanges;
+		if (skippedChanges) {
+			const changedLine = skippedChangedSummaryText(skippedChanges);
+			if (changedLine) summary.createEl('p', { text: `⚠️ ${changedLine}`, cls: 'crosswalker-warning' });
+			const detailsLine = skippedDetailsOnlySummaryText(skippedChanges);
+			if (detailsLine) summary.createEl('p', { text: detailsLine });
+			const uncomparableLine = skippedUncomparableSummaryText(skippedChanges);
+			if (uncomparableLine) summary.createEl('p', { text: `⚠️ ${uncomparableLine}`, cls: 'crosswalker-warning' });
 		}
 		if (result.errors.length > 0) {
 			summary.createEl('p', { text: `❌ Errors: ${result.errors.length}` });
@@ -5539,7 +5561,7 @@ export class ImportFlow {
 		const approvals = result.approvalChanges;
 		if (approvals?.columnsUnclear) summary.createEl('p', { text: columnsUnclearText(), cls: 'crosswalker-warning' });
 		if (approvals?.tracking) summary.createEl('p', { text: trackingChangeText(approvals.tracking) });
-		if (result.withdrawn) summary.createEl('p', { text: withdrawnControlsText(result.withdrawn) });
+		if (result.withdrawn) summary.createEl('p', { text: withdrawnControlsText(result.withdrawn, result.skippedChanges?.withdrawnKept) });
 		if (approvals?.withdrawn) summary.createEl('p', { text: `⚠️ ${withdrawnSummaryText(approvals.withdrawn)}.` });
 		if (approvals?.affected) summary.createEl('p', { text: `⚠️ ${affectedSummaryText(approvals.affected)}.` });
 		if (approvals?.unread) summary.createEl('p', { text: unreadLinksText(approvals.unread) });
@@ -5586,6 +5608,23 @@ export class ImportFlow {
 				errorList.createEl('p', {
 					text: `... and ${result.errors.length - 20} more errors`,
 					cls: 'setting-item-description'
+				});
+			}
+		}
+
+		// Skipped controls that differ in the new file (or cannot be compared)
+		if (skippedChanges) {
+			for (const section of skippedChangeSections(skippedChanges, { surface: 'ui' })) {
+				contentEl.createEl('h4', { text: section.heading });
+				contentEl.createEl('p', { text: section.guidance, cls: 'setting-item-description' });
+				const list = contentEl.createDiv({ cls: `crosswalker-left-controls-list crosswalker-skipped-changes crosswalker-skipped-${section.kind}` });
+				this.renderPaged(contentEl, section.items, SKIPPED_CHANGES_DISPLAY_LIMIT, (control) => {
+					const row = list.createDiv({ cls: 'crosswalker-left-control-item' }).createDiv({ cls: 'crosswalker-left-control-row' });
+					const info = row.createDiv({ cls: 'crosswalker-left-control-info' });
+					info.createEl('strong', { text: formatControlLabel(control), cls: 'crosswalker-left-control-label' });
+					info.createSpan({ text: control.path, cls: 'crosswalker-left-control-path' });
+					const open = row.createEl('button', { text: 'Open note', cls: 'crosswalker-left-control-open' });
+					open.addEventListener('click', () => { void this.openResultNote(control.path); });
 				});
 			}
 		}
@@ -5725,8 +5764,8 @@ export class ImportFlow {
 			}
 		}
 
-		// Close button
-		const footer = contentEl.createEl('div', { cls: 'crosswalker-wizard-footer' });
+		// Close button (pinned below the scrollable results area)
+		const footer = hostEl.createDiv({ cls: 'crosswalker-wizard-footer' });
 		if (this.workbench) {
 			const saveBtn = footer.createEl('button', { text: this.saveRecipeLabel(), cls: 'crosswalker-save-as-recipe' });
 			saveBtn.addEventListener('click', () => this.openSaveRecipe());

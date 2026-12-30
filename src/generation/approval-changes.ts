@@ -239,8 +239,11 @@ export function affectedGuidance({ reason, missingColumns }: NonNullable<Approva
 }
 
 /** What the recipe said about this file. Said on every run, because it explains the size of the total. */
-export function withdrawnControlsText(count: number): string {
-	return `The publisher marks ${plural(count, 'control')} in this file as withdrawn. ${count === 1 ? 'Its note is' : 'Their notes are'} in the vault, and the coverage report lists ${count === 1 ? 'it' : 'them'} separately instead of counting ${count === 1 ? 'it' : 'them'}.`;
+export function withdrawnControlsText(count: number, kept = 0): string {
+	const marks = `The publisher marks ${plural(count, 'control')} in this file as withdrawn. `;
+	// A skipped note was not told that its control is withdrawn, so the report still counts it.
+	if (kept > 0) return `${marks}${kept === count ? count === 1 ? 'It still counts' : 'They still count' : `${kept} of them still ${kept === 1 ? 'counts' : 'count'}`} in the coverage report, because existing notes were skipped. To leave withdrawn controls out, refresh this set again and replace existing notes.`;
+	return `${marks}${count === 1 ? 'Its note is' : 'Their notes are'} in the vault, and the coverage report lists ${count === 1 ? 'it' : 'them'} separately instead of counting ${count === 1 ? 'it' : 'them'}.`;
 }
 
 export function withdrawnSummaryText({ links, controls }: NonNullable<ApprovalChanges['withdrawn']>): string {
