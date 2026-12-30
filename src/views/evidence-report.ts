@@ -24,12 +24,12 @@
 import {
 	linkPlace,
 	type BaselineGap,
+	type ControlOutsideTotal,
 	type CoverageState,
 	type EvidenceCoverageRow,
 	type EvidenceCoverageSummary,
 	type ExcludedJunction,
 	type ExclusionReason,
-	type RemovedControl,
 	type ReviewChangeKind,
 	type SupersededSubject,
 	type UnbaselinedJunction,
@@ -44,8 +44,8 @@ export interface EvidenceReportInput {
 	summary: EvidenceCoverageSummary;
 	rows: EvidenceCoverageRow[];
 	excluded: ExcludedJunction[];
-	/** Controls the source no longer has. Not in the totals, and listed apart with their evidence. */
-	removed?: readonly RemovedControl[];
+	/** Controls the source no longer has or marks as withdrawn. Not in the totals, and listed apart with their evidence. */
+	outsideTotal?: readonly ControlOutsideTotal[];
 	outsideFramework?: ReadonlyMap<string, number>;
 	unreadableLinks?: readonly UnreadableLink[];
 	/**
@@ -90,9 +90,11 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 	'subject-is-a-group':
 		'The link points at a note Crosswalker made to group controls, not at a control from your source. Link the evidence to each control it supports.',
 	'subject-superseded':
-		'The control this link points at is no longer in the vault or no longer in its source, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
+		'The control this link points at is no longer in the vault, no longer in its source or withdrawn, and a later release says it was replaced. See [[#Links whose control was superseded]] for the replacements, then decide which one this evidence belongs to.',
 	'control-removed':
 		'The control is no longer in its source, so neither it nor this link counts. Keep the link as a record, or link the evidence to a control that is still in the list.',
+	'control-withdrawn':
+		'The publisher marks this control as withdrawn, so neither it nor this link counts. Keep the link as a record, or link the evidence to the control that replaces it.',
 	'subject-not-a-known-concept':
 		'The link points at something that is not an imported control. A link written the wrong way round lands here.',
 	'no-review-decision': 'No review decision yet. Open the link and review it.',
@@ -198,7 +200,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	const partial = rows.filter((r) => r.coverage_state === 'partial');
 	const webOnly = rows.filter((r) => r.web_only_links?.length);
 	const uncheckable = rows.filter((r) => r.checkable_state);
-	const removed = input.removed ?? [];
+	const outsideTotal = input.outsideTotal ?? [];
+	const removed = outsideTotal.filter((control) => control.why === 'removed');
+	const withdrawn = outsideTotal.filter((control) => control.why === 'withdrawn');
 
 	const out: string[] = [];
 
@@ -214,7 +218,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	const unreadable = input.unreadableLinks ?? [];
 	if (unreadable.length) {
 		const selected = new Set(rows.map(row => row.curie));
-		const gone = new Set(removed.map(control => control.curie));
+		const gone = new Set(outsideTotal.map(control => control.curie));
 		const local = new Set<string>();
 		let outside = 0;
 		let unknown = false;
@@ -278,6 +282,14 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			'',
 		);
 	}
+	if (withdrawn.length > 0) {
+		const n = withdrawn.length;
+		out.push(
+			`${n} ${n === 1 ? 'control is' : 'controls are'} not in this total because the publisher marks ${n === 1 ? 'it' : 'them'} as withdrawn. `
+			+ 'See [[#Withdrawn controls]].',
+			'',
+		);
+	}
 
 	if (uncheckable.length > 0) {
 		const n = uncheckable.length;
@@ -317,8 +329,8 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	if (summary.total_concepts === 0) {
 		// An empty ontology and a broken query look identical in a table of
 		// zeroes, so say which one this is.
-		out.push(removed.length > 0
-			? 'Every control imported under this name has left its source, so there is nothing to cover.'
+		out.push(outsideTotal.length > 0
+			? `Every control imported under this name has left its source${withdrawn.length > 0 ? ' or was withdrawn' : ''}, so there is nothing to cover.`
 			: 'No controls were found for this ontology in the index. '
 				+ 'That means nothing has been imported under this name, not that nothing is covered.');
 		out.push('');
@@ -371,15 +383,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 
 	if (removed.length > 0) {
-		out.push('## Controls no longer in the source', '',
+		renderOutsideTotal(out, removed, limit, 'Controls no longer in the source',
 			'A complete refresh did not find these controls in the source, so they and their evidence do not count above. '
-			+ 'Their notes and evidence links are still in the vault. If a control comes back, the next refresh counts it again.', '',
-			'| Control | Evidence link | Document |', '|---|---|---|');
-		const lines = removed.flatMap((control) => control.links.length === 0 ? [`| ${controlLink(control)} | None | |`]
-			: control.links.map((link) => `| ${controlLink(control)} | [[${cell(link.vault_path)}]] | ${documentCell(link.object)} |`));
-		out.push(...lines.slice(0, limit));
-		if (lines.length > limit) out.push('', `_${lines.length - limit} more not listed (showing the first ${limit})._`);
-		out.push('');
+			+ 'Their notes and evidence links are still in the vault. If a control comes back, the next refresh counts it again.');
 	}
 
 	// ---- Partial ----------------------------------------------------------
@@ -481,13 +487,13 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			out.push('No links point at a control that a later release says was replaced.');
 		} else {
 			out.push(
-				'This list covers every framework in the vault. The control these links were approved against is no longer in the vault or no longer in its source, and a '
+				'This list covers every framework in the vault. The control these links were approved against is no longer in the vault, no longer in its source or withdrawn, and a '
 				+ 'later release says it was replaced. Crosswalker lists the replacements it was '
 				+ 'told about; it does not move your evidence. Deciding which replacement this '
 				+ 'evidence belongs to, and whether it still holds, is a review.',
 			);
 			out.push('');
-			out.push('| Control (no longer present) | Links | Replaced by |');
+			out.push('| Control (no longer current) | Links | Replaced by |');
 			out.push('|---|---:|---|');
 			for (const item of input.superseded.slice(0, limit)) {
 				out.push(
@@ -547,9 +553,9 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		// changed and ordinary tables. A review backlog cannot hide a missing file.
 		const examples = renderReasonTotals(out, excluded, limit);
 
-		// A link approved for another control, or for one that left its source, is not
-		// a change to compare or dismiss.
-		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && !item.control_removed;
+		// A link approved for another control, or for one outside the total, is not a
+		// change to compare or dismiss.
+		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && !item.control_outside_total;
 		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
 		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
 		const ordinary = examples.filter(item => !isChange(item));
@@ -602,7 +608,23 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 			+ 'The last column says what to fix.', '');
 		renderExcludedTable(out, renderReasonTotals(out, unmatched, limit));
 	}
+	// Last, because a framework can have more withdrawn controls than gaps.
+	if (withdrawn.length > 0) {
+		renderOutsideTotal(out, withdrawn, limit, 'Withdrawn controls',
+			'The publisher still lists these controls and marks them as withdrawn, so they and their evidence do not count above. '
+			+ 'Their notes and evidence links are still in the vault. If the publisher brings a control back, the next refresh counts it again.');
+	}
 	return out.join('\n');
+}
+
+/** Controls outside the total, those with evidence first: a long list must not bury the one that needs a person. */
+function renderOutsideTotal(out: string[], controls: readonly ControlOutsideTotal[], limit: number, heading: string, why: string): void {
+	out.push(`## ${heading}`, '', why, '', '| Control | Evidence link | Document |', '|---|---|---|');
+	const lines = [...controls].sort((a, b) => Number(b.links.length > 0) - Number(a.links.length > 0)).flatMap((control) => control.links.length === 0 ? [`| ${controlLink(control)} | None | |`]
+		: control.links.map((link) => `| ${controlLink(control)} | [[${cell(link.vault_path)}]] | ${documentCell(link.object)} |`));
+	out.push(...lines.slice(0, limit));
+	if (lines.length > limit) out.push('', `_${lines.length - limit} more not listed (showing the first ${limit})._`);
+	out.push('');
 }
 
 function priority(reason: ExclusionReason): number {

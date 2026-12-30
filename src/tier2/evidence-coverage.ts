@@ -46,7 +46,8 @@
  *      someone points the link elsewhere, the approval does not go with it.
  *      The control must also still be in its source. One that a refresh
  *      confirmed is gone leaves the total together with its evidence, and both
- *      are listed apart (`listRemovedControls`).
+ *      are listed apart (`listControlsOutsideTotal`). So does one the recipe says
+ *      its publisher withdrew, although the source still lists it.
  *   7. Its evidence document EXISTS (2026-12-12). The rollout decision requires
  *      both ends of a link to resolve. The document is an ordinary vault file
  *      with no row in the index, so this rule is checked against the host by
@@ -155,6 +156,7 @@ export type ExclusionReason =
 	| 'subject-is-a-group'
 	| 'subject-superseded'
 	| 'control-removed'
+	| 'control-withdrawn'
 	| 'subject-not-a-known-concept'
 	| 'no-review-decision'
 	| 'not-approved'
@@ -250,8 +252,8 @@ export interface UnbaselinedJunction {
 export interface ExcludedJunction {
 	/** The approval names another control, even when `reason` is something else. */
 	different_control?: true;
-	/** The control this link names left its source, even when `reason` is something else. */
-	control_removed?: true;
+	/** The control this link names left its source or was withdrawn, even when `reason` is something else. */
+	control_outside_total?: true;
 	/** Set when the date that set the link aside cannot be used, so “expired” may be untrue. */
 	date_problem?: string;
 	/** Frameworks holding the control this link names. Empty when none does. */
@@ -510,27 +512,29 @@ export async function conceptsWithoutValidEvidence(
 	return (await evidenceCoverageByConcept(dbLike, ontologyId, documents)).filter((row) => row.valid_count === 0);
 }
 
-/** One control that left its source, with every evidence link that names it, whatever its review status. */
-export interface RemovedControl {
+/** One control outside the total, with every evidence link that names it, whatever its review status. */
+export interface ControlOutsideTotal {
+	/** Its source no longer has it, or has it and marks it as withdrawn. Never both: gone wins. */
+	why: 'removed' | 'withdrawn';
 	curie: string;
 	title: string;
 	vault_path: string;
 	links: { vault_path: string; object: string }[];
 }
 
-/** The controls a coverage total leaves out because their source no longer has them. */
-export async function listRemovedControls(dbLike: Tier2DbLike, ontologyId: string): Promise<RemovedControl[]> {
+/** The controls a coverage total leaves out because their source no longer has them or their publisher withdrew them. */
+export async function listControlsOutsideTotal(dbLike: Tier2DbLike, ontologyId: string): Promise<ControlOutsideTotal[]> {
 	const rows = await asTier2Db(dbLike).exec({
-		sql: `SELECT c.curie, c.title, c.vault_path, j.vault_path, j.object
+		sql: `SELECT c.curie, c.title, c.vault_path, j.vault_path, j.object, CASE WHEN c.is_removed = 1 THEN 'removed' ELSE 'withdrawn' END
 			FROM concepts c LEFT JOIN junction_notes j ON j.subject_curie = c.curie AND j.predicate = $predicate
-			WHERE c.ontology_id = $ontology AND c.is_removed = 1 AND c.is_group = 0
+			WHERE c.ontology_id = $ontology AND (c.is_removed = 1 OR c.is_withdrawn = 1) AND c.is_group = 0
 			ORDER BY c.curie, j.vault_path`,
 		bind: { $ontology: ontologyId, $predicate: CANONICAL_EVIDENCE_PREDICATE },
 		rowMode: 'array', returnValue: 'resultRows',
 	});
-	const controls = new Map<string, RemovedControl>();
-	for (const [curie, title, path, link, object] of rows.map((row) => row.map(storedText))) {
-		const control = controls.get(curie) ?? { curie, title, vault_path: path, links: [] };
+	const controls = new Map<string, ControlOutsideTotal>();
+	for (const [curie, title, path, link, object, why] of rows.map((row) => row.map(storedText))) {
+		const control = controls.get(curie) ?? { why: why as ControlOutsideTotal['why'], curie, title, vault_path: path, links: [] };
 		controls.set(curie, control);
 		if (link) control.links.push({ vault_path: link, object });
 	}
@@ -670,8 +674,11 @@ export async function diagnoseExcludedJunctions(
 						AND EXISTS (${SUCCESSOR_EDGE_EXISTS})
 						THEN 'subject-superseded'
 					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
-						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie AND c.is_removed = 1)
 						THEN 'control-removed'
+					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
+						AND EXISTS (SELECT 1 FROM concepts c WHERE c.curie = j.subject_curie)
+						THEN 'control-withdrawn'
 					WHEN NOT EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
 						THEN 'subject-not-a-known-concept'
 					WHEN j.status IS NULL OR trim(j.status, char(9, 10, 13, 32)) = '' THEN 'no-review-decision'
@@ -689,7 +696,7 @@ export async function diagnoseExcludedJunctions(
 				(SELECT json_group_array(c.ontology_id) FROM concepts c WHERE c.curie = j.subject_curie) AS frameworks,
 				j.review_date,
 				j.expires_at,
-				(SELECT MIN(c.is_removed) FROM concepts c WHERE c.curie = j.subject_curie) AS control_removed
+				(SELECT MIN(c.is_removed OR c.is_withdrawn) FROM concepts c WHERE c.curie = j.subject_curie) AS control_outside_total
 			FROM junction_notes_with_freshness j
 			-- NOT NULL is still NULL. Include unknown eligibility as well as false.
 			WHERE (
@@ -717,7 +724,7 @@ export async function diagnoseExcludedJunctions(
 			reason: String(r[6]) as ExclusionReason,
 		};
 		if (r[7]) row.different_control = true;
-		if (r[11]) row.control_removed = true;
+		if (r[11]) row.control_outside_total = true;
 		row.frameworks = JSON.parse(String(r[8])) as string[];
 		const problem = excludingDateProblem(row.reason, storedText(r[9]), storedText(r[10]));
 		if (problem) row.date_problem = problem;

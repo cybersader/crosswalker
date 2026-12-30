@@ -1,5 +1,5 @@
 {
-  "$comment": "Recommended default, superseding nist-csf-2-cprt-hierarchical for a new CPRT CSF 2.0 set. Preserves the previous source predicate, ontology, full layout, row identity, managed properties and Description body. Adds sorted children lists and folder index notes, without hierarchy tags. The previous layout intentionally remains unchanged, including its repeated function folder for function rows and standalone implementation examples. See the previous recipe for source, rights and relationship-join limitations.",
+  "$comment": "Recommended default, superseding nist-csf-2-cprt-hierarchical for a new CPRT CSF 2.0 set. Preserves the previous source predicate, ontology, full layout, row identity, managed properties and Description body. Adds sorted children lists and folder index notes, without hierarchy tags. The previous layout intentionally remains unchanged, including its repeated function folder for function rows and standalone implementation examples. See the previous recipe for source, rights and relationship-join limitations. WITHDRAWN ENTRIES (SchemaVer 1.24.0): a CPRT element does not say that it is withdrawn. The export says it with a separate withdraw_reason element whose identifier is WR- plus the entry's own, so source.withdrawn looks that element up. In the 2.0.0 export it selects 79 subcategories and 12 categories. The lookup is visible only to that question, so it changes no note content and no fingerprint. The withdraw_reason elements themselves are not entries marked as withdrawn, and stay as they were.",
   "recipe": "nist-csf-2-cprt-linked",
   "source": {
     "ontology": "nist-csf-2",
@@ -8,7 +8,8 @@
       "category",
       "subcategory"
     ],
-    "where": "$not(element_type in ['sort', 'party'])"
+    "where": "$not(element_type in ['sort', 'party'])",
+    "withdrawn": {"where": "$exists(withdrawal)", "joins": {"withdrawal": {"from": {"iterator": "$.response.elements.elements[*]", "where": "element_type = 'withdraw_reason'"}, "on": {"primary": "'WR-' & element_identifier", "secondary": "element_identifier"}, "cardinality": "many", "select": ["element_identifier"]}}}
   },
   "target": {
     "layout": [

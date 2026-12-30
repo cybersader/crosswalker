@@ -40,12 +40,13 @@ import {
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
 import { identityColumnProblem } from '../src/generation/identity-column';
+import { computeRecipeHash } from '../src/generation/hash';
 import { isRemovedFromSource } from '../src/generation/removed-controls';
 import { isGeneratedGroup } from '../src/utils/generated-group';
 import { interpolationColumn, parseTemplateSegments } from '../src/render/template';
 import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
 import { missingTrackingColumns, recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
-import { approvalChangeLines } from '../src/generation/approval-changes';
+import { approvalChangeLines, withdrawnControlsText } from '../src/generation/approval-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
 import { listXLSXSheets } from '../src/import/parsers/xlsx-parser';
@@ -915,6 +916,13 @@ async function runImport(
 			);
 		}
 		io.out(`Using the kept recipe ${keptRefresh.recipe.recipe} (revision ${keptRefresh.digest.slice(0, 15)}) for set ${refreshSetId}.`);
+		// Said only when the built-in recipe is this copy plus that one statement, so
+		// the advice can never replace a recipe somebody changed.
+		const builtIn = RECIPE_REGISTRY.find((candidate) => candidate.id === keptRefresh.recipe.recipe)?.recipe;
+		if (builtIn?.source.withdrawn && !keptRefresh.recipe.source.withdrawn && computeRecipeHash(keptRefresh.recipe.target, keptRefresh.recipe.source)
+			=== computeRecipeHash(builtIn.target, builtIn.source)) {
+			io.out(`This set's copy of the recipe does not say which controls the publisher withdrew, so they all count in the coverage total. The built-in recipe does. To leave them out, refresh once with --recipe ${builtIn.recipe}.`);
+		}
 	}
 
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
@@ -976,6 +984,7 @@ async function runImport(
 	if (trackingColumns.length > 0) {
 		io.out(`Changes to these columns do not affect approvals: ${trackingColumns.join(', ')}. The choice is fixed for this import. A new import can choose others with --tracking-columns.`);
 	}
+	if (outcome.withdrawn) io.out(withdrawnControlsText(outcome.withdrawn));
 	if (outcome.approvalChanges) for (const line of approvalChangeLines(outcome.approvalChanges)) io.out(line);
 	for (const line of leftLines) io.out(line);
 	return 0;

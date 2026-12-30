@@ -4,7 +4,7 @@ import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, typ
 import { suggestTrackingColumns } from './tracking-column-choice';
 import { recordableTrackingColumns, trackedHeaders } from '../generation/tracking-columns';
 import {
-	AFFECTED_CONTROLS_DISPLAY_LIMIT, AFFECTED_CONTROLS_HEADING, affectedGuidance, affectedSummaryText,
+	AFFECTED_CONTROLS_DISPLAY_LIMIT, AFFECTED_CONTROLS_HEADING, affectedGuidance, affectedSummaryText, withdrawnControlsText, withdrawnSummaryText,
 	columnsUnclearText, trackingChangeText, unreadLinksText, type ApprovalChanges,
 } from '../generation/approval-changes';
 import { ColumnPicker } from '../ui/column-picker';
@@ -5467,6 +5467,8 @@ export class ImportFlow {
 		errors: { row: number; message: string }[];
 		conflicts?: GenerationConflict[];
 		filteredOut?: number;
+		/** Entries the recipe says the publisher withdrew. */
+		withdrawn?: number;
 		crosswalkEdges?: { created: number; updated?: number; upToDate?: number; sets: string[]; summary?: string[]; orphans?: Array<{ curie: string; path: string }> };
 		/** Notes the run relocated by identity. Empty unless a root actually moved. */
 		moved?: Array<{ curie: string; from: string; to: string }>;
@@ -5537,6 +5539,8 @@ export class ImportFlow {
 		const approvals = result.approvalChanges;
 		if (approvals?.columnsUnclear) summary.createEl('p', { text: columnsUnclearText(), cls: 'crosswalker-warning' });
 		if (approvals?.tracking) summary.createEl('p', { text: trackingChangeText(approvals.tracking) });
+		if (result.withdrawn) summary.createEl('p', { text: withdrawnControlsText(result.withdrawn) });
+		if (approvals?.withdrawn) summary.createEl('p', { text: `⚠️ ${withdrawnSummaryText(approvals.withdrawn)}.` });
 		if (approvals?.affected) summary.createEl('p', { text: `⚠️ ${affectedSummaryText(approvals.affected)}.` });
 		if (approvals?.unread) summary.createEl('p', { text: unreadLinksText(approvals.unread) });
 		// The engine describes the controls that left. A mapping or evidence recipe
@@ -5587,11 +5591,15 @@ export class ImportFlow {
 		}
 
 		// Approved evidence that stopped counting
-		if (approvals?.affected) {
-			contentEl.createEl('h4', { text: AFFECTED_CONTROLS_HEADING });
-			for (const text of affectedGuidance(approvals.affected)) contentEl.createEl('p', { text, cls: 'setting-item-description' });
+		for (const [heading, guidance, controls] of [
+			['Withdrawn controls with approved evidence', ['The links are still in the vault, and the coverage report lists them. If the publisher named a replacement, check whether the evidence supports it and link it there.'], approvals?.withdrawn?.controls],
+			[AFFECTED_CONTROLS_HEADING, approvals?.affected ? affectedGuidance(approvals.affected) : [], approvals?.affected?.controls],
+		] as const) {
+			if (!controls) continue;
+			contentEl.createEl('h4', { text: heading });
+			for (const text of guidance) contentEl.createEl('p', { text, cls: 'setting-item-description' });
 			const list = contentEl.createDiv({ cls: 'crosswalker-left-controls-list crosswalker-affected-controls' });
-			this.renderPaged(contentEl, approvals.affected.controls, AFFECTED_CONTROLS_DISPLAY_LIMIT, (control) => {
+			this.renderPaged(contentEl, controls, AFFECTED_CONTROLS_DISPLAY_LIMIT, (control) => {
 				const row = list.createDiv({ cls: 'crosswalker-left-control-item' }).createDiv({ cls: 'crosswalker-left-control-row' });
 				const info = row.createDiv({ cls: 'crosswalker-left-control-info' });
 				info.createEl('strong', { text: formatControlLabel(control), cls: 'crosswalker-left-control-label' });

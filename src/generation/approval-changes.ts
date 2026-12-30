@@ -18,6 +18,7 @@ import { canonicalStringify } from './hash';
 import { findIdentityHeader } from './identity-column';
 import type { ImportSetReference } from './import-set';
 import { extractControlTitle, formatControlLabel } from './left-controls';
+import { isRemovedFromSource, isWithdrawnInSource } from './removed-controls';
 import { missingTrackingColumns, templateColumns, trackedHeaders } from './tracking-columns';
 
 export interface AffectedControl {
@@ -39,6 +40,8 @@ export interface ApprovalChanges {
 		/** Recorded tracking columns this file does not have. A renamed one counts as a change. */
 		missingColumns: string[];
 	};
+	/** Controls the publisher withdrew, as of this run, that had approved links counting until now. */
+	withdrawn?: { links: number; controls: AffectedControl[] };
 	/** Notes that might be evidence links but could not be read. */
 	unread?: number;
 	/** The set's notes disagree about its tracking columns, or a record is damaged. */
@@ -62,7 +65,7 @@ export class ApprovalChangeLog {
 	private readonly outputs: Array<{ column: string; read: (properties: Properties) => unknown }> = [];
 	private readonly changedColumns = new Set<string>();
 	private trackingOnly = 0;
-	private readonly changed = new Map<string, { before: string; title: string | null; path: string }>();
+	private readonly changed = new Map<string, { before: string; title: string | null; path: string; withdrawn: boolean }>();
 
 	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target' | 'source'>) {
 		const { headers, missing } = trackedHeaders(set.tracking_columns, columns, recipe, set.identity_column);
@@ -96,8 +99,11 @@ export class ApprovalChangeLog {
 		if (next.kind === 'junction-note' || next.kind === 'crosswalk-edge') return;
 		const [before, after] = [asObject(previous._crosswalker), asObject(next._crosswalker)];
 		if (typeof before.review_cid !== 'string') return;
-		if (before.review_cid !== after.review_cid) {
-			this.changed.set(curie, { before: before.review_cid, title: extractControlTitle(next), path });
+		const withdrawn = isWithdrawnInSource(next);
+		// Its links did not count before this run either.
+		if (withdrawn && (isWithdrawnInSource(previous) || isRemovedFromSource(previous))) return;
+		if (withdrawn || before.review_cid !== after.review_cid) {
+			this.changed.set(curie, { before: before.review_cid, title: extractControlTitle(next), path, withdrawn });
 			return;
 		}
 		if (before.concept_cid === after.concept_cid) return;
@@ -120,13 +126,17 @@ export class ApprovalChangeLog {
 				if (control) control.path = path;
 			}
 			const { links, unread } = await this.countApprovals(app, new Set(written));
-			const controls = [...links].map(([curie, count]) => {
-				const { title, path } = this.changed.get(curie)!;
-				return { curie, title, path, links: count };
+			const counted = (withdrawn: boolean) => [...links].flatMap(([curie, count]) => {
+				const { title, path, withdrawn: is } = this.changed.get(curie)!;
+				return is === withdrawn ? [{ curie, title, path, links: count }] : [];
 			}).sort((a, b) => a.curie.localeCompare(b.curie, undefined, { numeric: true }));
+			const total = (controls: AffectedControl[]) => controls.reduce((sum, control) => sum + control.links, 0);
+			const withdrawn = counted(true);
+			if (withdrawn.length > 0) out.withdrawn = { links: total(withdrawn), controls: withdrawn };
+			const controls = counted(false);
 			if (controls.length > 0) {
 				out.affected = {
-					links: controls.reduce((sum, control) => sum + control.links, 0),
+					links: total(controls),
 					controls,
 					reason: this.set.trackingColumnsUnclear ? 'unclear-columns' : this.set.tracking_columns ? 'requirement' : 'every-column',
 					missingColumns: this.missing,
@@ -225,6 +235,15 @@ export function affectedGuidance({ reason, missingColumns }: NonNullable<Approva
 	];
 }
 
+/** What the recipe said about this file. Said on every run, because it explains the size of the total. */
+export function withdrawnControlsText(count: number): string {
+	return `The publisher marks ${plural(count, 'control')} in this file as withdrawn. ${count === 1 ? 'Its note is' : 'Their notes are'} in the vault, and the coverage report lists ${count === 1 ? 'it' : 'them'} separately instead of counting ${count === 1 ? 'it' : 'them'}.`;
+}
+
+export function withdrawnSummaryText({ links, controls }: NonNullable<ApprovalChanges['withdrawn']>): string {
+	return `${plural(links, 'approved evidence link')} no longer ${links === 1 ? 'counts' : 'count'} because the publisher withdrew ${controls.length === 1 ? 'its control' : `${controls.length} controls`}`;
+}
+
 export function columnsUnclearText(): string {
 	return 'Crosswalker could not tell which columns are tracking details for this import, because its notes record different lists or a damaged one. '
 		+ 'It counted every column as part of the requirement. To choose tracking details again, import the file as a new set.';
@@ -239,14 +258,21 @@ export function approvalChangeLines(changes: ApprovalChanges, limit = AFFECTED_C
 	const lines: string[] = [];
 	if (changes.columnsUnclear) lines.push(columnsUnclearText());
 	if (changes.tracking) lines.push(trackingChangeText(changes.tracking));
-	const { affected } = changes;
-	if (affected) {
-		lines.push(`${affectedSummaryText(affected)}:`);
-		for (const control of affected.controls.slice(0, limit)) {
+	const { affected, withdrawn } = changes;
+	const list = (controls: AffectedControl[]): void => {
+		for (const control of controls.slice(0, limit)) {
 			lines.push(`- ${formatControlLabel(control)} [${control.path}]${control.links > 1 ? `, ${plural(control.links, 'link')}` : ''}`);
 		}
-		const rest = affected.controls.length - limit;
+		const rest = controls.length - limit;
 		if (rest > 0) lines.push(`And ${plural(rest, 'more control')}. In Obsidian, "Evidence: create coverage report" lists the links that no longer count.`);
+	};
+	if (withdrawn) {
+		lines.push(`${withdrawnSummaryText(withdrawn)}:`);
+		list(withdrawn.controls);
+	}
+	if (affected) {
+		lines.push(`${affectedSummaryText(affected)}:`);
+		list(affected.controls);
 		lines.push(...affectedGuidance(affected));
 	}
 	if (changes.unread) lines.push(unreadLinksText(changes.unread));

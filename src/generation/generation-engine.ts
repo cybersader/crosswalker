@@ -860,6 +860,7 @@ export async function generateNotes(
 		// both claimants. `producedCuries` alone cannot: it also carries the hub
 		// identities enrichment implies, which have no row.
 		const curieOrigins = new Map<string, ProducedCurieOrigin>();
+		const withdrawnCuries = new Set<string>();
 		const inFlight = new RowsInFlight(!!importSet.identity_column);
 		const columns = sourceColumns(parsedData);
 		const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
@@ -944,6 +945,7 @@ export async function generateNotes(
 			return result;
 		}
 		addUnparentedWarnings(result, sourceStage);
+		addWithdrawnWarning(result, sourceStage);
 		let rowsForGeneration: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>> = sourceStage.rows;
 		if (recipe.source?.nest || recipe.source?.outline) {
 			let nestedRows: Record<string, unknown>[];
@@ -1033,6 +1035,7 @@ export async function generateNotes(
 						undefined,
 						approvalLog.tracked,
 						optionalMissing,
+						sourceStage.isWithdrawn(row),
 					);
 					let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 					if (recipeNoteKind === 'crosswalk-edge') {
@@ -1241,6 +1244,7 @@ export async function generateNotes(
 					// the same identity is the FIRST claimant, not a duplicate.
 					// AM-31: through the one claim function, so the produced set and the
 					// origin map cannot record different things.
+					if (sourceStage.isWithdrawn(row)) withdrawnCuries.add(noteData.curie);
 					claimProducedCurie(producedCuries, curieOrigins, noteData.curie, {
 						row: rowNum, path: noteData.path, kind: 'row',
 					});
@@ -1569,6 +1573,7 @@ export async function generateNotes(
 		// Report what the predicate dropped. The wizard used to show this at parse
 		// time; `source.where` runs at generation now, so the count travels here.
 		if (sourceStage.active) result.filteredOut = sourceStage.excludedCount;
+		if (withdrawnCuries.size > 0) result.withdrawn = withdrawnCuries.size;
 
 		const rowCountComplete =
 			parsedData.rowCount < 0 || completed + sourceStage.excludedCount === (sourceStage.expectedRowCount ?? parsedData.rowCount);
@@ -1599,6 +1604,7 @@ export async function generateNotes(
 			orphans,
 			syncEnrichedControlPaths(sourceControls, enrichRecords),
 			curieOrigins,
+			withdrawnCuries,
 			lookup,
 			sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie) && !lookup.has(refusal.oldCurie)),
 			options.executionRecorder,
@@ -2384,6 +2390,8 @@ function buildNoteDataViaRender(
 	trackedColumns: ReadonlySet<string> = new Set(),
 	/** Recorded tracking columns missing from this file that render as empty. */
 	optionalColumns?: ReadonlySet<string>,
+	/** The recipe says the publisher withdrew this entry. */
+	withdrawn = false,
 ): { path: string; frontmatter: Record<string, any>; body: string; sourceRow: number; curie: string; tags: string[]; layoutValues: LayoutValue[] } {
 	// 1. Build a CURIE for this row, under the derivation THIS SET IS PINNED TO.
 	//
@@ -2561,6 +2569,7 @@ function buildNoteDataViaRender(
 			// SchemaVer 1.8.0: the folder levels' values, so an export rebuilds
 			// them from the note instead of parsing its path.
 			layoutValues,
+			withdrawn,
 			executionId: options.executionId ?? options.executionRecorder?.executionId,
 		},
 		PLUGIN_VERSION,
@@ -3893,6 +3902,7 @@ export async function generateFromRecipe(
 	}
 
 	addUnparentedWarnings(result, sourceStage);
+	addWithdrawnWarning(result, sourceStage);
 	let rowsForGeneration: Iterable<Record<string, unknown>> | AsyncIterable<Record<string, unknown>> = sourceStage.rows;
 	if (recipe.source?.nest || recipe.source?.outline) {
 		let nestedRows: Record<string, unknown>[];
@@ -3950,6 +3960,7 @@ export async function generateFromRecipe(
 	// AM-27. Which row produced each curie, so the duplicate refusal can name both
 	// claimants. Same guard, same reason, as the wizard path above.
 	const curieOrigins = new Map<string, ProducedCurieOrigin>();
+	const withdrawnCuries = new Set<string>();
 	const inFlight = new RowsInFlight(!!importSet.identity_column);
 	const columns = sourceColumns(parsedData);
 	const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
@@ -4344,6 +4355,7 @@ export async function generateFromRecipe(
 					// SchemaVer 1.8.0: the folder levels' values, so an export rebuilds
 					// them from the note instead of parsing its path.
 					layoutValues,
+					withdrawn: sourceStage.isWithdrawn(row),
 					executionId: effectiveExecutionId,
 				},
 				PLUGIN_VERSION,
@@ -4375,6 +4387,7 @@ export async function generateFromRecipe(
 			// declined to write has claimed nothing.
 			// AM-31: through the one claim function, so the produced set and the origin
 			// map cannot record different things.
+			if (sourceStage.isWithdrawn(row)) withdrawnCuries.add(curie);
 			claimProducedCurie(producedCuries, curieOrigins, curie, { row: rowNum, path: fullPath, kind: 'row' });
 			if (crosswalkInputs) {
 				crosswalkInputs.push({
@@ -4600,6 +4613,7 @@ export async function generateFromRecipe(
 		result.unbaselinedJunctions = unbaselinedJunctions;
 	}
 
+	if (withdrawnCuries.size > 0) result.withdrawn = withdrawnCuries.size;
 	if (sourceStage.active && !sourceStageFailure) {
 		// Same reporting as the wizard path: what the predicate dropped is a
 		// user-visible number, not a debug-log-only one.
@@ -4712,6 +4726,7 @@ export async function generateFromRecipe(
 		orphans,
 		syncEnrichedControlPaths(sourceControls, enrichRecords),
 		curieOrigins,
+		withdrawnCuries,
 		lookup,
 		sameFilenameRefusals.filter((refusal) => !sourceCuriesSeen.has(refusal.oldCurie) && !lookup.has(refusal.oldCurie)),
 		options.executionRecorder,
@@ -5034,16 +5049,19 @@ async function settleLeftControls(
 	orphans: readonly { curie: string; path: string }[],
 	sourceControls: readonly SourceControlInput[],
 	origins: ReadonlyMap<string, ProducedCurieOrigin>,
+	/** Of the rows this run met, the ones the recipe says the publisher withdrew. */
+	withdrawn: ReadonlySet<string>,
 	lookup: SourceLookup,
 	sameFilenameRefusals: readonly SameFilenameRefusal[],
 	executionRecorder: ExecutionRecorder | undefined,
 	debug: DebugLog | undefined,
 ): Promise<void> {
 	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
-	const setMark = async (curie: string, file: TFile, removed: boolean): Promise<void> => {
+	const setMark = async (curie: string, file: TFile, removed: boolean, mark: 'removed_from_source' | 'withdrawn_in_source' = 'removed_from_source'): Promise<void> => {
 		// The notes are already written, so a problem here never fails the run.
 		const outcome = await setRemovedMark(app, file, { curie, importSetId }, removed,
 			(next, frontmatter, previous) => recordNoteWrite(app, executionRecorder, file.path, 'updated', next, frontmatter, previous),
+			mark,
 		).catch((error: unknown) => {
 			debug?.warn('generation', 'removed-mark-failed', `Could not update ${file.path}`, { path: file.path, error: String(error) });
 			return 'refused' as const;
@@ -5052,21 +5070,25 @@ async function settleLeftControls(
 		if (outcome === 'refused') {
 			recordConflict(result, debug, file.path, curie, 'removed-mark-not-written', (removed
 				? 'This control left the source, but Crosswalker could not record that in its note, so it still counts in the coverage report.'
-				: 'This control is in the source again, but Crosswalker could not record that in its note, so the coverage report still leaves it out.')
+				: mark === 'withdrawn_in_source'
+					? 'This control is no longer marked as withdrawn, but Crosswalker could not record that in its note, so the coverage report still leaves it out.'
+					: 'This control is in the source again, but Crosswalker could not record that in its note, so the coverage report still leaves it out.')
 				+ ' Check the note\'s properties, then import again.');
 			return;
 		}
 		result.skipped = result.skipped.filter((path) => path !== file.path);
 		result.updated.push(file.path);
 		if (!removed) for (const conflict of result.conflicts ?? []) if (conflict.path === file.path && !conflict.imported) conflict.backInSource = true;
-		debug?.info('generation', 'removed-mark', `${removed ? 'Left' : 'Back in'} the source: ${file.path}`, { path: file.path, curie, removed });
+		debug?.info('generation', 'removed-mark', `${removed ? 'Left the total' : 'Back in the total'}: ${file.path}`, { path: file.path, curie, removed, mark });
 	};
 
 	// A note this run wrote, or found identical to what it would write, has no mark.
 	const current = new Set([...result.created, ...result.updated, ...result.upToDate]);
 	await forEachConcurrent(ownedIdentityIndex.curies(), DEFAULT_CONCURRENCY, async (curie) => {
 		const file = ownedIdentityIndex.get(curie);
-		if (file && !current.has(file.path) && (origins.has(curie) || lookup.has(curie))) await setMark(curie, file, false);
+		if (!file || current.has(file.path)) return;
+		if (origins.has(curie) || lookup.has(curie)) await setMark(curie, file, false);
+		if (origins.get(curie)?.kind === 'row' && !withdrawn.has(curie)) await setMark(curie, file, false, 'withdrawn_in_source');
 	});
 
 	const works = lookup.works([...origins].flatMap(([curie, origin]) => origin.kind === 'row' ? [curie] : []));
@@ -7757,6 +7779,15 @@ function addUnparentedWarnings(result: GenerationResult, stage: SourceStage): vo
 			message: `${count} ${level} records name a parent that is not in the source and were not imported.`,
 		});
 	}
+}
+
+/** The import is right without this answer, so it goes on, and the person learns which way the total errs. */
+function addWithdrawnWarning(result: GenerationResult, stage: SourceStage): void {
+	if (stage.withdrawnProblem === undefined) return;
+	(result.warnings ??= []).push({
+		row: 0,
+		message: `Crosswalker could not tell from this file which controls the publisher withdrew, so they all count in the coverage total. To leave withdrawn controls out, import the publisher's original file. Cause: ${stage.withdrawnProblem.split('\n')[0]}`,
+	});
 }
 
 async function materializeNestedStageRows(stage: SourceStage): Promise<Record<string, unknown>[]> {

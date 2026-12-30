@@ -276,6 +276,43 @@
 			"expect": { "kind": "site_value", "value": false }
 		},
 		{
+			"id": "accepted-substring",
+			"expression": "$substring(Name, 0, 5) = 'Abuse'",
+			"input": "nested",
+			"expect": { "kind": "value", "value": true }
+		},
+		{
+			"id": "accepted-substring-after",
+			"expression": "$substringAfter(Name, 'Abuse ')",
+			"input": "nested",
+			"expect": { "kind": "value", "value": "Elevation Control Mechanism" }
+		},
+		{
+			"id": "substring-after-absent-literal",
+			"expression": "$substringAfter(Name, '#') = Name",
+			"input": "nested",
+			"expect": { "kind": "value", "value": true }
+		},
+		{
+			"id": "substring-numeric-field-empty",
+			"$comment": "Site semantics: a value that is not text has no text, so the guarded evaluator returns an empty string where JSONata throws.",
+			"expression": "$substring(Name, 0, 1)",
+			"input": "contains_number",
+			"expect": { "kind": "site_value", "value": "" }
+		},
+		{
+			"id": "rejected-computed-substring",
+			"expression": "$substring(Name, $number(count), 1)",
+			"input": "nested",
+			"expect": { "kind": "rejected_by_subset" }
+		},
+		{
+			"id": "rejected-dynamic-substring-after",
+			"expression": "$substringAfter(Name, Function)",
+			"input": "nested",
+			"expect": { "kind": "rejected_by_subset" }
+		},
+		{
 			"id": "rejected-dynamic-contains",
 			"expression": "$contains(Name, count)",
 			"input": "nested",

@@ -74,7 +74,8 @@ export async function resolveHousekeepingRebaselineCandidates(
 					-- is written is checked against this before it is written.
 					j.curie,
 					j.subject_curie,
-					c.is_removed
+					c.is_removed,
+					c.is_withdrawn
 				FROM junction_notes_with_freshness j
 				LEFT JOIN concepts c
 				  ON c.rowid = (
@@ -101,8 +102,8 @@ export async function resolveHousekeepingRebaselineCandidates(
 		if (row[10] && subjectCurie !== row[10]) {
 			throw new Error(`${path} was approved for ${subjectCurie}, but now points at a different control. Check the evidence against that control and approve the link again.`);
 		}
-		if (row[11]) {
-			throw new Error(`${path} names ${subjectCurie}, which is no longer in its source. There is no current control to record a baseline for, and the link does not count.`);
+		if (row[11] || row[12]) {
+			throw new Error(`${path} names ${subjectCurie}, which is ${row[11] ? 'no longer in its source' : 'marked as withdrawn by its publisher'}. There is no current control to record a baseline for, and the link does not count.`);
 		}
 		const reviewCid = typeof row[5] === 'string' ? row[5].trim() : '';
 		const reviewGroups = readReviewGroupCids({

@@ -91,6 +91,8 @@ export interface RecognizedImportOutcome {
 	otherLeft?: OtherLeftNotes;
 	/** What a refresh did to recorded approvals. Absent when there is nothing to say. */
 	approvalChanges?: ApprovalChanges;
+	/** Entries the recipe says the publisher withdrew. */
+	withdrawn?: number;
 	/** False when the run could not confirm it read the whole source to check for missing controls. */
 	orphansChecked?: boolean;
 	parsedRowCount: number;
@@ -413,6 +415,7 @@ export async function runRecognizedImport(
 			...(result.leftControls?.length ? { leftControls: result.leftControls } : {}),
 			...(result.otherLeft ? { otherLeft: result.otherLeft } : {}),
 			...(result.approvalChanges ? { approvalChanges: result.approvalChanges } : {}),
+			...(result.withdrawn ? { withdrawn: result.withdrawn } : {}),
 			...(result.orphansChecked !== undefined ? { orphansChecked: result.orphansChecked } : {}),
 			parsedRowCount: parsedData.rowCount,
 		};

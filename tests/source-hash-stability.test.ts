@@ -38,6 +38,7 @@
  * later; it is not evidence about the source-stage change itself.
  */
 
+import { refreshRecipeProblem } from '../src/import/stack/stack-model';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import {
@@ -94,6 +95,20 @@ const DECLARED_WHERE: Record<string, string> = {
 	'recipes/import/nist-csf-2-linked.json': "Subcategory != ''",
 	'recipes/import/nist-csf-2.json': "Subcategory != ''",
 	'recipes/import/nist-csf-2-withdrawal-lineage.json': "successor_id != ''",
+};
+
+/** The shipped recipes that state which entries their publisher withdrew. Pinned for the same reason. */
+const CSF_WITHDRAWN = "$substring($trim($substringAfter(Subcategory, ':')), 0, 11) = '[Withdrawn:'";
+const N53_WITHDRAWN = "$substring($trim(control_text), 0, 10) = 'Withdrawn:' or $substring($trim(discussion), 0, 10) = 'Withdrawn:'";
+const DECLARED_WITHDRAWN: Record<string, string> = {
+	'recipes/import/nist-800-53-flat.json': N53_WITHDRAWN,
+	'recipes/import/nist-800-53-linked.json': N53_WITHDRAWN,
+	'recipes/import/nist-800-53-nested.json': N53_WITHDRAWN,
+	'recipes/import/nist-csf-2-cprt-hierarchical.json': '$exists(withdrawal)',
+	'recipes/import/nist-csf-2-cprt-linked.json': '$exists(withdrawal)',
+	'recipes/import/nist-csf-2-cprt.json': '$exists(withdrawal)',
+	'recipes/import/nist-csf-2-linked.json': CSF_WITHDRAWN,
+	'recipes/import/nist-csf-2.json': CSF_WITHDRAWN,
 };
 
 describe('A1 — the source-stage code change moved no shipped recipe hash', () => {
@@ -168,6 +183,23 @@ describe('A1 — the source-stage code change moved no shipped recipe hash', () 
 		expect(entry.recipe.source?.where).toBeUndefined();
 		expect(computeRecipeHash(entry.recipe.target, entry.recipe.source)).not.toBe(GOLDEN[OUTLINE_RECIPE]);
 		expect(recipeHashCanonicalInput(entry.recipe.target, entry.recipe.source)).toContain('source_outline');
+	});
+
+	it('pins which shipped recipes state withdrawn entries', () => {
+		expect(Object.fromEntries(recipes.flatMap((r) => {
+			const withdrawn = (r.recipe.source as { withdrawn?: { where: string } } | undefined)?.withdrawn;
+			return withdrawn ? [[r.relPath, withdrawn.where]] : [];
+		}))).toEqual(DECLARED_WITHDRAWN);
+	});
+
+	it('leaves that statement out of the hash, so a set made before it can still be refreshed', () => {
+		for (const relPath of Object.keys(DECLARED_WITHDRAWN)) {
+			const { target, source } = recipes.find((r) => r.relPath === relPath)!.recipe;
+			const hash = computeRecipeHash(target, source);
+			expect(hash).toBe(computeRecipeHash(target, { ...source, withdrawn: undefined } as EffectiveRecipeSource));
+			// The wizard and the stack window ask exactly this before they refresh a set.
+			expect(refreshRecipeProblem('same', ['same'], hash, [hash])).toBeNull();
+		}
 	});
 
 	it('no shipped recipe declares joins', () => {

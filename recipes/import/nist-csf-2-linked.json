@@ -1,5 +1,5 @@
 {
-  "$comment": "Recommended linked variant of nist-csf-2-flat. Function and category folders have index notes and parent and children links. Hierarchy is not repeated as tags. Row identity and all managed fields and body sections match the previous default.",
+  "$comment": "Recommended linked variant of nist-csf-2-flat. Function and category folders have index notes and parent and children links. Hierarchy is not repeated as tags. Row identity and all managed fields and body sections match the previous default. WITHDRAWN ENTRIES (SchemaVer 1.24.0): source.withdrawn states that a subcategory is withdrawn when the text after its ID starts with the marker, which selects exactly the 79 markers in the shipped workbook. It asks how the text starts, never whether it contains the word. The coverage report leaves those entries out of its total.",
   "recipe": "nist-csf-2-linked",
   "source": {
     "ontology": "nist-csf-2",
@@ -8,7 +8,8 @@
       "category",
       "subcategory"
     ],
-    "where": "Subcategory != ''"
+    "where": "Subcategory != ''",
+    "withdrawn": {"where": "$substring($trim($substringAfter(Subcategory, ':')), 0, 11) = '[Withdrawn:'"}
   },
   "target": {
     "layout": [

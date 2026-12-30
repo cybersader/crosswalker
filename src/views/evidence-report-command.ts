@@ -23,7 +23,7 @@ import {
 	evidenceCoverageSummary,
 	listSupersededSubjects,
 	listCountedUnusableDates,
-	listRemovedControls,
+	listControlsOutsideTotal,
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
@@ -204,8 +204,8 @@ export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
 	return withFreshCoverage(deps, async (db, refresh) => {
 		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
 		if (!answer) {
-			const [note] = await asTier2Db(db).exec({ sql: 'SELECT is_group FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
-			if (note && !note[0]) return { message: `${control} is no longer in its source, so it has no coverage. Its note and evidence links are still in the vault, and the coverage report lists them.` };
+			const [note] = await asTier2Db(db).exec({ sql: 'SELECT is_group, is_removed FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
+			if (note && !note[0]) return { message: `${control} is ${note[1] ? 'no longer in its source' : 'marked as withdrawn by its publisher'}, so it has no coverage. Its note and evidence links are still in the vault, and the coverage report lists them.` };
 			if (note) return { message: `${control} is a note Crosswalker made to group controls, so it has no coverage of its own. Choose a control.` };
 			const excluded = await diagnoseExcludedJunctions(db, undefined, control);
 			const [replacement] = await listSupersededSubjects(db, excluded);
@@ -266,7 +266,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		summary: await evidenceCoverageSummary(db, ontologyId, documents),
 		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
 		excluded,
-		removed: await listRemovedControls(db, ontologyId),
+		outsideTotal: await listControlsOutsideTotal(db, ontologyId),
 		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents, ontologyId),
 		superseded: await listSupersededSubjects(db, excluded),

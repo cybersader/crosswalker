@@ -124,6 +124,8 @@ export interface PrepareJoinsContext {
 	container?: SourceContainer;
 	/** Shared whole-stage evaluation budget. */
 	budget: SourceStageBudget;
+	/** Where these joins are declared, for errors. Defaults to `source.joins`. */
+	root?: string;
 }
 
 /**
@@ -160,7 +162,7 @@ function assertAliasIsAvailable(
 	claimed: ReadonlySet<string>,
 	ctx: PrepareJoinsContext,
 ): void {
-	const declaration = `source.joins.${alias}`;
+	const declaration = `${ctx.root ?? 'source.joins'}.${alias}`;
 	if (!ALIAS_PATTERN.test(alias)) {
 		throw new SourceStageError(`join alias "${alias}" is not a legal name`, {
 			declaration,
@@ -196,7 +198,7 @@ async function prepareOneJoin(
 	declaration: JoinDeclaration,
 	ctx: PrepareJoinsContext,
 ): Promise<PreparedJoin> {
-	const root = `source.joins.${alias}`;
+	const root = `${ctx.root ?? 'source.joins'}.${alias}`;
 	const cardinality = declaration?.cardinality;
 	if (cardinality !== 'one' && cardinality !== 'many') {
 		throw new SourceStageError('cardinality is required and must be "one" or "many"', {

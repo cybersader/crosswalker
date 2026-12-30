@@ -23,7 +23,7 @@
  */
 
 import { isGeneratedGroup } from '../utils/generated-group';
-import { isRemovedFromSource } from '../generation/removed-controls';
+import { isRemovedFromSource, isWithdrawnInSource } from '../generation/removed-controls';
 import { App, parseYaml, TFile } from 'obsidian';
 import { DebugLog } from '../utils/debug';
 import { extractTier1Curie } from '../validation/validator';
@@ -299,10 +299,13 @@ export async function projectFromTier1(
 	const files = app.vault.getMarkdownFiles();
 	const matching = options.pathFilter ? files.filter((f) => options.pathFilter!(f.path)) : files;
 	// Two import sets of an older vault can hold one control ID, which has one row
-	// here. The last one written wins, so notes of removed controls go first: one
-	// set dropping a control must not take it away from the other.
-	const removedNote = new Set(matching.filter((f) => isRemovedFromSource(app.metadataCache.getFileCache(f)?.frontmatter)));
-	const filtered = removedNote.size > 0 ? [...removedNote, ...matching.filter((f) => !removedNote.has(f))] : matching;
+	// here. The last one written wins, so notes of removed and withdrawn controls go
+	// first: one set leaving a control out must not take it away from the other.
+	const leftOut = new Set(matching.filter((f) => {
+		const properties = app.metadataCache.getFileCache(f)?.frontmatter;
+		return isRemovedFromSource(properties) || isWithdrawnInSource(properties);
+	}));
+	const filtered = leftOut.size > 0 ? [...leftOut, ...matching.filter((f) => !leftOut.has(f))] : matching;
 
 	// Cache lag is not absence: a note Obsidian has not indexed yet is counted,
 	// not reported one by one. A flood of per-note warnings on a large vault
@@ -760,8 +763,8 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 	sink.push({
 		sql: `
 			INSERT OR REPLACE INTO concepts
-				(ontology_id, curie, vault_path, source_hash, import_set_id, title, review_cid, review_wording_cid, review_scope_cid, review_housekeeping_cid, parent_curie, is_group, is_removed, status, imported_at, modified_at)
-			VALUES ($ontology_id, $curie, $vault_path, $source_hash, $import_set_id, $title, $review_cid, $review_wording_cid, $review_scope_cid, $review_housekeeping_cid, $parent_curie, $is_group, $is_removed, $status, $imported_at, $modified_at)
+				(ontology_id, curie, vault_path, source_hash, import_set_id, title, review_cid, review_wording_cid, review_scope_cid, review_housekeeping_cid, parent_curie, is_group, is_removed, is_withdrawn, status, imported_at, modified_at)
+			VALUES ($ontology_id, $curie, $vault_path, $source_hash, $import_set_id, $title, $review_cid, $review_wording_cid, $review_scope_cid, $review_housekeeping_cid, $parent_curie, $is_group, $is_removed, $is_withdrawn, $status, $imported_at, $modified_at)
 		`,
 		bind: {
 			$ontology_id: ontologyId,
@@ -777,6 +780,7 @@ function upsertConcept(sink: StatementSink, file: TFile, fm: Record<string, any>
 			$parent_curie: parentCurie,
 			$is_group: isGeneratedGroup(fm) ? 1 : 0,
 			$is_removed: isRemovedFromSource(fm) ? 1 : 0,
+			$is_withdrawn: isWithdrawnInSource(fm) ? 1 : 0,
 			$status: status,
 			$imported_at: importedAt,
 			$modified_at: modifiedAt,

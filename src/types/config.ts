@@ -557,6 +557,8 @@ export interface GenerationResult {
 	 * nothing about filtering rather than claiming zero.
 	 */
 	filteredOut?: number;
+	/** Entries of this source the recipe says the publisher withdrew. Their notes are written, outside the coverage total. */
+	withdrawn?: number;
 	/** Crosswalk edge notes written by a declared target.crosswalks pass. */
 	crosswalkEdges?: { created: number; updated: number; upToDate: number; sets: string[]; summary?: string[]; orphans?: Array<{ curie: string; path: string }> };
 	/**

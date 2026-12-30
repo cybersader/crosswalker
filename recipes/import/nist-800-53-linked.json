@@ -1,5 +1,5 @@
 {
-  "$comment": "Recommended stack-only linked variant of nist-800-53-r5-nested. Family and control folders have index notes, parent and children links, and the unchanged related control links. Row identity, layout and managed fields match the previous default.",
+  "$comment": "Recommended stack-only linked variant of nist-800-53-r5-nested. Family and control folders have index notes, parent and children links, and the unchanged related control links. Row identity, layout and managed fields match the previous default. WITHDRAWN ENTRIES (SchemaVer 1.24.0): source.withdrawn states that a control is withdrawn when its control text starts with the marker (180 of the 1,189 rows of the catalog CSV) or, in the two rows where that file puts it there (CP-10(3) and SC-19), its discussion does. It asks how the text starts, never whether it contains the word. The coverage report leaves those entries out of its total.",
   "recipe": "nist-800-53-linked",
   "source": {
     "ontology": "nist-800-53",
@@ -7,7 +7,8 @@
       "family",
       "control",
       "entry"
-    ]
+    ],
+    "withdrawn": {"where": "$substring($trim(control_text), 0, 10) = 'Withdrawn:' or $substring($trim(discussion), 0, 10) = 'Withdrawn:'"}
   },
   "target": {
     "auto_heading": "{name}",
