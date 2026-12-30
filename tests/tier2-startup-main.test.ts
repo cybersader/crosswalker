@@ -146,6 +146,90 @@ describe('runProjection full-pass coalescing', () => {
 		await expect(plugin.runProjection()).resolves.toEqual(result());
 		expect(mockProjectFromTier1).toHaveBeenCalledTimes(2);
 	});
+
+	it('projects once (not twice) when runProjection opens a new or version-rebuilt index', async () => {
+		const plugin = makePlugin();
+		const sidecar = jest.requireMock('../src/tier2/sidecar') as { openSidecar: jest.Mock };
+		sidecar.openSidecar.mockResolvedValueOnce({
+			db: { tag: 'rebuilt' },
+			sidecarPath: '.crosswalker.sqlite',
+			schemaRebuilt: true,
+			close: jest.fn(),
+			info: jest.fn(),
+			sqliteVersion: jest.fn(),
+		});
+		mockProjectFromTier1.mockResolvedValueOnce(result({ counts: { ...EMPTY_COUNTS, concepts: 5 } }));
+
+		const outcome = await plugin.runProjection();
+		expect(outcome.counts.concepts).toBe(5);
+		expect(sidecar.openSidecar).toHaveBeenCalledTimes(1);
+		expect(mockProjectFromTier1).toHaveBeenCalledTimes(1);
+		expect(mockProjectFromTier1.mock.calls[0][2]).toMatchObject({ projectionMode: 'full' });
+
+		// Subsequent direct openTier2() sees the index is already filled and does not project again.
+		const handle = await plugin.openTier2();
+		expect(handle.db).toEqual({ tag: 'rebuilt' });
+		expect(mockProjectFromTier1).toHaveBeenCalledTimes(1);
+	});
+
+	it('still fills the index on direct openTier2() after a schema rebuild, even with auto-projection off', async () => {
+		const plugin = makePlugin();
+		plugin.settings.enableTier2Projection = false;
+		const sidecar = jest.requireMock('../src/tier2/sidecar') as { openSidecar: jest.Mock };
+		sidecar.openSidecar.mockResolvedValueOnce({
+			db: { tag: 'rebuilt-direct' },
+			sidecarPath: '.crosswalker.sqlite',
+			schemaRebuilt: true,
+			close: jest.fn(),
+			info: jest.fn(),
+			sqliteVersion: jest.fn(),
+		});
+		mockProjectFromTier1.mockResolvedValueOnce(result({ counts: { ...EMPTY_COUNTS, concepts: 3 } }));
+
+		const [h1, h2] = await Promise.all([plugin.openTier2(), plugin.openTier2()]);
+		expect(h1.db).toEqual({ tag: 'rebuilt-direct' });
+		expect(h2.db).toEqual({ tag: 'rebuilt-direct' });
+		expect(mockProjectFromTier1).toHaveBeenCalledTimes(1);
+		expect(mockProjectFromTier1.mock.calls[0][2]).toMatchObject({ projectionMode: 'full' });
+	});
+
+	it('waits for an in-flight startup runProjection before returning a rebuilt handle to openTier2() callers', async () => {
+		const plugin = makePlugin();
+		const sidecar = jest.requireMock('../src/tier2/sidecar') as { openSidecar: jest.Mock };
+		sidecar.openSidecar.mockResolvedValueOnce({
+			db: { tag: 'rebuilt-concurrent' },
+			sidecarPath: '.crosswalker.sqlite',
+			schemaRebuilt: true,
+			close: jest.fn(),
+			info: jest.fn(),
+			sqliteVersion: jest.fn(),
+		});
+		let resolveProjection!: (value: ProjectionResult) => void;
+		mockProjectFromTier1.mockImplementationOnce(
+			() => new Promise<ProjectionResult>((resolve) => { resolveProjection = resolve; }),
+		);
+
+		const projPromise = plugin.runProjection();
+		// Let openSidecar resolve and projectFromTier1 begin.
+		await new Promise((r) => setTimeout(r, 0));
+		expect(mockProjectFromTier1).toHaveBeenCalledTimes(1);
+
+		let queryCallerReturned = false;
+		const openPromise = plugin.openTier2().then((h) => {
+			queryCallerReturned = true;
+			return h;
+		});
+		await new Promise((r) => setTimeout(r, 0));
+		// Query caller must NOT receive an empty handle while projection is still running.
+		expect(queryCallerReturned).toBe(false);
+
+		resolveProjection(result({ counts: { ...EMPTY_COUNTS, concepts: 4 } }));
+		const [projOut, handle] = await Promise.all([projPromise, openPromise]);
+		expect(queryCallerReturned).toBe(true);
+		expect(projOut.counts.concepts).toBe(4);
+		expect(handle.db).toEqual({ tag: 'rebuilt-concurrent' });
+		expect(mockProjectFromTier1).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe('automatic Tier 2 startup coordination', () => {

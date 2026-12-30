@@ -117,6 +117,28 @@ export function inUnderscoreFolder(path: string): boolean {
 	return segments.some((s) => s.startsWith('_'));
 }
 
+/**
+ * Return the trimmed ontology id this note contributes to, or null when the
+ * note does not count toward any installed framework (non-Markdown, inside an
+ * underscore-prefixed folder, missing a producer stamp, a relationship note,
+ * or missing a CURIE prefix).
+ *
+ * Shared by whole-vault discovery and incremental status-bar tracking so both
+ * surfaces apply the exact same eligibility rules (including removed controls
+ * and generated group notes).
+ */
+export function countedOntologyIdForNote(
+	node: Pick<MinimalVaultNode, 'path' | 'name' | 'producerKind' | 'noteKind' | 'ontologyId'>,
+	options: { checkUnderscoreFolder?: boolean } = {},
+): string | null {
+	if (options.checkUnderscoreFolder !== false && inUnderscoreFolder(node.path)) return null;
+	if (!node.name.toLowerCase().endsWith('.md')) return null;
+	if (!node.producerKind?.trim()) return null;
+	if (node.noteKind && RELATIONSHIP_NOTE_KINDS.has(node.noteKind)) return null;
+	const id = node.ontologyId?.trim();
+	return id || null;
+}
+
 function summarizeOntologyNotes(
 	notes: readonly MinimalVaultNode[],
 	registry: RecipeIdentity[],
@@ -135,10 +157,7 @@ function summarizeOntologyNotes(
 	const groups = new Map<string, MutableSummary>();
 
 	for (const node of notes) {
-		if (!node.name.toLowerCase().endsWith('.md')) continue;
-		if (!node.producerKind?.trim()) continue;
-		if (node.noteKind && RELATIONSHIP_NOTE_KINDS.has(node.noteKind)) continue;
-		const id = node.ontologyId?.trim();
+		const id = countedOntologyIdForNote(node, { checkUnderscoreFolder: false });
 		if (!id) continue;
 
 		let group = groups.get(id);

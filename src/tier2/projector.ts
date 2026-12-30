@@ -274,9 +274,11 @@ export async function projectFromTier1(
 	// Per-row statements are written one batch per yield window (W4).
 	const writer = new ProjectionWriter(db, result, options.debug);
 
-	// Track ontologies seen so we don't issue redundant upserts. Marked when the
-	// upsert is queued, which is before it is written.
+	// Track ontologies seen (for counts and pruning) and which (id, version)
+	// pairs have already been queued so we do not repeat identical ontology
+	// upserts on every note. Marked when queued, before flush.
 	const ontologiesSeen = new Set<string>();
+	const ontologyVersionsWritten = new Map<string, Set<string>>();
 	if (fullProjection) await initializeProjectionMarks(db);
 
 	// Slice 4. A set mid-conversion is projected from one storage form only (see
@@ -402,7 +404,7 @@ export async function projectFromTier1(
 				continue;
 			} else if (kind === 'crosswalk-edge') {
 				// Crosswalk-edges span two ontologies — register both subject + object.
-				ensureOntologyForKind(writer, fm, ontologiesSeen, file.path, 'crosswalk-edge');
+				ensureOntologyForKind(writer, fm, ontologiesSeen, ontologyVersionsWritten, file.path, 'crosswalk-edge');
 				let predicateModifier: '' | 'NOT';
 				try {
 					predicateModifier = readStoredPredicateModifier(fm);
@@ -420,7 +422,7 @@ export async function projectFromTier1(
 				writer.counted('mappings');
 			} else {
 				// default / 'concept'
-				ensureOntologyForKind(writer, fm, ontologiesSeen, file.path, 'concept');
+				ensureOntologyForKind(writer, fm, ontologiesSeen, ontologyVersionsWritten, file.path, 'concept');
 				upsertConcept(writer, file, fm);
 				if (fullProjection) {
 					markConceptSeen(writer, deriveConceptOntologyId(fm), String(fm.curie).trim());
@@ -448,7 +450,7 @@ export async function projectFromTier1(
 	}
 
 	if (!result.aborted) {
-		await projectMappingTables(app, writer, options, fullProjection, ontologiesSeen, result, reads);
+		await projectMappingTables(app, writer, options, fullProjection, ontologiesSeen, ontologyVersionsWritten, result, reads);
 	}
 
 	let prunedRows = 0;
@@ -538,6 +540,7 @@ async function projectMappingTables(
 	options: ProjectionOptions,
 	fullProjection: boolean,
 	ontologiesSeen: Set<string>,
+	ontologyVersionsWritten: Map<string, Set<string>>,
 	result: ProjectionResult,
 	reads: ConversionReadRule,
 ): Promise<void> {
@@ -575,7 +578,7 @@ async function projectMappingTables(
 			writer.begin(record.source_path);
 			try {
 				const fm = record.frontmatter as Record<string, any>;
-				ensureOntologyForKind(writer, fm, ontologiesSeen, table.path, 'crosswalk-edge');
+				ensureOntologyForKind(writer, fm, ontologiesSeen, ontologyVersionsWritten, table.path, 'crosswalk-edge');
 				upsertMapping(writer, record.source_path, fm, readStoredPredicateModifier(fm));
 				if (fullProjection) markMappingSeen(writer, record.source_path);
 				writer.counted('mappings');
@@ -959,6 +962,7 @@ function ensureOntologyForKind(
 	sink: StatementSink,
 	fm: Record<string, any>,
 	seen: Set<string>,
+	writtenVersions: Map<string, Set<string>>,
 	vaultPath: string,
 	kind: 'concept' | 'crosswalk-edge',
 ): void {
@@ -973,12 +977,19 @@ function ensureOntologyForKind(
 		if (objectId) ids.push(objectId);
 	}
 
-	const importedAt = extractProducedAt(fm) ?? new Date().toISOString();
-	const basePath = derivePathPrefix(vaultPath);
-
 	const version = kind === 'concept' ? extractSourceVersion(fm) : '';
 	for (const id of ids) {
-		if (kind === 'crosswalk-edge' && seen.has(id)) continue;
+		const alreadySeen = seen.has(id);
+		if (alreadySeen) {
+			// ON CONFLICT(id) DO UPDATE only updates `version` (and leaves the
+			// existing version untouched when excluded.version is ''), so
+			// repeating an empty version or an already-written (id, version)
+			// pair cannot change the row.
+			if (version === '') continue;
+			if (writtenVersions.get(id)?.has(version)) continue;
+		}
+		const importedAt = extractProducedAt(fm) ?? new Date().toISOString();
+		const basePath = derivePathPrefix(vaultPath);
 		sink.push({
 			sql: `
 				INSERT INTO ontologies
@@ -1004,6 +1015,12 @@ function ensureOntologyForKind(
 			},
 		});
 		seen.add(id);
+		let versions = writtenVersions.get(id);
+		if (!versions) {
+			versions = new Set<string>();
+			writtenVersions.set(id, versions);
+		}
+		versions.add(version);
 	}
 }
 

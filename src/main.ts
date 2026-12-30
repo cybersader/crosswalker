@@ -53,7 +53,7 @@ import {
 } from './views/bases-api';
 import { writeReferenceBaseFiles } from './views/reference-base-files';
 import { CrosswalkerWorkspaceView, VIEW_TYPE_CROSSWALKER_WORKSPACE } from './views/workspace-view';
-import { discoverInstalledFrameworks } from './discovery/installed-frameworks';
+import { FrameworkCountTracker, type FrameworkCountVaultAccess } from './discovery/installed-frameworks';
 import { colorGraphByFramework } from './graph/graph-color-command';
 import { GraphConfigModal } from './graph/graph-config-modal';
 import { ConnectionsModal } from './graph/connections-modal';
@@ -191,6 +191,8 @@ export default class CrosswalkerPlugin extends Plugin {
 	private ontologyStatusRefreshTimer: number | null = null;
 	/** Prevent a slower stale scan from repainting after a newer one. */
 	private ontologyStatusRefreshToken = 0;
+	/** Incremental status-bar framework counter (avoids whole-vault scan on every autosave). */
+	private readonly ontologyStatusTracker = new FrameworkCountTracker();
 
 	// Validator + render + generation-module handles attached to the plugin
 	// instance so E2E tests + future command implementations can call them
@@ -302,14 +304,34 @@ export default class CrosswalkerPlugin extends Plugin {
 	 * the handle that stayed cached.
 	 */
 	private tier2Opening: Promise<SidecarHandle> | null = null;
+	/**
+	 * True after `openSidecar` (or recovery) created or rebuilt an empty schema
+	 * and no full projection has finished filling it yet.
+	 */
+	private tier2SchemaNeedsProjection = false;
 
 	/**
 	 * Lazy open the Tier 2 sidecar. Returns the cached handle if already
-	 * open. Used by E2E + future Bases-query / exporter milestones.
+	 * open. When the schema was just created or rebuilt, fills it once before
+	 * returning so query callers never read an empty index — unless the caller
+	 * is `runProjection` (`reprojectOnRebuild: false`), which is about to run
+	 * that exact full pass immediately.
 	 */
-	openTier2 = async (): Promise<SidecarHandle> => {
-		if (this.tier2Handle) return this.tier2Handle;
-		if (this.tier2Opening) return this.tier2Opening;
+	openTier2 = async (options?: { reprojectOnRebuild?: boolean }): Promise<SidecarHandle> => {
+		const reprojectOnRebuild = options?.reprojectOnRebuild !== false;
+		if (this.tier2Handle) {
+			if (reprojectOnRebuild && this.tier2SchemaNeedsProjection) {
+				await this.ensureSchemaRebuiltProjected(this.tier2Handle);
+			}
+			return this.tier2Handle;
+		}
+		if (this.tier2Opening) {
+			const handle = await this.tier2Opening;
+			if (reprojectOnRebuild && this.tier2SchemaNeedsProjection) {
+				await this.ensureSchemaRebuiltProjected(handle);
+			}
+			return handle;
+		}
 		const opening = (async (): Promise<SidecarHandle> => {
 			const opened = await openSidecar(this, this.app, {
 				// S10 (2026-09-04). Through the accessor, so the path this opens the
@@ -319,6 +341,7 @@ export default class CrosswalkerPlugin extends Plugin {
 				sidecarPath: tier2SidecarPath(this.settings),
 				onRecovered: (event) => this.handleTier2Recovered(event),
 			});
+			if (opened.schemaRebuilt) this.tier2SchemaNeedsProjection = true;
 			// Cache BEFORE any projection below, so the reprojection path cannot
 			// re-enter this function and open a second handle.
 			this.tier2Handle = opened;
@@ -332,29 +355,63 @@ export default class CrosswalkerPlugin extends Plugin {
 			if (this.tier2Opening === opening) this.tier2Opening = null;
 		}
 
-		if (handle.schemaRebuilt) {
-			// A schema rebuild empties every derived table. Without an immediate
-			// reprojection the sidecar answers queries with zero rows, which is
-			// indistinguishable from a vault that genuinely contains nothing --
-			// a silent wrong answer, the same failure class as the closure-cache
-			// depth bug fixed on 2026-08-20.
-			//
-			// This runs even when `enableTier2Projection` is off. That setting
-			// governs routine auto-projection on vault load, not whether the
-			// index may be left knowingly empty while still answering queries.
-			// Reprojection is cheap: the projector reads Obsidian's existing
-			// metadataCache rather than the filesystem, and stores rows only for
-			// Crosswalker-generated notes.
-			this.debug?.info(
-				'tier2',
-				'schema-rebuild-reprojection',
-				'Tier 2 schema was rebuilt; reprojecting so queries are not served from an empty index',
-			);
-			await projectFromTier1(this.app, handle.db, { debug: this.debug, projectionMode: 'full' });
+		if (reprojectOnRebuild && this.tier2SchemaNeedsProjection) {
+			await this.ensureSchemaRebuiltProjected(handle);
 		}
 
 		return handle;
 	};
+
+	/**
+	 * Fill a freshly created or version-rebuilt sidecar before returning it to
+	 * a caller outside `runProjection`. Shares any full projection already in
+	 * flight (and publishes its own in `tier2InFlightProjection`) so concurrent
+	 * callers and startup projection never rebuild the index twice.
+	 */
+	private async ensureSchemaRebuiltProjected(handle: SidecarHandle): Promise<void> {
+		while (this.tier2SchemaNeedsProjection) {
+			if (this.tier2InFlightProjection) {
+				await this.tier2InFlightProjection;
+				continue;
+			}
+			if (this.tier2TeardownInProgress || this.tier2Unloaded) return;
+			const run = (async (): Promise<ProjectionResult> => {
+				// A schema rebuild empties every derived table. Without an immediate
+				// reprojection the sidecar answers queries with zero rows, which is
+				// indistinguishable from a vault that genuinely contains nothing --
+				// a silent wrong answer, the same failure class as the closure-cache
+				// depth bug fixed on 2026-08-20.
+				//
+				// This runs even when `enableTier2Projection` is off. That setting
+				// governs routine auto-projection on vault load, not whether the
+				// index may be left knowingly empty while still answering queries.
+				this.debug?.info(
+					'tier2',
+					'schema-rebuild-reprojection',
+					'Tier 2 schema was rebuilt; reprojecting so queries are not served from an empty index',
+				);
+				const result = await projectFromTier1(this.app, handle.db, {
+					debug: this.debug,
+					projectionMode: 'full',
+					shouldAbort: () => this.tier2TeardownInProgress,
+				});
+				if (!result.aborted) {
+					this.tier2SchemaNeedsProjection = false;
+					this.tier2RecoveryFailures = 0;
+					if ((result.notIndexed ?? 0) === 0) this.disarmTier2ProjectionRecovery();
+				}
+				return result;
+			})();
+			this.tier2InFlightMode = 'full';
+			this.tier2InFlightProjection = run;
+			try {
+				const result = await run;
+				if (result.aborted) return;
+			} finally {
+				if (this.tier2InFlightProjection === run) this.tier2InFlightProjection = null;
+			}
+		}
+	}
 
 	private handleTier2Recovered(event: SidecarRecoveryEvent): void {
 		this.debug?.warn(
@@ -371,6 +428,7 @@ export default class CrosswalkerPlugin extends Plugin {
 			},
 		);
 		if (event.schemaRebuilt && !this.tier2TeardownInProgress && !this.tier2Unloaded) {
+			this.tier2SchemaNeedsProjection = true;
 			void this.runProjection().catch((err) => {
 				this.debug?.error('tier2', 'worker-recovery-reprojection-failed', 'Tier 2 reprojection after worker recovery failed', {
 					error: err instanceof Error ? err.message : String(err),
@@ -449,12 +507,18 @@ export default class CrosswalkerPlugin extends Plugin {
 			return this.runProjection(mode);
 		}
 		const run = (async (): Promise<ProjectionResult> => {
-			const handle = await this.openTier2();
-			return projectFromTier1(this.app, handle.db, {
+			// This pass IS the full projection for a freshly rebuilt schema, so
+			// tell `openTier2` not to run a separate rebuild projection first.
+			const handle = await this.openTier2({ reprojectOnRebuild: false });
+			const result = await projectFromTier1(this.app, handle.db, {
 				debug: this.debug,
 				projectionMode: mode,
 				shouldAbort: () => this.tier2TeardownInProgress,
 			});
+			if (!result.aborted) {
+				this.tier2SchemaNeedsProjection = false;
+			}
+			return result;
 		})();
 		// Published so the reset can await it. Cleared only if still ours, so a
 		// slower run cannot wipe a newer one out of the slot.
@@ -1531,14 +1595,28 @@ export default class CrosswalkerPlugin extends Plugin {
 		this.ontologyStatusBarEl.addEventListener('click', () => {
 			void this.activateWorkspaceView();
 		});
-		// Recompute from the metadata cache, not from vault file events: a file
-		// event fires before the note is indexed, so counting then would read the
-		// new note as absent. `resolved` fires when indexing catches up, `changed`
-		// when a note's frontmatter is (re)indexed, `deleted` when one is removed.
-		this.registerEvent(this.app.metadataCache.on('resolved', () => this.scheduleOntologyStatusBarRefresh()));
-		this.registerEvent(this.app.metadataCache.on('changed', () => this.scheduleOntologyStatusBarRefresh()));
-		this.registerEvent(this.app.metadataCache.on('deleted', () => this.scheduleOntologyStatusBarRefresh()));
-		this.registerEvent(this.app.vault.on('rename', () => this.scheduleOntologyStatusBarRefresh()));
+		// Recompute from metadata cache and vault events incrementally from the
+		// changed path(s) rather than scanning every note in the vault on each
+		// autosave. A null cache entry still reports "indexing", never zero.
+		this.registerEvent(this.app.metadataCache.on('resolved', () => {
+			if (this.ontologyStatusTracker.noteResolved()) this.scheduleOntologyStatusBarRefresh();
+		}));
+		this.registerEvent(this.app.metadataCache.on('changed', (file) => {
+			if (this.ontologyStatusTracker.notePathChanged(file.path)) this.scheduleOntologyStatusBarRefresh();
+		}));
+		this.registerEvent(this.app.metadataCache.on('deleted', (file) => {
+			if (this.ontologyStatusTracker.notePathDeleted(file.path, false)) this.scheduleOntologyStatusBarRefresh();
+		}));
+		this.registerEvent(this.app.vault.on('delete', (file) => {
+			if (this.ontologyStatusTracker.notePathDeleted(file.path, !(file instanceof TFile))) {
+				this.scheduleOntologyStatusBarRefresh();
+			}
+		}));
+		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+			if (this.ontologyStatusTracker.notePathRenamed(file.path, oldPath, !(file instanceof TFile))) {
+				this.scheduleOntologyStatusBarRefresh();
+			}
+		}));
 
 		// v0.1.6 Phase 3: register the crosswalkerPivot custom Bases view
 		// (per Settled #2 + Ch 30). Public API path; Obsidian 1.10.0+ required.
@@ -1571,8 +1649,15 @@ export default class CrosswalkerPlugin extends Plugin {
 			// content already matches). Catches stale state after the user
 			// hand-edits frontmatter or the recipe template changes.
 			void regenerateAll(this.app, this.debug);
-			// Discoverability entry point 3: now that the vault is indexed,
-			// derive installed frameworks from generated-note identity.
+			// Discoverability entry point 3: attach vault `create` after layout
+			// is ready (so Obsidian's initial load burst does not fire once per
+			// existing file), then take one exact whole-vault baseline.
+			this.registerEvent(this.app.vault.on('create', (file) => {
+				if (this.ontologyStatusTracker.notePathCreated(file.path, !(file instanceof TFile))) {
+					this.scheduleOntologyStatusBarRefresh();
+				}
+			}));
+			this.ontologyStatusTracker.invalidate();
 			this.scheduleOntologyStatusBarRefresh(0);
 			void this.announceInterruptedConversionsOnLoad();
 		});
@@ -1614,23 +1699,33 @@ export default class CrosswalkerPlugin extends Plugin {
 		}, delayMs);
 	}
 
+	private frameworkCountAccess(): FrameworkCountVaultAccess<TFile> {
+		return {
+			getMarkdownFiles: () => this.app.vault.getMarkdownFiles(),
+			getMarkdownFileByPath: (path) => {
+				const file = this.app.vault.getAbstractFileByPath(path);
+				return file instanceof TFile && file.name.toLowerCase().endsWith('.md') ? file : null;
+			},
+			getFileCache: (file) => this.app.metadataCache.getFileCache(file),
+		};
+	}
+
 	/**
-	 * Repaint the status bar from the same whole-vault, identity-based discovery
-	 * as the workspace view and the graph color command. Frameworks count
-	 * wherever their notes live (the command line and the demo builder write
-	 * outside the output folder setting), while a folder of ordinary
-	 * hand-authored notes remains outside Crosswalker's installed set. While any
-	 * note is still unindexed the bar reads "indexing"; the next `resolved`
-	 * event repaints it.
+	 * Repaint the status bar using the same identity rules as whole-vault
+	 * discovery, updated incrementally from changed paths. Frameworks count
+	 * wherever their notes live while ordinary hand-authored notes stay
+	 * outside Crosswalker's installed set. While any note is still unindexed
+	 * the bar reads "indexing"; the next `changed` or `resolved` event repaints it.
 	 */
 	private async refreshOntologyStatusBar(): Promise<void> {
 		if (!this.ontologyStatusBarEl) return;
 		const token = ++this.ontologyStatusRefreshToken;
-		const result = discoverInstalledFrameworks(this.app);
+		const result = this.ontologyStatusTracker.flush(this.frameworkCountAccess());
 		if (token !== this.ontologyStatusRefreshToken || !this.ontologyStatusBarEl) return;
-		this.ontologyStatusBarEl.setText(
-			formatOntologyStatusLabel(result.state === 'indexing' ? 'indexing' : result.frameworks.length),
-		);
+		const label = formatOntologyStatusLabel(result.state === 'indexing' ? 'indexing' : result.count);
+		if (this.ontologyStatusBarEl.textContent !== label) {
+			this.ontologyStatusBarEl.setText(label);
+		}
 	}
 
 	/**
@@ -1820,6 +1915,7 @@ export default class CrosswalkerPlugin extends Plugin {
 			if (this.tier2Handle) {
 				const closed = await this.tier2Handle.close();
 				this.tier2Handle = null;
+				this.tier2SchemaNeedsProjection = false;
 				if (!closed) {
 					// Deleting a pool file whose access handle is still
 					// open recycles that handle under a live file. Stop
