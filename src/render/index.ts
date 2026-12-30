@@ -207,6 +207,7 @@ export function render(
 	identity: ConceptIdentity,
 	report?: RenderReport,
 	layoutValues?: LayoutValue[],
+	optionalColumns?: ReadonlySet<string>,
 ): Address {
 	const address: Address = {
 		primary: { path: '' },
@@ -330,18 +331,18 @@ export function render(
 		if (alsoEmit.tags) {
 			const tags = new Set(address.tags);
 			for (const t of alsoEmit.tags) {
-				for (const tag of renderTagTemplate(t, identity.scope, report)) tags.add(tag);
+				for (const tag of renderTagTemplate(t, identity.scope, report, optionalColumns)) tags.add(tag);
 			}
 			address.tags = [...tags];
 		}
 		if (alsoEmit.aliases) {
 			for (const a of alsoEmit.aliases) {
-				address.aliases.push(renderTemplate(a, identity.scope, report));
+				address.aliases.push(renderTemplate(a, identity.scope, report, optionalColumns));
 			}
 		}
 		if (alsoEmit.frontmatter?.managed) {
 			for (const [k, t] of Object.entries(alsoEmit.frontmatter.managed)) {
-				const v = renderTemplateValue(t, identity.scope, report);
+				const v = renderTemplateValue(t, identity.scope, report, k === 'title' ? undefined : optionalColumns);
 				// Omit keys that render empty or as an empty wikilink target: a
 				// root concept has no parent, and emitting parent: "[[]]" puts a
 				// literal broken link on every root note (13 across the goldens
@@ -360,7 +361,7 @@ export function render(
 		}
 		if (alsoEmit.frontmatter?.managed_links) {
 			for (const [k, spec] of Object.entries(alsoEmit.frontmatter.managed_links)) {
-				const value = renderTemplateValue(spec.template, identity.scope, report);
+				const value = renderTemplateValue(spec.template, identity.scope, report, optionalColumns);
 				// A chain that yields a list is used directly (per-item cleaning,
 				// rejection and link decoration already happened in the chain).
 				// Anything else takes today's exact path behind an explicit

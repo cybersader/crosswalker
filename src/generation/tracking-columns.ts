@@ -85,6 +85,46 @@ export function takesTrackingColumns(columns: readonly string[], recipe: Tracked
 	return !statesBothEnds(columns) && !recipe.source?.nest?.length && !recipe.source?.outline;
 }
 
+/** Columns in the recipe's layout or graph edges, which can never render as empty when missing. */
+function structuralColumns(recipe: Pick<Recipe, 'target'>): Set<string> {
+	const { layout, graph_edges: edges } = recipe.target;
+	return new Set([
+		...layout.flatMap((level) => [
+			level.template,
+			...(typeof level.implied_concept === 'object' && level.implied_concept?.identity ? [level.implied_concept.identity] : []),
+		]),
+		...(edges ?? []).flatMap((edge) => [edge.from, edge.via, edge.to]),
+	].flatMap(templateColumns));
+}
+
+/**
+ * Recorded tracking columns absent from this file that may render as empty.
+ * Excludes every requirement, identity, layout (folder, file or heading), body
+ * and graph-edge column, and any header that matches a column this file still has.
+ */
+export function missingTrackingColumns(
+	recorded: readonly string[] | undefined,
+	columns: readonly string[],
+	recipe: TrackedRecipe,
+	identityColumn: string | undefined,
+): Set<string> {
+	if (!recorded?.length || !takesTrackingColumns(columns, recipe)) return new Set();
+	const forbidden = requirementColumns(recipe);
+	for (const column of structuralColumns(recipe)) forbidden.add(column);
+	for (const column of ['curie', 'id', 'control_id', 'code']) forbidden.add(column);
+	if (identityColumn) forbidden.add(identityColumn);
+	const id = identityColumn ? findIdentityHeader(identityColumn, columns) : null;
+	if (id && 'header' in id) forbidden.add(id.header);
+	const out = new Set<string>();
+	for (const column of recorded) {
+		if (!('missing' in findIdentityHeader(column, columns))) continue;
+		if (identityColumn && 'header' in findIdentityHeader(column, [identityColumn])) continue;
+		if (forbidden.has(column) || headsRequirement(column)) continue;
+		out.add(column);
+	}
+	return out;
+}
+
 /** Of these columns, the ones that may be tracking details: columns the file has, never the ID, title or body. */
 export function recordableTrackingColumns(
 	proposed: readonly string[] | undefined,

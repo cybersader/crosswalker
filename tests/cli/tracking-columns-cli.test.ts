@@ -4,7 +4,12 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as XLSX from 'xlsx';
 import { runCli } from '../../cli/crosswalker';
+import { createFsApp } from '../../cli/fs-app';
+import { generateNotes } from '../../src/generation/generation-engine';
+import { parseCSVFile } from '../../src/import/parsers/csv-parser';
+import type { Recipe } from '../../src/render';
 import { captureIo, installByteFile, readTree, tempDir } from './helpers';
 
 installByteFile();
@@ -95,5 +100,196 @@ describe('cw import with tracking columns', () => {
 		const mapping = 'name,subject_curie,predicate_id,object_curie,subject_id,object_id,Owner\nm,a:1,is_equivalent_to,b:1,a:1,b:1,IT\n';
 		expect((await cw(tempDir('tracking-mapping'), mapping, '--tracking-columns', 'Owner')).err).toContain('This file holds mappings or nested records');
 		expect((await cw(tempDir('tracking-empty'), LIST, '--tracking-columns', ',')).err).toContain('names no column');
+	});
+
+	it('refreshes with cw import --set and cw replay when a recorded tracking column is dropped from CSV or XLSX, and restores when added back (#336)', async () => {
+		const noOwner = [
+			'Control ID,Control Name,Requirement,Last Reviewed,"Team, site"',
+			'AC-1,Review access,Review it monthly.,2026-01-05,HQ',
+			'AC-2,Remove leavers,Within a day.,2026-01-05,HQ',
+			'AC-3,Lock screens,After ten minutes.,2026-01-05,HQ',
+			'AC-4,Encrypt laptops,Encrypt every laptop.,2026-01-05,HQ',
+			'',
+		].join('\n');
+		const approvalMatches = (vault: string) => controls(vault).slice(0, 3).map(({ curie, block }) => {
+			const links = [...readTree(vault)].filter(([f]) => f.startsWith('Evidence/')).map(([, b]) => yaml.load(/^---\n([\s\S]*?)\n---/.exec(b.toString())![1]) as Record<string, any>);
+			const link = links.find((l) => l.subject_curie === curie);
+			return link?.reviewed_against?.review_cid === block.review_cid;
+		});
+
+		// 1. CSV via cw import --set, then restore.
+		const vault = tempDir('tracking-drop-csv');
+		expect((await cw(vault, LIST)).code).toBe(0);
+		approveAll(vault);
+		const setId = String(controls(vault)[0].block.import_set.id);
+		const recipeFile = [...readTree(vault).keys()].find((f) => f.includes(`/import-sets/${setId}/recipe-`))!;
+		const recipeBefore = fs.readFileSync(path.join(vault, recipeFile), 'utf8');
+		expect(fs.existsSync(path.join(vault, 'F/IT.md'))).toBe(true);
+
+		const dropped = await cw(vault, noOwner, '--set', setId);
+		expect(dropped).toMatchObject({ code: 0, err: '' });
+		expect(dropped.out).toContain('Only tracking details changed on 3 controls (Owner). This does not affect approvals.');
+		expect(dropped.out).toContain('Group notes no longer in use (1):');
+		expect(dropped.out).toContain('- F/IT.md');
+		expect(approvalMatches(vault)).toEqual([true, true, true]);
+		expect(fs.readFileSync(path.join(vault, recipeFile), 'utf8')).toBe(recipeBefore);
+		const ac1 = yaml.load(/^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(vault, 'F/AC/AC-1.md'), 'utf8'))![1]) as Record<string, any>;
+		expect(ac1).not.toHaveProperty('Owner');
+		const ac4 = yaml.load(/^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(vault, 'F/AC/AC-4.md'), 'utf8'))![1]) as Record<string, any>;
+		expect(ac4).not.toHaveProperty('Owner');
+		expect(ac4.tags ?? []).not.toContain('owner/');
+		expect(ac4.tags ?? []).toEqual(expect.not.arrayContaining([expect.stringMatching(/^owner\//)]));
+
+		// Add Owner back: properties return and approvals still stand.
+		const restored = await cw(vault, LIST, '--set', setId);
+		expect(restored).toMatchObject({ code: 0, err: '' });
+		expect(restored.out).toContain('Only tracking details changed on 3 controls (Owner). This does not affect approvals.');
+		expect(restored.out).not.toContain('Group notes no longer in use');
+		expect(approvalMatches(vault)).toEqual([true, true, true]);
+		const ac1Restored = yaml.load(/^---\n([\s\S]*?)\n---/.exec(fs.readFileSync(path.join(vault, 'F/AC/AC-1.md'), 'utf8'))![1]) as Record<string, any>;
+		expect(ac1Restored.Owner).toBe('IT');
+
+		// 2. CSV via cw replay.
+		const replayVault = tempDir('tracking-drop-replay');
+		expect((await cw(replayVault, LIST)).code).toBe(0);
+		approveAll(replayVault);
+		const replaySetId = String(controls(replayVault)[0].block.import_set.id);
+		const dropFile = path.join(tempDir('tracking-replay-src'), 'v2.csv');
+		fs.writeFileSync(dropFile, noOwner);
+		const replayIo = captureIo();
+		const replayCode = await runCli(['replay', '--vault', replayVault, '--source', dropFile, '--set', replaySetId], replayIo.io);
+		expect({ code: replayCode, err: replayIo.err }).toEqual({ code: 0, err: [] });
+		expect(replayIo.out.join('\n')).toContain('Only tracking details changed on 3 controls (Owner). This does not affect approvals.');
+		expect(approvalMatches(replayVault)).toEqual([true, true, true]);
+
+		// 3. XLSX workbook via cw import --set and cw replay.
+		const writeXlsx = (filePath: string, rows: Record<string, string>[]) => {
+			const wb = XLSX.utils.book_new();
+			XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Controls');
+			XLSX.writeFile(wb, filePath);
+		};
+		const xlsxDir = tempDir('tracking-drop-xlsx-src');
+		const v1Xlsx = path.join(xlsxDir, 'controls.xlsx');
+		const v2Xlsx = path.join(xlsxDir, 'controls-v2.xlsx');
+		writeXlsx(v1Xlsx, [
+			{ 'Control ID': 'AC-1', 'Control Name': 'Review access', Requirement: 'Review it monthly.', Owner: 'IT', 'Last Reviewed': '2026-01-05' },
+			{ 'Control ID': 'AC-2', 'Control Name': 'Remove leavers', Requirement: 'Within a day.', Owner: 'HR', 'Last Reviewed': '2026-01-05' },
+			{ 'Control ID': 'AC-3', 'Control Name': 'Lock screens', Requirement: 'After ten minutes.', Owner: 'IT', 'Last Reviewed': '2026-01-05' },
+		]);
+		writeXlsx(v2Xlsx, [
+			{ 'Control ID': 'AC-1', 'Control Name': 'Review access', Requirement: 'Review it monthly.', 'Last Reviewed': '2026-01-05' },
+			{ 'Control ID': 'AC-2', 'Control Name': 'Remove leavers', Requirement: 'Within a day.', 'Last Reviewed': '2026-01-05' },
+			{ 'Control ID': 'AC-3', 'Control Name': 'Lock screens', Requirement: 'After ten minutes.', 'Last Reviewed': '2026-01-05' },
+		]);
+		const xlsxVault = tempDir('tracking-drop-xlsx');
+		const x1 = captureIo();
+		expect(await runCli(['import', '--vault', xlsxVault, '--source', v1Xlsx, '--destination', 'F'], x1.io)).toBe(0);
+		approveAll(xlsxVault);
+		const xSetId = String(controls(xlsxVault)[0].block.import_set.id);
+		const x2 = captureIo();
+		expect(await runCli(['import', '--vault', xlsxVault, '--source', v2Xlsx, '--set', xSetId], x2.io)).toBe(0);
+		expect(x2.err).toEqual([]);
+		expect(x2.out.join('\n')).toContain('Only tracking details changed on 3 controls (Owner). This does not affect approvals.');
+		expect(approvalMatches(xlsxVault)).toEqual([true, true, true]);
+	});
+
+	it('still stops cw import --set for missing non-tracking, folder, damaged, mixed, 0.1.9 lists, and cancels approvals on rename (#336)', async () => {
+		const noOwner = [
+			'Control ID,Control Name,Requirement,Last Reviewed,"Team, site"',
+			'AC-1,Review access,Review it monthly.,2026-01-05,HQ',
+			'AC-2,Remove leavers,Within a day.,2026-01-05,HQ',
+			'AC-3,Lock screens,After ten minutes.,2026-01-05,HQ',
+			'',
+		].join('\n');
+
+		// 1. Missing Requirement stops with today's message.
+		const vault = tempDir('tracking-must-not');
+		expect((await cw(vault, LIST)).code).toBe(0);
+		approveAll(vault);
+		const setId = String(controls(vault)[0].block.import_set.id);
+		const noReq = LIST.replace(',Requirement,', ',').replace(/,Review it monthly\.,/, ',').replace(/,Within a day\.,/, ',').replace(/,After ten minutes\.,/, ',');
+		const reqStop = await cw(vault, noReq, '--set', setId);
+		expect(reqStop.code).toBe(1);
+		expect(reqStop.err).toContain('This file does not have the column "Requirement"');
+		expect(reqStop.err).toContain('Nothing was changed.');
+
+		// 2. Renamed Owner -> Control Owner cancels approvals with today's message, and renaming back recovers.
+		const renamed = LIST.replace(',Owner,', ',Control Owner,');
+		const renRes = await cw(vault, renamed, '--set', setId);
+		expect(renRes.code).toBe(0);
+		expect(renRes.out).toContain('3 approved evidence links need another look');
+		expect(renRes.out).toContain('could not find exactly one column named "Owner"');
+		expect(renRes.out).toContain('Control Owner');
+		expect((await cw(vault, LIST, '--set', setId)).out).not.toContain('another look');
+
+		// 3. 0.1.9-style set (no tracking_columns) still stops when Owner is dropped.
+		const noListVault = tempDir('tracking-019');
+		expect((await cw(noListVault, LIST, '--tracking-columns', 'none')).code).toBe(0);
+		const noListSet = String(controls(noListVault)[0].block.import_set.id);
+		const noListStop = await cw(noListVault, noOwner, '--set', noListSet);
+		expect(noListStop.code).toBe(1);
+		expect(noListStop.err).toContain('This file does not have the column "Owner"');
+		expect(noListStop.err).toContain('Nothing was changed.');
+
+		// 4. Mixed tracking_columns across notes still stops when Owner is dropped.
+		const mixedVault = tempDir('tracking-mixed-cli');
+		expect((await cw(mixedVault, LIST)).code).toBe(0);
+		const mixedSet = String(controls(mixedVault)[0].block.import_set.id);
+		const notePath = path.join(mixedVault, 'F/AC/AC-2.md');
+		fs.writeFileSync(notePath, fs.readFileSync(notePath, 'utf8').replace(/    tracking_columns:\n      - Owner\n      - Last Reviewed\n/, ''));
+		const mixedStop = await cw(mixedVault, noOwner, '--set', mixedSet);
+		expect(mixedStop.code).toBe(1);
+		expect(mixedStop.err).toContain('This file does not have the column "Owner"');
+		expect(mixedStop.err).toContain('Nothing was changed.');
+
+		// 5. Damaged tracking_columns list stops when Owner is dropped.
+		const damagedVault = tempDir('tracking-damaged-cli');
+		expect((await cw(damagedVault, LIST)).code).toBe(0);
+		const damagedSet = String(controls(damagedVault)[0].block.import_set.id);
+		for (const [rel] of readTree(damagedVault)) {
+			if (!rel.startsWith('F/') || !rel.endsWith('.md')) continue;
+			const full = path.join(damagedVault, rel);
+			fs.writeFileSync(full, fs.readFileSync(full, 'utf8').replace(/    tracking_columns:\n      - Owner\n      - Last Reviewed\n/, '    tracking_columns: Owner\n'));
+		}
+		const damagedStop = await cw(damagedVault, noOwner, '--set', damagedSet);
+		expect(damagedStop.code).toBe(1);
+		expect(damagedStop.err).toContain('This file does not have the column "Owner"');
+		expect(damagedStop.err).toContain('Nothing was changed.');
+
+		// 6. Tracking column used in a folder template stops in both cw import --set and cw replay without moving notes.
+		const folderVault = tempDir('tracking-folder-cli');
+		const folderRecipe: Recipe = {
+			recipe: 'owner-folders',
+			source: { ontology: 'mine', levels: ['owner', 'control'] },
+			target: {
+				layout: [
+					{ level: 'owner', mechanism: 'folder', template: '{Owner}' },
+					{ level: 'control', mechanism: 'file', template: '{Control Name}.md' },
+				],
+				also_emit: {
+					frontmatter: { managed: { control_id: '{Control ID}', owner: '{Owner}', requirement: '{Requirement}' } },
+				},
+			},
+		};
+		const folderData = await parseCSVFile(new File([LIST], 'mine.csv'), {});
+		const folderFirst = await generateNotes(createFsApp(folderVault) as never, folderData, {
+			name: 'mine', mapping: { hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{Control Name}', sanitize: true } },
+		}, {
+			basePath: 'F', importSet: 'new', overwriteMode: 'replace', createFolders: true, sourceFileName: 'mine.csv',
+			identityColumn: 'Control ID', trackingColumns: ['Owner'], recipeOverride: folderRecipe,
+		});
+		expect(folderFirst.errors).toEqual([]);
+		const folderSet = folderFirst.importSetId!;
+		const folderStop = await cw(folderVault, noOwner, '--set', folderSet);
+		expect(folderStop.code).toBe(1);
+		expect(folderStop.err).toContain('This file does not have the column "Owner"');
+		expect(folderStop.err).toContain('Nothing was changed.');
+		expect(fs.existsSync(path.join(folderVault, 'F/IT/Review access.md'))).toBe(true);
+		expect(fs.existsSync(path.join(folderVault, 'F/Review access.md'))).toBe(false);
+		const noOwnerFile = path.join(tempDir('tracking-folder-replay-src'), 'v2.csv');
+		fs.writeFileSync(noOwnerFile, noOwner);
+		const folderReplayIo = captureIo();
+		expect(await runCli(['replay', '--vault', folderVault, '--source', noOwnerFile, '--set', folderSet], folderReplayIo.io)).toBe(1);
+		expect(folderReplayIo.err.join('\n')).toContain('Template variable "Owner"');
 	});
 });

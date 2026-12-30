@@ -81,7 +81,7 @@ import {
 	repeatedIdentityMessage,
 	type RefusedRow,
 } from './identity-column';
-import { recordableTrackingColumns, requirementScope } from './tracking-columns';
+import { missingTrackingColumns, recordableTrackingColumns, requirementScope } from './tracking-columns';
 import { ApprovalChangeLog } from './approval-changes';
 import { hasRemovedMark, setRemovedMark } from './removed-controls';
 import { SourceLookup } from './source-lookup';
@@ -861,7 +861,9 @@ export async function generateNotes(
 		// identities enrichment implies, which have no row.
 		const curieOrigins = new Map<string, ProducedCurieOrigin>();
 		const inFlight = new RowsInFlight(!!importSet.identity_column);
-		const approvalLog = new ApprovalChangeLog(importSet, sourceColumns(parsedData), recipe);
+		const columns = sourceColumns(parsedData);
+		const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
+		const optionalMissing = missingTrackingColumns(importSet.tracking_columns, columns, recipe, importSet.identity_column);
 		const rowTakenOverImplied = new Map<string, string>();
 		const sourceOrderStamper = new SourceOrderStamper();
 
@@ -1030,6 +1032,7 @@ export async function generateNotes(
 						parsedData.sourceByteDigest,
 						undefined,
 						approvalLog.tracked,
+						optionalMissing,
 					);
 					let legacyAdoption: LegacyCrosswalkAdoption | null = null;
 					if (recipeNoteKind === 'crosswalk-edge') {
@@ -1058,6 +1061,7 @@ export async function generateNotes(
 								parsedData.sourceByteDigest,
 								legacyAdoption.curie,
 								approvalLog.tracked,
+								optionalMissing,
 							);
 						}
 					}
@@ -1281,7 +1285,7 @@ export async function generateNotes(
 							layoutValues: noteData.layoutValues,
 							curie: noteData.curie,
 							frontmatter: { ...noteData.frontmatter },
-							facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow),
+							facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow, optionalMissing),
 							// Empty, never a fresh render: this record is never written back.
 							body: '',
 							writtenText: null,
@@ -1415,7 +1419,7 @@ export async function generateNotes(
 					// Collect a record for Pass 1.5 enrichment (parent→children +
 					// facet hubs) — same collection generateFromRecipe performs.
 					if (enrichmentEnabled) {
-						const facets = facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow);
+						const facets = facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, noteData.tags, options.facetsForRow, optionalMissing);
 						enrichRecords.push({
 							path: writePath,
 							renderedPath: fullPath,
@@ -2378,6 +2382,8 @@ function buildNoteDataViaRender(
 	curieOverride?: string,
 	/** Columns left out of the fingerprint an approval is compared with. */
 	trackedColumns: ReadonlySet<string> = new Set(),
+	/** Recorded tracking columns missing from this file that render as empty. */
+	optionalColumns?: ReadonlySet<string>,
 ): { path: string; frontmatter: Record<string, any>; body: string; sourceRow: number; curie: string; tags: string[]; layoutValues: LayoutValue[] } {
 	// 1. Build a CURIE for this row, under the derivation THIS SET IS PINNED TO.
 	//
@@ -2450,7 +2456,7 @@ function buildNoteDataViaRender(
 	const layoutValues: LayoutValue[] = [];
 	let address;
 	try {
-		address = render(recipe, { curie, scope: renderScope }, report, layoutValues);
+		address = render(recipe, { curie, scope: renderScope }, report, layoutValues, optionalColumns);
 	} catch (err) {
 		if (err instanceof RenderError) {
 			throw new Error(`render() failed for row ${rowNum}: ${err.message}`);
@@ -3945,7 +3951,9 @@ export async function generateFromRecipe(
 	// claimants. Same guard, same reason, as the wizard path above.
 	const curieOrigins = new Map<string, ProducedCurieOrigin>();
 	const inFlight = new RowsInFlight(!!importSet.identity_column);
-	const approvalLog = new ApprovalChangeLog(importSet, sourceColumns(parsedData), recipe);
+	const columns = sourceColumns(parsedData);
+	const approvalLog = new ApprovalChangeLog(importSet, columns, recipe);
+	const optionalMissing = missingTrackingColumns(importSet.tracking_columns, columns, recipe, importSet.identity_column);
 	// A row can supersede an observed implied note only at that note's address.
 	const rowTakenOverImplied = new Map<string, string>();
 	// Ch 43 re-attestation: review fingerprints of concepts produced by THIS run,
@@ -4168,7 +4176,7 @@ export async function generateFromRecipe(
 					address = conversionPrepared.address;
 					layoutValues.push(...conversionPrepared.layoutValues);
 					renderReport.notes.push(...conversionPrepared.report.notes);
-				} else address = render(recipe, { curie, scope: renderScope }, renderReport, layoutValues);
+				} else address = render(recipe, { curie, scope: renderScope }, renderReport, layoutValues, optionalMissing);
 			} catch (err) {
 				if (err instanceof RenderError) {
 					result.errors.push({ row: rowNum, message: `render() failed: ${err.message}` });
@@ -4412,7 +4420,7 @@ export async function generateFromRecipe(
 					layoutValues,
 					curie,
 					frontmatter: { ...frontmatter },
-					facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow),
+					facets: facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow, optionalMissing),
 					body: '',
 					writtenText: null,
 					...(refused ? { refused } : {}),
@@ -4554,7 +4562,7 @@ export async function generateFromRecipe(
 
 			// Collect a record for Pass 1.5 enrichment (parent→children + facet hubs).
 			if (enrichmentEnabled) {
-				const facets = facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow);
+				const facets = facetMembershipsForRecipe(recipe, row as Record<string, unknown>, rowNum, address.tags, options.facetsForRow, optionalMissing);
 				// `body` is the body AS ACTUALLY WRITTEN (merged when the note existed),
 				// never the fresh render — Pass 1.5 writes this back, so the unmerged
 				// render here would destroy the prose the row write just preserved.
@@ -4759,11 +4767,12 @@ export async function generateFromRecipe(
 export function facetMembershipsForRecipe(
 	recipe: Recipe, row: Record<string, unknown>, rowNum: number, tags: string[],
 	fallback?: (row: Record<string, unknown>, rowNum: number) => FacetMembership[],
+	optionalColumns?: ReadonlySet<string>,
 ): FacetMembership[] {
-	if (recipe.target.enrichment?.facet_source === 'tag_template') return deriveRecipeFacetMemberships(recipe, row);
+	if (recipe.target.enrichment?.facet_source === 'tag_template') return deriveRecipeFacetMemberships(recipe, row, optionalColumns);
 	if (fallback) return fallback(row, rowNum);
 	if (recipe.target.enrichment?.facet_notes === 'notes' && recipe.target.also_emit?.tags?.length) {
-		return deriveRecipeFacetMemberships(recipe, row);
+		return deriveRecipeFacetMemberships(recipe, row, optionalColumns);
 	}
 	return facetMembershipsFromTags(tags);
 }
@@ -7485,6 +7494,9 @@ export function candidateRunIdentities(
 	const proposedColumn = kind === 'crosswalk-edge' || recipe.source?.nest?.length || recipe.source?.outline ? undefined : options.identityColumn;
 	const set: ImportSetReference = options.importSet ?? { id: 'iset-000000', scheme: 'endpoint-v1',
 		...(proposedColumn ? { derivation: DECLARED_COLUMN_DERIVATION, identity_column: proposedColumn } : { derivation: 'declared-facts-v1' }) };
+	const optionalMissing = options.importSet?.tracking_columns?.length && rows.length > 0
+		? missingTrackingColumns(options.importSet.tracking_columns, [...new Set(rows.flatMap((row) => Object.keys(row)))], recipe, options.importSet.identity_column)
+		: undefined;
 	const refusedRows: RefusedRow[] = [];
 	const firstByCurie = new Map<string, number>();
 	const firstByPath = new Map<string, number>();
@@ -7509,7 +7521,7 @@ export function candidateRunIdentities(
 				refusedRows.push(refused);
 				continue;
 			}
-			const path = plannedPath(recipe, row, deriveRowCurie(...args));
+			const path = plannedPath(recipe, row, deriveRowCurie(...args), optionalMissing);
 			if (path === null) {
 				refusedRows.push({ row: rowNum, name: null, reason: 'unnamed' });
 				continue;
@@ -7530,10 +7542,10 @@ export function candidateRunIdentities(
 			predicate_modifier: normalizePredicateModifierInput(row.predicate_modifier),
 		} : row;
 		const values: LayoutValue[] = [];
-		const address = render(recipe, { curie, scope }, undefined, values);
+		const address = render(recipe, { curie, scope }, undefined, values, optionalMissing);
 		const path = options.basePath ? normalizePath(`${options.basePath}/${address.primary.path}`) : normalizePath(address.primary.path);
 		notes.push({ path, curie, frontmatter: address.frontmatter,
-			facets: facetMembershipsForRecipe(recipe, row, rowNum, address.tags, options.facetsForRow),
+			facets: facetMembershipsForRecipe(recipe, row, rowNum, address.tags, options.facetsForRow, optionalMissing),
 			layoutValues: values });
 	}
 	return { ...runIdentityCuries({ rows: inputs, ...(enrichmentEnabled ? { enrichment: {
@@ -7561,9 +7573,14 @@ function refusedByIdentityColumn(
 }
 
 /** The recipe-relative path a row renders to, or null when it renders none; the import reports that itself. */
-function plannedPath(recipe: Recipe, row: Record<string, unknown>, curie: string): string | null {
+function plannedPath(
+	recipe: Recipe,
+	row: Record<string, unknown>,
+	curie: string,
+	optionalColumns?: ReadonlySet<string>,
+): string | null {
 	try {
-		return normalizePath(render(recipe, { curie, scope: row }).primary.path);
+		return normalizePath(render(recipe, { curie, scope: row }, undefined, undefined, optionalColumns).primary.path);
 	} catch (error) {
 		if (error instanceof RenderError) return null;
 		throw error;

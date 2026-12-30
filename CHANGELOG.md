@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: refreshing a set continues when a recorded tracking column is removed (2026-12-29)
+
+Refreshing a set imported by `cw import` or the layout editor used to stop when a recorded tracking column such as `Owner` was removed from the source file, because the kept recipe required `{Owner}` instead of `{Owner|optional}`. Crosswalker now treats a recorded tracking column that is missing from the file as empty while rendering properties, tags, aliases, links, and group notes, and relaxes the missing-column preflight in `cw import --set` for those columns only.
+
+- **Approvals stay intact and the kept recipe does not change.** Refreshing via `cw import --set`, `cw replay`, or the plugin updates the notes without that property, reports any group note no longer in use, keeps all existing approvals valid, and states that only tracking details changed. Adding the column back in a later refresh restores the property and group note while approvals still count.
+- **Required, structural, renamed, and untrusted columns still stop or cancel approvals as before.** A missing requirement, title, body, ID, folder, or file name column still stops the refresh with the same message. Sets without a tracking list (such as sets from 0.1.9) and sets with a damaged or mixed list still stop when any required column is missing. Renaming a tracking column still counts the new column as part of the requirement and reports the missing name.
+
 ### Fixed: refreshing a set with cw import now keeps its existing note layout (2026-12-29)
 
 Refreshing a set with `cw import --set <id>` without `--recipe` used to detect a fresh command line layout instead of using the recipe the set already ran. For a list imported in the plugin wizard with title-based file names such as `Review access.md`, that renamed the notes to folder-and-ID paths such as `AC/AC-1.md`, added group notes, and broke links in other notes.

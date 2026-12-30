@@ -44,7 +44,7 @@ import { isRemovedFromSource } from '../src/generation/removed-controls';
 import { isGeneratedGroup } from '../src/utils/generated-group';
 import { interpolationColumn, parseTemplateSegments } from '../src/render/template';
 import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
-import { recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
+import { missingTrackingColumns, recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
 import { approvalChangeLines } from '../src/generation/approval-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
@@ -634,10 +634,15 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 /**
  * Columns a kept recipe requires from a flat source that are missing from
  * `columns`. Optional interpolations, synthetic `_cw.*` lineage fields, join
- * aliases, and crosswalk-edge defaults are excluded; nested recipes are left
+ * aliases, crosswalk-edge defaults, and missing recorded tracking columns in
+ * non-structural `also_emit` positions are excluded; nested recipes are left
  * to the source stage's own preflight.
  */
-export function missingRecipeColumns(recipe: CrosswalkerImportRecipe, columns: readonly string[]): string[] {
+export function missingRecipeColumns(
+	recipe: CrosswalkerImportRecipe,
+	columns: readonly string[],
+	optionalColumns?: ReadonlySet<string>,
+): string[] {
 	if (recipe.source.nest?.length) return [];
 	const available = new Set(columns);
 	const joinAliases = new Set(Object.keys((recipe.source as { joins?: Record<string, unknown> }).joins ?? {}));
@@ -646,7 +651,7 @@ export function missingRecipeColumns(recipe: CrosswalkerImportRecipe, columns: r
 		? new Set(['mapping_set_id', 'predicate_modifier'])
 		: null;
 	const missing = new Set<string>();
-	const checkTemplate = (template: string | undefined): void => {
+	const checkTemplate = (template: string | undefined, allowOptional = false): void => {
 		if (!template) return;
 		for (const segment of parseTemplateSegments(template)) {
 			if (segment.kind !== 'interp') continue;
@@ -658,14 +663,17 @@ export function missingRecipeColumns(recipe: CrosswalkerImportRecipe, columns: r
 			if (crosswalkDefaults?.has(column)) continue;
 			if (available.has(column)) continue;
 			if (!literal && segment.interp.path.length > 1 && root && available.has(root)) continue;
+			if (allowOptional && optionalColumns?.has(column)) continue;
 			missing.add(column);
 		}
 	};
 	for (const entry of recipe.target.layout) checkTemplate(entry.template);
-	for (const template of recipe.target.also_emit?.tags ?? []) checkTemplate(template);
-	for (const template of recipe.target.also_emit?.aliases ?? []) checkTemplate(template);
-	for (const template of Object.values(recipe.target.also_emit?.frontmatter?.managed ?? {})) checkTemplate(template);
-	for (const link of Object.values(recipe.target.also_emit?.frontmatter?.managed_links ?? {})) checkTemplate(link.template);
+	for (const template of recipe.target.also_emit?.tags ?? []) checkTemplate(template, true);
+	for (const template of recipe.target.also_emit?.aliases ?? []) checkTemplate(template, true);
+	for (const [key, template] of Object.entries(recipe.target.also_emit?.frontmatter?.managed ?? {})) {
+		checkTemplate(template, key !== 'title');
+	}
+	for (const link of Object.values(recipe.target.also_emit?.frontmatter?.managed_links ?? {})) checkTemplate(link.template, true);
 	for (const body of recipe.target.also_emit?.body ?? []) checkTemplate(body.template);
 	for (const edge of recipe.target.graph_edges ?? []) {
 		checkTemplate(edge.from);
@@ -743,8 +751,11 @@ export function recipeReadColumns(
  * spread over several folders, as the plugin refuses: a guessed folder writes
  * a second copy of the set.
  */
-async function setRoot(app: FsApp, setId: string): Promise<string | undefined> {
-	const set = (await discoverImportSets(app as never)).find((candidate) => candidate.id === setId);
+async function discoveredSet(app: FsApp, setId: string) {
+	return (await discoverImportSets(app as never)).find((candidate) => candidate.id === setId);
+}
+
+function setRootFrom(set: Awaited<ReturnType<typeof discoveredSet>>, setId: string): string | undefined {
 	if (!set || set.noteCount === 0) return undefined;
 	const problem = refreshRootProblem(set);
 	if (problem) throw new CliError(`${problem} Or pass --destination <folder> to cw import to say where set ${setId} lives.`);
@@ -838,7 +849,8 @@ async function runImport(
 	const ontology = ontologyFlag ?? explicit?.ontology ?? slugOf(source.name);
 	// A refresh writes back to where the set's own notes already live, as the
 	// plugin's refresh does; a recipe's default folder may not be that place.
-	const refreshRoot = refreshSetId && destinationFlag === undefined ? await setRoot(app, refreshSetId) : undefined;
+	const refreshSet = refreshSetId && (destinationFlag === undefined || keptRefresh) ? await discoveredSet(app, refreshSetId) : undefined;
+	const refreshRoot = refreshSetId && destinationFlag === undefined ? setRootFrom(refreshSet, refreshSetId) : undefined;
 	const destination = destinationFlag ?? refreshRoot ?? (explicit ? undefined : `${DEFAULT_SETTINGS.defaultOutputPath}/${slugOf(source.name)}`);
 	let entry: RecipeRegistryEntry;
 	if (explicit) {
@@ -868,7 +880,13 @@ async function runImport(
 		};
 		const idProblem = identityColumnProblem(keptRefresh.identityColumn, parsedData.columns);
 		if (idProblem) throw new CliError(`${idProblem}${await workbookContext()}`);
-		const missing = missingRecipeColumns(keptRefresh.recipe, parsedData.columns);
+		const optionalMissing = missingTrackingColumns(
+			refreshSet?.tracking_columns,
+			parsedData.columns,
+			keptRefresh.recipe as unknown as Parameters<typeof missingTrackingColumns>[2],
+			refreshSet?.identity_column ?? keptRefresh.identityColumn,
+		);
+		const missing = missingRecipeColumns(keptRefresh.recipe, parsedData.columns, optionalMissing);
 		if (missing.length > 0) {
 			const needed = missing.length === 1
 				? `the column "${missing[0]}"`

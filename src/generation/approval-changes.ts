@@ -15,9 +15,10 @@ import { EVIDENCE_REVIEW_DAYS } from '../tier2/migrations';
 import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
 import { plural } from '../utils/plural';
 import { canonicalStringify } from './hash';
+import { findIdentityHeader } from './identity-column';
 import type { ImportSetReference } from './import-set';
 import { extractControlTitle, formatControlLabel } from './left-controls';
-import { templateColumns, trackedHeaders } from './tracking-columns';
+import { missingTrackingColumns, templateColumns, trackedHeaders } from './tracking-columns';
 
 export interface AffectedControl {
 	curie: string;
@@ -56,6 +57,7 @@ const READ_BUDGET_MS = 2000;
 export class ApprovalChangeLog {
 	/** This file's spelling of the set's tracking columns. */
 	readonly tracked: ReadonlySet<string>;
+	private readonly watched: ReadonlySet<string>;
 	private readonly missing: string[];
 	private readonly outputs: Array<{ column: string; read: (properties: Properties) => unknown }> = [];
 	private readonly changedColumns = new Set<string>();
@@ -64,11 +66,17 @@ export class ApprovalChangeLog {
 
 	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target' | 'source'>) {
 		const { headers, missing } = trackedHeaders(set.tracking_columns, columns, recipe, set.identity_column);
+		const dropped = missingTrackingColumns(set.tracking_columns, columns, recipe, set.identity_column);
 		this.tracked = headers;
+		this.watched = dropped.size === 0 ? headers : new Set((set.tracking_columns ?? []).flatMap((column) => {
+			if (dropped.has(column)) return [column];
+			const match = findIdentityHeader(column, columns);
+			return 'header' in match && headers.has(match.header) ? [match.header] : [];
+		}));
 		this.missing = missing;
 		const { layout, also_emit: emit } = recipe.target;
 		const watch = (template: string, read: (properties: Properties) => unknown): void => {
-			for (const column of new Set(templateColumns(template))) if (headers.has(column)) this.outputs.push({ column, read });
+			for (const column of new Set(templateColumns(template))) if (this.watched.has(column)) this.outputs.push({ column, read });
 		};
 		for (const [key, template] of Object.entries(emit?.frontmatter?.managed ?? {})) watch(template, (note) => note[key]);
 		for (const [key, link] of Object.entries(emit?.frontmatter?.managed_links ?? {})) watch(link.template, (note) => note[key]);
@@ -104,7 +112,7 @@ export class ApprovalChangeLog {
 	/** Look up the approvals the changed controls had. Undefined when there is nothing to say. */
 	async finish(app: App, written: Iterable<string>, moved: ReadonlyArray<{ curie: string; path: string }> = []): Promise<ApprovalChanges | undefined> {
 		const out: ApprovalChanges = {};
-		if (this.trackingOnly > 0) out.tracking = { count: this.trackingOnly, columns: [...this.tracked].filter((column) => this.changedColumns.has(column)) };
+		if (this.trackingOnly > 0) out.tracking = { count: this.trackingOnly, columns: [...this.watched].filter((column) => this.changedColumns.has(column)) };
 		if (this.set.trackingColumnsUnclear) out.columnsUnclear = true;
 		if (this.changed.size > 0) {
 			for (const { curie, path } of moved) {

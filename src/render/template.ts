@@ -371,17 +371,27 @@ function decodeDelimiter(arg: string): string {
  *   renderTemplate('framework/{family.id|lower}/{control.id|tagsafe}', { ... })
  *   //=> 'framework/ac/ac-2'
  */
-export function renderTemplate(template: string, scope: SourceScope, report?: RenderReport): string {
-	return renderSegments(parseTemplateSegments(template), template, scope, report);
+export function renderTemplate(
+	template: string,
+	scope: SourceScope,
+	report?: RenderReport,
+	optionalColumns?: ReadonlySet<string>,
+): string {
+	return renderSegments(parseTemplateSegments(template), template, scope, report, optionalColumns);
 }
 
 /** Tag-only list sink. Ordinary text templates retain rule L3 unchanged. */
-export function renderTagTemplate(template: string, scope: SourceScope, report?: RenderReport): string[] {
+export function renderTagTemplate(
+	template: string,
+	scope: SourceScope,
+	report?: RenderReport,
+	optionalColumns?: ReadonlySet<string>,
+): string[] {
 	const segments = parseTemplateSegments(template);
 	assertSingleTagList(countTagListInterpolations(segments));
 	const values = segments.map(segment => segment.kind === 'lit'
 		? segment.text
-		: evaluateInterpolation(segment.interp, scope, template, report));
+		: evaluateInterpolation(segment.interp, scope, template, report, optionalColumns));
 	// Source data may already hold arrays without a list-producing filter.
 	assertSingleTagList(values.filter(Array.isArray).length);
 	// Preserve scalar interpolation bytes, including empty middle segments. Only
@@ -424,6 +434,7 @@ function renderSegments(
 	template: string,
 	scope: SourceScope,
 	report?: RenderReport,
+	optionalColumns?: ReadonlySet<string>,
 ): string {
 	let out = '';
 	for (const segment of segments) {
@@ -431,7 +442,7 @@ function renderSegments(
 			out += segment.text;
 			continue;
 		}
-		const value = evaluateInterpolation(segment.interp, scope, template, report);
+		const value = evaluateInterpolation(segment.interp, scope, template, report, optionalColumns);
 		// L3 — lists never silently stringify.
 		if (Array.isArray(value)) {
 			throw new RenderError(
@@ -453,12 +464,18 @@ export function renderTemplateValue(
 	template: string,
 	scope: SourceScope,
 	report?: RenderReport,
+	optionalColumns?: ReadonlySet<string>,
 ): unknown {
 	const segments = parseTemplateSegments(template);
 	if (segments.length === 1 && segments[0].kind === 'interp') {
-		return evaluateInterpolation(segments[0].interp, scope, template, report);
+		return evaluateInterpolation(segments[0].interp, scope, template, report, optionalColumns);
 	}
-	return renderSegments(segments, template, scope, report);
+	return renderSegments(segments, template, scope, report, optionalColumns);
+}
+
+function isOptionalColumn(interp: Interpolation, optionalColumns?: ReadonlySet<string>): boolean {
+	if (!optionalColumns || optionalColumns.size === 0) return false;
+	return optionalColumns.has(interpolationColumn(interp).column);
 }
 
 function evaluateInterpolation(
@@ -466,12 +483,14 @@ function evaluateInterpolation(
 	scope: SourceScope,
 	originalTemplate: string,
 	report?: RenderReport,
+	optionalColumns?: ReadonlySet<string>,
 ): unknown {
 	const optional = parseAndValidateLeadingOptional(interp.filters, originalTemplate);
+	const treatAsOptional = optional || isOptionalColumn(interp, optionalColumns);
 
-	let value = resolvePath(interp, scope, originalTemplate, optional, report);
+	let value = resolvePath(interp, scope, originalTemplate, treatAsOptional, report);
 
-	const ctx: FilterCtx = { template: originalTemplate, report, optional };
+	const ctx: FilterCtx = { template: originalTemplate, report, optional: treatAsOptional };
 	for (const call of optional ? interp.filters.slice(1) : interp.filters) {
 		value = applyFilter(call, value, ctx);
 	}
