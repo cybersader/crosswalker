@@ -33,6 +33,8 @@ import type { EvidenceDocumentState } from '../tier2/evidence-documents';
 /** Callout titles for an evidence document that was not there at writing time. */
 export const EVIDENCE_NOT_FOUND_TITLE = 'Evidence document not found';
 export const EVIDENCE_NOT_CONFIRMED_TITLE = 'Evidence document not confirmed';
+/** Callout title for the always-true coverage and review note on every evidence link. */
+export const EVIDENCE_LINK_GUIDANCE_TITLE = 'How coverage is checked';
 
 /** How much of the control this evidence covers. */
 export type EvidenceCoverage = 'full' | 'partial' | 'none';
@@ -71,6 +73,8 @@ export interface EvidenceLinkInput {
 	reviewer?: string;
 	/** ISO date (YYYY-MM-DD) recorded as the review date. */
 	reviewDate?: string;
+	/** Expiry date readable by `src/tier2/evidence-dates.ts` (for example YYYY-MM-DD). */
+	expiresAt?: string;
 	/** Folder that holds junction notes. */
 	folder: string;
 	/** Optional: the vault file the evidence came from, for provenance. */
@@ -406,6 +410,9 @@ export function buildEvidenceLink(input: EvidenceLinkInput): EvidenceLinkNote {
 	if (input.scope) lines.push(`scope: ${yamlString(input.scope)}`);
 	if (input.reviewer) lines.push(`reviewer: ${yamlString(input.reviewer)}`);
 	if (input.reviewDate) lines.push(`review_date: ${input.reviewDate}`);
+	if (input.expiresAt) {
+		lines.push(`expires_at: ${/^\d{4}-\d\d-\d\d$/.test(input.expiresAt) ? input.expiresAt : yamlString(input.expiresAt)}`);
+	}
 	// The review baseline: WHAT the approver read, so a later upstream edit to
 	// the control can invalidate this claim instead of silently outliving it.
 	// Only an approval records one; a proposed link has not been reviewed, so
@@ -449,25 +456,19 @@ export function buildEvidenceLink(input: EvidenceLinkInput): EvidenceLinkNote {
 	lines.push(`Evidence: [[${input.evidencePath}|${evidence}]]`);
 	lines.push('');
 
-	// Tell the reader what this note will and will not do, at the moment they
-	// are looking at it. Coverage rules are otherwise only discoverable in docs.
-	if (input.status !== 'approved') {
-		lines.push(
-			`> [!warning] Not yet counted\n`
-			+ `> This link is \`${input.status}\`. Only approved links count toward coverage. `
-			+ `Change \`status\` to \`approved\` once it has been reviewed.`,
-		);
-	} else if (input.coverage === 'none') {
-		lines.push(
-			'> [!warning] Not counted\n'
-			+ '> This link records that the evidence does NOT cover the control, so it does not count toward coverage.',
-		);
-	} else if (input.evidenceDocument !== 'missing' && input.evidenceDocument !== 'unknown') {
-		lines.push(
-			`> [!note] Counted\n`
-			+ `> This link counts as \`${input.coverage}\` coverage of the control.`,
-		);
-	}
+	// Never stamp a static "Counted" or "Not yet counted" verdict into the note:
+	// expiry, requirement changes, removed controls, missing documents and manual
+	// edits all make a written verdict contradict the coverage report. State only
+	// what stays true, point to the live views, and name the command that approves
+	// while recording the reviewed control version.
+	lines.push(
+		`> [!note] ${EVIDENCE_LINK_GUIDANCE_TITLE}\n`
+		+ '> This note records the link between the control and the evidence, not whether the link counts today. '
+		+ 'To check live coverage, open the **Evidence for a control** view or run **Crosswalker: Evidence: create coverage report**.\n'
+		+ '>\n'
+		+ '> To review, approve, or update this link from here, open the note\'s menu or run **Crosswalker: Evidence: link evidence to a control**. '
+		+ 'Approving through that command records the version of the control you reviewed, so Crosswalker can warn you if the control changes later.',
+	);
 
 	// The report does not count a link whose document is not in the vault. Say
 	// so here, where the reader would otherwise be told the link counts.
@@ -508,4 +509,71 @@ export function buildEvidenceLink(input: EvidenceLinkInput): EvidenceLinkNote {
 		path: evidenceLinkPath(input.folder, input.controlCurie, input.controlPath, input.evidencePath),
 		markdown: lines.join('\n'),
 	};
+}
+
+/**
+ * The unedited body written by versions before 0.1.12 (with static Counted /
+ * Not yet counted boxes). Used only so saving an unedited older link through
+ * the evidence window can replace the stale box with the current always-true
+ * note, while still leaving any hand-edited body untouched.
+ */
+export function legacyEvidenceLinkBody(input: EvidenceLinkInput): string {
+	const control = basename(input.controlPath);
+	const evidence = basename(input.evidencePath);
+	const reviewedAgainst = reviewedAgainstFor(
+		input.controlCurie,
+		input.controlReviewCid,
+		input.controlReviewGroups,
+	);
+	const lines: string[] = [
+		`# ${control} has evidence: ${evidence}`,
+		'',
+		`Control: [[${input.controlPath}|${control}]]`,
+		`Evidence: [[${input.evidencePath}|${evidence}]]`,
+		'',
+	];
+	if (input.status !== 'approved') {
+		lines.push(
+			`> [!warning] Not yet counted\n`
+			+ `> This link is \`${input.status}\`. Only approved links count toward coverage. `
+			+ `Change \`status\` to \`approved\` once it has been reviewed.`,
+		);
+	} else if (input.coverage === 'none') {
+		lines.push(
+			'> [!warning] Not counted\n'
+			+ '> This link records that the evidence does NOT cover the control, so it does not count toward coverage.',
+		);
+	} else if (input.evidenceDocument !== 'missing' && input.evidenceDocument !== 'unknown') {
+		lines.push(
+			`> [!note] Counted\n`
+			+ `> This link counts as \`${input.coverage}\` coverage of the control.`,
+		);
+	}
+	if (input.evidenceDocument === 'missing' || input.evidenceDocument === 'unknown') {
+		if (lines[lines.length - 1] !== '') lines.push('');
+		const missing = input.evidenceDocument === 'missing';
+		lines.push(
+			`> [!warning] ${missing ? EVIDENCE_NOT_FOUND_TITLE : EVIDENCE_NOT_CONFIRMED_TITLE}\n`
+			+ (missing
+				? `> No file was found at \`${input.evidencePath}\` when this link was saved. `
+				: `> Crosswalker could not confirm a file at \`${input.evidencePath}\` when this link was saved. `)
+			+ 'The coverage report will not count this link until that document is in the vault. '
+			+ 'Add the document, or point this link at where it is now.',
+		);
+	}
+	if (input.status === 'approved' && !reviewedAgainst) {
+		const absent = input.evidenceDocument === 'missing' || input.evidenceDocument === 'unknown';
+		lines.push('');
+		lines.push(
+			'> [!warning] No review baseline\n'
+			+ '> This control has no content fingerprint, so Crosswalker cannot tell you later if it changes. '
+			+ (absent ? '' : 'This link still counts toward coverage. ')
+			+ 'Re-import the control with a current version of Crosswalker, '
+			+ 'then re-approve this link to record a baseline.',
+		);
+	}
+	lines.push('');
+	lines.push('## Notes');
+	lines.push('');
+	return lines.join('\n');
 }

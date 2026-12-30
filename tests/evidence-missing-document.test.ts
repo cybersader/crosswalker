@@ -617,8 +617,11 @@ describe('round 1: the link note and the editor agree with the report', () => {
 		expect(md).toContain('[!warning] Evidence document not confirmed');
 	});
 
-	it('keeps the counted note when the document is there', () => {
-		expect(buildEvidenceLink({ ...base, evidenceDocument: 'present' }).markdown).toContain('[!note] Counted');
+	it('omits the missing-document warning and keeps the always-true guidance when the document is there', () => {
+		const md = buildEvidenceLink({ ...base, evidenceDocument: 'present' }).markdown;
+		expect(md).toContain('[!note] How coverage is checked');
+		expect(md).not.toContain('[!note] Counted');
+		expect(md).not.toContain('[!warning] Evidence document not found');
 	});
 
 	it.each([

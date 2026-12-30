@@ -31,10 +31,12 @@ import {
 	EVIDENCE_NOT_CONFIRMED_TITLE,
 	EVIDENCE_NOT_FOUND_TITLE,
 	evidenceLinkCurie,
+	legacyEvidenceLinkBody,
 	type EvidenceCoverage,
 	type EvidenceStatus,
 } from './evidence-link';
 import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
+import { evidenceDateText, parseEvidenceDate } from '../tier2/evidence-dates';
 import { evidenceStateForEditor } from '../tier2/evidence-documents';
 import { readReviewGroupCids, type ReviewGroupCids } from '../generation/hash';
 // AM-17. The same door the engine passes through, not a second copy of it.
@@ -122,7 +124,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 	const removed: string[] = [];
 	const withdrawn: string[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
-		let fm = app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
+		let fm: Record<string, unknown> | undefined = app.metadataCache.getFileCache(file)?.frontmatter;
 		if (!fm) {
 			const read = await readNoteFrontmatterState(app, file);
 			// `none` is a fact (this file has no properties, so it is not a control).
@@ -172,12 +174,24 @@ function readEnum<T extends string>(value: unknown, allowed: readonly string[]):
 	return typeof value === 'string' && allowed.includes(value) ? (value as T) : null;
 }
 
+/** True when frontmatter represents an evidence link note this window can edit. */
+export function isEvidenceLinkFrontmatter(fm: unknown): boolean {
+	if (!fm || typeof fm !== 'object' || Array.isArray(fm)) return false;
+	const record = fm as Record<string, unknown>;
+	if (record.kind !== 'junction-note') return false;
+	const predicate = typeof record.predicate === 'string' ? record.predicate.trim() : '';
+	return predicate === '' || predicate === CANONICAL_EVIDENCE_PREDICATE;
+}
+
 /** `[[Path|Label]]` -> `Path`, or null when the value is not a wikilink. */
 function wikilinkTarget(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
 	const match = /\[\[([^\]|#^]+)/.exec(value);
 	return match ? match[1].trim() : null;
 }
+
+const DEFAULT_REVIEWER_DESC = 'Optional. Name or email of the person reviewing this evidence.';
+const DEFAULT_EXPIRY_DESC = 'Optional. Evidence counts through the end of this day on your clock.';
 
 /**
  * AM-39. The frontmatter keys THIS WINDOW writes, and therefore owns.
@@ -386,7 +400,7 @@ export function mergeFrontmatterText(freshText: string, existingText: string, ma
 function mergeIntoExistingLink(
 	current: ExistingNote,
 	freshMarkdown: string,
-	previousBody: string | null,
+	previousBodies: readonly string[],
 	managed: ReadonlySet<string>,
 ): { ok: true; markdown: string } | { ok: false; detail: string } {
 	const scan = scanRegions(current.body);
@@ -395,7 +409,7 @@ function mergeIntoExistingLink(
 	let body: string;
 	if (findSpan(scan.spans, 'body')) {
 		body = replaceRegion(current.body, scan.spans, 'body', wrapRegion('body', fresh.body));
-	} else if (previousBody !== null && current.body === previousBody) {
+	} else if (previousBodies.includes(current.body)) {
 		body = fresh.body;
 	} else {
 		body = current.body;
@@ -551,11 +565,23 @@ export class EvidenceLinkModal extends Modal {
 	private removedControls = new Set<string>();
 	private withdrawnControls = new Set<string>();
 	private control: ControlCandidate | null = null;
+	private invokedFromLink:
+		| { state: 'ready'; controlPath: string; evidencePath: string; linkPath: string }
+		| { state: 'removed' | 'withdrawn' | 'missing-control'; controlRef: string; linkPath: string }
+		| null = null;
 	private evidencePath = '';
 	private coverage: EvidenceCoverage = FORM_DEFAULT_COVERAGE;
 	private status: EvidenceStatus = FORM_DEFAULT_STATUS;
 	/** Renamed from `scope`: Modal already owns that property. */
 	private evidenceScope = '';
+	private reviewer = '';
+	private initialReviewer = '';
+	private reviewerEdited = false;
+	private recordedReviewerUnrepresentable = false;
+	private expiresAt = '';
+	private initialExpiresAt = '';
+	private expiresAtEdited = false;
+	private recordedExpiresAtNote: string | null = null;
 	/**
 	 * AM-41. Did the person set `status` IN THIS WINDOW, IN THIS SESSION?
 	 *
@@ -615,6 +641,10 @@ export class EvidenceLinkModal extends Modal {
 	private statusDrop: DropdownComponent | null = null;
 	private approveAgainSetting: Setting | null = null;
 	private approveAgainToggle: ToggleComponent | null = null;
+	private reviewerSetting: Setting | null = null;
+	private reviewerText: TextComponent | null = null;
+	private expiresAtSetting: Setting | null = null;
+	private expiresAtText: TextComponent | null = null;
 	private scopeText: TextComponent | null = null;
 	private submitButton: ButtonComponent | null = null;
 	private pairStatusEl: HTMLElement | null = null;
@@ -672,7 +702,99 @@ export class EvidenceLinkModal extends Modal {
 		this.unreadableControls = new Set(scan.unreadable);
 		this.removedControls = new Set(scan.removed);
 		this.withdrawnControls = new Set(scan.withdrawn);
+		this.invokedFromLink = null;
+		await this.resolveInvokedLink();
+		if (this.closed) return;
 		this.renderForm();
+	}
+
+	/**
+	 * When the command or note menu is invoked from an evidence link note, resolve
+	 * its control and evidence path so the window opens directly on that link
+	 * instead of falling back to the first control in the vault.
+	 */
+	private async resolveInvokedLink(): Promise<void> {
+		const invokedFrom = this.deps.initialControlPath;
+		if (!invokedFrom) return;
+		if (this.unreadableControls.has(invokedFrom)
+			|| this.removedControls.has(invokedFrom)
+			|| this.withdrawnControls.has(invokedFrom)
+			|| this.controls.some((c) => c.path === invokedFrom)) {
+			return;
+		}
+		const file = this.app.vault.getAbstractFileByPath(invokedFrom);
+		if (!(file instanceof TFile)) return;
+		let fm: Record<string, unknown> | undefined = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		if (!fm) {
+			const read = await readNoteFrontmatterState(this.app, file);
+			if (read.state === 'unreadable') { this.unreadableControls.add(invokedFrom); return; }
+			if (read.state !== 'ok') return;
+			fm = read.frontmatter;
+		}
+		if (!isEvidenceLinkFrontmatter(fm)) return;
+
+		const subjectCurie = typeof fm.subject_curie === 'string' ? fm.subject_curie.trim() : '';
+		const subjectTarget = wikilinkTarget(fm.subject);
+		const resolveLinkPath = (linkpath: string): string | null => {
+			const dest = this.app.metadataCache.getFirstLinkpathDest?.(linkpath, invokedFrom);
+			if (dest?.path) return dest.path;
+			const direct = this.app.vault.getAbstractFileByPath(linkpath);
+			if (direct instanceof TFile) return direct.path;
+			const withMd = this.app.vault.getAbstractFileByPath(`${linkpath}.md`);
+			if (withMd instanceof TFile) return withMd.path;
+			return null;
+		};
+		const resolvedSubjectPath = subjectTarget ? resolveLinkPath(subjectTarget) : null;
+		const matchedControl = (subjectCurie
+			? this.controls.find((c) => c.curie === subjectCurie)
+			: undefined)
+			?? (resolvedSubjectPath
+				? this.controls.find((c) => c.path === resolvedSubjectPath)
+				: undefined)
+			?? (subjectTarget
+				? this.controls.find((c) => c.path === subjectTarget || c.path === `${subjectTarget}.md`)
+				: undefined);
+
+		if (!matchedControl) {
+			const matchesExcluded = async (paths: Set<string>): Promise<boolean> => {
+				if (resolvedSubjectPath && paths.has(resolvedSubjectPath)) return true;
+				if (subjectTarget && (paths.has(subjectTarget) || paths.has(`${subjectTarget}.md`))) return true;
+				if (!subjectCurie) return false;
+				for (const candidatePath of paths) {
+					const candidateFile = this.app.vault.getAbstractFileByPath(candidatePath);
+					if (!(candidateFile instanceof TFile)) continue;
+					const candidateRead = await readNoteFrontmatterState(this.app, candidateFile);
+					if (candidateRead.state === 'ok' && candidateRead.frontmatter.curie === subjectCurie) return true;
+				}
+				return false;
+			};
+			const controlRef = subjectCurie || subjectTarget || 'the control on this link';
+			if (await matchesExcluded(this.withdrawnControls)) {
+				this.invokedFromLink = { state: 'withdrawn', controlRef, linkPath: invokedFrom };
+				return;
+			}
+			if (await matchesExcluded(this.removedControls)) {
+				this.invokedFromLink = { state: 'removed', controlRef, linkPath: invokedFrom };
+				return;
+			}
+			this.invokedFromLink = { state: 'missing-control', controlRef, linkPath: invokedFrom };
+			return;
+		}
+
+		const rawObject = typeof fm.object === 'string' ? fm.object.trim() : '';
+		const objectTarget = wikilinkTarget(rawObject);
+		let evidencePath = '';
+		if (objectTarget) {
+			evidencePath = resolveLinkPath(objectTarget) ?? objectTarget;
+		} else if (rawObject && !/^[a-z][a-z0-9+.-]*:/i.test(rawObject)) {
+			evidencePath = rawObject;
+		}
+		this.invokedFromLink = {
+			state: 'ready',
+			controlPath: matchedControl.path,
+			evidencePath,
+			linkPath: invokedFrom,
+		};
 	}
 
 	private renderForm(): void {
@@ -704,6 +826,22 @@ export class EvidenceLinkModal extends Modal {
 				text: `The control you opened this from (${invokedFrom}) is ${withdrawn ? 'marked as withdrawn by its publisher' : 'no longer in its source'}, so evidence linked to it would not count in the coverage report. `
 					+ 'Open a current control, then run this command again. To change an existing link, open that link\'s note.',
 			});
+			return;
+		}
+
+		if (this.invokedFromLink && this.invokedFromLink.state !== 'ready') {
+			const link = this.invokedFromLink;
+			if (link.state === 'removed' || link.state === 'withdrawn') {
+				contentEl.createEl('p', {
+					text: `The control this evidence link points to (${link.controlRef}) is ${link.state === 'withdrawn' ? 'marked as withdrawn by its publisher' : 'no longer in its source'}, so evidence for it would not count in the coverage report. `
+						+ 'Keep this link as a record, or open a current control to link the evidence there.',
+				});
+			} else {
+				contentEl.createEl('p', {
+					text: `Crosswalker could not find the control recorded on ${link.linkPath} (${link.controlRef}) in this vault. `
+						+ 'Import that framework or check the link note\'s control identifier, then run this command again.',
+				});
+			}
 			return;
 		}
 
@@ -742,6 +880,17 @@ export class EvidenceLinkModal extends Modal {
 			});
 		}
 
+		const preselectedPath = this.invokedFromLink?.state === 'ready'
+			? this.invokedFromLink.controlPath
+			: invokedFrom;
+		const preselected = preselectedPath
+			? this.controls.find((c) => c.path === preselectedPath)
+			: undefined;
+		this.control = preselected ?? this.controls[0];
+		if (this.invokedFromLink?.state === 'ready' && this.invokedFromLink.evidencePath) {
+			this.evidencePath = this.invokedFromLink.evidencePath;
+		}
+
 		new Setting(contentEl)
 			.setName('Control')
 			.setDesc('The control that needs evidence.')
@@ -752,12 +901,7 @@ export class EvidenceLinkModal extends Modal {
 				// A note the command was invoked from that READS cleanly but is not a
 				// control is a fact, not a failure: the window shows the list and the
 				// person picks. Only an unreadable one refuses (above).
-				const preselected = invokedFrom
-					? this.controls.find((c) => c.path === invokedFrom)
-					: undefined;
-				const selected = (preselected ?? this.controls[0]).path;
-				drop.setValue(selected);
-				this.control = this.controls.find((c) => c.path === selected) ?? this.controls[0];
+				drop.setValue(this.control!.path);
 				drop.onChange((value) => {
 					this.control = this.controls.find((c) => c.path === value) ?? null;
 					this.pairChanged();
@@ -771,6 +915,7 @@ export class EvidenceLinkModal extends Modal {
 			.setDesc('Path to the document, screenshot note, or runbook that evidences the control.')
 			.addText((text) => {
 				text.setPlaceholder('Evidence/MFA policy.md');
+				if (this.evidencePath) text.setValue(this.evidencePath);
 				text.onChange((value) => { this.evidencePath = value; });
 				// AM-43: the lookup runs when the pair is FIXED, never per keystroke.
 				// Leaving the field is what fixes it.
@@ -817,6 +962,34 @@ export class EvidenceLinkModal extends Modal {
 				this.approveAgainToggle = toggle;
 			});
 
+		this.reviewerSetting = new Setting(contentEl)
+			.setName('Reviewer')
+			.setDesc(DEFAULT_REVIEWER_DESC)
+			.addText((text) => {
+				text.setPlaceholder('Alex Kim');
+				text.setValue(this.reviewer);
+				text.onChange((value) => {
+					this.reviewer = value;
+					this.reviewerEdited = true;
+				});
+				this.reviewerText = text;
+			});
+
+		this.expiresAtSetting = new Setting(contentEl)
+			.setName('Expiry date')
+			.setDesc(DEFAULT_EXPIRY_DESC)
+			.addText((text) => {
+				text.inputEl.type = 'date';
+				text.setValue(this.expiresAt);
+				const updated = (value: string) => {
+					this.expiresAt = value;
+					this.expiresAtEdited = true;
+				};
+				text.onChange(updated);
+				text.inputEl.addEventListener('change', () => { updated(text.inputEl.value); });
+				this.expiresAtText = text;
+			});
+
 		new Setting(contentEl)
 			.setName('Scope')
 			.setDesc('Optional. Which part of the control this covers.')
@@ -835,6 +1008,9 @@ export class EvidenceLinkModal extends Modal {
 		});
 
 		this.applyPairState();
+		if (this.invokedFromLink?.state === 'ready' && this.evidencePath.trim()) {
+			this.pairChanged();
+		}
 	}
 
 	/**
@@ -856,6 +1032,8 @@ export class EvidenceLinkModal extends Modal {
 		}
 		this.resolution = null;
 		this.pairRefusal = null;
+		this.recordedReviewerUnrepresentable = false;
+		this.recordedExpiresAtNote = null;
 		this.applyPairState();
 		if (!this.control || !evidencePath) return;
 		// AM-48. A lookup for THIS pair is already running, so it will answer this
@@ -926,11 +1104,44 @@ export class EvidenceLinkModal extends Modal {
 			this.coverage = readEnum<EvidenceCoverage>(fm.coverage, EVIDENCE_COVERAGES) ?? FORM_DEFAULT_COVERAGE;
 			this.status = readEnum<EvidenceStatus>(fm.status, EVIDENCE_STATUSES) ?? FORM_DEFAULT_STATUS;
 			this.evidenceScope = typeof fm.scope === 'string' ? fm.scope : '';
+			this.reviewerEdited = false;
+			this.recordedReviewerUnrepresentable = false;
+			if (fm.reviewer === undefined || fm.reviewer === null) {
+				this.reviewer = '';
+			} else if (typeof fm.reviewer === 'string') {
+				this.reviewer = fm.reviewer;
+			} else {
+				this.reviewer = '';
+				this.recordedReviewerUnrepresentable = true;
+			}
+			this.initialReviewer = this.reviewer.trim();
+
+			this.expiresAtEdited = false;
+			this.recordedExpiresAtNote = null;
+			const rawExpiry = evidenceDateText(fm.expires_at);
+			if (rawExpiry === null) {
+				this.expiresAt = '';
+			} else {
+				const parsed = parseEvidenceDate(rawExpiry);
+				if (parsed && 'day' in parsed) {
+					this.expiresAt = parsed.day;
+				} else if (parsed) {
+					this.expiresAt = '';
+					this.recordedExpiresAtNote = `Currently set to ${rawExpiry}. Leave blank to keep that value, or choose a date to replace it. Evidence counts through the end of the chosen day on your clock.`;
+				} else {
+					this.expiresAt = '';
+					this.recordedExpiresAtNote = `Currently set to ${rawExpiry}, which Crosswalker cannot read as a date. Choose a date to fix it, or leave blank to keep the existing property unchanged. Evidence counts through the end of the chosen day on your clock.`;
+				}
+			}
+			this.initialExpiresAt = this.expiresAt.trim();
+
 			this.statusSetInThisWindow = false;
 			this.approveAgain = false;
 			this.approveAgainToggle?.setValue(false);
 			this.coverageDrop?.setValue(this.coverage);
 			this.statusDrop?.setValue(this.status);
+			this.reviewerText?.setValue(this.reviewer);
+			this.expiresAtText?.setValue(this.expiresAt);
 			this.scopeText?.setValue(this.evidenceScope);
 
 			this.resolution = { controlPath: control.path, evidencePath, index, existing, current };
@@ -995,8 +1206,17 @@ export class EvidenceLinkModal extends Modal {
 		const ready = this.resolution !== null;
 		this.coverageDrop?.setDisabled(!ready);
 		this.statusDrop?.setDisabled(!ready);
+		this.reviewerText?.setDisabled(!ready);
+		this.expiresAtText?.setDisabled(!ready);
 		this.scopeText?.setDisabled(!ready);
 		this.submitButton?.setDisabled(!ready);
+		this.submitButton?.setButtonText?.(this.resolution?.existing ? 'Update link' : 'Create link');
+		this.reviewerSetting?.setDesc(
+			this.recordedReviewerUnrepresentable
+				? 'Currently recorded in a format this field cannot edit. Leave blank to keep it, or enter a name to replace it.'
+				: DEFAULT_REVIEWER_DESC,
+		);
+		this.expiresAtSetting?.setDesc(this.recordedExpiresAtNote ?? DEFAULT_EXPIRY_DESC);
 		this.applyApproveAgain();
 		if (!this.pairStatusEl) return;
 		let text: string;
@@ -1080,6 +1300,13 @@ export class EvidenceLinkModal extends Modal {
 		const coverage = this.coverage;
 		const status = this.status;
 		const scope = this.evidenceScope.trim();
+		const reviewer = this.reviewer.trim();
+		const reviewerChanged = this.reviewerEdited || reviewer !== this.initialReviewer;
+		const reviewerUnrepresentable = this.recordedReviewerUnrepresentable;
+		const expiresAt = this.expiresAt.trim();
+		const expiresAtChanged = this.expiresAtEdited || expiresAt !== this.initialExpiresAt;
+		const expiresAtUnrepresentable = this.recordedExpiresAtNote !== null;
+		const expiresAtBadInput = Boolean(this.expiresAtText?.inputEl?.validity?.badInput);
 		// AM-41. An attestation is an act, recorded where it happened.
 		const attesting = this.statusSetInThisWindow || (this.approveAgain && status === 'approved');
 
@@ -1090,6 +1317,13 @@ export class EvidenceLinkModal extends Modal {
 		if (!resolution || resolution.controlPath !== control.path || resolution.evidencePath !== evidencePath) {
 			this.pairChanged();
 			new Notice('Checking for an existing link for this control and this evidence. Review the values, then click the button again.');
+			return;
+		}
+
+		// Expiry date validation uses the one shared parser in evidence-dates.ts,
+		// so the window never writes a date that the coverage report cannot read.
+		if (expiresAtBadInput || (expiresAt !== '' && parseEvidenceDate(expiresAt) === null)) {
+			new Notice('Enter a valid expiry date like 2026-12-31, or leave Expiry date blank.');
 			return;
 		}
 
@@ -1243,6 +1477,8 @@ export class EvidenceLinkModal extends Modal {
 				coverage,
 				status,
 				scope: scope || undefined,
+				reviewer: reviewer || undefined,
+				expiresAt: expiresAt || undefined,
 				folder: this.deps.folder,
 				curie,
 			});
@@ -1262,31 +1498,28 @@ export class EvidenceLinkModal extends Modal {
 				// note is the record, and moving it would only re-couple the identity
 				// to a path again.
 				//
-				// AM-39. MERGED, not replaced. This was `vault.modify(file,
-				// note.markdown)`: the whole note overwritten by a rebuild from three
-				// form controls. `reviewer`, `review_date`, `confidence`, `expires_at`
-				// and `notes` are exactly the keys the bulk recipe declares
-				// `user_preserve` "so the review workflow is not clobbered on
-				// re-import" - the re-import honoured it and this window silently
-				// deleted them, an approval and its date and its expiry, while
-				// reporting that the link had been "updated". A window that can
-				// destroy an attestation is not a lighter-weight door than an import;
-				// it is the same door with no lock.
+				// AM-39. MERGED, not replaced. Keys the window does not display
+				// (`review_date`, `confidence`, `notes`, custom properties) are always
+				// carried byte-for-byte. `reviewer` and `expires_at` are updated only
+				// when changed in this window and never cleared when the existing note
+				// holds a value the input could not display (such as a timestamp or
+				// non-text property).
 				//
 				// AM-41. `reviewed_against` is owned by this write ONLY when the person
 				// set the status here. Owned means the fresh block wins, and when the
 				// status they set is not `approved` the fresh note carries no block at
 				// all, so the baseline is removed. Not owned means the note's own bytes
 				// are carried, and a re-attestation nobody performed cannot happen.
-				const managed = attesting
-					? new Set([...WINDOW_MANAGED_KEYS, 'reviewed_against'])
-					: WINDOW_MANAGED_KEYS;
+				const managed = new Set(WINDOW_MANAGED_KEYS);
+				if (attesting) managed.add('reviewed_against');
+				if (reviewerChanged && (!reviewerUnrepresentable || reviewer !== '')) managed.add('reviewer');
+				if (expiresAtChanged && (!expiresAtUnrepresentable || expiresAt !== '')) managed.add('expires_at');
 				const merged = mergeIntoExistingLink(
 					current,
 					note.markdown,
 					// AM-51. The snapshot's control, so the "is this our own unedited
 					// output" comparison is made against the control this write is for.
-					this.previousRenderBody(control, current, evidencePath),
+					this.previousRenderBodies(control, current, evidencePath),
 					managed,
 				);
 				if (!merged.ok) {
@@ -1343,7 +1576,9 @@ export class EvidenceLinkModal extends Modal {
 				new Notice('Evidence link created.');
 			}
 			const file = this.app.vault.getAbstractFileByPath(writtenPath);
-			if (file instanceof TFile) await this.app.workspace.getLeaf(true).openFile(file);
+			if (file instanceof TFile && this.app.workspace.getActiveFile?.()?.path !== file.path) {
+				await this.app.workspace.getLeaf(true).openFile(file);
+			}
 			// AM-51. Recorded here as well as in `onClose`, so the `finally` below can
 			// never start a lookup into components this window has detached, whatever
 			// the host does with `onClose`.
@@ -1392,7 +1627,7 @@ export class EvidenceLinkModal extends Modal {
 	 * update. The clause meant managed-keys plus region semantics, which is what
 	 * this does.
 	 */
-	private previousRenderBody(control: ControlCandidate, current: ExistingNote, fallbackEvidencePath: string): string | null {
+	private previousRenderInput(control: ControlCandidate, current: ExistingNote, fallbackEvidencePath: string) {
 		const fm = current.frontmatter;
 		const coverage = readEnum<EvidenceCoverage>(fm.coverage, EVIDENCE_COVERAGES);
 		const status = readEnum<EvidenceStatus>(fm.status, EVIDENCE_STATUSES);
@@ -1401,7 +1636,7 @@ export class EvidenceLinkModal extends Modal {
 		const against = fm.reviewed_against && typeof fm.reviewed_against === 'object' && !Array.isArray(fm.reviewed_against)
 			? fm.reviewed_against as Record<string, unknown>
 			: null;
-		const built = buildEvidenceLink({
+		return {
 			controlPath: wikilinkTarget(fm.subject) ?? control.path,
 			controlCurie: typeof fm.subject_curie === 'string' ? fm.subject_curie : null,
 			controlReviewCid: against && typeof against.review_cid === 'string' ? against.review_cid : null,
@@ -1410,15 +1645,27 @@ export class EvidenceLinkModal extends Modal {
 			// Re-rendered with the callout the note was written with, so a note
 			// carrying the "not found" warning still reads as our own output.
 			evidenceDocument: current.body.includes(`[!warning] ${EVIDENCE_NOT_FOUND_TITLE}`)
-				? 'missing'
-				: current.body.includes(`[!warning] ${EVIDENCE_NOT_CONFIRMED_TITLE}`) ? 'unknown' : undefined,
+				? 'missing' as const
+				: current.body.includes(`[!warning] ${EVIDENCE_NOT_CONFIRMED_TITLE}`) ? 'unknown' as const : undefined,
 			coverage,
 			status,
 			scope: typeof fm.scope === 'string' && fm.scope !== '' ? fm.scope : undefined,
 			folder: this.deps.folder,
 			curie,
-		});
-		return splitNoteText(built.markdown).body;
+		};
+	}
+
+	private previousRenderBody(control: ControlCandidate, current: ExistingNote, fallbackEvidencePath: string): string | null {
+		const input = this.previousRenderInput(control, current, fallbackEvidencePath);
+		if (!input) return null;
+		return splitNoteText(buildEvidenceLink(input).markdown).body;
+	}
+
+	/** Current and pre-0.1.12 unedited bodies, so saving an unedited older note replaces its stale box. */
+	private previousRenderBodies(control: ControlCandidate, current: ExistingNote, fallbackEvidencePath: string): string[] {
+		const input = this.previousRenderInput(control, current, fallbackEvidencePath);
+		if (!input) return [];
+		return [splitNoteText(buildEvidenceLink(input).markdown).body, legacyEvidenceLinkBody(input)];
 	}
 
 	/**
@@ -1489,7 +1736,7 @@ export class EvidenceLinkModal extends Modal {
 			return linkFallbackResolves(fallback, linkPath, targetPath);
 		};
 		for (const file of this.app.vault.getMarkdownFiles()) {
-			let fm = this.app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
+			let fm: Record<string, unknown> | undefined = this.app.metadataCache.getFileCache(file)?.frontmatter;
 			if (!fm) {
 				// A file the cache has not reached is read rather than assumed empty.
 				// Absence of a cache entry has never meant absence of properties.

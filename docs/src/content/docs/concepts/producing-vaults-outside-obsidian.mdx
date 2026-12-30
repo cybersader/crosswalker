@@ -9,7 +9,7 @@ sidebar:
 
 **You can build the vault on disk and open it without repeating the import.** Use `cw`, the [Crosswalker command line](/development/setup/#command-line-verbs), for the plugin's import behavior. A script or agent can also write the notes directly. The important difference at handoff is whether the files record enough information for the next [refresh](/concepts/terminology/#refresh), an update to an existing import.
 
-**Status last verified:** 2026-12-13, verified against `cli/crosswalker.ts`, `cli/fs-app.ts`, `spec/tier1.schema.json`, `src/validation/validator.ts`, `src/generation/import-set.ts`, `src/discovery/installed-frameworks.ts`, `src/main.ts`, `src/tier2/projector.ts` and the graph and demo sources below. Command-line refresh behavior rechecked 2026-12-29 against `cli/crosswalker.ts` and `tests/cli/refresh-kept-recipe.test.ts`.
+**Status last verified:** 2026-12-30 for **Explore framework connections** coverage filtering (`src/graph/connections-query.ts`, `tests/first-evidence-steps.test.ts`, `tests/e2e/first-evidence-steps.spec.ts`). 2026-12-29 for command-line refresh behavior (`cli/crosswalker.ts`, `tests/cli/refresh-kept-recipe.test.ts`). 2026-12-13 for other sections against `cli/crosswalker.ts`, `cli/fs-app.ts`, `spec/tier1.schema.json`, `src/validation/validator.ts`, `src/generation/import-set.ts`, `src/discovery/installed-frameworks.ts`, `src/main.ts`, `src/tier2/projector.ts` and the graph and demo sources below.
 
 ## Build a small vault
 
@@ -71,7 +71,7 @@ A graph line is a file link. To read a [mapping assertion](/concepts/terminology
 
 - Read the stored direction even if you swap the selectors. Matching items in the selected sets does not establish that a publisher meant those exact releases. Check the [recorded source information](/concepts/terminology/#provenance).
 - Search recorded titles, identifiers, relationships and source details, not note bodies. The main counts reflect your filters. **Before search** shows the wider totals. Negative claims appear separately. Check unresolved and excluded records before treating an empty list as absence. Mappings between the chosen sets stay listed under **Needs resolution** with the missing IDs even when both controls are gone from the vault, matched from recorded IDs and sets rather than folder paths.
-- Open the supporting note or [review the table row](/concepts/mapping-sets-and-storage/#choose-where-to-review) to check the claim. This view does not assess [evidence links](/concepts/terminology/#evidence-link), the claims that documents support particular requirements.
+- Open the supporting note or [review the table row](/concepts/mapping-sets-and-storage/#choose-where-to-review) to check the claim. This view does not assess [evidence links](/concepts/terminology/#evidence-link), the claims that documents support particular requirements. Ordinary vault notes and Crosswalker's own helper files (such as `_crosswalker/SKILL.md`, saved query definitions, snapshots, and coverage reports) do not trigger incomplete-coverage warnings; unreadable or damaged records still do.
 - **Refresh records** rereads the vault and clears selections. The [read-only command](/development/setup/#command-line-verbs) is `cw graph connections` with `--vault`, `--source-set` and `--target-set`. Use the import set IDs, not folder names or publisher release IDs.
 
 **Planned, not available:** opening a native local graph limited to the chosen sets.

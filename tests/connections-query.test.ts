@@ -161,15 +161,21 @@ describe('read-only canonical Connections query', () => {
 		expect(r.totals).toMatchObject({ resolved: 1, negative: 1 }); expect(r.rows[0].locator).toMatchObject({ kind: 'table', path: 'Moved/mappings.mapping-table.tsv', rowId: expect.any(String) });
 		expect(r.rows[0].provenance.mapping_provider).toBe('Recorded provider'); expect(bytes(root)).toEqual(before);
 	});
-	it('reports malformed whole-table exclusion, unclassified reads and excluded evidence separately', async () => {
+	it('reports malformed whole-table exclusion, unreadable records and excluded evidence separately, while ignoring ordinary and helper notes', async () => {
 		const root = make(); table(root, [{ subject_id: 'same:A', object_id: 'same:B', predicate_id: 'is_equivalent_to' }]);
 		const tablePath = path.join(root, 'Moved/mappings.mapping-table.tsv');
 		const lastRow = fs.readFileSync(tablePath, 'utf8').replace(/\r?\n$/, '').split('\n').pop()!;
 		fs.appendFileSync(tablePath, `${lastRow}\n`);
 		note(root, 'evidence.md', { curie: 'e:one', kind: 'junction-note', subject: '[[Renamed/Access]]', predicate: 'supports', object: '[[Moved/Backups]]' });
-		fs.writeFileSync(path.join(root, 'plain.md'), 'Plain note.'); assertion(root, 'candidate.md', 'edge:missing', { object_id: 'same:missing', _crosswalker: provenance('iset-nnnnnn') });
+		fs.writeFileSync(path.join(root, 'plain.md'), 'Plain note.');
+		fs.mkdirSync(path.join(root, '_crosswalker'), { recursive: true });
+		fs.writeFileSync(path.join(root, '_crosswalker/SKILL.md'), '---\nname: crosswalker-bases\ndescription: Guide\n---\n\n# Guide\n');
+		fs.writeFileSync(path.join(root, 'damaged.md'), '---\n: : :\n  - broken\n---\n\nBroken YAML.\n');
+		assertion(root, 'candidate.md', 'edge:missing', { object_id: 'same:missing', _crosswalker: provenance('iset-nnnnnn') });
 		const r = await selectConnections(await snapshot(root), selection);
-		expect(r.coverage.complete).toBe(false); expect(r.coverage.mappingExclusions).toHaveLength(1); expect(r.coverage.unclassifiedSkips).toHaveLength(1); expect(r.coverage.junctionNotesNotEvaluated).toBe(1);
+		expect(r.coverage.complete).toBe(false); expect(r.coverage.mappingExclusions).toHaveLength(1);
+		expect(r.coverage.unclassifiedSkips.map((s) => s.path)).toEqual(['damaged.md']);
+		expect(r.coverage.junctionNotesNotEvaluated).toBe(1);
 		expect(r.totals).toMatchObject({ assertions: 1, unresolved: 1 }); expect(r.rows[0].object.state).toBe('unreadable-evidence');
 	});
 	it('does not turn discovery errors into zero connections, and honours cancellation', async () => {

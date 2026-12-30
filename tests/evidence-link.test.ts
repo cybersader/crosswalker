@@ -57,22 +57,37 @@ describe('the direction cannot come out backwards', () => {
 	});
 });
 
-describe('the note explains whether it counts', () => {
-	it('says so when the link counts', () => {
-		expect(buildEvidenceLink(input()).markdown).toContain('[!note] Counted');
+describe('the note stays true instead of stamping a stale verdict', () => {
+	it('points to the live views and command instead of saying Counted', () => {
+		const { markdown } = buildEvidenceLink(input());
+		expect(markdown).toContain('[!note] How coverage is checked');
+		expect(markdown).toContain('Evidence for a control');
+		expect(markdown).toContain('Crosswalker: Evidence: create coverage report');
+		expect(markdown).toContain('Crosswalker: Evidence: link evidence to a control');
+		expect(markdown).not.toContain('[!note] Counted');
 	});
 
-	it('warns that an unapproved link does not count yet', () => {
-		// Proposed is the default in the modal, so this is the common case and
-		// the one most likely to be misread as done.
+	it('points proposed links to the command instead of telling people to edit status by hand', () => {
 		const { markdown } = buildEvidenceLink(input({ status: 'proposed' }));
-		expect(markdown).toContain('[!warning] Not yet counted');
-		expect(markdown).toContain('approved');
+		expect(markdown).toContain('[!note] How coverage is checked');
+		expect(markdown).toContain('Crosswalker: Evidence: link evidence to a control');
+		expect(markdown).not.toContain('[!warning] Not yet counted');
+		expect(markdown).not.toContain('Change `status` to `approved`');
 	});
 
-	it('warns that a coverage of none does not count', () => {
+	it('never writes a stale Not counted box for coverage of none', () => {
 		const { markdown } = buildEvidenceLink(input({ coverage: 'none' }));
-		expect(markdown).toContain('does NOT cover');
+		expect(markdown).toContain('[!note] How coverage is checked');
+		expect(markdown).not.toContain('[!warning] Not counted');
+	});
+
+	it('writes optional reviewer and expiry date only when given', () => {
+		const bare = buildEvidenceLink(input()).markdown;
+		expect(bare).not.toContain('reviewer:');
+		expect(bare).not.toContain('expires_at:');
+		const detailed = buildEvidenceLink(input({ reviewer: 'Alex Kim', expiresAt: '2027-06-30' })).markdown;
+		expect(detailed).toContain('reviewer: "Alex Kim"');
+		expect(detailed).toContain('expires_at: 2027-06-30');
 	});
 });
 

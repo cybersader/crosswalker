@@ -124,7 +124,7 @@ export async function loadConnectionsSnapshot(app: App, signal?: AbortSignal, de
 	let sets: DiscoveredImportSet[];
 	let tree: ReadVaultTreeResult;
 	let operation: ConnectionsReadOperation = 'discover-import-sets';
-	try { sets = await discoverImportSets(app); check(signal); operation = 'read-vault-tree'; tree = await readVaultTree(app, ''); }
+	try { sets = await discoverImportSets(app); check(signal); operation = 'read-vault-tree'; tree = await readVaultTree(app, '', { ignoreUnmanagedNotes: true }); }
 	catch (error) {
 		if (error instanceof ConnectionsError) throw error;
 		const failure = unavailable(error);

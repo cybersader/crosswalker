@@ -107,7 +107,7 @@ describe('Readable Connections browser', function () {
 		expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('crosswalker-mapping-review').length)).toBe(1);
 		await $('[aria-label="Search recorded connections"]').setValue('no recorded match');
 		await browser.waitUntil(async () => (await $('.cw-connections-output').getText()).includes('No readable matching assertions found'), { timeout: 10000 });
-		expect(await $('.cw-connections-output').getText()).toContain('Some vault records could not be checked');
+		expect(await $('.cw-connections-warning').isExisting()).toBe(false);
 		// Queue a yielding query, then supersede its selection in the same event turn.
 		await browser.execute(() => {
 			const search = document.querySelector<HTMLInputElement>('[aria-label="Search recorded connections"]')!;
@@ -145,7 +145,7 @@ describe('Readable Connections browser', function () {
 			await $('.cw-connections-coverage').$('summary').click();
 			expect(await $('.cw-connections-coverage').getText()).toContain('Before search: 225 connections, 0 negative relationships, 3000 needing resolution');
 			await $('.cw-connections-coverage').$('summary').click();
-			expect(await $('.cw-connections-warning').getText()).toContain('vault records');
+			expect(await $('.cw-connections-warning').isExisting()).toBe(false);
 			for (const theme of ['light', 'dark'] as const) {
 				await browser.executeObsidian(({ app }, t) => { (app as unknown as { changeTheme(t: string): void }).changeTheme(t === 'dark' ? 'obsidian' : 'moonstone'); }, theme);
 				await browser.pause(300);
