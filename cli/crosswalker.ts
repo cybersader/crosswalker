@@ -129,6 +129,8 @@ const USAGE = [
 	'            Build a new vault from a stack file. Use a separate empty output folder.',
 	'            --receipt-out writes the terminal execution receipt to a separate file or directory.',
 	'  export    --vault <dir> --folder <folder> --format csv|sssom|strm|oscal [--bindings <vault-file>] --out <file>',
+	'  snapshot --vault <dir> --query <slug>',
+	'            Save the results of a saved query as a new dated Markdown note.',
 	'  frameworks --vault <dir> [--framework <id prefix>] [--unmapped] [--json]',
 	'            Add --unmapped to report entries without a crosswalk to another installed framework.',
 	'            Summarize the frameworks in the vault: notes, parents, links, crosswalks and',
@@ -1605,6 +1607,17 @@ export async function runCli(argv: string[], io: Io = { out: (l) => console.log(
 				return await commandStack(flags, io, action);
 			case 'graph':
 				return await commandGraph(flags, io, action);
+			case 'snapshot': {
+				allowOnly(flags, ['vault', 'query'], 'snapshot');
+				const slug = stringFlag(flags, 'query', true, 'Use the folder name of a saved query.');
+				const { saveSnapshot } = await import('./snapshot');
+				const dir = stringFlag(flags, 'vault', true, 'Pass the folder containing the saved query.');
+				if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new CliError('Could not find the vault. Check the folder passed to --vault.');
+				const result = await saveSnapshot(createFsApp(dir), slug);
+				if ('error' in result) throw new CliError(result.error);
+				io.out(result.file.path);
+				return 0;
+			}
 			case 'frameworks':
 				return await commandFrameworks(flags, io);
 			case 'runs':

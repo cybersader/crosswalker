@@ -6,7 +6,14 @@ import { inspectMappingTable, iterateTableEdges, MAPPING_TABLE_SUFFIX } from '..
 import { yieldToHost } from '../utils/cooperative';
 import type { PivotEntry } from './pivot-grid';
 
-type MatrixFilter = { set: string } & ({ threshold: number; tactic?: string } | { custom: true });
+interface MatrixCriteria { threshold: number; tactic?: string }
+type MatrixFilter = { set: string } & (MatrixCriteria | { custom: true });
+
+/** The saved matrix uses the same predicate for notes as for table rows. */
+function matchesMatrix(edge: PivotEntry, filter: MatrixCriteria): boolean {
+	if (edge.predicate_modifier === 'NOT' || (filter.tactic && edge.tactic !== filter.tactic)) return false;
+	return edge.match_confidence == null || edge.match_confidence === '' || Number(edge.match_confidence) >= filter.threshold;
+}
 
 /** Only a required equality scopes the whole query to one set. A set named
  * inside an OR or NOT need not own the matching notes. */
@@ -58,6 +65,8 @@ export function matrixFilter(base: BasesConfigFile, viewName?: string): MatrixFi
 }
 
 interface MatrixSource {
+	/** Defined only for a complete read, including an empty selection. */
+	read?: number;
 	entries: PivotEntry[];
 	message?: string;
 }
@@ -100,21 +109,34 @@ async function noteState(app: App, set: string, current: () => boolean) {
 
 /** Respect the same conversion boundary as projection and export. A notes
  * set needs only a header conflict check, never a table body parse. */
-export async function mappingPivotSource(app: App, filter: MatrixFilter | { set: string; details: true; expectedNotes: number; onTable?: (path: string) => void }, results: PivotEntry[], current: () => boolean): Promise<MatrixSource> {
+export async function mappingPivotSource(app: App, filter: MatrixFilter | { set: string; details: true; expectedNotes: number; onTable?: (path: string) => void }, results: PivotEntry[] | undefined, current: () => boolean, requireComplete = results === undefined): Promise<MatrixSource> {
 	const files = app.vault.getFiles();
 	const { markers, unusable } = await readConversionReadState(app, undefined, files);
 	const reads = conversionReadRule(markers, unusable);
 	const { set } = filter;
 	// The family table needs every assertion, including explicit denials. The
 	// matrix still takes only the pair after its own confidence and tactic checks.
-	const conversion = 'details' in filter && markers.some(marker => marker.import_set === set)
+	const conversion = markers.some(marker => marker.import_set === set)
 		? 'Conversion in progress. Showing the authoritative copy. Finish the conversion before editing mappings.' : undefined;
+	const withNotice = (message?: string) => [conversion, message].filter(Boolean).join(' ') || undefined;
 	const allowNotes = reads(set, 'notes');
 	const allowTable = reads(set, 'table');
 	if (!allowNotes && !allowTable) return { entries: [], message: 'Cannot verify the mapping conversion. Finish interrupted mapping conversions, then reopen the query.' };
 	// Only confirmed edges can populate the grid or prove mixed storage. A
 	// result without indexed properties is not evidence for either form.
-	const notes = allowNotes ? results.filter(note => note.kind === 'crosswalk-edge' && importSetIdOf(note._crosswalker) === set) : [];
+	// Bases supplies prefiltered notes to the live view. An explicit snapshot
+	// instead needs a complete set, including rows filtered out of the grid.
+	const candidates = results ?? [];
+	if (!results && allowNotes) for (const file of app.vault.getMarkdownFiles()) {
+		const cache = app.metadataCache.getFileCache(file);
+		if (!cache || (cache.frontmatterPosition && !cache.frontmatter)) return { entries: [], message: indexing };
+		if (cache.frontmatter) candidates.push(cache.frontmatter);
+	}
+	const owned = allowNotes ? candidates.filter((note): note is PivotEntry => note?.kind === 'crosswalk-edge' && importSetIdOf(note._crosswalker) === set) : [];
+	if (requireComplete && owned.some(edge => !edge.subject_id || !edge.object_id)) {
+		return { entries: [], message: 'A mapping has no source or target. Fix the mapping and save again.' };
+	}
+	const notes = !results && 'threshold' in filter ? owned.filter(edge => matchesMatrix(edge, filter)) : owned;
 	const state = !allowNotes ? 'missing' : notes.length ? 'edges' : await noteState(app, set, current);
 	if (state === 'indexing') return { entries: [], message: indexing };
 	let source: Awaited<ReturnType<typeof inspectMappingTable>>;
@@ -131,12 +153,13 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter | { set:
 		if ('details' in filter && current()) filter.onTable?.(file.path);
 		source = candidate;
 	}
+	if (requireComplete && unknownOwner) return { entries: [], message: 'Crosswalker could not identify the set for a mapping table. Check the table headers and try again.' };
 	const noMatch = 'tactic' in filter && filter.tactic
 		? 'No mappings match this query. Check the confidence threshold, tactic and negated mappings.'
 		: 'No mappings match this query. Check the confidence threshold and negated mappings.';
 	if ('details' in filter && allowNotes && notes.length !== filter.expectedNotes) return { entries: [], message: indexing };
-	if (state === 'edges') return notes.length ? { entries: notes, message: conversion } : { entries: [], message: 'details' in filter ? indexing : noMatch };
-	if (state === 'release') return { entries: [], message: empty };
+	if (state === 'edges') return { entries: notes, read: owned.length, message: withNotice(notes.length ? undefined : 'details' in filter ? indexing : noMatch) };
+	if (state === 'release') return { entries: [], read: 0, message: withNotice(empty) };
 	if (!source) return { entries: [], message: unknownOwner || !allowNotes ? unreadable : 'This mapping set was not found. Check the vault or choose another set.' };
 	if ('custom' in filter) return { entries: [], message: customFilterMessage };
 	if (!current()) return { entries: [] };
@@ -153,11 +176,10 @@ export async function mappingPivotSource(app: App, filter: MatrixFilter | { set:
 			entries.push(edge);
 			continue;
 		}
-		if (edge.predicate_modifier === 'NOT' || (filter.tactic && edge.tactic !== filter.tactic)) continue;
-		if (edge.match_confidence != null && Number(edge.match_confidence) < filter.threshold) continue;
+		if (!matchesMatrix(edge, filter)) continue;
 		entries.push({ subject_id: edge.subject_id, object_id: edge.object_id });
 	}
 	const message = table.rowErrors.length ? `Incomplete ${'details' in filter ? 'results' : 'matrix'}. Fix invalid rows in the mapping table and reopen the query.`
-		: entries.length ? conversion : table.rows.length ? noMatch : empty;
-	return { entries, message };
+		: entries.length ? undefined : table.rows.length ? noMatch : empty;
+	return { entries, message: withNotice(message), read: table.rowErrors.length ? undefined : table.rows.length };
 }

@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-29 for typed mapping table import in `cw` (`cli/crosswalker.ts`, `tools/parity/capabilities.ts`, `tests/cli/mapping-exchange.test.ts`). 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-30 for query snapshots against `src/main.ts` and `cli/crosswalker.ts`. 2026-12-29 for typed mapping table import in `cw` (`cli/crosswalker.ts`, `tools/parity/capabilities.ts`, `tests/cli/mapping-exchange.test.ts`). 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -49,9 +49,9 @@ Draft auto-save is controlled under [Drafts in settings](/reference/settings/#dr
 | **Explore data: create a query in the current note** | Creates a saved query and embeds its [Bases](/concepts/terminology/) view at the cursor in an open Markdown editor. | None. |
 | **Explore data: embed a saved query in the current note** | Inserts an existing saved query view at the cursor in an open Markdown editor. | None. |
 | **Explore data: browse saved queries** | Opens saved queries with actions to open, embed, or delete them. | None. |
-| **Explore data: save a snapshot of the current query** | Saves the query definition, parameters, and a timestamp from the open query's `index.md`, not a complete copy of its displayed results. | None. |
+| **Explore data: save a snapshot of the current query** | Chooses a saved query and opens a new [dated Markdown copy of its results](/features/saved-queries/#share-a-view-or-save-a-snapshot) for either mapping matrix, mappings to a family or evidence for a control. | `cw snapshot --vault <folder> --query <slug>` |
 
-The create, embed, and snapshot commands use Obsidian's editor callbacks, so open a Markdown editor first. For the snapshot command, open the query's `index.md` under `_crosswalker/queries/`; an ordinary note containing an embed is not enough. These prerequisites come from `src/main.ts`, not an optional setting.
+To create or embed a query, open a Markdown editor. You can save a snapshot from any tab. On the command line, use the query folder name for `--query`.
 
 ### Unmapped framework entries
 

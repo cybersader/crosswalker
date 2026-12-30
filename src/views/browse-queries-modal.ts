@@ -204,7 +204,7 @@ export class BrowseQueriesModal extends Modal {
 			modal.modalEl.addClass('crosswalker-confirm-modal');
 			modal.contentEl.createEl('h3', { text: 'Delete query?' });
 			modal.contentEl.createEl('p', {
-				text: `Permanently deletes the folder _crosswalker/queries/${entry.slug}/ and everything inside it.`,
+				text: `Permanently deletes the folder _crosswalker/queries/${entry.slug}/ and everything inside it, including any saved snapshots.`,
 			});
 			modal.contentEl.createEl('p', {
 				text: 'Embeds of this query in other notes will become broken links. This action cannot be undone.',

@@ -9,7 +9,7 @@ tags: [milestone, v0-1, bases, query-layer]
 
 **Status: In progress.** The remaining decision is whether imports must add working [Bases](/concepts/metadata-ecosystem/) views directly to concept notes for v0.1. A [saved query](/features/saved-queries/) inserted by hand does not satisfy that requirement. Stack builds already write standalone `.base` query files and a Start here note (stack `query` step, `src/import/stack/stack-browser-build.ts`). Wizard imports write none, and no generated concept note contains a view. [Query delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#v016-phase-47--3-command-ux-split-embed-existing--browse-queries-2026-05-18--done) and [workbench delivery](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md#frameworks-arrive-furnished-2026-07-11-third-batch) in Unreleased.
 
-**Status last verified:** 2026-12-16 for both questions on the `0.1.7` tester candidate (`tests/e2e/flagship-evidence.spec.ts`, `tests/e2e/mappings-by-family.spec.ts` and `tests/e2e/flagship-mappings.spec.ts`). Other items: 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/`, `src/import/sssom-importer.ts`, `src/generation/`, `recipes/v0-1/`, `tests/recipe-query-block.test.ts`, `tests/materialize.test.ts`, `tests/e2e/`, the changelog and commit history.
+**Status last verified:** 2026-12-30 for query snapshots against `tests/e2e/materialize-command.spec.ts`. 2026-12-16 for both questions on the `0.1.7` tester candidate (`tests/e2e/flagship-evidence.spec.ts`, `tests/e2e/mappings-by-family.spec.ts` and `tests/e2e/flagship-mappings.spec.ts`). Other items: 2026-12-13, verified against `spec/recipe.schema.json`, `src/main.ts`, `src/views/`, `src/import/sssom-importer.ts`, `src/generation/`, `recipes/v0-1/`, `tests/recipe-query-block.test.ts`, `tests/materialize.test.ts`, `tests/e2e/`, the changelog and commit history.
 
 ## Success criteria
 
@@ -35,7 +35,7 @@ Build dates are historical. A test file, a screenshot or inclusion in `tests/man
 | 4 | Inline code block | Superseded 2026-05-15 | Not a release target |
 | 4.5 | Query note and view file | Done 2026-05-15 | Use 4.6 layout |
 | 4.6, 4.7 | Per-query folder, migration, browse and embed | Done 2026-05-18 | Migration and smoke checks pending |
-| 5 | Joins, settings snapshot and pivot guard | Done for that scope 2026-05-18 | Smoke check pending |
+| 5 | Joins, query snapshots and pivot guard | Result snapshots added 2026-12-30 | Snapshot command checked in Obsidian |
 | 6 | Bind, set operations and differences | Done 2026-05-18 | Automated scope |
 | 6.1, 6.2 | Fixture integration and iterable inputs | Done 2026-05-19 | Automated scope |
 | 6.3 | Benchmark and fixture import | Done 2026-05-19 | Sign-off not recorded |
@@ -50,13 +50,12 @@ Build dates are historical. A test file, a screenshot or inclusion in `tests/man
 - [x] 2026-05-15: Load and validate built-in and user recipes, provide the authoring guide, picker, parameter editor and desktop raw YAML option. Verify template coverage against `src/views/recipe-templates.ts` and `tests/recipe-loader.test.ts`, not one distinct renderer per recipe.
 - [x] 2026-05-18: Create, browse and embed a saved `.base` view from a supported template. [Query location decision](/agent-context/zz-log/2026-05-18-query-state-location-synthesis/).
 - [x] 2026-05-18: Guard large pivots. The 100,000-cell signal in `src/views/pivot-grid.ts` is not a forced pair picker; `src/views/crosswalker-pivot-view.ts` stops display above 250,000 cells.
-- [x] 2026-05-18: Save query settings manually. `materialized/result.json` is replaced, not a history of displayed data (`src/views/materialize.ts`).
+- [x] 2026-12-30: Save [dated query results](/features/saved-queries/#share-a-view-or-save-a-snapshot) on request ([D1](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018), [issue 213](https://github.com/cybersader/crosswalker/issues/213)).
 - [x] 2026-12-13: Document query folders, templates, examples and snapshots in [Saved queries](/features/saved-queries/).
 - [x] 2026-12-13: Create **Controls by family** and **Mapping coverage matrix** through the command in Obsidian and check which controls appear in the rendered results (`tests/e2e/saved-query-results.spec.ts`).
 - [x] 2026-12-13: Test migration to per-query folders, preservation of edited definitions and repeat runs in Jest (`tests/migrate-query-layout.test.ts`). Manual migration checks remain open.
 - [ ] Verify the full template inventory, generated examples and links from the import, recipe, metadata and GRC guides.
-- [ ] Confirm the original first-run exclusion prompt for `_crosswalker/views/` or retire it explicitly. `tests/e2e/materialize-command.spec.ts` contains placeholders, not passing assertions.
-- [ ] Build the result snapshot [decided on 2026-05-08](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018): saved only on request, as a new timestamped Markdown file with generated-file flags, never overwriting an older one. Neither the settings snapshot nor a release package does this ([issue 213](https://github.com/cybersader/crosswalker/issues/213)).
+- [ ] Confirm the original first-run exclusion prompt for `_crosswalker/views/` or retire it explicitly.
 - [ ] Incrementally refresh only affected mapping pairs after a source change. Explicit re-import is not a file watcher.
 
 ## Open questions

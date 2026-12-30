@@ -200,9 +200,9 @@ export function listEvidenceControls(deps: EvidenceViewDeps) {
 	});
 }
 
-export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
+export function readControlEvidence(deps: EvidenceViewDeps, control: string, at?: Date) {
 	return withFreshCoverage(deps, async (db, refresh) => {
-		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
+		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app), at && evidenceClock(at));
 		if (!answer) {
 			const [note] = await asTier2Db(db).exec({ sql: 'SELECT is_group, is_removed FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
 			if (note && !note[0]) return { message: `${control} is ${note[1] ? 'no longer in its source' : 'marked as withdrawn by its publisher'}, so it has no coverage. Its note and evidence links are still in the vault, and the coverage report lists them.` };
