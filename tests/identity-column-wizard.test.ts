@@ -11,6 +11,7 @@ jest.mock('obsidian', () => ({ ...jest.requireActual('./__mocks__/obsidian'), se
 import { TFile, TFolder } from 'obsidian';
 import { ImportFlow } from '../src/import/import-wizard';
 import { DEFAULT_SETTINGS } from '../src/settings/settings-data';
+import type { DiscoveredImportSet } from '../src/generation/import-set';
 import type { DebugLog } from '../src/utils/debug';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -21,6 +22,10 @@ type FlowPlugin = ConstructorParameters<typeof ImportFlow>[1];
 interface Internals {
 	fillDown: string[];
 	updateSpreadsheet(): void;
+	chooseImportSet(choice: 'new' | { id: string }): void;
+	renderImportSetReview(container: HTMLElement): void;
+	discoveredSets: DiscoveredImportSet[];
+	offeredRefreshSet(sets: DiscoveredImportSet[], reasons: Map<string, string>): DiscoveredImportSet | null;
 	doGenerate(): Promise<void>;
 	renderStep(): void;
 	prepareStep3(force?: boolean): Promise<unknown>;
@@ -64,6 +69,9 @@ beforeAll(() => {
 		}
 	};
 	Object.assign(HTMLElement.prototype, {
+		setText(this: HTMLElement, value: string) { this.textContent = value; },
+		setAttr(this: HTMLElement, name: string, value: string) { this.setAttribute(name, value); },
+		addClass(this: HTMLElement, cls: string) { this.classList.add(cls); },
 		createEl(this: HTMLElement, tag: string, options: { cls?: string; text?: string } = {}) {
 			const el = document.createElement(tag);
 			if (options.cls) el.className = options.cls;
@@ -151,6 +159,26 @@ describe('recognizing controls by an ID column in the wizard', () => {
 		const text = [...vault.files].find(([path]) => path.endsWith('/Rule 1.md'))![1];
 		expect(text).toContain('curie: "mine:AC-1"');
 		expect(text).toContain('identity_column: Control ID');
+	});
+
+	it('offers a renamed list by unique recorded IDs without choosing it or counting group notes', async () => {
+		const vault = makeVault();
+		const first = await open(vault, [HEADER, ...rows(28)]);
+		await first.inner.prepareStep3();
+		await first.inner.doGenerate();
+		const { flow, inner } = await open(vault, ['CONTROL ID,Control Name,Department', ...rows(26), 'AC-51,New,IT', 'AC-52,Other,IT']);
+		Object.assign(flow.sourceFile!, { name: 'revised.csv' });
+		await inner.prepareStep3();
+		const [set] = inner.discoveredSets;
+		const reasons = new Map<string, string>();
+		expect(inner.offeredRefreshSet([set], reasons)).toBe(set);
+		expect(reasons.get(set.id)).toBe('26 of 28 IDs match');
+		expect(inner.importSetChoice).toBeNull();
+		const other = { ...set, id: 'iset-123456' };
+		expect(inner.offeredRefreshSet([set, other], reasons)).toBeNull();
+		expect(inner.offeredRefreshSet([{ ...set, identity_column: 'Other ID' }], reasons)).toBeNull();
+		expect(inner.offeredRefreshSet([{ ...set, curies: new Set(['mine:AC-1', 'mine:AC-2']) }], reasons)).toBeNull();
+		expect(inner.offeredRefreshSet([{ ...set, curies: new Set(['mine:XYZ']) }], reasons)).toBeNull();
 	});
 
 	it('uses the note name when the person says so, and says what that costs', async () => {
@@ -250,4 +278,65 @@ it('stops repeating a level immediately when it becomes the ID column on review'
 	expect(review(inner)).toContain('has no Code');
 	await inner.doGenerate();
 	expect([...vault.files.values()].join('\n')).toContain('fill_down: []');
+});
+
+async function matchingList(count: number, rename = true, hubs = 0) {
+	const vault = makeVault();
+	const lines = (n: number) => [HEADER, ...rows(n).map((row, i) => row.replace(`AC-${i + 1}`, String(i + 1)).replace('IT', i === 1 ? '' : 'IT'))];
+	const first = await open(vault, lines(count));
+	first.inner.fillDown = ['Owner'];
+	await first.inner.prepareStep3();
+	await first.inner.doGenerate();
+	const control = [...vault.files].find(([path]) => path.endsWith('/Rule 1.md'))![1];
+	for (let i = 0; i < hubs; i++) {
+		vault.files.set(`Groups/${i}.md`, control.replace(/^curie:.*$/m, `curie: "mine:group-${i}"\nkind: hub`));
+	}
+	const { flow, inner } = await open(vault, lines(3));
+	if (rename) Object.assign(flow.sourceFile!, { name: 'revised.csv' });
+	await inner.prepareStep3();
+	const render = () => {
+		const box = document.createElement('div');
+		inner.renderImportSetReview(box);
+		return box.textContent;
+	};
+	return { inner, render };
+}
+
+it('restores the ID offer when leaving a refresh that repeats blank cells', async () => {
+	const { inner, render } = await matchingList(3);
+	expect(render()).toContain('3 of 3 IDs match');
+	inner.chooseImportSet({ id: inner.discoveredSets[0].id });
+	await inner.prepareStep3();
+	inner.chooseImportSet('new');
+	expect(await inner.prepareStep3()).toMatchObject({ changed: true });
+	expect(render()).toContain('3 of 3 IDs match');
+});
+
+it.each([false, true])('keeps the identity collision warning when another matching set exists: %s', async ambiguous => {
+	const { inner, render } = await matchingList(3, false);
+	if (ambiguous) inner.discoveredSets.push({ ...inner.discoveredSets[0], id: 'iset-123456', ontology: 'other', ontologyPrefixes: ['other'], curies: new Set(['other:1', 'other:2', 'other:3']) });
+	const text = render();
+	expect(text).toContain('already held');
+	if (ambiguous) expect(text).not.toContain('Refresh it instead?');
+});
+
+it.each([6, 50])('does not offer a refresh when three numeric IDs match at most half of %i controls', async count => {
+	const { render } = await matchingList(count);
+	expect(render()).not.toContain('Refresh it instead?');
+});
+
+it('does not recount matching control IDs on every review render', async () => {
+	const { inner, render } = await matchingList(3);
+	const has = jest.spyOn(inner.discoveredSets[0].curies, 'has');
+	expect(render()).toContain('3 of 3 IDs match');
+	const calls = has.mock.calls.length;
+	expect(calls).toBeGreaterThan(0);
+	expect(render()).toContain('3 of 3 IDs match');
+	expect(has).toHaveBeenCalledTimes(calls);
+});
+
+it('counts controls rather than all owned notes when deciding whether to offer a refresh', async () => {
+	const { inner, render } = await matchingList(5, true, 12);
+	expect(inner.discoveredSets[0].curies.size).toBe(17);
+	expect(render()).toContain('3 of 3 IDs match');
 });

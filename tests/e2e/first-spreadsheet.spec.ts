@@ -44,7 +44,7 @@ describe('Importing a spreadsheet with grouped controls', function () {
 		});
 	});
 	afterEach(async () => { await closeImportWizard(); });
-	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse', 'Frameworks/incomplete'); });
+	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse', 'Frameworks/incomplete', 'Frameworks/yard'); });
 
 	it('names the boundary that stops a subcategory repeating into another family', async () => {
 		await readSource(['Control ID,Control Name,Family,Sub', '1,Gate,Doors,Locks', '2,Latch,Doors,',
@@ -100,6 +100,29 @@ describe('Importing a spreadsheet with grouped controls', function () {
 			await captureThemes(`first-${name}-result`);
 		});
 	}
+
+	it('offers a refresh after a rename but leaves the new set selected', async () => {
+		const list = (n: number) => Array.from({ length: n }, (_, i) => `Y-${i + 1},Check ${i + 1},${i === 0 ? 'Yard' : i === 14 ? 'Shed' : ''}`).join('\n');
+		await readSource(`Control ID,Control Name,Family\n${list(28)}`, 'yard.csv');
+		await browser.$(`${WIZARD} .crosswalker-repeat .checkbox-container`).click();
+		await next('Preview output');
+		await next('Generate notes');
+		await generate();
+		await requireFrontmatterIndexed({ pathPrefixes: Array.from({ length: 28 }, (_, i) => `Frameworks/yard/${i < 14 ? 'Yard' : 'Shed'}/Check ${i + 1}.md`), expectedCount: 28, requireKeys: ['_crosswalker'] });
+		await closeImportWizard();
+		await readSource(`Control ID,Control Name,Family\n${list(26)}\nY-51,New gate,\nY-52,New door,`, 'revised.csv');
+		await next('Preview output');
+		await next('26 of 28 IDs match');
+		const review = browser.$(`${WIZARD} .crosswalker-import-set-review`);
+		expect(await review.$('select').getValue()).toBe('__new__');
+		expect(await review.getText()).not.toContain('none overlap');
+		await show('.crosswalker-import-set-review button', 'first-renamed');
+		await review.$('button').click();
+		await browser.waitUntil(async () => (await wizardText()).includes('Recognizing each control by: Control ID'));
+		await browser.$(`${WIZARD} .crosswalker-import-set-review button`).click();
+		await browser.waitUntil(async () => (await wizardText()).includes('26 of 28 IDs match'));
+		expect(await browser.$(`${WIZARD} .crosswalker-import-set-review select`).getValue()).toBe('__new__');
+	});
 
 	it('marks an incomplete import in the workspace after preview names the refused row', async () => {
 		await readSource('Control ID,Control Name\n1,Open gate\n2,Lock gate\n3,Lock gate', 'incomplete.csv');

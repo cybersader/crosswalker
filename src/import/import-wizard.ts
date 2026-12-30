@@ -1,7 +1,8 @@
 import { headerHint } from './parsers/table-peek';
 import { folderColumns, groupColumns, newSpreadsheetRule, repeatExample, spreadsheetIdentity, spreadsheetRows } from '../source/spreadsheet';
 import { plural } from '../utils/plural';
-import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
+import { injectiveDeclaredIdLocalPart } from '../generation/curie';
+import { columnNamesRow, findIdentityHeader, identityColumnValue, identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
 import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
 import { suggestTrackingColumns } from './tracking-column-choice';
 import { recordableTrackingColumns, trackedHeaders } from '../generation/tracking-columns';
@@ -57,6 +58,7 @@ import { VaultImportFilePicker } from '../ui/vault-file-picker';
 import { renderPresetGuide } from './import-preset-guide';
 import {
 	candidateRunIdentities,
+	curiePrefixFor,
 	candidateSourceRows,
 	releaseIdentityPlanningSource,
 	resolveRunOntology,
@@ -2991,12 +2993,12 @@ export class ImportFlow {
 		}
 	}
 
-	private newSetIdentityExplanation(): string {
+	private newSetIdentityExplanation(omitPlain = false): string {
 		const candidates = this.candidateIdentities();
 		if (this.identityPlanningProblem) return this.identityPlanningProblem;
 		const sets = this.discoveredSets ?? [];
 		return newSetIdentitySummary(candidates, this.identityClaims ?? new Set(sets.flatMap((set) => [...set.curies])),
-			sets, (set) => this.setDisplayName(set), this.importSetChoice === 'new-set-qualified');
+			sets, (set) => this.setDisplayName(set), this.importSetChoice === 'new-set-qualified', omitPlain);
 	}
 
 	private sourceIdentityKeys(): { recipeId: string | null; ontologyPrefix: string | null } {
@@ -3049,15 +3051,57 @@ export class ImportFlow {
 	 * distinguishes nothing. Several candidates produce no offer either, because
 	 * `which one` is exactly the question a guess cannot answer.
 	 */
-	private offeredRefreshSet(sets: readonly DiscoveredImportSet[]): DiscoveredImportSet | null {
+	private offeredRefreshSet(sets: readonly DiscoveredImportSet[], reasons = new Map<string, string>()): DiscoveredImportSet | null {
 		const prefix = this.sourceIdentityKeys().ontologyPrefix;
 		if (prefix === null || ImportFlow.isIdentitySentinel(prefix)) return null;
-		// Compare the identities this source would actually refresh under EACH
-		// set's pinned scheme. A shared prefix alone never earns an offer.
-		const candidates = identityOverlappingSets(sets.filter((set) =>
-			slugifyForCurie(set.ontology ?? '') === prefix || set.ontologyPrefixes.includes(prefix)),
-			(set) => this.candidateIdentities(set));
-		return candidates.length === 1 ? candidates[0] : null;
+		const column = this.newSetIdentityColumn();
+		const rows = this.preparedIdentityRows?.rows;
+		// A declared ID column must pass the same test even if the filenames match.
+		const same = sets.filter(set => !(column && set.identity_column) &&
+			(slugifyForCurie(set.ontology ?? '') === prefix || set.ontologyPrefixes.includes(prefix)));
+		const candidates = identityOverlappingSets(same, set => this.candidateIdentities(set));
+		if (candidates.length > 1) return null;
+		if (column && rows && this.parsedData) {
+			const cached = this.spreadsheetMatches.get(rows);
+			const matches = cached && cached.column === column && cached.sets === sets ? cached.matches
+				: this.matchSpreadsheetIds(sets, rows, column, this.parsedData.columns);
+			this.spreadsheetMatches.set(rows, { column, sets, matches });
+			if (matches.size + candidates.length > 1) return null;
+			for (const [set, reason] of matches) {
+				reasons.set(set.id, reason);
+				return set;
+			}
+		}
+		return candidates[0] ?? null;
+	}
+
+	// Let the source rows go when the wizard releases its review materialization.
+	private spreadsheetMatches = new WeakMap<object, {
+		column: string; sets: readonly DiscoveredImportSet[]; matches: Map<DiscoveredImportSet, string>;
+	}>();
+
+	private matchSpreadsheetIds(sets: readonly DiscoveredImportSet[], rows: readonly Record<string, unknown>[], column: string, headers: string[]): Map<DiscoveredImportSet, string> {
+		const matches = new Map<DiscoveredImportSet, string>();
+		const ids = new Set<string>();
+		for (const row of rows) {
+			if (!columnNamesRow(row)) continue;
+			const id = identityColumnValue(row, column);
+			if (id !== null) ids.add(injectiveDeclaredIdLocalPart(id));
+		}
+		for (const set of sets) {
+			if (!set.identity_column || !set.ontology || ImportFlow.isIdentitySentinel(slugifyForCurie(set.ontology))) continue;
+			const found = findIdentityHeader(set.identity_column, headers);
+			if (!('header' in found) || found.header !== column) continue;
+			const controls = set.controlCuries ?? set.curies;
+			const minimum = Math.max(2, Math.floor(Math.max(ids.size, controls.size) / 2) + 1);
+			if (ids.size < minimum || controls.size < minimum) continue;
+			const prefix = curiePrefixFor(set, set.ontology);
+			let count = 0;
+			for (const id of ids) if (controls.has(`${prefix}:${id}`)) count++;
+			if (count >= minimum) matches.set(set, `${count} of ${ids.size} IDs match`);
+			if (matches.size > 1) break;
+		}
+		return matches;
 	}
 
 	/**
@@ -3279,6 +3323,8 @@ export class ImportFlow {
 		}
 
 		const refreshing = this.refreshTargetSet();
+		const reasons = new Map<string, string>();
+		const offer = refreshing ? null : this.offeredRefreshSet(sets, reasons);
 		const wrap = container.createDiv({ cls: 'crosswalker-import-set-review' });
 
 		const line = wrap.createEl('p', { cls: 'setting-item-description' });
@@ -3289,7 +3335,8 @@ export class ImportFlow {
 			line.setText(refreshingLine(this.setDisplayName(refreshing), refreshing.noteCount, this.runAgain?.importSetId === refreshing.id));
 			line.addClass('crosswalker-import-set-refreshing');
 		} else {
-			line.setText(`Importing as a new set. Existing imports stay separate. ${this.newSetIdentityExplanation()}`);
+			const explanation = this.newSetIdentityExplanation(!!offer && reasons.has(offer.id));
+			line.setText(`Importing as a new set. Existing imports stay separate.${explanation ? ` ${explanation}` : ''}`);
 		}
 
 		// Every set, with the facts that tell them apart. A minted id is
@@ -3333,9 +3380,11 @@ export class ImportFlow {
 		// Matching a source to a set is a guess about ownership, and a wrong guess
 		// writes one framework into another and orphans the first. A guess is
 		// allowed to suggest; it is never allowed to decide.
-		const offer = refreshing ? null : this.offeredRefreshSet(sets);
 		if (offer) {
-			const suggest = wrap.createEl('button', { text: `Looks like ${this.setDisplayName(offer)} (${notesPhrase(offer.noteCount)}). Refresh it instead?` });
+			const reason = reasons.get(offer.id);
+			const suggest = wrap.createEl('button', { text: reason
+				? `${reason} in ${this.setDisplayName(offer)}. Refresh it instead?`
+				: `Looks like ${this.setDisplayName(offer)} (${notesPhrase(offer.noteCount)}). Refresh it instead?` });
 			suggest.addEventListener('click', () => this.chooseImportSet({ id: offer.id }));
 		}
 		if (refreshing || this.runAgainSetMissing()) {
