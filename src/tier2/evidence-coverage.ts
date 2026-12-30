@@ -34,7 +34,9 @@
  *   3. `status` is `approved`. Proposed and in-review evidence is not evidence.
  *   4. `coverage` is `full` or `partial`. `none` and `n/a` are explicit
  *      statements that this artifact does NOT cover the control.
- *   5. It is not expired or stale under the review policy.
+ *   5. Its dates can be read, and it is not expired or stale under the review
+ *      policy. `evidence-dates.ts` decides what can be read. A link with no date
+ *      at all counts.
  *   6. Its subject has not CHANGED since it was approved. An attestation
  *      records the control's content fingerprint at approval
  *      (`reviewed_against`); when the control is re-imported with different
@@ -94,6 +96,7 @@
  */
 
 import { EVIDENCE_REVIEW_DAYS } from './migrations';
+import { evidenceClock, evidenceDateText, evidenceDateVerdict, type EvidenceClock, type EvidenceDateVerdict } from './evidence-dates';
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
 import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
@@ -162,6 +165,7 @@ export type ExclusionReason =
 	| 'not-approved'
 	| 'coverage-not-asserted'
 	| 'different-control-reviewed'
+	| 'unusable-date'
 	| 'expired'
 	| 'subject-changed'
 	| 'stale'
@@ -186,58 +190,21 @@ export type SubjectBaseline = BaselineGap | 'changed' | 'match';
 /** Highest-priority recipe-driven explanation for a changed subject. */
 export type ReviewChangeKind = 'wording' | 'scope' | 'housekeeping';
 
-/**
- * Which stored dates cannot answer "is this still in date". Empty when both can.
- *
- * The freshness view compares dates as text, which works only for dates written
- * year first. `31 Dec 2020` sorts after any year, so it never expires, and
- * `12/31/2099` sorts before, so it always has. The verdict is left alone here:
- * whether an unreadable date should stop a link counting is the owner's call.
- */
-export function dateProblems(reviewDate: string, expiry: string, now = Date.now()): { review?: string; expiry?: string } {
-	const out: { review?: string; expiry?: string } = {};
-	if (expiry && !isReadableDate(expiry)) out.expiry = `expiry date “${expiry}”`;
-	if (reviewDate && !isReadableDate(reviewDate)) out.review = `review date “${reviewDate}”`;
-	// A day's grace: a reviewer east of here may already be in tomorrow.
-	else if (reviewDate && Date.parse(reviewDate.slice(0, 10)) > now + 86_400_000) out.review = `review date “${reviewDate}”, which is in the future`;
-	return out;
-}
-
-/** Year first, and a day that exists: 2027-02-31 never arrives. */
-function isReadableDate(value: string): boolean {
-	const day = /^(\d{4}-\d\d-\d\d)(?:[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d)?)?$/.exec(value)?.[1];
-	const time = day ? Date.parse(`${day}T00:00:00Z`) : NaN;
-	return !Number.isNaN(time) && new Date(time).toISOString().startsWith(day!);
-}
-
-/** The bad date that set the link aside, if that is what did. The other date may
- * be just as bad, but blaming it would hide a real expiry. */
-export function excludingDateProblem(reason: ExclusionReason, reviewDate: string, expiry: string): string | undefined {
-	const bad = dateProblems(reviewDate, expiry);
-	return reason === 'expired' ? bad.expiry : reason === 'stale' ? bad.review : undefined;
-}
-
 const storedText = (value: unknown) => typeof value === 'string' ? value : '';
 
-/** One counted link whose date cannot be used, so nobody knows if it is out of date. */
-export interface UnusableDate { vault_path: string; subject_curie: string; problem: string }
-
-export async function listCountedUnusableDates(
-	dbLike: Tier2DbLike, ontologyId: string, documents?: EvidenceDocumentCheck, now?: number,
-): Promise<UnusableDate[]> {
-	const rows = await asTier2Db(dbLike).exec({
-		sql: `SELECT j.vault_path, j.subject_curie, j.review_date, j.expires_at FROM junction_notes_with_freshness j
-			WHERE ${VALID_JUNCTION_CONDITIONS} AND (j.review_date IS NOT NULL OR j.expires_at IS NOT NULL)
-				AND EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie AND c.ontology_id = $ontology)
-			ORDER BY j.vault_path`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents), $ontology: ontologyId },
+/** Every link whose dates keep it from counting, judged by `evidence-dates.ts` at one moment. */
+async function linksDatedOut(db: Tier2Db, documents?: EvidenceDocumentCheck): Promise<Map<string, EvidenceDateVerdict>> {
+	const clock = documents?.clock ?? evidenceClock();
+	const rows = await db.exec({
+		sql: 'SELECT vault_path, expires_at, review_date FROM junction_notes WHERE expires_at IS NOT NULL OR review_date IS NOT NULL',
 		rowMode: 'array', returnValue: 'resultRows',
 	});
-	return rows.flatMap((r) => {
-		const bad = dateProblems(storedText(r[2]), storedText(r[3]), now);
-		const problem = [bad.expiry, bad.review].filter(Boolean).join(' and ');
-		return problem ? [{ vault_path: String(r[0]), subject_curie: String(r[1]), problem }] : [];
-	});
+	const out = new Map<string, EvidenceDateVerdict>();
+	for (const [path, expires, reviewed] of rows) {
+		const verdict = evidenceDateVerdict(evidenceDateText(expires), evidenceDateText(reviewed), clock);
+		if (verdict) out.set(String(path), verdict);
+	}
+	return out;
 }
 
 /** One valid link whose subject state at approval cannot be compared to now. */
@@ -254,7 +221,7 @@ export interface ExcludedJunction {
 	different_control?: true;
 	/** The control this link names left its source or was withdrawn, even when `reason` is something else. */
 	control_outside_total?: true;
-	/** Set when the date that set the link aside cannot be used, so “expired” may be untrue. */
+	/** For `unusable-date` only: which date, as it was written. */
 	date_problem?: string;
 	/** Frameworks holding the control this link names. Empty when none does. */
 	frameworks?: string[];
@@ -288,6 +255,8 @@ export interface SetAsideEvidenceLink {
  * percentages and the exclusions table describe the same population.
  */
 export interface EvidenceDocumentCheck {
+	/** The moment this check stands for. Every query that takes the check judges dates at it. */
+	readonly clock?: EvidenceClock;
 	/** Otherwise qualifying links whose control is only in another framework. */
 	readonly outsideFramework?: ReadonlyMap<string, number>;
 	readonly setAside: ReadonlyMap<string, SetAsideEvidenceLink>;
@@ -376,7 +345,8 @@ const DIFFERENT_CONTROL_REVIEWED = `(j.reviewed_against_curie IS NOT NULL
  *
  * `$set_aside` is a JSON array of link paths the evidence-document check set
  * aside (rule 7). Every query binding this fragment binds it, `[]` when no
- * check was run, so the document rule lives in this one place too.
+ * check was run, so the document rule lives in this one place too. `$dated_out`
+ * is the same for the links whose dates keep them from counting (`linksDatedOut`).
  */
 const VALID_JUNCTION_CONDITIONS = `
 	j.predicate = $predicate
@@ -385,6 +355,7 @@ const VALID_JUNCTION_CONDITIONS = `
 	AND j.freshness NOT IN ('expired', 'stale', 'subject-changed')
 	AND NOT (${DIFFERENT_CONTROL_REVIEWED})
 	AND j.vault_path NOT IN (SELECT value FROM json_each($set_aside))
+	AND j.vault_path NOT IN (SELECT value FROM json_each($dated_out))
 `;
 
 /**
@@ -447,6 +418,7 @@ export async function evidenceCoverageByConcept(
 	control?: string,
 ): Promise<EvidenceCoverageRow[]> {
 	const db = asTier2Db(dbLike);
+	const dated = await linksDatedOut(db, documents);
 	const rows = await db.exec({
 		sql: `
 			SELECT
@@ -470,7 +442,7 @@ export async function evidenceCoverageByConcept(
 			GROUP BY c.curie, c.title, c.vault_path
 			ORDER BY c.curie
 		`,
-		bind: { $ontology_id: ontologyId, $control: control ?? null, $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents) },
+		bind: { $ontology_id: ontologyId, $control: control ?? null, $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents), $dated_out: JSON.stringify([...dated.keys()]) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	}) as RawCoverageRow[];
@@ -600,6 +572,7 @@ export async function listUnbaselinedValidJunctions(
 	ontologyId?: string,
 ): Promise<UnbaselinedJunction[]> {
 	const db = asTier2Db(dbLike);
+	const dated = await linksDatedOut(db, documents);
 	const rows = await db.exec({
 		sql: `
 			SELECT j.vault_path, j.subject, j.subject_curie, j.subject_baseline
@@ -612,7 +585,7 @@ export async function listUnbaselinedValidJunctions(
 				AND ${BASELINE_GAP}
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents), $ontology: ontologyId ?? null },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $set_aside: setAsideBinding(documents), $dated_out: JSON.stringify([...dated.keys()]), $ontology: ontologyId ?? null },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -655,6 +628,7 @@ export async function diagnoseExcludedJunctions(
 	control?: string,
 ): Promise<ExcludedJunction[]> {
 	const db = asTier2Db(dbLike);
+	const dated = await linksDatedOut(db, documents);
 	const rows = await db.exec({
 		sql: `
 			SELECT
@@ -686,6 +660,7 @@ export async function diagnoseExcludedJunctions(
 					WHEN j.coverage IS NULL OR j.coverage NOT IN ('full', 'partial')
 						THEN 'coverage-not-asserted'
 					WHEN ${DIFFERENT_CONTROL_REVIEWED} THEN 'different-control-reviewed'
+					WHEN j.vault_path IN (SELECT value FROM json_each($dated_out)) THEN 'dated-out'
 					WHEN j.freshness = 'expired' THEN 'expired'
 					WHEN j.freshness = 'subject-changed' THEN 'subject-changed'
 					WHEN j.vault_path IN (SELECT value FROM json_each($set_aside))
@@ -694,8 +669,6 @@ export async function diagnoseExcludedJunctions(
 				END AS reason,
 				${DIFFERENT_CONTROL_REVIEWED} AS different_control,
 				(SELECT json_group_array(c.ontology_id) FROM concepts c WHERE c.curie = j.subject_curie) AS frameworks,
-				j.review_date,
-				j.expires_at,
 				(SELECT MIN(c.is_removed OR c.is_withdrawn) FROM concepts c WHERE c.curie = j.subject_curie) AS control_outside_total
 			FROM junction_notes_with_freshness j
 			-- NOT NULL is still NULL. Include unknown eligibility as well as false.
@@ -708,7 +681,7 @@ export async function diagnoseExcludedJunctions(
 				AND ($control IS NULL OR j.subject_curie = $control)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: setAsideBinding(documents) },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: setAsideBinding(documents), $dated_out: JSON.stringify([...dated.keys()]) },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -724,10 +697,13 @@ export async function diagnoseExcludedJunctions(
 			reason: String(r[6]) as ExclusionReason,
 		};
 		if (r[7]) row.different_control = true;
-		if (r[11]) row.control_outside_total = true;
+		if (r[9]) row.control_outside_total = true;
 		row.frameworks = JSON.parse(String(r[8])) as string[];
-		const problem = excludingDateProblem(row.reason, storedText(r[9]), storedText(r[10]));
-		if (problem) row.date_problem = problem;
+		const verdict = String(r[6]) === 'dated-out' ? dated.get(row.vault_path) : undefined;
+		if (verdict) {
+			row.reason = verdict.reason;
+			row.date_problem = verdict.problem;
+		}
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
 		if (String(r[6]) === 'evidence-set-aside') {
@@ -768,8 +744,10 @@ export async function checkEvidenceDocuments(
 	readObject?: JunctionObjectReader,
 	ontologyId?: string,
 	control?: string,
+	clock: EvidenceClock = evidenceClock(),
 ): Promise<EvidenceDocumentCheck> {
 	const db = asTier2Db(dbLike);
+	const dated = await linksDatedOut(db, { clock, setAside: new Map(), webSites: new Map(), lookedUp: 0 });
 	const rows = await db.exec({
 		sql: `
 			SELECT j.vault_path, j.object,
@@ -785,7 +763,7 @@ export async function checkEvidenceDocuments(
 				AND EXISTS (SELECT 1 FROM framework_entries c WHERE c.curie = j.subject_curie)
 			ORDER BY j.vault_path
 		`,
-		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: '[]', $ontology: ontologyId ?? null },
+		bind: { $predicate: CANONICAL_EVIDENCE_PREDICATE, $control: control ?? null, $set_aside: '[]', $dated_out: JSON.stringify([...dated.keys()]), $ontology: ontologyId ?? null },
 		rowMode: 'array',
 		returnValue: 'resultRows',
 	});
@@ -830,7 +808,7 @@ export async function checkEvidenceDocuments(
 			else if (!verdict.lookedUp && typeof r[2] !== 'string') outsideVault.push(vaultPath);
 		}
 	}
-	return { setAside, lookedUp, webSites, outsideVault, outsideFramework, correctedObjects };
+	return { clock, setAside, lookedUp, webSites, outsideVault, outsideFramework, correctedObjects };
 }
 
 export function allDocumentChecksFailed(documents: EvidenceDocumentCheck): boolean {
@@ -851,7 +829,7 @@ function nextBoundary(timestamp: string, days: number, now: number): number | nu
 /** Link details for one control. The report owns eligibility and exclusion
  * priority; the detail query only adds the fields recorded on each link. */
 export async function evidenceForControl(
-	dbLike: Tier2DbLike, control: string, resolve: EvidenceDocumentResolver, readObject?: JunctionObjectReader,
+	dbLike: Tier2DbLike, control: string, resolve: EvidenceDocumentResolver, readObject?: JunctionObjectReader, clock: EvidenceClock = evidenceClock(),
 ) {
 	const db = asTier2Db(dbLike);
 	const concepts = await db.exec({
@@ -860,8 +838,8 @@ export async function evidenceForControl(
 	});
 	if (!concepts.length) return null;
 	const ontology = String(concepts[0][0]);
-	const documents = await checkEvidenceDocuments(db, resolve, readObject, ontology, control);
-	const now = Date.now();
+	const documents = await checkEvidenceDocuments(db, resolve, readObject, ontology, control, clock);
+	const { now } = clock;
 	const [summary] = await evidenceCoverageByConcept(db, ontology, documents, control);
 	const excluded = await diagnoseExcludedJunctions(db, documents, control);
 	const reasons = new Map(excluded.map(link => [link.vault_path, link]));
@@ -879,7 +857,7 @@ export async function evidenceForControl(
 		}
 		const exclusion = reasons.get(path);
 		return { path, object: documents.correctedObjects?.get(path) ?? object, coverage, status, reviewer, reviewDate, expiry,
-			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target,
+			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target, dateProblem: exclusion?.date_problem,
 			baseline: row[7] as BaselineGap | null, outsideVault: documents.outsideVault?.includes(path) ?? false };
 	}).sort((a, b) => Number(!!a.reason) - Number(!!b.reason));
 	// A projection or clock boundary between reads must not produce a contradictory answer.

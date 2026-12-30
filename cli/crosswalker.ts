@@ -1012,7 +1012,8 @@ export async function validateVault(app: FsApp, folder?: string): Promise<{ chec
 		let fm: unknown = null;
 		if (match) {
 			try {
-				fm = yaml.load(match[1]);
+				// As Obsidian reads it: an unquoted date stays the text it is.
+				fm = yaml.load(match[1], { schema: yaml.CORE_SCHEMA });
 			} catch (error) {
 				failures.push({ path: file.path, message: `frontmatter: not valid YAML (${error instanceof Error ? error.message.split('\n')[0] : String(error)})` });
 				checked++;

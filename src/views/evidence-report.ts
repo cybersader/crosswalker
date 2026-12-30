@@ -33,7 +33,6 @@ import {
 	type ReviewChangeKind,
 	type SupersededSubject,
 	type UnbaselinedJunction,
-	type UnusableDate,
 } from '../tier2/evidence-coverage';
 import { parseEvidenceTarget } from '../tier2/evidence-documents';
 import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
@@ -56,8 +55,6 @@ export interface EvidenceReportInput {
 	 * zero.
 	 */
 	unbaselined?: UnbaselinedJunction[];
-	/** Counted links whose dates cannot be used. */
-	unusableDates?: UnusableDate[];
 	/** Counted links to a file, app or email address outside the vault. */
 	outsideVault?: readonly string[];
 	/**
@@ -101,6 +98,7 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 	'not-approved': 'The status is not `approved`. It must be in lower case. Open the link and check the review decision.',
 	'coverage-not-asserted':
 		'The link does not claim `full` or `partial` coverage. Check its coverage setting.',
+	'unusable-date': 'Crosswalker cannot use a date on this link, so the evidence does not count until the date is fixed. Write dates like 2026-12-31.',
 	expired: 'The evidence is past its expiry date.',
 	'different-control-reviewed':
 		'This link was approved for a different control and now points at this one. Check the evidence against this control, then approve it again.',
@@ -113,10 +111,10 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 		'Crosswalker could not confirm that the evidence document exists, so this link was not counted. Wait for the vault to finish loading, then run the report again.',
 };
 
-/** “Past its expiry date” is untrue when the date could not be read at all. */
+/** Names the date as it was written, because that is what the person has to look for. */
 export function exclusionHelp(reason: ExclusionReason, badDate?: string): string {
 	if (badDate) {
-		return `Crosswalker could not use the ${badDate}, so it treated the evidence as out of date. Write dates like 2026-12-31.`;
+		return `Crosswalker cannot use the ${badDate}, so the evidence does not count until the date is fixed. Write dates like 2026-12-31.`;
 	}
 	return REASON_HELP[reason] ?? '';
 }
@@ -309,11 +307,11 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		out.push('');
 	}
 
-	const dates = input.unusableDates ?? [];
-	if (dates.length > 0) {
+	const dates = excluded.filter((item) => item.reason === 'unusable-date').length;
+	if (dates > 0) {
 		out.push(
-			`> [!warning] ${dates.length} counted ${dates.length === 1 ? 'link has a date' : 'links have dates'} Crosswalker cannot use\n`
-			+ `> The evidence may be out of date. See [[#Dates to fix]].`,
+			`> [!warning] ${dates} ${dates === 1 ? 'link does' : 'links do'} not count because of a date Crosswalker cannot use\n`
+			+ `> The evidence counts again once the date is fixed. See [[#Dates to fix]].`,
 			'',
 		);
 	}
@@ -411,15 +409,6 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		);
 		out.push('');
 		out.push(...renderConceptTable(webOnly, limit, 'web'));
-		out.push('');
-	}
-
-	if (dates.length > 0) {
-		out.push('## Dates to fix', '',
-			'These links count, but Crosswalker could not tell whether the evidence is out of date. Write dates like 2026-12-31.', '',
-			'| Link | Control | Date |', '|---|---|---|');
-		for (const item of dates.slice(0, limit)) out.push(`| [[${cell(item.vault_path)}]] | ${cell(item.subject_curie)} | ${cell(item.problem)} |`);
-		if (dates.length > limit) out.push('', moreLinks(dates.length - limit));
 		out.push('');
 	}
 
@@ -555,12 +544,20 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 
 		// A link approved for another control, or for one outside the total, is not a
 		// change to compare or dismiss.
-		const isChange = (item: ExcludedJunction) => item.subject_baseline === 'changed' && !item.different_control && !item.control_outside_total;
+		const isChange = (item: ExcludedJunction) => item.reason !== 'unusable-date' && item.subject_baseline === 'changed' && !item.different_control && !item.control_outside_total;
 		const changed = examples.filter(item => isChange(item) && item.reason !== 'not-approved');
 		const pendingChanges = examples.filter(item => isChange(item) && item.reason === 'not-approved');
-		const ordinary = examples.filter(item => !isChange(item));
+		const ordinary = examples.filter(item => !isChange(item) && item.reason !== 'unusable-date');
+		const badDates = examples.filter(item => item.reason === 'unusable-date');
 		const early = ordinary.filter(item => priority(item.reason) === 0);
 		if (early.length) renderExcludedTable(out, early);
+		if (badDates.length) {
+			out.push('### Dates to fix', '',
+				'Crosswalker cannot use these dates, so the evidence does not count until they are fixed. Open the link, write the date like 2026-12-31 and run the report again.', '',
+				'| Link | Control | Date as written |', '|---|---|---|');
+			for (const item of badDates) out.push(`| [[${cell(item.vault_path)}]] | ${cell(item.subject_curie ?? item.subject)} | ${cell(item.date_problem ?? 'Unknown')} |`);
+			out.push('');
+		}
 		if (changed.length > 0) {
 			out.push(
 				'Changed controls are grouped by the highest-priority recipe-declared source area that moved: '
@@ -592,7 +589,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 
 		const other = ordinary.filter(item => priority(item.reason) !== 0).sort((a, b) => priority(a.reason) - priority(b.reason));
 		if (other.length) {
-			if (changed.length) out.push(`### Other reasons (${other.length})`, '');
+			if (changed.length || badDates.length) out.push(`### Other reasons (${other.length})`, '');
 			renderExcludedTable(out, other);
 		}
 		if (pendingChanges.length) {

@@ -1,7 +1,6 @@
 import { BasesView, type App, type BasesConfigFile, type QueryController } from 'obsidian';
 import { parseEvidenceTarget } from '../tier2/evidence-documents';
 import { extractTier1Curie } from '../validation/validator';
-import { dateProblems, excludingDateProblem } from '../tier2/evidence-coverage';
 import { BASELINE_HELP, exclusionHelp, WEB_CAVEAT } from './evidence-report';
 import { readControlEvidence, type EvidenceViewDeps } from './evidence-report-command';
 
@@ -99,13 +98,11 @@ function draw(app: App, root: HTMLElement, result: Result, watch: Set<string>) {
 		documentLink(app, row.createEl('td'), link.object, link.path, watch);
 		const counts = row.createEl('td');
 		if (link.reason) {
-			const help = exclusionHelp(link.reason, excludingDateProblem(link.reason, link.reviewDate, link.expiry)).replace(/`/g, '').replace('run the report again', 'refresh this view');
+			const help = exclusionHelp(link.reason, link.dateProblem).replace(/`/g, '').replace('run the report again', 'refresh this view');
 			const expected = link.expected ? ` Expected: ${link.expected}.` : '';
-			counts.setText(`No. ${help.split('. ')[0].replace(/\.$/, '')}.${expected}`);
+			// The date itself may contain a full stop, as in “31. Dec 2026”.
+			counts.setText(link.dateProblem ? `No. Fix the ${link.dateProblem}.` : `No. ${help.split('. ')[0].replace(/\.$/, '')}.${expected}`);
 			counts.title = help;
-		} else if (Object.keys(dateProblems(link.reviewDate, link.expiry)).length) {
-			counts.setText('Yes. A date cannot be used, so it may be out of date.');
-			counts.title = 'Write dates like 2026-12-31.';
 		} else if (link.outsideVault) {
 			counts.setText('Yes. Outside the vault, so not checked.');
 			counts.title = 'To let Crosswalker check that a document is present, save a copy in the vault and link to that copy.';

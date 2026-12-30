@@ -328,6 +328,9 @@ describe('which approvals a refresh counts', () => {
 		add('another relationship', { predicate: 'related_to' });
 		add('expired', { expires_at: day(-1) });
 		add('stale', { review_date: day(-200) });
+		add('unreadable expiry', { expires_at: '31 Dec 2999' });
+		add('unreadable review', { review_date: 2999 });
+		add('blank dates', { expires_at: '', review_date: null });
 		add('no baseline', { reviewed_against: undefined });
 		add('no Crosswalker record', { _crosswalker: undefined });
 		add('no ID', { curie: undefined });
@@ -336,7 +339,7 @@ describe('which approvals a refresh counts', () => {
 		add('approved for another control', { reviewed_against: { curie: 'mine:AC-9', review_cid: block(vault.files, name).review_cid } });
 		add('of another control', { subject_curie: 'mine:AC-9' });
 		const result = await run(vault.app, change, { importSet: { id: importSetId! } });
-		expect(result.approvalChanges?.affected).toMatchObject({ links: 2, controls: [{ curie: 'mine:AC-1', links: 2 }] });
+		expect(result.approvalChanges?.affected).toMatchObject({ links: 3, controls: [{ curie: 'mine:AC-1', links: 3 }] });
 	});
 
 	it('reads a link Obsidian has not indexed yet, and says when one could not be read', async () => {

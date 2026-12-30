@@ -24,6 +24,7 @@
 
 import { isGeneratedGroup } from '../utils/generated-group';
 import { isRemovedFromSource, isWithdrawnInSource } from '../generation/removed-controls';
+import { evidenceDateText } from './evidence-dates';
 import { App, parseYaml, TFile } from 'obsidian';
 import { DebugLog } from '../utils/debug';
 import { extractTier1Curie } from '../validation/validator';
@@ -874,11 +875,11 @@ function upsertJunctionNote(sink: StatementSink, file: TFile, fm: Record<string,
 			// These are text decisions. String(['approved']) would invent an approval.
 			$coverage: typeof fm.coverage === 'string' ? stringOrNull(fm.coverage) : null,
 			$reviewer: stringOrNull(fm.reviewer),
-			$review_date: stringOrNull(fm.review_date),
+			$review_date: evidenceDateText(fm.review_date),
 			$status: typeof fm.status === 'string' ? stringOrNull(fm.status) : null,
 			$confidence: numberOrNull(fm.confidence),
 			$scope: stringOrNull(fm.scope),
-			$expires_at: stringOrNull(fm.expires_at),
+			$expires_at: evidenceDateText(fm.expires_at),
 			$notes: stringOrNull(fm.notes),
 			$reviewed_against_curie: baselineComplete ? reviewedAgainstCurie : null,
 			$reviewed_against_cid: baselineComplete ? reviewedAgainstCid : null,

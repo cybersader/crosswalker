@@ -22,10 +22,10 @@ import {
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	listSupersededSubjects,
-	listCountedUnusableDates,
 	listControlsOutsideTotal,
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
+import { evidenceClock } from '../tier2/evidence-dates';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
 import { vaultJunctionObjectReader } from '../tier2/evidence-junction-reader';
 import { readProjectionStatus, type ProjectionResult } from '../tier2/projector';
@@ -234,7 +234,8 @@ export async function writeEvidenceReport(
 
 async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string, refresh?: ReportRefresh): Promise<string> {
 	const { db } = await deps.openTier2();
-	const now = deps.now ?? (() => new Date());
+	// Taken once: every date below is judged at the moment the note says it was made.
+	const generated = (deps.now ?? (() => new Date()))();
 
 	// Diagnosed once and passed to both readers. The superseded section is
 	// derived from these exact rows rather than from a query of its own, so its
@@ -249,6 +250,8 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		vaultEvidenceResolver(deps.app),
 		vaultJunctionObjectReader(deps.app),
 		ontologyId,
+		undefined,
+		evidenceClock(generated),
 	);
 	// A check that could confirm nothing would print every control as a gap.
 	// That reads as a real compliance finding, so it is refused before anything
@@ -270,7 +273,6 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents, ontologyId),
 		superseded: await listSupersededSubjects(db, excluded),
-		unusableDates: await listCountedUnusableDates(db, ontologyId, documents, now().getTime()),
 		outsideVault: documents.outsideVault,
 		unreadableLinks: refresh?.unreadableLinks,
 	};
@@ -278,7 +280,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 	const markdown = renderEvidenceReport({
 		...data,
 		status,
-		generatedAt: now().toISOString(),
+		generatedAt: generated.toISOString(),
 	});
 
 	const path = evidenceReportPath(deps.reportFolder, ontologyId);

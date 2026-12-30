@@ -12,6 +12,7 @@ import { parseYaml, type App, type TFile } from 'obsidian';
 import type { Recipe } from '../render';
 import { parseTemplateSegments } from '../render/template';
 import { EVIDENCE_REVIEW_DAYS } from '../tier2/migrations';
+import { evidenceClock, evidenceDateText, evidenceDateVerdict, type EvidenceClock } from '../tier2/evidence-dates';
 import { CANONICAL_EVIDENCE_PREDICATE } from '../tier2/evidence-coverage';
 import { plural } from '../utils/plural';
 import { canonicalStringify } from './hash';
@@ -151,7 +152,7 @@ export class ApprovalChangeLog {
 		const links = new Map<string, number>();
 		let unread = 0;
 		const deadline = Date.now() + READ_BUDGET_MS;
-		const now = Date.now();
+		const clock = evidenceClock();
 		for (const file of app.vault.getMarkdownFiles()) {
 			if (written.has(file.path)) continue;
 			const cache = app.metadataCache.getFileCache(file);
@@ -164,7 +165,7 @@ export class ApprovalChangeLog {
 			if (properties?.kind !== 'junction-note') continue;
 			const curie = text(properties.subject_curie);
 			const control = this.changed.get(curie);
-			if (control && countedBefore(properties, curie, control.before, now)) links.set(curie, (links.get(curie) ?? 0) + 1);
+			if (control && countedBefore(properties, curie, control.before, clock)) links.set(curie, (links.get(curie) ?? 0) + 1);
 		}
 		return { links, unread };
 	}
@@ -185,18 +186,18 @@ async function readUnindexedLink(app: App, file: TFile): Promise<Properties | nu
 /**
  * Did this link count until now? The same conditions the coverage report applies
  * (`VALID_JUNCTION_CONDITIONS` in evidence-coverage.ts), except that it does not
- * look for the evidence document. Dates are compared as text, as they are there.
+ * look for the evidence document. Whether a date can be used is one shared answer.
  */
-function countedBefore(link: Properties, curie: string, reviewCid: string, now: number): boolean {
+function countedBefore(link: Properties, curie: string, reviewCid: string, clock: EvidenceClock): boolean {
+	const { now } = clock;
 	const against = asObject(link.reviewed_against);
-	const date = (value: unknown): string | null => value instanceof Date ? value.toISOString()
-		: typeof value === 'number' ? String(value) : typeof value === 'string' && value !== '' ? value : null;
 	const second = (time: number): string => new Date(time).toISOString().replace(/\.\d+Z$/, 'Z');
-	const [expires, reviewed] = [date(link.expires_at), date(link.review_date)];
+	const [expires, reviewed] = [evidenceDateText(link.expires_at), evidenceDateText(link.review_date)];
 	// A link without Crosswalker's own record, its ID or either end is never indexed, so it never counted.
 	return !!link._crosswalker && !!text(link.curie) && !!link.subject && !!link.object && link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'
 		&& (link.coverage === 'full' || link.coverage === 'partial')
 		&& text(against.curie) === curie && against.review_cid === reviewCid
+		&& evidenceDateVerdict(expires, reviewed, clock) === null
 		&& !(expires !== null && expires < second(now))
 		&& !(reviewed !== null && reviewed < second(now - EVIDENCE_REVIEW_DAYS * 86_400_000));
 }
