@@ -379,7 +379,8 @@ describe('regenerateAll', () => {
 	it.each([
 		['0.1.6', 4, 2],
 		['0.1.9', 4, 4],
-		['0.1.10', 3, 5],
+		['0.1.10', 4, 4],
+		['0.1.11', 1, 7],
 	] as const)('startup refresh (onlyUnchanged) upgrades every changed view written by real %s code while preserving hand edits', async (release, expectedUpgraded, expectedAlreadyCurrent) => {
 		const fixture = JSON.parse(
 			readFileSync(join(__dirname, 'fixtures/older-query-views', `${release}.json`), 'utf8'),
@@ -394,6 +395,7 @@ describe('regenerateAll', () => {
 			markdownFiles.push(new TFile(q.indexPath));
 			const match = /^---\n([\s\S]*?)\n---/.exec(fixture.files[q.indexPath]);
 			frontmatter[q.indexPath] = load(match![1]) as Record<string, unknown>;
+			existingBaseFiles[q.indexPath] = fixture.files[q.indexPath];
 			existingBaseFiles[q.viewPath] = fixture.files[q.viewPath];
 		}
 		const app = makeApp({ markdownFiles, frontmatter, existingBaseFiles });
@@ -406,6 +408,7 @@ describe('regenerateAll', () => {
 			errors: [],
 		});
 		for (const q of fixture.queries) {
+			expect(app.vault.__written.get(q.indexPath)).toBe(fixture.files[q.indexPath]);
 			const expected = renderRecipeTemplate(q.recipe, q.params)!;
 			expect(yamlBodyMatches(app.vault.__written.get(q.viewPath)!, expected)).toBe(true);
 		}
@@ -417,16 +420,20 @@ describe('regenerateAll', () => {
 			errors: [],
 		});
 
-		// A hand-edited copy of the first query from that release stays untouched on startup.
-		const firstQuery = fixture.queries[0];
-		const edited = `${fixture.files[firstQuery.viewPath].replace('  and:', '  and:\n    - \'review_status == "approved"\'')}`;
-		app.vault.__written.set(firstQuery.viewPath, edited);
-		expect(await regenerateAll(app as never, undefined, { onlyUnchanged: true })).toMatchObject({
-			regenerated: 0,
-			skipped: fixture.queries.length,
-			errors: [],
-		});
-		expect(app.vault.__written.get(firstQuery.viewPath)).toBe(edited);
+		// Hand-edited matrices and family lists from that release stay untouched on startup.
+		const family = fixture.queries.find(q => q.recipe === 'controls-by-family-list')!;
+		for (const q of [fixture.queries[0], family]) {
+			const edited = fixture.files[q.viewPath].replace('  and:', '  and:\n    - \'review_status == "approved"\'');
+			expect(edited).not.toBe(fixture.files[q.viewPath]);
+			app.vault.__written.set(q.viewPath, edited);
+			expect(await regenerateAll(app as never, undefined, { onlyUnchanged: true })).toMatchObject({
+				regenerated: 0,
+				skipped: fixture.queries.length,
+				errors: [],
+			});
+			expect(app.vault.__written.get(q.viewPath)).toBe(edited);
+			expect(app.vault.__written.get(q.indexPath)).toBe(fixture.files[q.indexPath]);
+		}
 	});
 
 	it('leaves view.base alone on startup when index.md params were edited, and applies them on explicit refresh', async () => {

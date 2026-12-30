@@ -139,7 +139,7 @@ import {
 	type NoteSnapshot,
 } from './existing-note';
 import { deriveRecipeFacetMemberships, type FacetMembership } from '../import/mapping/facets';
-import { resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
+import { defaultPropertyKey, resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
 import type { CrosswalkColumnEntry, NestedRecordLevel } from '../types/generated/recipe';
 import { normalizeMappingSetId, normalizePredicateModifierInput } from '../utils/mapping-provenance';
 import {
@@ -3455,10 +3455,24 @@ export function resolveWizardPropertyKeys(
 	return resolveUniquePropertyKeys(requests);
 }
 
+/** Whole-column folder levels can also be queried as properties. Resolve
+ * the extra keys last, so no explicit property or link ever changes key. */
+export function levelPropertyKeys(
+	columnConfigs: Map<string, { useAs: string; outputKey: string }>,
+	columns: string[],
+): Map<string, string> {
+	const taken = [...resolveWizardPropertyKeys(columnConfigs, columns).values()].map(value => value.key);
+	const requests = columns.filter(column => columnConfigs.get(column)?.useAs === 'hierarchy')
+		.map(column => ({ column, key: columnConfigs.get(column)?.outputKey.trim() || defaultPropertyKey(column) }));
+	const keys = resolveUniquePropertyKeys(requests, [...taken, 'curie', 'kind', '_crosswalker', 'tags', 'aliases']);
+	return new Map([...keys].map(([column, value]) => [column, value.key]));
+}
+
 export function buildConfigFromWizardState(
 	columnConfigs: Map<string, { useAs: string; outputKey: string; folderTemplates?: string[] }>,
 	parsedColumns: string[],
-	appliedConfigFilename?: { template?: string; sanitize?: boolean; maxLength?: number }
+	appliedConfigFilename?: { template?: string; sanitize?: boolean; maxLength?: number },
+	levelKeys?: ReadonlyMap<string, string>,
 ): Partial<ImportRecipe> {
 	const hierarchy: HierarchyMapping[] = [];
 	const frontmatter: FrontmatterMapping[] = [];
@@ -3552,6 +3566,13 @@ export function buildConfigFromWizardState(
 			sanitize: appliedConfigFilename.sanitize ?? true,
 			...(appliedConfigFilename.maxLength !== undefined && { maxLength: appliedConfigFilename.maxLength }),
 		};
+	}
+
+	// Keep the first property (the fallback note name) in place. Without
+	// one, the legacy recipe falls back to `id`, never the folder value.
+	if (levelKeys?.size) {
+		if (!resolvedFilename && !frontmatter.length) resolvedFilename = { template: '{id}', sanitize: true };
+		for (const [column, key] of levelKeys) frontmatter.push({ column, key });
 	}
 
 	return {

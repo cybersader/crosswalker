@@ -29,14 +29,14 @@
       "params": {
         "family_filter": ""
       },
-      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - family\n      - id"
+      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - file.name\n      - family\n      - id"
     },
     {
       "recipe": "controls-by-family-list",
       "params": {
         "family_filter": "AC"
       },
-      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\n    - '!family.isEmpty()'\n    - or:\n        - 'family.toString() == \"AC\"'\n        - 'family.toString().startsWith(\"AC-\")'\n        - 'family.toString().startsWith(\"AC.\")'\n        - 'family.toString().startsWith(\"AC/\")'\n        - 'family.toString().startsWith(\"AC(\")'\n        - 'family.toString().startsWith(\"AC \")'\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - family\n      - id"
+      "expected": "filters:\n  and:\n    - file.inFolder(\"Frameworks/CIS-Controls-v8\")\n    - '!family.isEmpty()'\n    - or:\n        - 'family.toString() == \"AC\"'\n        - 'family.toString().startsWith(\"AC-\")'\n        - 'family.toString().startsWith(\"AC.\")'\n        - 'family.toString().startsWith(\"AC/\")'\n        - 'family.toString().startsWith(\"AC(\")'\n        - 'family.toString().startsWith(\"AC \")'\nviews:\n  - type: list\n    name: \"CIS Controls by family\"\n    order:\n      - file.name\n      - family\n      - id"
     },
     {
       "recipe": "skos-hierarchy-narrower",

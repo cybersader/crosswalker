@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: the family filter finds controls grouped into folders (2026-12-30)
+
+When a new spreadsheet import uses Family as a hierarchy level, the column editor now keeps the value as a note property as well as a folder. **Controls by family** can find those notes and starts each result with a link to the control. Startup adds the links to unchanged generated views and leaves custom views and query settings alone. Older folder-only layouts and saved recipes stay as they were.
+
+The filter also accepts notes that record `Family` with a capital letter, including notes imported with `cw`. Previously the picker could block a filter that worked in Obsidian.
+
 ### Fixed: the wizard recognizes renamed spreadsheets by control IDs (2026-12-30)
 
 If your spreadsheet has a new name, the wizard can still offer a refresh and tell you how many IDs match the earlier import. It leaves **Import as a new set** selected until you choose a refresh.

@@ -12,6 +12,7 @@ import { TFile, TFolder } from 'obsidian';
 import { newSpreadsheetRule, repeatExample, spreadsheetRows } from '../src/source/spreadsheet';
 import {
 	candidateRunIdentities,
+	levelPropertyKeys,
 	generateFromRecipe,
 	generateNotes,
 	type GenerationResult,
@@ -501,4 +502,15 @@ it.each<Entry>(['wizard', 'recipe'])('identifies unnamed and duplicate note rows
 	const result = await run(app, rows, { entry });
 	expect(result.errors.map(error => error.row).sort()).toEqual([2, 3]);
 	expect(files.has(`${BASE}/.md`)).toBe(false);
+});
+
+
+it('resolves level properties after explicit keys and protects the control identity', () => {
+	const columns = new Map([
+		['Family', { useAs: 'hierarchy', outputKey: '' }],
+		['Family name', { useAs: 'frontmatter', outputKey: 'family' }],
+		['Kind', { useAs: 'hierarchy', outputKey: '' }],
+		['Group', { useAs: 'hierarchy', outputKey: 'section' }],
+	]);
+	expect(Object.fromEntries(levelPropertyKeys(columns, [...columns.keys()]))).toEqual({ Family: 'family_2', Kind: 'kind_2', Group: 'section' });
 });

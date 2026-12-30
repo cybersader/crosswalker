@@ -1,7 +1,7 @@
 import { browser } from '@wdio/globals';
 import { expect } from 'expect';
 import * as XLSX from 'xlsx';
-import { removeFixtures } from './helpers/acceptance-vault';
+import { createQuery, removeFixtures } from './helpers/acceptance-vault';
 import { captureThemes } from './helpers/capture-themes';
 import { generate, next, readSource, show, WIZARD, wizardText } from './helpers/own-list-journey';
 import { closeImportWizard, openImportWizard } from './helpers/wizard-modal';
@@ -44,7 +44,7 @@ describe('Importing a spreadsheet with grouped controls', function () {
 		});
 	});
 	afterEach(async () => { await closeImportWizard(); });
-	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse', 'Frameworks/incomplete', 'Frameworks/yard'); });
+	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse', 'Frameworks/incomplete', 'Frameworks/yard', '_crosswalker/queries/controls-by-family', 'Family checks.md'); });
 
 	it('names the boundary that stops a subcategory repeating into another family', async () => {
 		await readSource(['Control ID,Control Name,Family,Sub', '1,Gate,Doors,Locks', '2,Latch,Doors,',
@@ -82,6 +82,14 @@ describe('Importing a spreadsheet with grouped controls', function () {
 				await browser.$(`${WIZARD} .crosswalker-repeat .checkbox-container`).click();
 				expect(await wizardText()).toContain('Each blank uses the value above it');
 			}
+			const example = await browser.execute(wizard => {
+				const cell = [...document.querySelectorAll<HTMLElement>(`${wizard} .crosswalker-vault-preview`)]
+					.find(el => el.textContent?.includes('family: Doors'));
+				cell?.scrollIntoView({ block: 'center' });
+				return cell?.innerText;
+			}, WIZARD);
+			expect(example).toContain('Doors/, family: Doors');
+			await captureThemes(`first-${name}-properties`);
 			await next('Preview output');
 			expect(await wizardText()).toContain('All 4 previewed rows match');
 			await show('.crosswalker-render-banner', `first-${name}-preview`);
@@ -94,10 +102,27 @@ describe('Importing a spreadsheet with grouped controls', function () {
 			const rule = await browser.executeObsidian(async ({ app }, path) => {
 				const file = app.vault.getFileByPath(path)!;
 				await app.workspace.getLeaf().openFile(file);
-				return app.metadataCache.getFileCache(file)!.frontmatter!._crosswalker.import_set.fill_down;
+				const fm = app.metadataCache.getFileCache(file)!.frontmatter!;
+				return { family: fm.family, fill: fm._crosswalker.import_set.fill_down };
 			}, paths[1]);
-			expect(rule).toEqual(name === 'building' ? [] : ['Family']);
+			expect(rule).toEqual({ family: 'Doors', fill: name === 'building' ? [] : ['Family'] });
 			await captureThemes(`first-${name}-result`);
+		});
+
+		if (name === 'building') it('finds both controls in Doors with the built-in family filter', async () => {
+			await browser.executeObsidian(async ({ app }) => { await app.vault.create('Family checks.md', '# Family checks\n'); });
+			await createQuery('Family checks.md', 'Controls by family', 'controls-by-family', 'Doors');
+			const selector = '.workspace-leaf.mod-active .bases-view[data-view-type="list"] .bases-list-item';
+			await browser.$(selector).waitForDisplayed({ timeout: 10_000 });
+			const results = await browser.execute(selector => Array.from(document.querySelectorAll<HTMLElement>(selector), row => row.innerText), selector);
+			expect(results).toHaveLength(2);
+			expect(results.every(row => row.includes('Doors'))).toBe(true);
+			const links = await browser.execute(selector => Array.from(document.querySelectorAll(selector), row => row.querySelector<HTMLElement>('.bases-rendered-value')?.innerText), selector);
+			expect([...links].sort()).toEqual(['Gate', 'Latch']);
+			await captureThemes('first-family-query');
+			await browser.$(`${selector} .bases-rendered-value`).click();
+			await browser.waitUntil(async () => (await browser.executeObsidian(({ app }) => app.workspace.getActiveFile()?.path))
+				=== `Frameworks/building/Doors/${links[0]}.md`, { timeout: 10_000, timeoutMsg: 'The first result did not open its control note' });
 		});
 	}
 

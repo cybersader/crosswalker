@@ -378,12 +378,15 @@ it('repeats only requested columns on new imports and reuses the choice on refre
 	expect(first).toMatchObject({ code: 0, err: '' });
 	const latch = (dir: string) => controls(dir).find(item => item.curie === 'mine:2')!.block;
 	const block = latch(vault);
+	const family = () => fs.readFileSync(path.join(vault, 'F/Latch.md'), 'utf8');
+	expect(family()).toContain('family: Doors');
 	expect(block.import_set.fill_down).toEqual(['Family']);
 	approveAll(vault);
 	const next = await cw(vault, csv, '--set', block.import_set.id);
 	expect(next.code).toBe(0);
 	expect(next.out).not.toContain('another look');
 	expect(latch(vault).review_cid).toBe(block.review_cid);
+	expect(family()).toContain('family: Doors');
 	expect((await cw(vault, csv, '--set', block.import_set.id, '--fill-down', 'Family')).err).toContain('Remove --fill-down');
 	const other = tempDir('no-repeat');
 	await cw(other, csv);

@@ -309,6 +309,8 @@ it('shows the count and example, previews the choice and keeps it when refreshin
 	expect(rows()).toEqual(['Doors', 'Doors', 'Alarms', 'Alarms']);
 	await inner.prepareStep3();
 	await inner.doGenerate();
+	expect(note(vault.files, 'Latch').family).toBe('Doors');
+	expect(note(vault.files, 'Sensor').family).toBe('Alarms');
 	const block = note(vault.files, 'Latch')._crosswalker;
 	expect(block.import_set.fill_down).toEqual(['Family']);
 	expect([...vault.files.keys()].some(path => path.endsWith('/Doors/Latch.md'))).toBe(true);
@@ -319,4 +321,22 @@ it('shows the count and example, previews the choice and keeps it when refreshin
 	await next.inner.prepareStep3(true);
 	await next.inner.doGenerate();
 	expect(note(vault.files, 'Latch')._crosswalker.review_cid).toBe(block.review_cid);
+	expect(note(vault.files, 'Latch').family).toBe('Doors');
+});
+
+
+it('does not add level properties when refreshing a folder-only layout', async () => {
+	const vault = makeVault();
+	const lines = ['Control ID,Control Name,Family', '1,Gate,Doors', '2,Latch,Doors', '3,Bell,Alarms', '4,Sensor,Alarms'];
+	const first = await open(vault, lines);
+	first.flow.appliedConfig = { id: 'saved', name: 'saved', config: {} } as never;
+	await first.inner.prepareStep3();
+	await first.inner.doGenerate();
+	const original = note(vault.files, 'Latch');
+	expect(original).not.toHaveProperty('family');
+	const again = await open(vault, lines);
+	await again.inner.prepareStep3();
+	again.inner.importSetChoice = { id: original._crosswalker.import_set.id };
+	await again.inner.doGenerate();
+	expect(note(vault.files, 'Latch')).not.toHaveProperty('family');
 });

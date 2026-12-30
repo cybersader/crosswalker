@@ -65,6 +65,7 @@ import {
 	generateNotes,
 	buildConfigFromWizardState,
 	resolveWizardPropertyKeys,
+	levelPropertyKeys,
 	deriveIdSplitTemplates,
 	estimateOutput,
 	formatYamlKey,
@@ -81,6 +82,8 @@ import {
 	resolveDraftSource,
 	type WizardDraft,
 } from './draft-store';
+import { readImportSetRecipe } from './import-set-recipes';
+import { recipeStampOf } from '../export/recipe-for-note';
 import { defaultPropertyKey } from './property-key';
 import { columnDisplay, columnSamples } from './column-display';
 import { MappingWorkbench, renderProvenanceBadge, type ColumnDest } from './workbench';
@@ -2317,7 +2320,10 @@ export class ImportFlow {
 		const vaultPreview = (cfg: { useAs: string; outputKey: string; folderTemplates?: string[] }, sample: string, columnName: string): string => {
 			const v = this.truncate(sample || 'value', 18);
 			switch (cfg.useAs) {
-				case 'hierarchy': return `📁 ${v}/`;
+				case 'hierarchy': {
+					const key = this.classicLevelKeys().get(columnName);
+					return key ? `📁 ${v}/, ${key}: ${v}` : `📁 ${v}/`;
+				}
 				case 'folder-tree': {
 					// Show the actual nested path the id parses into, e.g.
 					// "DE.AE-02 → 📁 DE/DE.AE/DE.AE-02.md".
@@ -3424,6 +3430,11 @@ export class ImportFlow {
 		this.importSetChoice = choice;
 		this.updateSpreadsheet();
 		if (this.parsedData?.rows !== previousRows) this.step3Signature = null;
+		const set = this.refreshTargetSet();
+		if (set) {
+			this.readingLevelFields = this.loadLevelFields(set);
+			void this.readingLevelFields.then(() => { if (this.refreshTargetSet() === set) this.renderStep(); });
+		}
 		if (this.runAgain) this.runAgainSetOverridden = true;
 		this.renderStep();
 	}
@@ -4000,7 +4011,8 @@ export class ImportFlow {
 		const config = buildConfigFromWizardState(
 			this.columnConfigs,
 			this.parsedData.columns,
-			this.appliedConfig?.config?.mapping?.filename
+			this.appliedConfig?.config?.mapping?.filename,
+			this.classicLevelKeys()
 		);
 
 		// Estimate output — stat cards, not a sentence
@@ -4524,7 +4536,8 @@ export class ImportFlow {
 			const config = buildConfigFromWizardState(
 				this.columnConfigs,
 				this.parsedData.columns,
-				this.appliedConfig?.config?.mapping?.filename
+				this.appliedConfig?.config?.mapping?.filename,
+				this.classicLevelKeys()
 			);
 			const estimate = estimateOutput(this.parsedData, config);
 
@@ -4910,6 +4923,42 @@ export class ImportFlow {
 		if (!this.parsedData || !this.isOwnFlatList()) return [];
 		return recordableTrackingColumns(columns, this.parsedData.columns,
 			this.identityRecipeInputs()?.recipe ?? { target: { layout: [] } }, this.newSetIdentityColumn());
+	}
+
+	// A level property is an ordinary managed field in the kept recipe, not
+	// another setting on the set. A refresh may restore it, never invent it.
+	private readingLevelFields?: Promise<void>;
+	private readonly keptLevelFields = new Map<string, Readonly<Record<string, string>>>();
+
+	private async loadLevelFields(set: DiscoveredImportSet): Promise<void> {
+		if (!this.isOwnFlatList() || this.isWorkbenchMode() || !this.app.vault.adapter || !this.levelColumns().length) return;
+		const digests = new Set<string>();
+		for (const path of set.paths) {
+			const file = this.app.vault.getFileByPath(path);
+			const fm = file && this.app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!fm) continue;
+			const stamp = recipeStampOf(fm);
+			if (stamp.setId === set.id && stamp.digest) digests.add(stamp.digest);
+			if (digests.size > 1) return;
+		}
+		const [digest] = digests;
+		if (!digest) return;
+		const kept = await readImportSetRecipe(this.app.vault.adapter, set.id, digest);
+		const fields = kept?.target.also_emit?.frontmatter?.managed;
+		if (fields) this.keptLevelFields.set(set.id, fields);
+	}
+
+	private classicLevelKeys(): Map<string, string> {
+		if (!this.isOwnFlatList() || !this.parsedData) return new Map();
+		const keys = levelPropertyKeys(this.columnConfigs, this.parsedData.columns);
+		const set = this.refreshTargetSet();
+		if (!set || !keys.size) return keys;
+		const fields = this.keptLevelFields.get(set.id);
+		if (fields) return new Map([...keys].filter(([column, key]) => fields[key] === `{${column}|optional}` || fields[key] === `{${column}}`));
+		// The full layout hash is also proof when the kept copy is unavailable.
+		const config = buildConfigFromWizardState(this.columnConfigs, this.parsedData.columns, undefined, keys);
+		const recipe = legacyConfigToRecipe(config as ImportRecipe);
+		return set.recipeHashes?.includes(computeRecipeHash(recipe.target, recipe.source)) ? keys : new Map<string, string>();
 	}
 
 	private levelColumns(): string[] {
@@ -5302,6 +5351,7 @@ export class ImportFlow {
 	}
 
 	private async doGenerate(): Promise<void> {
+		if (this.readingLevelFields) await this.readingLevelFields;
 		if (!this.parsedData) return;
 
 		// Build config from wizard state (preserves applied saved-config filename
@@ -5314,7 +5364,8 @@ export class ImportFlow {
 			: buildConfigFromWizardState(
 				this.columnConfigs,
 				this.parsedData.columns,
-				this.appliedConfig?.config?.mapping?.filename
+				this.appliedConfig?.config?.mapping?.filename,
+				this.classicLevelKeys()
 			);
 
 		// Prepare generation options

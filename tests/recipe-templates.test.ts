@@ -92,7 +92,9 @@ describe('renderRecipeTemplate — plain substitution', () => {
 		expect(renderPreviousRecipeTemplates('nist-csf-to-mitre-coverage', { mapping_set: 'iset-abc', confidence_threshold: 0.5 })).toHaveLength(2);
 		expect(renderPreviousRecipeTemplates('crosswalk-density-by-framework', {})).toHaveLength(1);
 		const listPrev = renderPreviousRecipeTemplates('controls-by-family-list', { framework_set: 'iset-abc', family_filter: 'AC' });
-		expect(listPrev).toHaveLength(1);
+		expect(listPrev).toHaveLength(2);
+		expect(listPrev[1]).toContain('family.toString()');
+		expect(listPrev[1]).not.toContain('- file.name');
 		expect(listPrev[0]).toContain('\'family == "AC"\'');
 		expect(renderPreviousRecipeTemplates('evidence-for-control', { control: 'acme:AC-1' })).toEqual([]);
 	});
@@ -102,7 +104,7 @@ describe('built-in template hash guard (frozen-query-templates.ts)', () => {
 	// Pin the exact SHA-256 of every built-in template so no release can edit a
 	// template without first copying its old text into src/views/frozen-query-templates.ts.
 	const EXPECTED_TEMPLATE_HASHES: Record<string, string> = {
-		'controls-by-family-list': '9e2dbe232df74eaa2d82af0487caf7d2ce427994e3a6fc74615e648ceaf5c851',
+		'controls-by-family-list': '7ca730f57e7a7aabca6b3ec14e3b4c2a42719abad8411eef82ab913fa83c902a',
 		'crosswalk-density-by-framework': '7074964127f769b32a706e163b0f3a829743559e5bd4adf8f79d06330e3fa0ef',
 		'evidence-for-control': 'a060b1a5cfc3bf3920bc8b2d54ac5ae01505b3ea5dd0a393a066158fca89f701',
 		'evidence-junctions-by-control': '3fb6d54e48f0e68fd34df1204840e4ba8cccd2288f406f811e5a61bba2cfbb90',

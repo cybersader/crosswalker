@@ -22,6 +22,10 @@ For JSON, **Keep only matching records (optional)** accepts rules such as `statu
 
 **The wizard loads the whole file into memory**, even for a CSV that reports streaming. For large exports, see [import memory limits](/concepts/etl-and-import/#streaming-is-at-the-engine-boundary-not-before-it).
 
+### Filtering by family
+
+When you import your own spreadsheet with the column editor, a **Hierarchy level** creates a folder and also saves the value as a note property. For example, `Doors` in the `Family` column puts the note in `Doors/` and writes `family: Doors`. In [saved queries](/features/saved-queries/), choose **Controls by family** and enter `Doors` to find those controls. A refresh keeps the earlier layout. A saved configuration or recipe still determines which properties it writes.
+
 ### Repeated categories
 
 If Excel merges a cell down a column, each data row it covers gets the displayed value. A merge across columns or in a heading does not assign a category. Other blanks stay blank. When you use a column with blanks as a folder level, the wizard shows how many rows could repeat an earlier value. For example, turn on **Repeat “Family” in blank cells** to keep the rows after `Access` in that folder until the next family starts. Check **Folder structure** in the preview. On the command line, use `cw import --fill-down Family`.

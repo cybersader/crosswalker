@@ -16,7 +16,7 @@
  * Published releases covered (all distinct template versions in git tags):
  *   - 0.1.0 to 0.1.6 (identical across all seven tags)
  *   - 0.1.7 to 0.1.9 (identical across all three tags)
- *   - 0.1.10
+ *   - 0.1.10 and 0.1.11
  *
  * Recipes whose template has never changed since release (`evidence-for-control`,
  * `mappings-by-family`, `evidence-junctions-by-control`) need no frozen entry.
@@ -140,6 +140,17 @@ views:
 {{/framework_set}}{{^framework_set}}    - file.inFolder("Frameworks/CIS-Controls-v8")
 {{/framework_set}}{{#family_filter}}    - 'family == "{{family_filter}}"'
 {{/family_filter}}views:
+  - type: list
+    name: "{{#framework_set}}Controls by family{{/framework_set}}{{^framework_set}}CIS Controls by family{{/framework_set}}"
+    order:
+      - family
+      - id`,
+		// 0.1.10 and 0.1.11
+		`filters:
+  and:
+{{#framework_set}}    - 'note._crosswalker.import_set.id == "{{framework_set}}"'
+{{/framework_set}}{{^framework_set}}    - file.inFolder("Frameworks/CIS-Controls-v8")
+{{/framework_set}}{{family_prefix:family_filter}}views:
   - type: list
     name: "{{#framework_set}}Controls by family{{/framework_set}}{{^framework_set}}CIS Controls by family{{/framework_set}}"
     order:

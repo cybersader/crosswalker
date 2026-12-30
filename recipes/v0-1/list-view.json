@@ -34,7 +34,7 @@
     "version": "1.0.0",
     "id": "controls-by-family-list",
     "title": "Controls by family",
-    "description": "Flat list of the controls in one framework, sorted by family and id.",
+    "description": "Each result links to the control note and shows its family and ID when available.",
     "shape": "list",
     "primitives": {
       "from": "nist-800-53",

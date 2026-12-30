@@ -45,12 +45,12 @@ describe('Visual — controls by family prefix and missing-property warning (#21
 			// @ts-expect-error Internal registry of loaded community plugins.
 			const plugin = app.plugins.plugins.crosswalker;
 
-			// 1. Framework WITH `family` property: AC, AC-1, ACX, AU.
+			// 1. Framework with the capitalized `Family` key used by the command line: AC, AC-1, ACX, AU.
 			const familyRows = [
-				{ id: 'AC-0', family: 'AC', title: 'Base access control' },
-				{ id: 'AC-1', family: 'AC-1', title: 'Access policy sub-family' },
-				{ id: 'ACX-1', family: 'ACX', title: 'Unrelated similar prefix' },
-				{ id: 'AU-1', family: 'AU', title: 'Audit logging' },
+				{ id: 'AC-0', Family: 'AC', title: 'Base access control' },
+				{ id: 'AC-1', Family: 'AC-1', title: 'Access policy sub-family' },
+				{ id: 'ACX-1', Family: 'ACX', title: 'Unrelated similar prefix' },
+				{ id: 'AU-1', Family: 'AU', title: 'Audit logging' },
 			];
 			const withFamilyOutput = { basePath: `${root}/WithFamily`, overwriteMode: 'replace', createFolders: true };
 			const withFamily = await plugin.runImport(
@@ -110,7 +110,7 @@ describe('Visual — controls by family prefix and missing-property warning (#21
 		}, ROOT);
 
 		expect(setup).toEqual({ withFamilyOk: true, folderOnlyOk: true });
-		await requireFrontmatterIndexed({ pathPrefixes: `${ROOT}/WithFamily`, expectedCount: 4, requireKeys: ['_crosswalker', 'family', 'id'] });
+		await requireFrontmatterIndexed({ pathPrefixes: `${ROOT}/WithFamily`, expectedCount: 4, requireKeys: ['_crosswalker', 'Family', 'id'] });
 		await requireFrontmatterIndexed({ pathPrefixes: `${ROOT}/FolderOnly`, expectedCount: 2, requireKeys: ['_crosswalker', 'id'] });
 	});
 
@@ -188,7 +188,7 @@ describe('Visual — controls by family prefix and missing-property warning (#21
 			Array.from(row.querySelectorAll<HTMLElement>('.bases-rendered-value'), (el) => el.innerText.trim())), rowSelector);
 
 		// Real Obsidian Bases must include AC and AC-1, and exclude ACX and AU.
-		expect(rendered.sort()).toEqual([['AC', 'AC-0'], ['AC-1', 'AC-1']]);
+		expect(rendered.sort()).toEqual([['AC-0', 'AC', 'AC-0'], ['AC-1', 'AC-1', 'AC-1']]);
 
 		for (const theme of ['light', 'dark'] as const) {
 			await setTheme(theme);

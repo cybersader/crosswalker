@@ -177,6 +177,7 @@ views:
   - type: list
     name: "{{#framework_set}}Controls by family{{/framework_set}}{{^framework_set}}CIS Controls by family{{/framework_set}}"
     order:
+      - file.name
       - family
       - id`,
 
