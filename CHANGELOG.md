@@ -2707,6 +2707,40 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
+## [0.1.11] (draft)
+
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+
+**If you have mapping sets from versions 0.1.3 to 0.1.6, you can refresh them again.** They are upgraded first, and your reviews, notes, file names and links stay as they are. Counts in the two coverage matrices can go down for these sets, because the confidence threshold now applies to them too.
+
+### Mappings (2026-12-30)
+
+- **Older mapping sets refresh and convert again.** Sets from 0.1.0 to 0.1.2 still cannot be upgraded safely. Crosswalker says so, changes nothing and explains how to import the file as a new set.
+- **A review saved while a mapping table refreshes is kept.** It could be lost before. The refresh now stops and asks you to run it again.
+- **A mapping file for other frameworks is refused** before anything is written, instead of replacing the mappings you had.
+- **A refresh checks the file itself before changing a note**, so it cannot take over a note of another set right after a sync.
+- **On the command line, `cw import --set` now refreshes mapping tables.**
+
+### Coverage and saved queries (2026-12-30)
+
+- **The coverage report warns when its total may be wrong**, because the last refresh could not check which controls left your framework. A report over several imports with the same name now lists each one.
+- **A query snapshot now saves the results.** It used to save only the settings. Each snapshot is a new dated note that you can read without Crosswalker, and evidence snapshots say why each link did or did not count. For three built-in queries that Obsidian calculates, Crosswalker cannot read the rows and tells you how to keep a copy.
+- **Saved views you edited yourself are kept** when Obsidian starts. They used to be rebuilt every time.
+
+### Smaller download (2026-12-30)
+
+- The download is about 45 KB smaller. If you renamed another kind of file to `.xlsx` or `.xls`, Crosswalker now says what it is and to save it as `.xlsx` first.
+
+### What you may notice (2026-12-30)
+
+- After you change the settings in the `index.md` of a saved query, run **Maintenance: refresh saved query views** to apply them. Restarting Obsidian no longer does this.
+- A coverage warning can stay if you complete the refresh with `0.1.10`. Refresh once with this version to clear it.
+
+### Requirements and installation (2026-12-30)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
 ## [0.1.10] - 2026-12-30
 
 Tenth public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending.

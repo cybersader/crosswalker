@@ -6,7 +6,7 @@ tags: [release, licensing, development]
 
 **Licence notices now travel with the plugin.** The end of `main.js` contains Crosswalker's licence and the licence text and copyright notices for each bundled package. Build provenance identifies the build, not redistribution rights.
 
-**Status last verified:** 2026-12-30 for the slimmed production build (`dist/` bundle size, read-only `.xlsx`/`.xls` SheetJS trim, unused SQLite VFS/Worker1/virtual-table trim, and licence notices), against `bun run build`, `bun run check:bundle-size`, `bun run check:notices`, `scripts/production-assets.mjs` and `scripts/sqlite-inline-build.mjs`, as well as the published `0.1.10` baseline below. 2026-12-24 for the `xlsx` 0.20.3 update, `dist/` bundle size and licence notices, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices`, `bun.lock` and `scripts/third-party-notices.mjs`. 2026-12-23 for the smaller `dist/` build and its schema contents, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices` and `scripts/production-assets.mjs`. 2026-12-16 for the local `0.1.7` candidate against `bun run check:versions`, `bun run build`, the inline SQLite verifier, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
+**Status last verified:** 2026-12-30 for the local `0.1.11` candidate and its slimmed production build (`dist/` bundle size, read-only `.xlsx`/`.xls` SheetJS trim, unused SQLite VFS/Worker1/virtual-table trim, and licence notices), against `bun run build`, `bun run check:bundle-size`, `bun run check:notices`, `scripts/production-assets.mjs` and `scripts/sqlite-inline-build.mjs`, as well as the published `0.1.10` baseline below. 2026-12-24 for the `xlsx` 0.20.3 update, `dist/` bundle size and licence notices, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices`, `bun.lock` and `scripts/third-party-notices.mjs`. 2026-12-23 for the smaller `dist/` build and its schema contents, against `bun run build`, `bun run check:bundle-size`, `bun run check:notices` and `scripts/production-assets.mjs`. 2026-12-16 for the local `0.1.7` candidate against `bun run check:versions`, `bun run build`, the inline SQLite verifier, `bun run check:notices`, `bun run check:bundle-size` and the [release workflow](https://github.com/cybersader/crosswalker/blob/main/.github/workflows/release.yml). The NIST conversion, source workbooks, [catalogue record](https://csrc.nist.gov/extensions/nudp/services/json/olir/informative-reference-catalog/details/131) and export test were rechecked on 2026-12-14. The other embedded data and publisher review dates to 2026-12-13 at [revision 2be48342](https://github.com/cybersader/crosswalker/tree/2be48342e58c8b6a3516b48d811928d647e997ff). The download verifier was tested on synthetic files on 2026-12-14, not a live draft or published release. It does not check source archives or a user's exported package. The developer samples and the signing key description were re-checked on 2026-12-14 against `src/views/bundled-fixtures.ts`, the source tables, `src/settings/settings-tab.ts` and their unit tests.
 
 ## Open decisions and risks
 
@@ -27,20 +27,20 @@ tags: [release, licensing, development]
 
 **Builds after `0.1.7` are smaller.** `bun run build` now puts the three install files in `dist/`, and releases attest and upload those copies. `scripts/production-assets.mjs` minifies the stylesheet, removes descriptions, titles, comments and examples from the bundled JSON Schemas, removes author comments from the built-in query templates, and trims `xlsx` in production builds to the read-only `.xlsx`/`.xls` surface Crosswalker uses (dropping workbook writers and parsers for formats the plugin never accepts such as Apple Numbers, OpenDocument, Lotus, Quattro Pro, dBase, DIF, SocialCalc, RTF, SYLK and XLSB). `scripts/sqlite-inline-build.mjs` also trims unused optional subsystems from `@sqlite.org/sqlite-wasm/dist/index.mjs` (the built-in Worker1 promiser and API, JS virtual-table helpers, `kvvfs`, and the COOP/COEP `opfs` / `opfs-wl` VFS layers, while keeping `opfs-sahpool`, `oo1`, `capi` and `:memory:` intact). The tracked `styles.css`, `spec/`, `recipes/` and `node_modules/` files are unchanged.
 
-On 2026-12-30, the published `0.1.10` prerelease measured `3,251,090` raw bytes (`1,199,573` gzip bytes, leaving `427` bytes under the `1,200,000`-byte check; `0.1.9` was `1,174,841` gzip bytes). After the production `xlsx` and SQLite glue trims, the local production build measures:
+On 2026-12-30, the published `0.1.10` prerelease measured `3,251,090` raw bytes (`1,199,573` gzip bytes, leaving `427` bytes under the `1,200,000`-byte check; `0.1.9` was `1,174,841` gzip bytes). After the production `xlsx` and SQLite glue trims, the local `0.1.11` tester candidate measures:
 
 | File in `dist/` | Bytes | Gzip bytes |
 | --- | ---: | ---: |
-| `main.js` | 2,957,230 | 1,126,040 |
-| `manifest.json` | 365 | 259 |
-| `styles.css` | 117,231 | 16,375 |
-| **Total** | **3,074,826** | **1,142,674** |
+| `main.js` | 2,989,085 | 1,137,262 |
+| `manifest.json` | 365 | 261 |
+| `styles.css` | 117,303 | 16,389 |
+| **Total** | **3,106,753** | **1,153,912** |
 
-That frees `56,899` gzip bytes (`57,326` gzip bytes below the `1,200,000`-byte check).
+That is `45,661` gzip bytes smaller than `0.1.10`, and `46,088` below the `1,200,000`-byte check. The trims alone freed `56,899`.
 
 The workflow runs `bun install --frozen-lockfile`, `bun run build` and the SQLite and notice checks. It attests and uploads the install files above plus `LICENSE` and `THIRD-PARTY-NOTICES.txt` for separate reading and `SHA256SUMS` covering those five files. The extra downloads are not needed for installation and do not count toward the install budget. GitHub's automatic source archives are separate.
 
-`package.json` and `manifest.json` both say `0.1.10`; `versions.json` maps that version to the unchanged manifest minimum, Obsidian `1.10.0`. [Verify the downloaded files](/getting-started/installation/#verify-your-download) against the reviewed commit and digests.
+`package.json` and `manifest.json` both say `0.1.11`; `versions.json` maps that version to the unchanged manifest minimum, Obsidian `1.10.0`. These are local build measurements, not proof of publication. [Verify the downloaded files](/getting-started/installation/#verify-your-download) against the reviewed commit and digests.
 
 ## Third-party code
 
