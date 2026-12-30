@@ -6,7 +6,7 @@
  * that decides whether coverage works cannot be entered backwards.
  */
 import { isGeneratedGroup } from '../utils/generated-group';
-import { isRemovedFromSource } from '../generation/removed-controls';
+import { isRemovedFromSource, isWithdrawnInSource } from '../generation/removed-controls';
 import { plural } from '../utils/plural';
 
 import {
@@ -89,6 +89,8 @@ export interface ControlCandidateScan {
 	unreadable: string[];
 	/** Paths of controls that are no longer in their source. Evidence for one would count nowhere. */
 	removed: string[];
+	/** Paths of controls the publisher withdrew. Evidence for one would count nowhere either. */
+	withdrawn: string[];
 }
 
 /**
@@ -118,6 +120,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 	const out: ControlCandidate[] = [];
 	const unreadable: string[] = [];
 	const removed: string[] = [];
+	const withdrawn: string[] = [];
 	for (const file of app.vault.getMarkdownFiles()) {
 		let fm = app.metadataCache.getFileCache(file)?.frontmatter as Record<string, unknown> | undefined;
 		if (!fm) {
@@ -134,6 +137,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 		// Evidence approved against a group note would count toward no control.
 		if (isGeneratedGroup(fm)) continue;
 		if (isRemovedFromSource(fm)) { removed.push(file.path); continue; }
+		if (isWithdrawnInSource(fm)) { withdrawn.push(file.path); continue; }
 		out.push({
 			path: file.path,
 			title: typeof fm.title === 'string' && fm.title ? fm.title : file.basename,
@@ -143,7 +147,7 @@ export async function scanControlCandidates(app: App): Promise<ControlCandidateS
 		});
 	}
 	out.sort((a, b) => a.path.localeCompare(b.path));
-	return { controls: out, unreadable, removed };
+	return { controls: out, unreadable, removed, withdrawn };
 }
 
 /**
@@ -545,6 +549,7 @@ export class EvidenceLinkModal extends Modal {
 	private controls: ControlCandidate[] = [];
 	private unreadableControls = new Set<string>();
 	private removedControls = new Set<string>();
+	private withdrawnControls = new Set<string>();
 	private control: ControlCandidate | null = null;
 	private evidencePath = '';
 	private coverage: EvidenceCoverage = FORM_DEFAULT_COVERAGE;
@@ -666,6 +671,7 @@ export class EvidenceLinkModal extends Modal {
 		this.controls = scan.controls;
 		this.unreadableControls = new Set(scan.unreadable);
 		this.removedControls = new Set(scan.removed);
+		this.withdrawnControls = new Set(scan.withdrawn);
 		this.renderForm();
 	}
 
@@ -689,13 +695,14 @@ export class EvidenceLinkModal extends Modal {
 			return;
 		}
 
-		// The same reasoning for a control that left its source: evidence for it
-		// would not count, and offering the first control in the list instead would
+		// The same reasoning for a control that left its source or was withdrawn:
+		// evidence for it would not count, and offering the first control in the list instead would
 		// attach the document to the wrong one.
-		if (invokedFrom && this.removedControls.has(invokedFrom)) {
+		const withdrawn = !!invokedFrom && this.withdrawnControls.has(invokedFrom);
+		if (invokedFrom && (withdrawn || this.removedControls.has(invokedFrom))) {
 			contentEl.createEl('p', {
-				text: `The control you opened this from (${invokedFrom}) is no longer in its source, so evidence linked to it would not count in the coverage report. `
-					+ 'Open a control that is still in the list, then run this command again. To change an existing link, open that link\'s note.',
+				text: `The control you opened this from (${invokedFrom}) is ${withdrawn ? 'marked as withdrawn by its publisher' : 'no longer in its source'}, so evidence linked to it would not count in the coverage report. `
+					+ 'Open a current control, then run this command again. To change an existing link, open that link\'s note.',
 			});
 			return;
 		}
@@ -726,6 +733,12 @@ export class EvidenceLinkModal extends Modal {
 			const n = this.removedControls.size;
 			contentEl.createEl('p', {
 				text: `${plural(n, 'control')} ${n === 1 ? 'is' : 'are'} not offered here, because ${n === 1 ? 'it is' : 'they are'} no longer in the source and evidence for ${n === 1 ? 'it' : 'them'} would not count.`,
+			});
+		}
+		if (this.withdrawnControls.size > 0) {
+			const n = this.withdrawnControls.size;
+			contentEl.createEl('p', {
+				text: `${plural(n, 'control')} ${n === 1 ? 'is' : 'are'} not offered here, because the publisher marks ${n === 1 ? 'it' : 'them'} as withdrawn and evidence for ${n === 1 ? 'it' : 'them'} would not count.`,
 			});
 		}
 

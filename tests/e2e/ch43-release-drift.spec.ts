@@ -584,10 +584,10 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		expect(counts.junction_notes).toBe(SCENARIOS.length + 1);
 		for (const scenario of SCENARIOS) {
 			expect({ id: scenario.id, ...rows[`${JUNCTIONS}/jn-${scenario.id}.md`] })
-				.toEqual({ id: scenario.id, freshness: 'fresh', baseline: 'match', changeKind: null });
+				.toEqual({ id: scenario.id, freshness: 'dated', baseline: 'match', changeKind: null });
 		}
 		expect(rows[`${JUNCTIONS}/jn-${NO_BASELINE_ID}-pre-feature.md`])
-			.toEqual({ freshness: 'fresh', baseline: 'unrecorded', changeKind: null });
+			.toEqual({ freshness: 'dated', baseline: 'unrecorded', changeKind: null });
 	});
 
 	it('THE CLAIM: re-importing 16.1 invalidates exactly the changed subjects', async () => {
@@ -630,7 +630,7 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		for (const scenario of SCENARIOS) {
 			expect({ id: scenario.id, ...rows[`${JUNCTIONS}/jn-${scenario.id}.md`] }).toEqual({
 				id: scenario.id,
-				freshness: scenario.expectFlag ? 'subject-changed' : 'fresh',
+				freshness: scenario.expectFlag ? 'subject-changed' : 'dated',
 				baseline: scenario.expectFlag ? 'changed' : 'match',
 				changeKind: scenario.changeKind,
 			});
@@ -639,7 +639,7 @@ describe('Ch 43 — a real ATT&CK release re-import, end to end', function () {
 		// The backward-compatibility guarantee, after the same re-import that
 		// invalidated six of its neighbours: untouched, and named.
 		expect(rows[`${JUNCTIONS}/jn-${NO_BASELINE_ID}-pre-feature.md`])
-			.toEqual({ freshness: 'fresh', baseline: 'unrecorded', changeKind: null });
+			.toEqual({ freshness: 'dated', baseline: 'unrecorded', changeKind: null });
 	});
 
 	it('the vault can name which links stopped counting and which cannot be judged', async () => {

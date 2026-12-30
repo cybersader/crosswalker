@@ -723,6 +723,12 @@ export interface EffectiveRecipeSource {
  *   - `recipe.recipe` (the id/name) and the rest of `recipe.source`
  *     (`ontology`, `version`, `levels`) — informational, renaming a recipe or
  *     its ontology without touching what it produces doesn't change the hash.
+ *   - `source.withdrawn` — which entries the publisher withdrew. It decides no
+ *     note's existence, name, content or fingerprint, only one line of its
+ *     provenance. A set whose recorded hash differs from the recipe's is refused
+ *     a refresh in the wizard and the stack window, so hashing it would lock
+ *     existing sets out of learning the fact, and a new set has no approvals.
+ *     The recipe document digest does cover it.
  *   - `graph_edges` and `linkStyle` — both schema-reserved and unwired in
  *     v0.1 (render() never reads them; see src/render/index.ts's Recipe
  *     type comments). Add them here the moment either starts affecting

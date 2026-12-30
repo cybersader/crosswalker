@@ -59,6 +59,9 @@ const PREVIOUS = {
 type Linked = keyof typeof ROWS;
 const IDS = Object.keys(ROWS) as Linked[];
 
+/** These rows are a CSV, which has no second list for the CPRT recipes to look withdrawals up in, and they say so. */
+const problems = (lines: readonly string[]) => lines.filter((line) => !line.includes('could not tell from this file which controls the publisher withdrew'));
+
 function source(id: Linked): string {
 	const file = path.join(tempDir('linked-source'), 'synthetic.csv');
 	fs.writeFileSync(file, Papa.unparse(ROWS[id]));
@@ -75,7 +78,7 @@ async function imported(id: string, input: string, vault = tempDir('linked-vault
 	const io = captureIo();
 	const code = await runCli(['import', '--vault', vault, '--source', input, '--recipe', id,
 		'--destination', destination, '--deterministic'], io.io);
-	expect({ code, errors: io.err }).toEqual({ code: 0, errors: [] });
+	expect({ code, errors: problems(io.err) }).toEqual({ code: 0, errors: [] });
 	return vault;
 }
 
@@ -131,7 +134,7 @@ describe.each(IDS)('%s', (id) => {
 		const receiptsBefore = receiptCount(vault);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
-		expect(io.err).toEqual([]);
+		expect(problems(io.err)).toEqual([]);
 		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
@@ -149,7 +152,7 @@ describe.each(IDS)('%s', (id) => {
 		expect(recipeChangedSinceRun({ recipeDocumentDigest: recipeRunDigest(keptRecipe)! }, recipeRunDigest(previous.recipe))).toBe(false);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
-		expect(io.err).toEqual([]);
+		expect(problems(io.err)).toEqual([]);
 		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
@@ -169,7 +172,7 @@ describe.each(IDS)('historical normalized kept copy: %s', (id) => {
 		expect(recipeChangedSinceRun({ recipeDocumentDigest: recipeRunDigest(entry(id).recipe)! }, recipeRunDigest(JSON.parse(oldBytes)))).toBe(false);
 		const io = captureIo();
 		expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
-		expect(io.err).toEqual([]);
+		expect(problems(io.err)).toEqual([]);
 		const after = contentTree(vault);
 		expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
 		for (const [file, bytes] of before) expect({ file, text: after.get(file)?.toString() }).toEqual({ file, text: bytes.toString() });
@@ -197,7 +200,7 @@ describe.each(['wizard', 'headless'] as const)('historical normalized added rows
 			fs.writeFileSync(input, Papa.unparse(rows));
 			const io = captureIo();
 			expect(await runCli(['replay', '--vault', vault, '--set', SET, '--source', input, '--deterministic'], io.io)).toBe(0);
-			expect(io.err).toEqual([]);
+			expect(problems(io.err)).toEqual([]);
 		} else {
 			const result = await generateNotes(createFsApp(vault) as any,
 				{ columns: Object.keys(rows[0]), rows, rowCount: rows.length },

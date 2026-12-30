@@ -194,7 +194,7 @@ async function checkView(withdrawn: boolean) {
 		['Missing', missing('Missing'), 'Full', 'approved'],
 	];
 	expect(rows.map(cells => cells.slice(0, 4))).toEqual(withdrawn ? [partial, ...excluded, full] : [full, partial, ...excluded]);
-	expect(rows.find(row => row[0] === 'Expired')?.slice(4)).toEqual(['Review team', expect.stringMatching(/^\d{4}-\d{2}-\d{2}/), '2000-01-01']);
+	expect(rows.find(row => row[0] === 'Expired')?.slice(4)).toEqual(['Review team', expect.stringMatching(/^\d{4}-\d{2}-\d{2}/), '2000-01-01T00:00:00Z']);
 }
 
 async function checkTheme(theme: string) {

@@ -8,6 +8,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: coverage percentages change for withdrawn controls, unreadable dates and expiry days (2026-12-29)
+
+**Your coverage percentages can change.** They can go up where a framework has withdrawn controls, and down where evidence has a date Crosswalker cannot read. Only the coverage report and the evidence views change. Controls, mappings and approvals stay as they are.
+
+- **Controls the publisher marks as withdrawn leave the total.** They are listed under **Withdrawn controls** with any evidence on them, and count again if the publisher brings them back. The total for NIST CSF 2.0 goes from 185 to 106, and for SP 800-53 Rev. 5 from 1,189 to 1,007. The evidence link window and the query for one control say why a withdrawn control is not there.
+- **Existing imports change at a refresh with an updated recipe, not when you update Crosswalker.** In Obsidian, choose the file again, take the built-in recipe and refresh your existing set. With `cw`, pass `--recipe` with the built-in name once, for example `cw import --set <id> --recipe nist-csf-2-flat`. `cw` tells you when a set needs this. No approval is cancelled by it. The refresh says how many controls are withdrawn and which approved evidence no longer counts for that reason.
+- **A recipe states how its publisher marks withdrawn entries**, in the new optional `source.withdrawn`. The built-in recipes for NIST CSF 2.0 and SP 800-53 do. The files behind the other built-in recipes have no such mark, and those recipes work as before. The word "withdrawn" in a requirement or in a `status` property never takes a control out. Row conditions also gained `$substring` and `$substringAfter`.
+- **Evidence with a date Crosswalker cannot read does not count until you fix it.** It used to depend on how the text sorted, so `31 Dec 2020` never expired. The report lists each one under **Dates to fix** with its control and the date as written. Write dates like `2026-12-31`. The same goes for a review date in the future, which used to count with a warning. Evidence without a date still counts.
+- **Evidence counts through the end of its expiry day, on your own clock.** It used to stop when that day began in UTC. A date with a time and a zone means that exact moment. A review now counts until the end of the 180th day after it, up to a day longer than before.
+- **`cw validate` accepts the dates the report asks for.** It used to refuse `expires_at: 2026-12-31`.
+- The search index rebuilds itself once after the update.
+
 ### Fixed: refreshing a set continues when a recorded tracking column is removed (2026-12-29)
 
 Refreshing a set imported by `cw import` or the layout editor used to stop when a recorded tracking column such as `Owner` was removed from the source file, because the kept recipe required `{Owner}` instead of `{Owner|optional}`. Crosswalker now treats a recorded tracking column that is missing from the file as empty while rendering properties, tags, aliases, links, and group notes, and relaxes the missing-column preflight in `cw import --set` for those columns only.

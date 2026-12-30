@@ -9,7 +9,7 @@
  */
 export type SecondaryCollection = SecondarySheet | SecondaryIterator;
 /**
- * Optional JSONata predicate over one source row. A row for which it is false never becomes a note. MUST evaluate to a boolean; anything else is an error naming the row and the expression, never a silent skip. Every field name it references must exist in the source collection, and a predicate that admits zero rows from a non-empty source is an error. Restricted subset: field references, string/number/true/false/null literals, array literals, the operators = != < <= > >= in and or &, and the functions $not $exists $trim $lowercase $uppercase $string $number $contains(value, 'literal'). The second $contains argument must be a string literal; a missing or non-string first argument evaluates to false, and regex and dynamic patterns are forbidden. Regular expressions, lambdas and dynamic field access are rejected, so an external producer in another language can reimplement the same predicate exactly. Values are compared as the parser produced them (spreadsheet cells are strings), so numeric intent must be explicit: $number(count) > 5. Runs BEFORE identity, CURIE minting, concept_cid and render(). Participates in the recipe hash because it changes which notes exist. Absent means every row becomes a note (behaviour before SchemaVer 1.9.0).
+ * Optional JSONata predicate over one source row. A row for which it is false never becomes a note. MUST evaluate to a boolean; anything else is an error naming the row and the expression, never a silent skip. Every field name it references must exist in the source collection, and a predicate that admits zero rows from a non-empty source is an error. Restricted subset: field references, string/number/true/false/null literals, array literals, the operators = != < <= > >= in and or &, and the functions $not $exists $trim $lowercase $uppercase $string $number $contains(value, 'literal') $substring(value, start, length) $substringAfter(value, 'literal'). The second $contains argument must be a string literal; a missing or non-string first argument evaluates to false, and regex and dynamic patterns are forbidden. $substring counts characters from 0 and takes whole numbers written in the expression; $substringAfter takes a string literal and returns the whole value when the literal is not in it; for both, a missing or non-string first argument gives an empty string. Regular expressions, lambdas and dynamic field access are rejected, so an external producer in another language can reimplement the same predicate exactly. Values are compared as the parser produced them (spreadsheet cells are strings), so numeric intent must be explicit: $number(count) > 5. Runs BEFORE identity, CURIE minting, concept_cid and render(). Participates in the recipe hash because it changes which notes exist. Absent means every row becomes a note (behaviour before SchemaVer 1.9.0).
  */
 export type RowPredicate = string;
 /**
@@ -129,7 +129,7 @@ export type ShapeDispatchA =
  */
 export type OntologyRef = string;
 /**
- * Optional JSONata predicate over one source row. A row for which it is false never becomes a note. MUST evaluate to a boolean; anything else is an error naming the row and the expression, never a silent skip. Every field name it references must exist in the source collection, and a predicate that admits zero rows from a non-empty source is an error. Restricted subset: field references, string/number/true/false/null literals, array literals, the operators = != < <= > >= in and or &, and the functions $not $exists $trim $lowercase $uppercase $string $number $contains(value, 'literal'). The second $contains argument must be a string literal; a missing or non-string first argument evaluates to false, and regex and dynamic patterns are forbidden. Regular expressions, lambdas and dynamic field access are rejected, so an external producer in another language can reimplement the same predicate exactly. Values are compared as the parser produced them (spreadsheet cells are strings), so numeric intent must be explicit: $number(count) > 5. Runs BEFORE identity, CURIE minting, concept_cid and render(). Participates in the recipe hash because it changes which notes exist. Absent means every row becomes a note (behaviour before SchemaVer 1.9.0).
+ * Optional JSONata predicate over one source row. A row for which it is false never becomes a note. MUST evaluate to a boolean; anything else is an error naming the row and the expression, never a silent skip. Every field name it references must exist in the source collection, and a predicate that admits zero rows from a non-empty source is an error. Restricted subset: field references, string/number/true/false/null literals, array literals, the operators = != < <= > >= in and or &, and the functions $not $exists $trim $lowercase $uppercase $string $number $contains(value, 'literal') $substring(value, start, length) $substringAfter(value, 'literal'). The second $contains argument must be a string literal; a missing or non-string first argument evaluates to false, and regex and dynamic patterns are forbidden. $substring counts characters from 0 and takes whole numbers written in the expression; $substringAfter takes a string literal and returns the whole value when the literal is not in it; for both, a missing or non-string first argument gives an empty string. Regular expressions, lambdas and dynamic field access are rejected, so an external producer in another language can reimplement the same predicate exactly. Values are compared as the parser produced them (spreadsheet cells are strings), so numeric intent must be explicit: $number(count) > 5. Runs BEFORE identity, CURIE minting, concept_cid and render(). Participates in the recipe hash because it changes which notes exist. Absent means every row becomes a note (behaviour before SchemaVer 1.9.0).
  */
 export type RowPredicate1 = string;
 /**
@@ -249,6 +249,7 @@ export interface SourceDeclaration {
 	outline?: SparseDepthOutline;
 	where?: RowPredicate;
 	joins?: KeyedLookupEnrichment;
+	withdrawn?: WithdrawnEntries;
 }
 /**
  * Optional hints that let a wizard recognize a raw source file and SUGGEST how to read it. Hints never select anything on their own; the wizard offers, the user confirms. Column-signature matching (derived from target.layout) remains the identity test. Excluded from the effective target hash; included in the recipe document digest like the rest of source.
@@ -387,6 +388,21 @@ export interface KeyMatch1 {
 	 * Key expression over a secondary row, evaluated once per secondary row at index-build time.
 	 */
 	secondary: string;
+}
+/**
+ * Optional. How this publisher's file marks an entry as withdrawn. The entry still becomes a note, and the note's provenance carries withdrawn_in_source: true, which a coverage total reads. The question is asked about each row source.where admitted and never changes that row: identity, the note's name and content, concept_cid and review_cid are the same with and without this declaration, so adding it to a recipe does not cancel an approval. Write it for the marker's exact place in the row, for example how a cell starts, because the word can also stand in a requirement's text. A file that lacks a field or collection named here is still imported, with a warning, and every entry then counts. Not part of the recipe hash, because it changes no note's existence, name or content; the recipe document digest covers it. Absent means the recipe says nothing, and every entry counts (behaviour before SchemaVer 1.24.0).
+ */
+export interface WithdrawnEntries {
+	/**
+	 * Predicate over one source row, true when the publisher marks it as withdrawn. The same restricted JSONata subset as source.where, and it must also return a boolean. It may name the aliases declared in joins beside it.
+	 */
+	where: string;
+	/**
+	 * Lookups for a file that lists withdrawals in another collection. Declared like source.joins, but visible only to where beside it: a match is never added to the row.
+	 */
+	joins?: {
+		[k: string]: KeyedLookupEnrichment1;
+	};
 }
 /**
  * How the recipe projects source data into Tier 1 vault structure. The render() function consumes this object plus a concept-identity record and produces an Address (path + wikilink target + tags + aliases + frontmatter). Pass 1 is vault-independent (deterministic, hashable); Pass 2 (link minimizer) is opt-in via linkStyle: shortest.

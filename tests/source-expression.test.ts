@@ -279,6 +279,20 @@ describe('literal-only $contains predicate', () => {
 	);
 });
 
+describe('$substring and $substringAfter', () => {
+	it('ask how a text starts, count characters, and find no text in a missing or numeric value', async () => {
+		const starts = compileSourceExpression("$substring($trim($substringAfter(cell, ':')), 0, 5) = '[Gone'", WHERE);
+		const answers = [];
+		for (const cell of ['A-1: [Gone: x]', 'A-1: about [Gone: x]', 'A-1: gone', 'A-1:', '', 7, null, undefined]) answers.push(await starts.evaluate({ cell }, 1));
+		expect(answers).toEqual([true, false, false, false, false, false, false, false]);
+		expect(await compileSourceExpression('$substring(cell, 1, 2)', WHERE).evaluate({ cell: '😀éab' }, 1)).toBe('éa');
+	});
+
+	it.each(['$substring(cell, 0)', '$substring(cell, -1, 2)', '$substring(cell, 0.5, 2)', '$substring(cell, count, 2)', '$substringAfter(cell)', "$substringAfter(cell, '')", '$substringAfter(cell, other)'])('refuse %s', (expression) => {
+		expect(compileError(expression).message).toContain('does not permit');
+	});
+});
+
 describe('G2 — reference collection and preflight', () => {
 	it('collects the ROOT of each path, in first-appearance order', () => {
 		const compiled = compileSourceExpression(

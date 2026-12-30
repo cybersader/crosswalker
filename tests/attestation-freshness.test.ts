@@ -150,7 +150,7 @@ describe('a never-recorded baseline is `unrecorded`, counts, and is named', () =
 		addJunction(db, 'Evidence/j1.md', { review_date: new Date().toISOString() });
 
 		expect(viewRow(db, 'Evidence/j1.md')).toEqual({
-			freshness: 'fresh',
+			freshness: 'dated',
 			subject_baseline: 'unrecorded',
 		});
 		expect((await evidenceCoverageSummary(db, ONTOLOGY)).covered).toBe(1);
@@ -351,7 +351,7 @@ describe('one reason per link, and no fact is lost', () => {
 		// Expiry is a dated deadline the org owns and can act on today; the
 		// content change is an upstream fact. Both point at re-review, so the one
 		// carrying a date wins the single reason slot.
-		expect(viewRow(db, 'Evidence/j1.md')).toEqual({ freshness: 'expired', subject_baseline: 'changed' });
+		expect(viewRow(db, 'Evidence/j1.md')).toEqual({ freshness: 'subject-changed', subject_baseline: 'changed' });
 		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['expired']);
 	});
 
@@ -362,7 +362,7 @@ describe('one reason per link, and no fact is lost', () => {
 			reviewed_against_curie: AC1,
 			reviewed_against_cid: CID_OLD,
 		});
-		expect(viewRow(db, 'Evidence/j1.md')).toEqual({ freshness: 'stale', subject_baseline: 'changed' });
+		expect(viewRow(db, 'Evidence/j1.md')).toEqual({ freshness: 'subject-changed', subject_baseline: 'changed' });
 		expect((await diagnoseExcludedJunctions(db)).map((j) => j.reason)).toEqual(['stale']);
 	});
 
@@ -385,8 +385,6 @@ describe('one reason per link, and no fact is lost', () => {
 	});
 
 	it('never reports a content-invalidated link as merely stale', async () => {
-		// `subject-changed` sits above the `ELSE stale` catch-all. Below it, the
-		// report would confidently state a wrong reason, which is worse than none.
 		addConcept(db, AC1, CID_NEW);
 		addJunction(db, 'Evidence/j1.md', { reviewed_against_curie: AC1, reviewed_against_cid: CID_OLD });
 		expect((await diagnoseExcludedJunctions(db))[0].reason).not.toBe('stale');
@@ -416,9 +414,9 @@ describe('the view cannot double-count', () => {
 });
 
 describe('the schema version moved so every sidecar rebuilds', () => {
-	it('is tier2-sqlite-v8', () => {
+	it('is tier2-sqlite-v9', () => {
 		// The freshness view changed shape. A sidecar left on v5 would answer
 		// with the old ladder and no subject_baseline column at all.
-		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v8');
+		expect(TIER2_SCHEMA_VERSION).toBe('tier2-sqlite-v9');
 	});
 });

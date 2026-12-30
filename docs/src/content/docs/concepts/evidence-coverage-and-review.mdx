@@ -9,7 +9,7 @@ sidebar:
 
 Run **Crosswalker: Evidence: create coverage report** to find [controls](/concepts/terminology/#framework-terms) with no valid evidence or only partial coverage. **Fully covered** means a qualifying [evidence link](/concepts/terminology/#evidence-link) claims full coverage. It does not mean the document proves compliance.
 
-**Status last verified:** 2026-12-26 for controls that left the source (`tests/removed-controls.test.ts`, `tests/e2e/removed-controls.spec.ts`), for tracking details and what a refresh reports (`tests/tracking-columns.test.ts`, `tests/e2e/tracking-columns.spec.ts`), 2026-12-25 for the control total and dates (`tests/cli/coverage-total.test.ts`, `tests/evidence-coverage.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
+**Status last verified:** 2026-12-29 for withdrawn controls and dates (`tests/removed-controls.test.ts`, `tests/evidence-dates.test.ts`, `tests/cli/coverage-total.test.ts`, `tests/e2e/coverage-rules.spec.ts`), 2026-12-26 for controls that left the source (`tests/removed-controls.test.ts`, `tests/e2e/removed-controls.spec.ts`), for tracking details and what a refresh reports (`tests/tracking-columns.test.ts`, `tests/e2e/tracking-columns.spec.ts`), 2026-12-25 for the control total (`tests/cli/coverage-total.test.ts`), for coverage that cannot be checked and for links from other frameworks (`tests/attestation-freshness.test.ts`, `tests/evidence-report.test.ts`), 2026-12-24 for links pointed at a different control (`tests/attestation-freshness.test.ts`), 2026-12-14 for the saved query (`tests/e2e/flagship-evidence.spec.ts`), 2026-12-13 for the report against `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`, `src/views/evidence-report.ts` and `spec/tier1.schema.json`. Document checks verified against `src/tier2/evidence-documents.ts`, `src/views/evidence-report-command.ts`, `src/views/evidence-link-modal.ts` and `src/views/evidence-link.ts`.
 
 ## Check one control
 
@@ -17,7 +17,7 @@ Use the [Evidence for a control saved query](/features/saved-queries/#check-evid
 
 ## Read the report before counting links
 
-Choose the framework if prompted. The report starts with **every entry that came from the source of the selected framework**, including those with no matching link. It leaves out notes Crosswalker makes to group them: folder and category notes, and families or categories a recipe adds because the source has no row for them. A family with its own row in the source counts. Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. A control that a refresh no longer found in the source is [left out and listed apart](#when-a-control-leaves-the-source). A withdrawn control that the publisher still lists is in the total (source: `src/utils/generated-group.ts`).
+Choose the framework if prompted. The report starts with **every entry that came from the source of the selected framework**, including those with no matching link. It leaves out notes Crosswalker makes to group them: folder and category notes, and families or categories a recipe adds because the source has no row for them. A family with its own row in the source counts. Check the total against your audit scope. The report calls every entry a control, even if you imported other kinds, such as categories. A control that a refresh no longer found in the source is [left out and listed apart](#when-a-control-leaves-the-source). So is a control the publisher still lists and [marks as withdrawn](#when-the-publisher-withdraws-a-control), if the recipe can tell (source: `src/utils/generated-group.ts`, `src/tier2/schema.sql`).
 
 | Report result | What the qualifying links say |
 | --- | --- |
@@ -65,12 +65,27 @@ A [schema-valid note](/concepts/terminology/#schema-contract) is not necessarily
 | Identity | `subject_curie` matches the control's [CURIE](/concepts/terminology/#curie), its stable identifier. Matching the note name or link text is not enough. |
 | Approval | `status` is the text `approved`, not a list such as `[approved]`. The report does not require a named reviewer. |
 | Extent | `coverage` is the text `full` or `partial`. Lists, `none` and `n/a` do not count. |
-| Dates | `expires_at` is not in the past and `review_date` is not more than 180 days old (source: `src/tier2/schema.sql`). Either or both dates may be absent. Write dates like `2026-12-31`. Crosswalker compares dates as text, so `31 Dec 2020` never expires. A counted link with such a date is listed under **Dates to fix**. |
+| Dates | The day in `expires_at` has not ended, and `review_date` is not more than 180 days ago (source: `src/tier2/evidence-dates.ts`). Either or both may be absent. A date that is there and [cannot be read](#dates-on-evidence) keeps the link from counting. Write dates like `2026-12-31`. |
 | Control reviewed | If the approval recorded a control, it is the one the link names now. |
 | Control change | If the reviewed and current control fingerprints can be compared, they must match. **A missing comparison still counts** if the other checks pass. See **Coverage that cannot be checked**. |
 | Evidence document | For a vault link, Crosswalker can [find the document in the vault](#check-the-evidence-document). Evidence given as a web address, or as a file, app or email address outside the vault, still counts without a lookup. The report says how many. |
 
 With no other links, AC-2 has **no valid evidence** until a reviewer checks the policy and sets **Approved**. If the policy is in the vault and the other checks pass, AC-2 moves to **Partially covered**. If the result differs, inspect **Links that did not count**. The report gives the total for each exclusion reason and lists up to 500 examples per reason, including changed links in the same limit. The separate unreadable list also shows a total and up to 500 examples (source: `src/views/evidence-report.ts`). If more remain, fix the listed links and run the report again. `no-review-decision` means the status is blank or missing: open the link and review it. `coverage-not-asserted` means the link does not claim full or partial coverage (source: `src/tier2/evidence-coverage.ts`, `src/tier2/schema.sql`).
+
+## Dates on evidence
+
+Evidence that expires on `2026-12-31` counts until that day ends on your own computer's clock. A review counts until the end of the 180th day after it.
+
+| What the date says | How Crosswalker reads it |
+| --- | --- |
+| `2026-12-31` | That whole day |
+| `2026-12-31T17:00` | 17:00 on your clock |
+| `2026-12-31T17:00:00Z` | That exact moment, wherever you are |
+| `31 Dec 2026`, `12/31/2026`, `2026-1-5`, `2026-02-30`, `TBD` | Not a date. The link does not count. |
+| A review date later than tomorrow | That review has not happened. The link does not count. |
+| Nothing | No date was set. The link can count. |
+
+The report warns above the numbers and lists each such link under **Dates to fix**, with its control and the date as you wrote it. Fix the date in the link's note and run the report again. If the other checks pass, the evidence counts again (source: `src/tier2/evidence-dates.ts`, `src/views/evidence-report.ts`).
 
 ## Check the evidence document
 
@@ -124,7 +139,7 @@ On re-import, Crosswalker computes `_crosswalker.review_cid` from the control's 
 - **Link pointed at a different control:** the approval stays with the control that was reviewed. If the approval recorded that control and the link now names another, it counts for neither and the report says `different-control-reviewed`. Check the evidence against the new control, then turn on **Approve again** in the evidence link window. An approval that recorded no control cannot be checked this way (source: `src/tier2/evidence-coverage.ts`).
 - **Wording or scope changed:** review the policy against the new requirement and explicitly approve again if appropriate. Check dates separately.
 - **Housekeeping only:** if the change is immaterial, select the report rows and confirm **Crosswalker: Maintenance: record selected housekeeping changes as baseline**. This updates fingerprints, not status, reviewer or review date (source: `src/views/rebaseline-housekeeping.ts`).
-- **Split, merged or withdrawn:** a release-to-release [crosswalk](/concepts/terminology/#crosswalk) records replacements. If the old control is absent from the index or no longer in its source, `superseded_by` or the inverse `supersedes` can flag `subject-superseded` and list candidates. Without a replacement mapping, the missing control is unknown. If still indexed, the old control retains its own link. **No approval moves automatically** (source: `src/tier2/evidence-coverage.ts`).
+- **Split, merged or replaced:** a release-to-release [crosswalk](/concepts/terminology/#crosswalk) records replacements. If the old control is absent from the index, no longer in its source or withdrawn, `superseded_by` or the inverse `supersedes` can flag `subject-superseded` and list candidates. Without a replacement mapping, the missing control is unknown. If still indexed, the old control retains its own link. **No approval moves automatically** (source: `src/tier2/evidence-coverage.ts`).
 
 ### When a control leaves the source
 
@@ -146,6 +161,20 @@ Suppose your list has four controls, all with approved evidence, and the publish
 - **The evidence link window does not offer these controls**, because a new link would not count.
 
 Crosswalker records this as one line, `removed_from_source: true`, in the `_crosswalker` block of the control's note. Versions 0.1.9 and earlier ignore it and keep counting the control. If one of them replaces the note because the control is back, the line goes away. Sources: `src/generation/removed-controls.ts`, `src/generation/source-lookup.ts`, `src/tier2/evidence-coverage.ts`.
+
+### When the publisher withdraws a control
+
+Some publishers keep a withdrawn control in the list and mark it. NIST does this in CSF 2.0 and SP 800-53. Suppose a list has 185 entries, of which 79 are marked. The report counts 106 and names the 79 under **Withdrawn controls**, at the end, with any evidence on them. Those links also appear under **Links that did not count** as `control-withdrawn`.
+
+- **The recipe has to say how that file marks them.** The built-in recipes for NIST CSF 2.0 and SP 800-53 do. The files behind the other built-in recipes have no such mark. With your own list, or a recipe that says nothing, every control counts.
+- **Crosswalker never goes by the word alone.** A requirement about withdrawn consent counts, and so does a control whose `status` says withdrawn.
+- **Approvals on the other controls stay.** The refresh changes nothing an approval is compared with. It says how many controls are withdrawn and which approved evidence no longer counts for that reason.
+- **If the publisher brings a control back,** the next refresh counts it again. An approval counts again too if the requirement is the one that was approved.
+- **The evidence link window does not offer withdrawn controls** and says why. So does the [query for one control](#check-one-control).
+
+**If you imported the framework before version 0.1.10,** nothing changes until you refresh with a recipe that says it. In Obsidian, choose the file again, take the built-in recipe the wizard recognizes and refresh your existing set. With `cw`, pass the built-in recipe once, for example `cw import --set <id> --recipe nist-csf-2-flat`, because a refresh otherwise keeps the set's own copy. Use the name of the recipe the set was imported with, so your notes keep their places.
+
+Crosswalker records this as `withdrawn_in_source: true` in the `_crosswalker` block of the control's note. Sources: `src/source/index.ts`, `src/generation/removed-controls.ts`, `src/tier2/evidence-coverage.ts`.
 
 ### Changes that do not affect approvals
 
@@ -186,6 +215,7 @@ After a rebuild, check **Generated** and **Index last rebuilt**. The command ref
 ## Related
 
 - [Evidence workflow for GRC teams](/getting-started/grc-teams/#map-evidence-with-structured-metadata) and [link properties in Bases](/concepts/metadata-ecosystem/#typed-links-have-their-own-properties)
+- [Why withdrawn controls and unreadable dates do not count](/agent-context/zz-log/2026-12-29-coverage-rules-synthesis/)
 - [Why controls that left the source are listed apart](/agent-context/zz-log/2026-12-26-removed-controls-synthesis/)
 - [Why approvals survive changes to tracking details](/agent-context/zz-log/2026-12-26-tracking-details-and-approvals-synthesis/)
 - [Why each relationship has its own note](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [why a release can require fresh approval](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)

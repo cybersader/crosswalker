@@ -179,7 +179,7 @@ describe('SchemaVer 1.14.0 body projection schema', () => {
 
 	it('records the additive 1.14.0 schema history', () => {
 		const schema = JSON.parse(readFileSync('spec/recipe.schema.json', 'utf8')) as { $comment: string };
-		expect(schema.$comment).toContain('SchemaVer 1.23.0');
+		expect(schema.$comment).toContain('SchemaVer 1.24.0');
 		expect(schema.$comment).toContain('1.23.0 (2026-11-02):');
 		expect(schema.$comment.indexOf('1.23.0 (2026-11-02):')).toBeGreaterThan(schema.$comment.indexOf('1.22.0 (2026-11-02):'));
 		expect(schema.$comment).toContain('1.22.0 (2026-11-02): additive optional target.enrichment.facet_source');

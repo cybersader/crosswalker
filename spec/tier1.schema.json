@@ -4,7 +4,7 @@
   "title": "Crosswalker Tier 1",
   "description": "The canonical contract for a Crosswalker vault. Tier 1 is the load-bearing primitive: any producer (the bundled engine, an external Python script, an AI agent, an MCP server, hand-written notes) that emits files conforming to this schema produces a valid Crosswalker vault. Validation surface covers YAML frontmatter shape only — folder layout and Markdown body are recipe-defined and out of scope here. See https://crosswalker.dev/spec/recipe.schema.json for recipe shape.",
   "type": "object",
-  "$comment": "v0.1. JSON Schema 2020-12. Stable URI; breaking changes will bump to /v2/. Discrimination by `kind` field: kind='junction-note' must match junction-note shape; kind='crosswalk-edge' must match crosswalk-edge shape; kind='mapping-set' must match mapping-set shape; absent kind (or any other value) must match concept-note shape. Uses allOf+if/then so AJV can produce specific error messages from the matching branch. SchemaVer 1.13.0. Additive history: 1.1.0 (2026-08-28, Ch 43) added the optional `reviewed_against` block on junction_note_frontmatter (the control fingerprint an attestation was approved against) and the optional `review_cid` on provenance_block (the concept-side current value); 1.2.0 (2026-08-28, Ch 43) widened the crosswalk_edge_frontmatter predicate_id enum with the release-lineage pair `superseded_by` / `supersedes`. 1.3.0 (2026-08-28, Ch 43) added optional recipe-driven review_groups to concept provenance and reviewed_against so a changed whole-row fingerprint can be classified as wording, scope, or housekeeping. 1.4.0 (2026-09-06) added the optional strict `_crosswalker.recipe.recipe_document_digest` reference to the complete normalized canonical recipe used for a note. 1.5.0 (2026-09-24) added optional `import_set.parent_set` to record the producing framework import set for crosswalk edge sets. 1.6.0 (2026-09-30) added optional `import_set.mapping_form` (enum notes or table) to pin how a set stores its mapping rows; absent means notes. 1.7.0 (2026-10-03) added the `mapping_set_frontmatter` record (`kind: mapping-set`): one release record per mapping set holding its identity, version, participants, license, assertion count and membership and content digests. 1.8.0 (2026-10-27) added optional concept provenance `layout_values`: the folder level values a row rendered, recorded at import so an export can rebuild the source columns from identity instead of parsing the path. 1.9.0 (2026-11-02) added optional `import_set.outline_identity` to pin the ordered depth columns and id template of an outline source at mint. 1.10.0 (2026-12-10) added optional `_crosswalker.execution_id` linking a Tier 1 note to the terminal Execution Record that wrote or last updated it. All steps are property/enum widenings only: every document that validated before still validates, so the $id is unchanged. 1.11.0 (2026-12-26) added the declared-column-v1 derivation and identity_column to import_set, so a set can record which source column names its entries. No existing value changed meaning. 1.12.0 (2026-12-26) added optional import_set.tracking_columns, the source columns a set leaves out of review_cid and review_groups. A set without it is hashed exactly as before. 1.13.0 (2026-12-26) added the optional removed_from_source mark to provenance_block, so a coverage total can leave out a control that is no longer in its source.",
+  "$comment": "v0.1. JSON Schema 2020-12. Stable URI; breaking changes will bump to /v2/. Discrimination by `kind` field: kind='junction-note' must match junction-note shape; kind='crosswalk-edge' must match crosswalk-edge shape; kind='mapping-set' must match mapping-set shape; absent kind (or any other value) must match concept-note shape. Uses allOf+if/then so AJV can produce specific error messages from the matching branch. SchemaVer 1.15.0. Additive history: 1.1.0 (2026-08-28, Ch 43) added the optional `reviewed_against` block on junction_note_frontmatter (the control fingerprint an attestation was approved against) and the optional `review_cid` on provenance_block (the concept-side current value); 1.2.0 (2026-08-28, Ch 43) widened the crosswalk_edge_frontmatter predicate_id enum with the release-lineage pair `superseded_by` / `supersedes`. 1.3.0 (2026-08-28, Ch 43) added optional recipe-driven review_groups to concept provenance and reviewed_against so a changed whole-row fingerprint can be classified as wording, scope, or housekeeping. 1.4.0 (2026-09-06) added the optional strict `_crosswalker.recipe.recipe_document_digest` reference to the complete normalized canonical recipe used for a note. 1.5.0 (2026-09-24) added optional `import_set.parent_set` to record the producing framework import set for crosswalk edge sets. 1.6.0 (2026-09-30) added optional `import_set.mapping_form` (enum notes or table) to pin how a set stores its mapping rows; absent means notes. 1.7.0 (2026-10-03) added the `mapping_set_frontmatter` record (`kind: mapping-set`): one release record per mapping set holding its identity, version, participants, license, assertion count and membership and content digests. 1.8.0 (2026-10-27) added optional concept provenance `layout_values`: the folder level values a row rendered, recorded at import so an export can rebuild the source columns from identity instead of parsing the path. 1.9.0 (2026-11-02) added optional `import_set.outline_identity` to pin the ordered depth columns and id template of an outline source at mint. 1.10.0 (2026-12-10) added optional `_crosswalker.execution_id` linking a Tier 1 note to the terminal Execution Record that wrote or last updated it. All steps are property/enum widenings only: every document that validated before still validates, so the $id is unchanged. 1.11.0 (2026-12-26) added the declared-column-v1 derivation and identity_column to import_set, so a set can record which source column names its entries. No existing value changed meaning. 1.12.0 (2026-12-26) added optional import_set.tracking_columns, the source columns a set leaves out of review_cid and review_groups. A set without it is hashed exactly as before. 1.13.0 (2026-12-26) added the optional removed_from_source mark to provenance_block, so a coverage total can leave out a control that is no longer in its source. 1.14.0 (2026-12-29) added the optional withdrawn_in_source mark to provenance_block, for an entry its publisher still lists and marks as withdrawn. 1.15.0 (2026-12-29) widened review_date and expires_at on junction notes to evidence_date, so a day alone (2026-12-31) and a local time without a zone validate as well as a timestamp.",
 
   "$defs": {
     "curie": {
@@ -29,6 +29,15 @@
       "type": "string",
       "format": "date-time",
       "description": "ISO 8601 UTC timestamp."
+    },
+
+    "evidence_date": {
+      "anyOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "string", "format": "date" },
+        { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}[T ]([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d(\\.\\d+)?)?$" }
+      ],
+      "description": "A date on an evidence link, year first. A day alone means that whole day on the reader's own calendar. A date with a time and no zone is a time on the reader's own clock. With a zone it is that exact moment. A reader that cannot read a date that is present must not count the link."
     },
 
     "execution_id": {
@@ -95,6 +104,11 @@
           "type": "boolean",
           "const": true,
           "description": "Present on a concept note whose entry a complete refresh no longer found in the source. A coverage total leaves the entry out and lists it with its evidence. Only a refresh that confirmed it read the whole source may add this, never for an entry that is still in the source but filtered out, folded into another note or refused. Producing the note again removes it. Absent means nothing was confirmed gone, never that the entry was checked."
+        },
+        "withdrawn_in_source": {
+          "type": "boolean",
+          "const": true,
+          "description": "Present on a concept note whose entry is in the source and is marked as withdrawn there by its publisher, as the recipe's source.withdrawn declares. A coverage total leaves the entry out and lists it with its evidence. It never enters concept_cid, review_cid or review_groups, so stating it does not cancel an approval. Producing the note again without the declaration, or once the publisher reinstates the entry, removes it. Absent means nobody stated it, never that the entry is current. A producer must not derive it from a status property or from the word withdrawn in a text."
         },
         "producer": {
           "type": "object",
@@ -299,7 +313,7 @@
           "description": "Coverage assessment. 'full': evidence fully addresses the control. 'partial': addresses part. 'none': no coverage. 'n/a': not applicable."
         },
         "reviewer": { "type": "string", "description": "Who reviewed this evidence link (display name, ORCID, or email)." },
-        "review_date": { "$ref": "#/$defs/iso8601_datetime", "description": "When the review happened." },
+        "review_date": { "$ref": "#/$defs/evidence_date", "description": "When the review happened. A coverage reader leaves the link out when this is more than 180 days ago, or when it lies in the future." },
         "reviewed_against": {
           "type": "object",
           "description": "The subject state a human approved this attestation against. Written only when a human approves; a producer must never fabricate it. Absent means no baseline was recorded, which is NOT a claim that the subject is unchanged.",
@@ -326,7 +340,7 @@
           "description": "Reviewer's confidence in the assessment, 0.0-1.0."
         },
         "scope": { "type": "string", "description": "Scope qualifier: 'production', 'staging', 'EU-region', etc." },
-        "expires_at": { "$ref": "#/$defs/iso8601_datetime", "description": "When this evidence link expires (annual review cadence, etc.)." },
+        "expires_at": { "$ref": "#/$defs/evidence_date", "description": "When this evidence link expires (annual review cadence, etc.)." },
         "notes": { "type": "string", "description": "Free-form reviewer notes." },
         "tags": { "type": "array", "items": { "$ref": "#/$defs/tag_path" } },
         "_crosswalker": { "$ref": "#/$defs/provenance_block" }

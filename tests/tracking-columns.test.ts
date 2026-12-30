@@ -317,17 +317,21 @@ describe('which approvals a refresh counts', () => {
 	it('only links that were approved, current and complete before it', async () => {
 		const vault = makeApp();
 		const { importSetId } = await run(vault.app, LIST, { tracking: TRACKING });
-		const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+		// The person's own calendar, which can be a day behind or ahead of UTC.
+		const day = (offset: number) => { const at = new Date(); at.setDate(at.getDate() + offset); return [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
 		const [name] = NAMES;
 		const add = (label: string, extra: Row) => approve(vault.files, name, extra, `Evidence/${label}.md`);
 		add('counts', {});
-		add('counts dated', { review_date: day(-10), expires_at: day(10), coverage: 'partial' });
+		add('counts dated', { review_date: day(-180), expires_at: day(0), coverage: 'partial' });
 		add('proposed', { status: 'proposed' });
 		add('listed status', { status: ['approved'] });
 		add('no coverage', { coverage: 'none' });
 		add('another relationship', { predicate: 'related_to' });
 		add('expired', { expires_at: day(-1) });
-		add('stale', { review_date: day(-200) });
+		add('stale', { review_date: day(-181) });
+		add('unreadable expiry', { expires_at: '31 Dec 2999' });
+		add('unreadable review', { review_date: 2999 });
+		add('blank dates', { expires_at: '', review_date: null });
 		add('no baseline', { reviewed_against: undefined });
 		add('no Crosswalker record', { _crosswalker: undefined });
 		add('no ID', { curie: undefined });
@@ -336,7 +340,7 @@ describe('which approvals a refresh counts', () => {
 		add('approved for another control', { reviewed_against: { curie: 'mine:AC-9', review_cid: block(vault.files, name).review_cid } });
 		add('of another control', { subject_curie: 'mine:AC-9' });
 		const result = await run(vault.app, change, { importSet: { id: importSetId! } });
-		expect(result.approvalChanges?.affected).toMatchObject({ links: 2, controls: [{ curie: 'mine:AC-1', links: 2 }] });
+		expect(result.approvalChanges?.affected).toMatchObject({ links: 3, controls: [{ curie: 'mine:AC-1', links: 3 }] });
 	});
 
 	it('reads a link Obsidian has not indexed yet, and says when one could not be read', async () => {

@@ -9,7 +9,9 @@
  *
  * Bundled JSON schemas lose annotation keywords that no validator reads. The
  * spec/ files themselves never change, and every validation keyword, default,
- * enum, const and property name is kept.
+ * enum, const and property name is kept. Built-in query templates lose their
+ * author comment the same way. Import recipes keep theirs, because a set records
+ * a digest of the whole recipe file.
  */
 
 import esbuild from 'esbuild';
@@ -87,6 +89,27 @@ export function createSchemaAnnotationStripPlugin() {
 			build.onLoad({ filter: SPEC_SCHEMA_FILTER }, async (args) => {
 				const schema = JSON.parse(await readFile(args.path, 'utf8'));
 				return { contents: JSON.stringify(stripSchemaAnnotations(schema)), loader: 'json' };
+			});
+		},
+	};
+}
+
+/** Matches the built-in query templates (recipes/v0-1/<name>.json) on any OS. */
+export const QUERY_TEMPLATE_FILTER = /[\\/]recipes[\\/]v0-1[\\/][^\\/]+\.json$/;
+
+/** Return a copy of a query template without its top-level author comment. */
+export function stripQueryTemplateComment(template) {
+	return Object.fromEntries(Object.entries(template).filter(([key]) => key !== '$comment'));
+}
+
+/** esbuild plugin for production builds: bundle query templates without author comments. */
+export function createQueryTemplateCommentStripPlugin() {
+	return {
+		name: 'crosswalker-strip-query-template-comments',
+		setup(build) {
+			build.onLoad({ filter: QUERY_TEMPLATE_FILTER }, async (args) => {
+				const template = JSON.parse(await readFile(args.path, 'utf8'));
+				return { contents: JSON.stringify(stripQueryTemplateComment(template)), loader: 'json' };
 			});
 		},
 	};

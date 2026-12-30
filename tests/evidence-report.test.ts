@@ -104,10 +104,17 @@ describe('wording that must not round, guess or hide', () => {
 		expect(share(4000)).toContain('| Fully covered | 4000 | 100% |');
 	});
 
-	it('does not call evidence expired when its date could not be read', () => {
-		const md = renderEvidenceReport(input({ excluded: [link({ date_problem: 'expiry date “12/31/2099”' })] }));
-		expect(md).toContain('Crosswalker could not use the expiry date “12/31/2099”');
-		expect(md).not.toContain('is past its expiry date');
+	it('lists each date nobody can read once, with the control, the date as written and the format to use', () => {
+		const bad = (vault_path: string, date_problem: string) => link({ vault_path, reason: 'unusable-date', date_problem, subject_baseline: 'changed' });
+		const md = renderEvidenceReport(input({ excluded: [bad('A.md', 'expiry date “31. Dec 2099”'), bad('B.md', 'review date “a | b”'), link({ reason: 'expired' })] }));
+		expect(md).toContain('> [!warning] 2 links do not count because of a date Crosswalker cannot use\n> Fix the date so Crosswalker can check the evidence again. See [[#Dates to fix]].');
+		const [, part] = md.split('### Dates to fix\n');
+		expect(part).toContain('write the date like 2026-12-31');
+		expect(part).toContain('A review date later than tomorrow does not count, because that review has not happened yet.');
+		expect(part).toMatch(/\| \[\[A\.md\]\] \| \S*AC-2 \| expiry date “31\. Dec 2099” \|\n\| \[\[B\.md\]\] \| \S*AC-2 \| review date “a \\\| b” \|/);
+		expect(md.match(/\[\[A\.md\]\]/g)).toHaveLength(1);
+		expect(md).toContain('### Other reasons (1)');
+		expect(renderEvidenceReport(input({ excluded: [link({ reason: 'expired' })] }))).not.toContain('Dates to fix');
 	});
 
 	it('shows which gaps already have evidence waiting', () => {
@@ -115,10 +122,8 @@ describe('wording that must not round, guess or hide', () => {
 		expect(md).toMatch(/\| Control \| Links that did not count \|\n\|---\|---:\|\n\| .*AC-2.* \| 2 \|/);
 	});
 
-	it('warns about counted dates and evidence it cannot check', () => {
-		const md = renderEvidenceReport(input({ unusableDates: [{ vault_path: 'D.md', subject_curie: 'AC-1', problem: 'expiry date “TBD”' }], outsideVault: ['Mail.md'] }));
-		expect(md).toContain('1 counted link has a date Crosswalker cannot use');
-		expect(md).toContain('| [[D.md]] | AC-1 | expiry date “TBD” |');
+	it('warns about evidence it cannot check', () => {
+		const md = renderEvidenceReport(input({ outsideVault: ['Mail.md'] }));
 		expect(md).toContain('1 counted link points to a file, app or email address outside the vault');
 		expect(md).toContain('- [[Mail.md]]');
 	});

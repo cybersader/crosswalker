@@ -66,6 +66,8 @@ export interface ProvenanceInput {
 	 * parsing a path the user may have renamed. Omitted when empty.
 	 */
 	layoutValues?: LayoutValue[];
+	/** Optional (SchemaVer 1.14.0): the recipe says the publisher withdrew this entry. Written only when true. */
+	withdrawn?: boolean;
 	/**
 	 * Optional (SchemaVer 1.10.0): terminal Execution Record identifier linking
 	 * this note to the run that created or last updated it. Omitted when absent
@@ -160,6 +162,10 @@ export function buildProvenance(input: ProvenanceInput, pluginVersion: string): 
 			value: v.value,
 			...(v.identity !== undefined ? { identity: v.identity } : {}),
 		}));
+	}
+
+	if (input.withdrawn) {
+		block.withdrawn_in_source = true;
 	}
 
 	if (input.executionId) {

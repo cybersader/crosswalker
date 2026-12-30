@@ -218,16 +218,15 @@ describe('the grammar limits this recipe is designed around', () => {
 		expect(Object.keys(address.primary)).not.toContain('paths');
 	});
 
-	it('source.where accepts a literal substring without regex', async () => {
-		const stage = await prepareSourceStage(parsed, { where: "$contains(Subcategory, '[Withdrawn')" });
-		expect(stage.active).toBe(true);
+	it.each(["$contains(Subcategory, '[Withdrawn')", "$substring(Subcategory, 0, 10) = '[Withdrawn'"])('source.where accepts %s, a literal without regex', async (where) => {
+		expect((await prepareSourceStage(parsed, { where })).active).toBe(true);
 	});
 
 	it.each([
 		'$contains(Subcategory, /Withdrawn/)',
 		'$contains(Subcategory, marker)',
 		'$match(Subcategory, /Withdrawn/)',
-		"$substring(Subcategory, 0, 10) = '[Withdrawn'",
+		"$replace(Subcategory, '[Withdrawn', '') != Subcategory",
 	])('source.where rejects %s at preflight', async (where) => {
 		await expect(prepareSourceStage(parsed, { where })).rejects.toBeInstanceOf(SourceStageError);
 	});

@@ -12,12 +12,13 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createFsApp } from '../cli/fs-app';
 import { generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
+import { approvalChangeLines } from '../src/generation/approval-changes';
 import { leftControlDoubtText, leftControlsIntro, removedControlsText } from '../src/generation/left-controls';
 import { conflictCountText, conflictLine } from '../src/generation/managed-body';
-import { isRemovedFromSource, withRemovedMark } from '../src/generation/removed-controls';
+import { isRemovedFromSource, isWithdrawnInSource, withRemovedMark } from '../src/generation/removed-controls';
 import type { Recipe } from '../src/render';
 import { applyMigrations } from '../src/tier2/migrations';
-import { diagnoseExcludedJunctions, listRemovedControls, listSupersededSubjects } from '../src/tier2/evidence-coverage';
+import { diagnoseExcludedJunctions, listControlsOutsideTotal, listSupersededSubjects } from '../src/tier2/evidence-coverage';
 import { projectFromTier1 } from '../src/tier2/projector';
 import { parseCSVFile, parseCSVFileStream } from '../src/import/parsers/csv-parser';
 import { parseJSONFile } from '../src/import/parsers/json-parser';
@@ -676,7 +677,7 @@ describe('every other place that counts or offers controls', () => {
 		const excluded = await diagnoseExcludedJunctions(db);
 		expect(excluded).toMatchObject([{ vault_path: 'Links/AC-1.md', reason: 'subject-superseded' }]);
 		expect(await listSupersededSubjects(db, excluded)).toMatchObject([{ subject_curie: 'mine:AC-1', successors: [{ curie: 'mine:AC-2' }] }]);
-		expect(await listRemovedControls(db, 'mine')).toMatchObject([{ curie: 'mine:AC-1', links: [{ vault_path: 'Links/AC-1.md' }] }]);
+		expect(await listControlsOutsideTotal(db, 'mine')).toMatchObject([{ curie: 'mine:AC-1', links: [{ vault_path: 'Links/AC-1.md' }] }]);
 	});
 
 	it('never calls a change to a control that left something to review or dismiss', async () => {
@@ -721,5 +722,189 @@ describe('every other place that counts or offers controls', () => {
 		expect(text).toContain('Every control imported under this name has left its source, so there is nothing to cover.');
 		expect(text).toContain('There are no controls to check.');
 		expect(text).not.toContain('Every control has at least one valid evidence link.');
+	});
+});
+
+/** Rows in the shape of a publisher that marks a withdrawn control where its text starts. */
+describe('controls the publisher withdrew', () => {
+	const WITHDRAWN = '  withdrawn_in_source: true\n';
+	const STATES = { where: "$substring($trim(text), 0, 11) = '[Withdrawn:'" };
+	const stating = (withdrawn: unknown = STATES, managed: Record<string, string> = {}): Recipe => {
+		const base = recipe() as any;
+		return { ...base, source: { ...base.source, withdrawn }, target: { ...base.target, also_emit: { ...base.target.also_emit, frontmatter: { managed: { title: '{title}', ...managed } } } } };
+	};
+	const withdraw = (...ids: string[]): Row[] => LIST.map((row) => ids.includes(row.id as string) ? { ...row, text: `[Withdrawn: Moved to ZZ-9]` } : row);
+	const marks = (v: ReturnType<typeof vault>) => LIST.map((row) => row.id as string).filter((id) => v.read(v.note(id)).includes(WITHDRAWN));
+	const section = (text: string, heading: string) => text.split(`\n## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
+
+	it.each<Entry>(['wizard', 'recipe'])('leave the total through the %s entry point, are listed apart, and count again with their approval', async (entry) => {
+		const v = vault();
+		// Imported by a recipe that says nothing, then approved: an existing vault.
+		await v.refresh(entry, LIST);
+		v.approve('AC-1', 'AC-2', 'AC-3');
+		const silent = await v.refresh(entry, withdraw('AC-1'));
+		expect([silent.withdrawn, marks(v)]).toEqual([undefined, []]);
+		expect(await v.coverage()).toMatchObject({ covered: 2, total: 4 });
+
+		const result = await v.refresh(entry, withdraw('AC-1'), { recipe: stating() });
+		expect(result).toMatchObject({ withdrawn: 1, errors: [], orphansChecked: true });
+		expect(result.leftControls).toBeUndefined();
+		expect(marks(v)).toEqual(['AC-1']);
+		expect(validateTier1Frontmatter(frontmatter(v.read(v.note('AC-1'))))).toMatchObject({ valid: true });
+		const report = await v.coverage();
+		expect(report).toMatchObject({ covered: 2, total: 3, apart: '' });
+		expect(report.text).toContain('1 control is not in this total because the publisher marks it as withdrawn. See [[#Withdrawn controls]].');
+		expect(section(report.text, 'Withdrawn controls')).toContain('| [[Set/AC-1.md\\|Review access (mine:AC-1)]] | [[Links/AC-1.md]] | [[Evidence/Audit log]] |');
+		expect(section(report.text, 'Links that did not count')).toContain('| [[Links/AC-1.md]] | `control-withdrawn` | The publisher marks this control as withdrawn');
+
+		// The publisher brings it back with the words it had. Nobody approved it again.
+		await v.refresh(entry, LIST, { recipe: stating() });
+		expect(marks(v)).toEqual([]);
+		expect(await v.coverage()).toMatchObject({ covered: 3, total: 4 });
+	});
+
+	it('changes nothing an approval is compared with, nor the name or text of a note', async () => {
+		const v = vault();
+		const rows = withdraw('AC-1');
+		await v.refresh('recipe', rows);
+		v.approve('AC-1', 'AC-2');
+		const before = LIST.map((row) => v.read(v.note(row.id as string)));
+		const result = await v.refresh('recipe', rows, { recipe: stating() });
+		const own = (text: string) => { const { _crosswalker: { recipe: _r, produced_at: _p, withdrawn_in_source: _w, ...block }, ...rest } = frontmatter(text) as any; return [block, rest, text.split('\n---\n')[1]]; };
+		expect(LIST.map((row) => own(v.read(v.note(row.id as string))))).toEqual(before.map(own));
+		expect(before.map((text) => (frontmatter(text) as any)._crosswalker.review_cid)).toEqual(expect.arrayContaining([expect.stringMatching(/^sha256-/)]));
+		// Only the recipe changed, so the one thing to say is which evidence stopped counting.
+		expect(result.approvalChanges).toEqual({ withdrawn: { links: 1, controls: [{ curie: 'mine:AC-1', title: 'Review access', path: 'Set/AC-1.md', links: 1 }] } });
+		expect(approvalChangeLines(result.approvalChanges!)).toEqual(['1 approved evidence link no longer counts because the publisher withdrew its control:', '- mine:AC-1 (Review access) [Set/AC-1.md]']);
+		expect(await v.coverage()).toMatchObject({ covered: 1, total: 3 });
+		// Said once. The next refresh changed nothing.
+		expect((await v.refresh('recipe', rows, { recipe: stating() })).approvalChanges).toBeUndefined();
+	});
+
+	it('is never read out of a sentence, a property of the source or a property of the person', async () => {
+		const v = vault();
+		const rows: Row[] = [
+			{ ...LIST[0], text: 'Keep a record of every [Withdrawn: reason] entry.' },
+			{ ...LIST[1], text: 'Withdrawn consent is honored within a day.' },
+			{ ...LIST[2], status: 'withdrawn' }, LIST[3],
+		].map((row) => ({ status: '', ...row }));
+		const use = stating(STATES, { status: '{status}' });
+		expect((await v.refresh('recipe', rows, { recipe: use })).withdrawn).toBeUndefined();
+		v.write(v.note('AC-4'), v.read(v.note('AC-4')).replace('\n---\n', '\nwithdrawn: true\nwithdrawn_in_source: true\nmy_status: withdrawn\n---\n'));
+		expect(frontmatter(v.read(v.note('AC-3'))).status).toBe('withdrawn');
+		expect(await v.coverage()).toMatchObject({ total: 4 });
+		for (const value of ['"true"', 'yes', '1', 'false', '[true]']) {
+			expect(isWithdrawnInSource(frontmatter(`---\n_crosswalker:\n  withdrawn_in_source: ${value}\n---\n`))).toBe(false);
+		}
+	});
+
+	it('still counts them all when the file lacks what the recipe asks for, and says so', async () => {
+		const v = vault();
+		const lookup = { where: '$exists(gone)', joins: { gone: { from: { iterator: '$.gone[*]' }, on: { primary: 'id', secondary: 'id' }, cardinality: 'many', select: ['id'] } } };
+		for (const withdrawn of [{ where: "$substring(notes, 0, 4) = 'Gone'" }, lookup]) {
+			const result = await v.refresh('recipe', LIST, { recipe: stating(withdrawn) });
+			expect(result).toMatchObject({ success: true, errors: [] });
+			expect(result.warnings!.map((warning) => warning.message).join()).toContain('could not tell from this file which controls the publisher withdrew, so they all count');
+		}
+		expect(await v.coverage()).toMatchObject({ total: 4 });
+		// A recipe that is itself wrong stops before it writes anything.
+		const wrong = await v.refresh('recipe', LIST, { recipe: stating({ where: 'text ~> /x/' }), set: 'new', base: 'Other' });
+		expect(wrong).toMatchObject({ success: false, created: [], errors: [{ declaration: 'source.withdrawn.where' }] });
+		const badLookup = { ...lookup, joins: { gone: { ...lookup.joins.gone, from: { iterator: '$.gone[*]', where: '$eval("1")' } } } };
+		expect(await v.refresh('recipe', LIST, { recipe: stating(badLookup), set: 'new', base: 'Other' })).toMatchObject({ success: false, created: [], errors: [{ declaration: 'source.withdrawn.joins.gone.from.where' }] });
+	});
+
+	it('names approvals that stop counting even when nothing could be compared with the control', async () => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		v.approve('AC-1', 'AC-2', 'AC-3', 'AC-4');
+		// AC-1 has no record of what was reviewed; AC-2 is a note from before fingerprints.
+		v.write('Links/AC-1.md', v.read('Links/AC-1.md').replace(/reviewed_against:\n(?:  .*\n)+/, ''));
+		v.write(v.note('AC-2'), v.read(v.note('AC-2')).replace(/  review_cid: .*\n/, ''));
+		// Approved for another control, so it never counted.
+		v.write('Links/AC-3.md', v.read('Links/AC-3.md').replace(/(reviewed_against:\n  curie: ).*\n/, '$1"mine:AC-9"\n'));
+		expect(await v.coverage()).toMatchObject({ covered: 3, total: 4 });
+		const result = await v.refresh('recipe', withdraw('AC-1', 'AC-2', 'AC-3'), { recipe: stating() });
+		expect(result.approvalChanges?.withdrawn?.controls.map(({ curie, links }) => [curie, links])).toEqual([['mine:AC-1', 1], ['mine:AC-2', 1]]);
+		expect(await v.coverage()).toMatchObject({ covered: 1, total: 1 });
+	});
+
+	it('says why a total is zero when the publisher withdrew every control', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1', 'AC-2', 'AC-3', 'AC-4'), { recipe: stating() });
+		expect((await v.coverage()).text).toContain('Every control imported under this name is marked as withdrawn by its publisher, so there is nothing to cover.');
+	});
+
+	it('reads a separate list of withdrawals without adding it to the control', async () => {
+		const v = vault();
+		const gone = [{ kind: 'reason', id: 'WR-AC-2' }, { kind: 'reason', id: 'WR-ZZ-1' }, { kind: 'other', id: 'WR-AC-3' }];
+		const container: SourceContainer = { kind: 'json', readDocument: async () => ({ gone }) };
+		const lookup = { where: '$exists(gone)', joins: { gone: { from: { iterator: '$.gone[*]', where: "kind = 'reason'" }, on: { primary: "'WR-' & id", secondary: 'id' }, cardinality: 'many', select: ['id'] } } };
+		await v.refresh('recipe', LIST);
+		const cids = () => LIST.map((row) => (frontmatter(v.read(v.note(row.id as string))) as any)._crosswalker).map((block) => [block.concept_cid, block.review_cid, block.review_groups]);
+		const before = cids();
+		expect(await v.refresh('recipe', LIST, { recipe: stating(lookup), container })).toMatchObject({ withdrawn: 1, errors: [] });
+		expect(marks(v)).toEqual(['AC-2']);
+		expect(cids()).toEqual(before);
+		// A file whose list names no withdrawal is an ordinary file.
+		const none: SourceContainer = { kind: 'json', readDocument: async () => ({ gone: [gone[2]] }) };
+		const quiet = await v.refresh('recipe', LIST, { recipe: stating(lookup), container: none });
+		expect([quiet.withdrawn, quiet.warnings ?? [], marks(v)]).toEqual([undefined, [], []]);
+	});
+
+	it('appears once when it also leaves the source, as a control that is gone', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1'), { recipe: stating() });
+		v.approve('AC-1');
+		await v.refresh('recipe', withdraw('AC-1').slice(1), { recipe: stating() });
+		expect([marks(v), v.marked()]).toEqual([['AC-1'], ['Set/AC-1.md']]);
+		const { text, apart, total, db } = await v.coverage();
+		expect([total, section(text, 'Withdrawn controls')]).toEqual([3, '']);
+		expect(apart.match(/AC-1\.md\\\|/g)).toHaveLength(1);
+		expect(await listControlsOutsideTotal(db, 'mine')).toMatchObject([{ why: 'removed', curie: 'mine:AC-1' }]);
+		const back = await v.refresh('recipe', LIST, { recipe: stating(), mode: 'skip' });
+		expect(back.updated).toEqual([v.note('AC-1')]);
+		expect([marks(v), v.marked()]).toEqual([[], []]);
+	});
+
+	it('takes the mark off when existing notes are skipped, and never adds one there', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1'), { recipe: stating() });
+		const kept = await v.refresh('recipe', LIST.map((row, i) => i === 1 ? withdraw('AC-2')[1] : row), { recipe: stating(), mode: 'skip' });
+		expect(kept).toMatchObject({ withdrawn: 1, updated: [v.note('AC-1')] });
+		expect(marks(v)).toEqual([]);
+	});
+
+	it('counts as long as another set of an older vault still has it as current', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1'), { recipe: stating() });
+		const live = v.read(v.note('AC-1')).replace(WITHDRAWN, '');
+		for (const [here, there] of [[live, v.read(v.note('AC-1'))], [v.read(v.note('AC-1')), live]]) {
+			v.write(v.note('AC-1'), here);
+			v.write('Second/AC-1.md', there.replace(SET, 'iset-zzz999'));
+			expect(await v.coverage()).toMatchObject({ total: 4 });
+		}
+	});
+
+	it('are named with the reason wherever evidence is linked or looked up', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1'), { recipe: stating() });
+		v.approve('AC-1');
+		const { db } = await v.coverage();
+		const deps = { app: v.app, openTier2: async () => ({ db }), refreshForReport: async () => ({ success: true }) } as any;
+		expect((await listEvidenceControls(deps) as any).controls).toHaveLength(3);
+		expect((await readControlEvidence(deps, 'mine:AC-1') as any).message).toMatch(/^mine:AC-1 is marked as withdrawn by its publisher, so it has no coverage/);
+		expect((await scanControlCandidates(v.app)).withdrawn).toEqual(['Set/AC-1.md']);
+		for (const [path, text] of [['Set/AC-1.md', '(Set/AC-1.md) is marked as withdrawn by its publisher, so evidence linked to it would not count'],
+			['Set/AC-2.md', '1 control is not offered here, because the publisher marks it as withdrawn']]) {
+			const modal = new EvidenceLinkModal({ app: v.app, folder: 'Links', initialControlPath: path }) as any;
+			const said = jest.spyOn(modal.contentEl, 'createEl');
+			await modal.loadControls();
+			expect(said.mock.calls.map((call: any) => call[1]?.text).join(' ')).toContain(text);
+		}
+		db.exec(`INSERT INTO mappings (subject_id, predicate_id, object_id, source_path, source_hash) VALUES ('mine:AC-1', 'superseded_by', 'mine:AC-2', 'Lineage.md', 'h')`);
+		const excluded = await diagnoseExcludedJunctions(db);
+		expect(excluded).toMatchObject([{ reason: 'subject-superseded' }]);
+		expect(await listSupersededSubjects(db, excluded)).toMatchObject([{ successors: [{ curie: 'mine:AC-2' }] }]);
 	});
 });

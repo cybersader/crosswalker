@@ -1,0 +1,111 @@
+---
+title: "Three rules for the coverage report"
+description: "Controls the publisher marks as withdrawn leave the total, evidence with an unreadable date does not count, and evidence counts through its expiry day. A recipe states that an entry is withdrawn, and only the report acts on it."
+tags: [decision, synthesis, evidence, imports]
+date: 2026-12-29
+sidebar:
+  label: "12-29 · Coverage rules"
+  order: -20261229
+---
+
+:::tip[What this settles]
+Three questions the [coverage report](/concepts/evidence-coverage-and-review/) left open, including the one that [removed controls](/agent-context/zz-log/2026-12-26-removed-controls-synthesis/#what-this-does-not-settle) put aside: controls the publisher still lists and marks as withdrawn.
+:::
+
+## The verdict
+
+The owner was asked on 2026-12-29:
+
+> Can I use these three rules in the coverage report? (1) Controls the publisher marks as withdrawn leave the total and are listed separately. (2) Evidence with a date Crosswalker can't read doesn't count until the date is fixed. (3) Evidence counts through the end of its expiry day. They change only the report, not how Crosswalker stores controls and mappings.
+
+The answer was **"Yes, use all three (Recommended)"**, described as:
+
+> I build them, run the full test suite in real Obsidian, and prepare 0.1.10 as a draft with today's fixes for you to approve. Percentages can go up where a file has withdrawn controls, and down where evidence has a bad date.
+
+Three days earlier the owner had asked whether coverage is "an opinionated usage of crosswalker, not core crosswalker models". The split that followed: the [recipe](/concepts/terminology/#import-recipe) states a fact about its publisher's file, and only the report applies a rule to it. A framework or vocabulary whose recipe says nothing works as before.
+
+| Question | Decision | Rejected alternative |
+|---|---|---|
+| Who knows that an entry is withdrawn? | The recipe, in `source.withdrawn`: a condition on the row, with an optional lookup. | Core code that looks for publishers' wording. |
+| Where is it remembered? | One line in the control's own note, `_crosswalker.withdrawn_in_source: true`. | The note's `status` property, or a property the recipe emits. |
+| What if the file lacks what the recipe asks for? | Import as before, count every control and warn. | Stop the import. |
+| Which dates can be read? | Year first and a day that exists. `src/tier2/evidence-dates.ts` is the only place that decides. | Compare the text and warn. |
+| When does a day end? | At midnight on the clock of the person who runs the report. | At midnight UTC, on the database's clock. |
+
+## Withdrawn controls
+
+Being wrong in one direction costs more than in the other. A current control taken out by mistake raises the percentage, and nobody looks into it. So the statement asks **where the marker stands**, never whether a word occurs:
+
+- NIST CSF 2.0 workbook: the text after the ID starts with `[Withdrawn:`.
+- NIST SP 800-53 Rev. 5 catalog CSV: the control text starts with `Withdrawn:`. In two rows, `CP-10(3)` and `SC-19`, that file has the marker at the start of the discussion instead. NIST's Excel catalog writes the same marker with a bracket, `[Withdrawn:`, so the recipes accept both. Each file marks the same 182 controls.
+- NIST CSF 2.0 from CPRT: the element itself does not say it. The export has a separate `withdraw_reason` element whose identifier is `WR-` plus the entry's own, so the recipe looks that up.
+
+"Withdrawn consent is honored within a day" stays in the total. So does a control whose own `status` says withdrawn, because that property belongs to the source or to the person.
+
+The predicate language could ask only whether a text contains something. It gained `$substring` and `$substringAfter`, which are standard JSONata, so a producer in another language can answer the same question. Regular expressions stay excluded.
+
+### What each built-in recipe states
+
+| Publisher file | Marks withdrawn entries | Recipes that state it |
+|---|---|---|
+| NIST CSF 2.0 workbook | Yes, 79 of 185 | `nist-csf-2-flat`, `nist-csf-2-linked` |
+| NIST CSF 2.0 from CPRT | Yes, 79 subcategories and 12 categories | `nist-csf-2-cprt`, `nist-csf-2-cprt-linked`, `nist-csf-2-cprt-hierarchical` |
+| NIST SP 800-53 Rev. 5 catalog, CSV or Excel | Yes, 182 of 1,189 | `nist-800-53-r5-flat`, `nist-800-53-r5-nested`, `nist-800-53-linked` |
+| CIS Controls 8.1.2, CRI Profile 2.2, SCF 2026.1.1, ATT&CK 16.1, D3FEND, F3 1.2 | No. Those files list only current entries, or have no marker. | None |
+
+With the held files, the total goes from 185 to 106 for CSF 2.0 and from 1,189 to 1,007 for SP 800-53. From CPRT it goes from 679 to 588, because those recipes also import implementation examples and withdrawal reasons as entries of their own. That was so before and has not changed.
+
+### Why no approval is lost
+
+The question is asked beside the row and its answer never enters the row. The ID, the note's name and text, `concept_cid`, `review_cid` and the three review groups are the same with and without the statement. A test compares them.
+
+**The statement is not part of the recipe hash.** The first version was. The stack window and the import wizard refuse to refresh a set whose recorded hash differs from the recipe's, and tell the person to start a new set. That would have locked every existing CSF or SP 800-53 stack out of learning the fact, and a new set has no approvals. The recipe document digest does change.
+
+### How an existing import gets it
+
+Nothing changes until a refresh that uses a recipe with the statement.
+
+- **In the plugin:** choose the file again, take the built-in recipe the wizard recognizes and refresh the existing set. A recipe saved in your own library keeps the text it was saved with.
+- **With `cw`:** a refresh with `--set` keeps the set's own copy of the recipe, so pass `--recipe` with the built-in name once. `cw` says so when that copy differs from the built-in recipe only in this. Later refreshes use the new copy.
+
+Version 0.1.9 rewrites the `_crosswalker` block without the line, so the control counts again.
+
+## Dates
+
+| The value | Answer |
+|---|---|
+| `2026-12-31` | That whole day, on the reader's own calendar |
+| `2026-12-31T17:00`, which Obsidian's date and time property writes | 17:00 on the reader's own clock |
+| `2026-12-31T17:00:00Z` or `+05:30` | That exact moment |
+| `2026-1-5`, `31 Dec 2026`, `12/31/2026`, `2026-02-30`, `TBD` | Cannot be read. Does not count. |
+| A number, `true`, or a list, even with one good date in it | Cannot be read. Does not count. |
+| Empty, only spaces, or an emptied list | No date. Counts, as before. |
+| A review date later than tomorrow | Does not count. That review has not happened. |
+
+**A future review date** is readable, so this one is a choice. It used to count with a warning. With a mistyped year, the evidence would stay fresh for decades. One day of grace covers a reviewer further east.
+
+**The edges moved.** Evidence that expires on December 31 used to stop at the start of that day in UTC, which is the evening of December 30 in New York. It now counts until December 31 ends there. A review used to go stale when its 180th day began in UTC. It now counts until the end of the 180th day, so it lasts up to a day longer.
+
+The time is taken once per report and handed to every question, so one report cannot span two days. The index no longer judges dates: a stored view has only the database's clock and compares text.
+
+A link gets one reason. An expiry that has passed comes first, then a date that cannot be read, then a review that is too old, then a changed control.
+
+The note schema accepted only full timestamps for these two fields, and `cw validate` refused the format the report asks people to write. Both now accept a day alone and a local time.
+
+## What this does not settle
+
+- **Mappings, exports, the framework list in the workspace and the report on unmapped controls** still include withdrawn controls. They are not coverage, and the owner limited these rules to the report. The unmapped report does leave out controls that left their source, so the two are treated differently there.
+- **Nothing moves evidence to a replacement.** A recorded [replacement mapping](/concepts/evidence-coverage-and-review/#when-a-framework-changes) is shown, as before.
+- **A CPRT list saved as CSV** has lost the withdrawal records. The import warns, and every control counts.
+- **Withdrawal reasons and implementation examples from CPRT** still count as controls.
+- **A computer that changes time zone** can give a different answer for the same evidence, because the day is the reader's.
+
+Sources: `src/source/index.ts`, `src/tier2/evidence-dates.ts`, `src/tier2/evidence-coverage.ts`, `tests/removed-controls.test.ts`, `tests/evidence-dates.test.ts`, `tests/cli/coverage-total.test.ts`, `tests/e2e/coverage-rules.spec.ts`. The [changelog](https://github.com/cybersader/crosswalker/blob/main/CHANGELOG.md) describes the delivered behavior.
+
+## Related
+
+- [Read the report](/concepts/evidence-coverage-and-review/#read-the-report-before-counting-links), [withdrawn controls](/concepts/evidence-coverage-and-review/#when-the-publisher-withdraws-a-control) and [dates](/concepts/evidence-coverage-and-review/#dates-on-evidence)
+- [Controls that left the source leave the coverage total](/agent-context/zz-log/2026-12-26-removed-controls-synthesis/) and [approvals survive changes to tracking details](/agent-context/zz-log/2026-12-26-tracking-details-and-approvals-synthesis/)
+- [Release change is re-attestation](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
+- [`source.withdrawn`](/agent-context/v0-1-schema-spec/#filters-and-joins) and [the `_crosswalker` fields](/agent-context/v0-1-schema-spec/#_crosswalker-provenance-block)
+- [The product vision](/agent-context/vision/)

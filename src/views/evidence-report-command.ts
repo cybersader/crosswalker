@@ -22,10 +22,10 @@ import {
 	evidenceCoverageByConcept,
 	evidenceCoverageSummary,
 	listSupersededSubjects,
-	listCountedUnusableDates,
-	listRemovedControls,
+	listControlsOutsideTotal,
 	listUnbaselinedValidJunctions,
 } from '../tier2/evidence-coverage';
+import { evidenceClock } from '../tier2/evidence-dates';
 import { vaultEvidenceResolver } from '../tier2/evidence-documents';
 import { vaultJunctionObjectReader } from '../tier2/evidence-junction-reader';
 import { readProjectionStatus, type ProjectionResult } from '../tier2/projector';
@@ -204,8 +204,8 @@ export function readControlEvidence(deps: EvidenceViewDeps, control: string) {
 	return withFreshCoverage(deps, async (db, refresh) => {
 		const answer = await evidenceForControl(db, control, vaultEvidenceResolver(deps.app), vaultJunctionObjectReader(deps.app));
 		if (!answer) {
-			const [note] = await asTier2Db(db).exec({ sql: 'SELECT is_group FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
-			if (note && !note[0]) return { message: `${control} is no longer in its source, so it has no coverage. Its note and evidence links are still in the vault, and the coverage report lists them.` };
+			const [note] = await asTier2Db(db).exec({ sql: 'SELECT is_group, is_removed FROM concepts WHERE curie = $control', bind: { $control: control }, rowMode: 'array', returnValue: 'resultRows' });
+			if (note && !note[0]) return { message: `${control} is ${note[1] ? 'no longer in its source' : 'marked as withdrawn by its publisher'}, so it has no coverage. Its note and evidence links are still in the vault, and the coverage report lists them.` };
 			if (note) return { message: `${control} is a note Crosswalker made to group controls, so it has no coverage of its own. Choose a control.` };
 			const excluded = await diagnoseExcludedJunctions(db, undefined, control);
 			const [replacement] = await listSupersededSubjects(db, excluded);
@@ -234,7 +234,8 @@ export async function writeEvidenceReport(
 
 async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string, refresh?: ReportRefresh): Promise<string> {
 	const { db } = await deps.openTier2();
-	const now = deps.now ?? (() => new Date());
+	// Taken once: every date below is judged at the moment the note says it was made.
+	const generated = (deps.now ?? (() => new Date()))();
 
 	// Diagnosed once and passed to both readers. The superseded section is
 	// derived from these exact rows rather than from a query of its own, so its
@@ -249,6 +250,8 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		vaultEvidenceResolver(deps.app),
 		vaultJunctionObjectReader(deps.app),
 		ontologyId,
+		undefined,
+		evidenceClock(generated),
 	);
 	// A check that could confirm nothing would print every control as a gap.
 	// That reads as a real compliance finding, so it is refused before anything
@@ -266,11 +269,10 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		summary: await evidenceCoverageSummary(db, ontologyId, documents),
 		rows: await evidenceCoverageByConcept(db, ontologyId, documents),
 		excluded,
-		removed: await listRemovedControls(db, ontologyId),
+		outsideTotal: await listControlsOutsideTotal(db, ontologyId),
 		outsideFramework: documents.outsideFramework,
 		unbaselined: await listUnbaselinedValidJunctions(db, documents, ontologyId),
 		superseded: await listSupersededSubjects(db, excluded),
-		unusableDates: await listCountedUnusableDates(db, ontologyId, documents, now().getTime()),
 		outsideVault: documents.outsideVault,
 		unreadableLinks: refresh?.unreadableLinks,
 	};
@@ -278,7 +280,7 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 	const markdown = renderEvidenceReport({
 		...data,
 		status,
-		generatedAt: now().toISOString(),
+		generatedAt: generated.toISOString(),
 	});
 
 	const path = evidenceReportPath(deps.reportFolder, ontologyId);

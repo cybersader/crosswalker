@@ -7,6 +7,8 @@
  *     -> [0] source.nest / source.outline   row lineage
  *     -> [1] source.where     row predicate, over each emitted row
  *     -> [2] source.joins     keyed lookup enrichment, over surviving rows
+ *     (source.withdrawn is asked beside [1], about each admitted row, and never
+ *     changes the row: see WithdrawnDeclaration)
  *   identity -> curie mint -> concept_cid -> render() -> Tier 1 validate -> write
  *
  * The order is fixed by the SPEC, never by the recipe. That single property is
@@ -105,6 +107,19 @@ export interface SourceStageDeclaration {
 	nest?: NestedRecordLevel[];
 	outline?: OutlineDeclaration;
 	where?: string;
+	withdrawn?: WithdrawnDeclaration;
+	joins?: JoinsDeclaration;
+}
+
+/**
+ * How this publisher's file says that an entry is withdrawn. It is a fact about
+ * an entry the import keeps, so nothing here may reach the row: the row is what
+ * identity, the note and the fingerprint an approval is compared with are made of.
+ */
+export interface WithdrawnDeclaration {
+	/** Predicate over one admitted row, with the contract of `source.where`. */
+	where: string;
+	/** Lookups only `where` can see, for a file that lists withdrawals apart. */
 	joins?: JoinsDeclaration;
 }
 
@@ -139,6 +154,10 @@ export interface SourceStage {
 	readonly countsByLevel?: Record<string, number>;
 	/** Joined child rows whose parent key did not name an emitted parent, by child level. */
 	readonly unparented?: Record<string, number>;
+	/** Whether the recipe's `source.withdrawn` says so of a row the stage emitted. */
+	isWithdrawn(row: unknown): boolean;
+	/** Why `source.withdrawn` could not be asked of this file. Every entry then counts as current. */
+	readonly withdrawnProblem?: string;
 	/** End-of-stream guards (G3). Call after the row loop completes normally. */
 	finalize(): void;
 }
@@ -196,11 +215,12 @@ export async function prepareSourceStage(
 	}
 	const whereText = source?.where;
 	const joinsDeclaration = hasJoins(source?.joins) ? (source!.joins as JoinsDeclaration) : undefined;
+	const withdrawnDeclaration = source?.withdrawn ?? undefined;
 
 	// The additive path. No expression is constructed, jsonata is never entered,
 	// no container handle is ever called, and the caller's rows reference is
 	// passed straight through.
-	if (nest === undefined && outline === undefined && (whereText === undefined || whereText === null) && joinsDeclaration === undefined) {
+	if (nest === undefined && outline === undefined && (whereText === undefined || whereText === null) && joinsDeclaration === undefined && withdrawnDeclaration === undefined) {
 		return {
 			active: false,
 			rows: parsedData.rows as Iterable<Row> | AsyncIterable<Row>,
@@ -208,6 +228,7 @@ export async function prepareSourceStage(
 			excludedCount: 0,
 			examinedCount: 0,
 			joins: EMPTY_JOINS,
+			isWithdrawn: () => false,
 			finalize: () => undefined,
 		};
 	}
@@ -286,10 +307,40 @@ export async function prepareSourceStage(
 		})
 		: EMPTY_JOINS;
 
+	// An expression that is not legal is the recipe's own mistake and stops the run,
+	// like any other. A file that lacks what the expression reads does not: the
+	// import is still right, and keeping every entry in the total is the safe answer.
+	let withdrawn: WithdrawnCheck | undefined;
+	let withdrawnProblem: string | undefined;
+	if (withdrawnDeclaration) {
+		const expression = compileSourceExpression(withdrawnDeclaration.where, { declaration: WITHDRAWN_DECLARATION, budget });
+		for (const [alias, join] of Object.entries(withdrawnDeclaration.joins ?? {})) {
+			for (const [key, text] of [['from.where', join.from?.where], ['on.primary', join.on?.primary], ['on.secondary', join.on?.secondary]] as const) {
+				if (text !== undefined && text !== null) compileSourceExpression(text, { declaration: `source.withdrawn.joins.${alias}.${key}`, budget });
+			}
+		}
+		try {
+			const lookups = hasJoins(withdrawnDeclaration.joins) ? await prepareJoins(withdrawnDeclaration.joins!, {
+				primaryKeyUniverse: universe,
+				primaryKeyNames: names,
+				container: parsedData.container,
+				budget,
+				root: 'source.withdrawn.joins',
+				mayBeEmpty: true,
+			}) : EMPTY_JOINS;
+			const known = [...names, ...lookups.map((join) => join.alias)];
+			assertReferencesExist(expression, universe.size === 0 ? universe : new Set(known), known);
+			withdrawn = { expression, lookups, rows: new WeakSet<object>() };
+		} catch (error) {
+			if (!(error instanceof SourceStageError)) throw error;
+			withdrawnProblem = error.message;
+		}
+	}
+
 	const tally: WhereTally = { examined: 0, admitted: 0, excluded: 0 };
 	const rowNumbers = new WeakMap<object, number>();
 
-	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined);
+	const rows = shapeRows(compiled, joins, tally, rowNumbers, buffered, iterator, outline !== undefined, withdrawn);
 
 	return {
 		active: true,
@@ -311,10 +362,21 @@ export async function prepareSourceStage(
 		expectedRowCount,
 		countsByLevel,
 		unparented,
+		isWithdrawn: (row: unknown) => row !== null && typeof row === 'object' && !!withdrawn?.rows.has(row),
+		...(withdrawnProblem !== undefined ? { withdrawnProblem } : {}),
 		finalize() {
 			if (compiled) assertAdmittedSomething(compiled, tally);
 		},
 	};
+}
+
+const WITHDRAWN_DECLARATION = 'source.withdrawn.where';
+
+/** The prepared `source.withdrawn` question, and the emitted rows it said yes to. */
+interface WithdrawnCheck {
+	readonly expression: CompiledSourceExpression;
+	readonly lookups: readonly PreparedJoin[];
+	readonly rows: WeakSet<object>;
 }
 
 /** A declared-but-empty `joins: {}` is not a declaration. The schema forbids it too. */
@@ -348,6 +410,7 @@ async function* shapeRows(
 	buffered: Row[],
 	iterator: Iterator<Row> | AsyncIterator<Row> | null,
 	reparentOutline: boolean,
+	withdrawn: WithdrawnCheck | undefined,
 ): AsyncIterable<Row> {
 	let excludedAncestors: Array<{ level: string; path: string[] }> = [];
 	const shape = async function* (row: Row, sourceRowNumber: number) {
@@ -386,6 +449,11 @@ async function* shapeRows(
 		// object, so registering the input would leave downstream errors naming
 		// a fallback position instead of the user's spreadsheet row.
 		if (shaped !== null && typeof shaped === 'object') rowNumbers.set(shaped as object, sourceRowNumber);
+		// Asked of the source's own row and remembered beside it. The lookups bind on
+		// a copy, so what they found never becomes part of the entry.
+		if (withdrawn && await evaluateWherePredicate(withdrawn.expression, await applyJoins(row, withdrawn.lookups, sourceRowNumber), sourceRowNumber)) {
+			withdrawn.rows.add(shaped);
+		}
 		yield shaped;
 	};
 

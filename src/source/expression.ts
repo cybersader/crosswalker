@@ -56,10 +56,12 @@ export const SOURCE_EXPRESSION_STACK_DEPTH = 100;
 export const SOURCE_STAGE_MAX_EVALUATIONS = 2_000_000;
 
 /**
- * The 8 allowlisted functions (contract §6.2). Deliberately tiny: every
+ * The 10 allowlisted functions (contract §6.2). Deliberately tiny: every
  * construct permitted here is one an external Python producer must match
  * exactly. $contains is restricted to a literal substring (no regex). Regex
  * functions remain banned because JS-vs-Python regex parity is not guaranteed.
+ * $substring and $substringAfter exist so a predicate can ask how a text
+ * STARTS: $contains also finds a marker quoted in the middle of a sentence.
  */
 export const PERMITTED_FUNCTIONS: ReadonlySet<string> = new Set([
 	'not',
@@ -70,6 +72,8 @@ export const PERMITTED_FUNCTIONS: ReadonlySet<string> = new Set([
 	'string',
 	'number',
 	'contains',
+	'substring',
+	'substringAfter',
 ]);
 
 /** Binary operators the subset admits. */
@@ -209,6 +213,17 @@ export function compileSourceExpression(
 	// Site semantics for this literal-only function are a boolean in both cases.
 	if (text.includes('$contains')) expr.registerFunction('contains',
 		(value: unknown, literal: string) => typeof value === 'string' && value.includes(literal));
+	// The same rule for the text functions: a missing or non-text value has no text.
+	// Positions count characters (code points), as JSONata and Python both do.
+	if (text.includes('$substring')) {
+		expr.registerFunction('substring', (value: unknown, start: number, length: number) =>
+			typeof value === 'string' ? Array.from(value).slice(start, start + length).join('') : '');
+		expr.registerFunction('substringAfter', (value: unknown, literal: string) => {
+			if (typeof value !== 'string') return '';
+			const at = value.indexOf(literal);
+			return at === -1 ? value : value.slice(at + literal.length);
+		});
+	}
 	const budget = options.budget ?? new SourceStageBudget();
 
 	return {
@@ -368,6 +383,13 @@ function assertPermittedSubset(
 				// literal substring has portable semantics across producers.
 				if (name === 'contains' && (node.arguments?.length !== 2 || node.arguments[1]?.type !== 'string')) {
 					reject('$contains without a string-literal second argument');
+				}
+				if (name === 'substringAfter' && (node.arguments?.length !== 2 || node.arguments[1]?.type !== 'string' || node.arguments[1].value === '')) {
+					reject('$substringAfter without a string-literal second argument');
+				}
+				if (name === 'substring' && (node.arguments?.length !== 3
+					|| !node.arguments.slice(1).every((arg) => arg.type === 'number' && Number.isInteger(arg.value) && Number(arg.value) >= 0))) {
+					reject('$substring without a start and a length written as whole numbers');
 				}
 				for (const arg of node.arguments ?? []) walk(arg);
 				return;

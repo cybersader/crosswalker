@@ -237,3 +237,27 @@ describe('release stylesheet', () => {
 		expect(config).not.toMatch(/writeFileSync\(\s*["']styles\.css["']/);
 	});
 });
+
+describe('bundled query templates', () => {
+	it('lose only their author comment', () => {
+		const files = readdirSync(join(ROOT, 'recipes', 'v0-1')).filter((name) => name.endsWith('.json'));
+		const before = Object.fromEntries(files.map((name) => [name, readJson(`recipes/v0-1/${name}`)])) as Record<string, { [key: string]: Json }>;
+		const after = runHelper<Record<string, Json>>(
+			'return Object.fromEntries(Object.entries(input).map(([name, template]) => [name, helper.stripQueryTemplateComment(template)]));',
+			before,
+		);
+		expect(files.some((name) => '$comment' in before[name])).toBe(true);
+		for (const name of files) {
+			const { $comment: _comment, ...rest } = before[name];
+			expect(after[name]).toEqual(rest);
+		}
+	});
+
+	it('are the only recipes the release build changes', () => {
+		const matches = runHelper<boolean[]>(
+			'return input.map((path) => helper.QUERY_TEMPLATE_FILTER.test(path));',
+			['/repo/recipes/v0-1/list-view.json', 'C:\\repo\\recipes\\v0-1\\list-view.json', '/repo/recipes/import/nist-csf-2.json', '/repo/recipes/starter/evidence-junction-notes.json'],
+		);
+		expect(matches).toEqual([true, true, false, false]);
+	});
+});
