@@ -142,9 +142,25 @@ async function ensureParentFolders(files: ImportSetRecipeFiles, path: string): P
 // gives back the source's own header. It records the latest run into the set:
 // a refresh from a reordered file reorders the export to match.
 
+/** Only the unresolved whole-source check, never a second list of removed controls. */
+export interface SourceCheckProblem {
+	/** Without a specific cause, the import stopped before the check could finish. */
+	reason?: 'empty' | 'unreadable' | 'unproven' | 'unrecorded';
+	/** Count at check time, never a list of controls or a basis for changing the total. */
+	still_counted?: number;
+	missing?: boolean;
+}
+
+export interface IncompleteSourceCheck extends SourceCheckProblem {
+	kind: 'import' | 'refresh';
+	started_at: string;
+	set_id: string;
+}
+
 export interface SourceColumnsRecord {
 	kind: 'source-columns';
 	columns: string[];
+	incomplete?: IncompleteSourceCheck;
 }
 
 /** The path for one set's source column order, or null when the set id is malformed. */
@@ -153,13 +169,13 @@ export function importSetSourceColumnsPath(importSetId: string): string | null {
 	return `${IMPORT_SET_RECIPES_FOLDER}/${importSetId}/source-columns.json`;
 }
 
-function serializeSourceColumns(columns: string[]): string {
-	const record: SourceColumnsRecord = { kind: 'source-columns', columns };
+function serializeSourceColumns(columns: string[], incomplete?: IncompleteSourceCheck): string {
+	const record: SourceColumnsRecord = { kind: 'source-columns', columns, incomplete };
 	return `${JSON.stringify(record, null, 2)}\n`;
 }
 
-/** Null unless `text` is a source column record with a non-empty list of distinct names. */
-function parseSourceColumns(text: string): string[] | null {
+/** Null unless `text` is a source column record with a list of distinct names. */
+function parseSourceColumns(text: string): SourceColumnsRecord | null {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
@@ -170,34 +186,40 @@ function parseSourceColumns(text: string): string[] | null {
 	const record = parsed as Partial<SourceColumnsRecord>;
 	if (record.kind !== 'source-columns' || !Array.isArray(record.columns)) return null;
 	const columns = record.columns;
-	if (columns.length === 0 || !columns.every((c) => typeof c === 'string')) return null;
+	if (!columns.every((c) => typeof c === 'string')) return null;
 	if (new Set(columns).size !== columns.length) return null;
-	return columns;
+	return record as SourceColumnsRecord;
 }
 
 /**
- * Record the source's column order for a set. Writes nothing when the same
- * order is already recorded. Empty names (a blank header cell) are dropped;
- * duplicates keep their first position.
+ * Record the source's column order and clear a previous warning even on a
+ * byte-identical refresh. A run retaining no notes can update just the check
+ * by passing no columns. Never advance the export order on an all-row
+ * failure. Blank headers are dropped and duplicates keep their first position.
  */
 export async function keepImportSetSourceColumns(
 	files: ImportSetRecipeFiles,
 	importSetId: string,
 	columns: readonly string[],
+	incomplete?: IncompleteSourceCheck,
 ): Promise<KeepRecipeResult> {
 	const path = importSetSourceColumnsPath(importSetId);
 	if (!path) return { ok: true, outcome: 'skipped', reason: 'bad-key' };
 	const distinct = Array.from(new Set(columns.filter((c) => typeof c === 'string' && c !== '')));
-	if (distinct.length === 0) return { ok: true, outcome: 'skipped', reason: 'no-columns' };
-	const text = serializeSourceColumns(distinct);
+
 	try {
-		if (await files.exists(path)) {
-			const existing = await files.read(path);
-			const recorded = parseSourceColumns(existing);
-			if (recorded && recorded.join('\u0000') === distinct.join('\u0000')) return { ok: true, outcome: 'unchanged', path };
-		} else {
-			await ensureParentFolders(files, path);
+		const exists = await files.exists(path);
+		const recorded = exists ? parseSourceColumns(await files.read(path)) : null;
+		const order = distinct.length ? distinct : recorded?.columns ?? (incomplete ? [] : null);
+		if (!order) return { ok: true, outcome: 'skipped', reason: 'no-columns' };
+		const previous = validCheck(recorded?.incomplete, importSetId);
+		// A failed retry does not establish that the first import ever finished.
+		if (incomplete?.kind === 'refresh' && (previous?.kind === 'import' || previous?.missing)) {
+			incomplete = { ...incomplete, missing: true };
 		}
+		const text = serializeSourceColumns(order, incomplete);
+		if (recorded && serializeSourceColumns(recorded.columns, recorded.incomplete) === text) return { ok: true, outcome: 'unchanged', path };
+		if (!exists) await ensureParentFolders(files, path);
 		await files.write(path, text);
 		return { ok: true, outcome: 'written', path };
 	} catch (err) {
@@ -205,11 +227,10 @@ export async function keepImportSetSourceColumns(
 	}
 }
 
-/** Read a set's source column order. Null when absent or not a valid record. */
-export async function readImportSetSourceColumns(
+async function readSourceRecord(
 	files: Pick<ImportSetRecipeFiles, 'exists' | 'read'>,
 	importSetId: string,
-): Promise<string[] | null> {
+): Promise<SourceColumnsRecord | null> {
 	const path = importSetSourceColumnsPath(importSetId);
 	if (!path) return null;
 	try {
@@ -218,6 +239,26 @@ export async function readImportSetSourceColumns(
 	} catch {
 		return null;
 	}
+}
+
+/** Read a set's source column order. Null when absent or not a valid record. */
+export async function readImportSetSourceColumns(files: Pick<ImportSetRecipeFiles, 'exists' | 'read'>, importSetId: string): Promise<string[] | null> {
+	const columns = (await readSourceRecord(files, importSetId))?.columns;
+	return columns?.length ? columns : null;
+}
+
+/** Unknown is quiet. Never promote a damaged, copied or older record to a warning. */
+export async function readIncompleteSourceCheck(files: Pick<ImportSetRecipeFiles, 'exists' | 'read'>, importSetId: string): Promise<IncompleteSourceCheck | null> {
+	return validCheck((await readSourceRecord(files, importSetId))?.incomplete, importSetId);
+}
+
+function validCheck(check: IncompleteSourceCheck | undefined, importSetId: string): IncompleteSourceCheck | null {
+	if (!check || check.set_id !== importSetId || (check.kind !== 'import' && check.kind !== 'refresh')) return null;
+	if (check.reason !== undefined && !['empty', 'unproven', 'unreadable', 'unrecorded'].includes(check.reason)) return null;
+	if (check.still_counted !== undefined && (!Number.isSafeInteger(check.still_counted) || check.still_counted < 0)) return null;
+	if (check.missing !== undefined && typeof check.missing !== 'boolean') return null;
+	const time = check.started_at;
+	return typeof time === 'string' && Number.isFinite(Date.parse(time)) && new Date(time).toISOString() === time ? check : null;
 }
 
 /**

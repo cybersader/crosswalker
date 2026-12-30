@@ -6,7 +6,7 @@ tags: [architecture]
 
 Use the first link in each entry for current behavior and the remaining links for the decision behind it. A decision sets direction; the [milestone hub](/reference/roadmap/milestones/) tracks delivery. See [open questions](/agent-context/open-questions/) for choices still outstanding.
 
-**Status last verified:** 2026-12-30 for query snapshots against `src/views/materialize.ts`. 2026-12-13, verified against `spec/README.md`, `src/`, `cli/crosswalker.ts`, `tools/parity/capabilities.ts`, the milestone hub and the linked decision records.
+**Status last verified:** 2026-12-30 for coverage warnings against `src/generation/generation-engine.ts` and `src/views/evidence-report-command.ts`, and for query snapshots against `src/views/materialize.ts`. 2026-12-13, verified against `spec/README.md`, `src/`, `cli/crosswalker.ts`, `tools/parity/capabilities.ts`, the milestone hub and the linked decision records.
 
 ## The contract and the two hosts
 
@@ -39,6 +39,7 @@ Use the first link in each entry for current behavior and the remaining links fo
 
 - Use a [junction note](/concepts/relationship-semantics/) for the claim that evidence supports a control. A crosswalk does not transfer that approval. [Evidence model](/agent-context/zz-log/2026-04-10-evidence-link-edge-model-synthesis/) and [coverage rules](/agent-context/zz-log/2026-08-21-evidence-closeout/)
 - Leave a control out of the coverage total once a complete refresh confirms [it left the source](/concepts/evidence-coverage-and-review/#when-a-control-leaves-the-source), and list it apart with its evidence. [Removed controls decision](/agent-context/zz-log/2026-12-26-removed-controls-synthesis/)
+- **2026-12-30 follow-up:** When a run cannot read the whole source or account for every missing control, [warn about the total](/concepts/evidence-coverage-and-review/#when-a-control-leaves-the-source). Keep only the unresolved check and its start time with the set's existing source information (`source-columns.json`). Clear it only after both checks succeed. A [run record](/features/run-history-and-packages/) can be absent, and the overall outcome does not say whether this check ran. Only the control's note decides whether it left. Group the counted controls by recorded set ownership, even when several sets share one framework name.
 - Leave out controls [the publisher marks as withdrawn](/concepts/evidence-coverage-and-review/#when-the-publisher-withdraws-a-control) too. The recipe states the fact and only the report acts on it. Do not count evidence with [a date nobody can read](/concepts/evidence-coverage-and-review/#dates-on-evidence), and count evidence through the end of its expiry day. [Coverage rules decision](/agent-context/zz-log/2026-12-29-coverage-rules-synthesis/)
 - [Review changed requirements](/concepts/evidence-coverage-and-review/#when-a-framework-changes) rather than carrying approval to a successor automatically. [Release change decision](/agent-context/zz-log/2026-08-27-release-change-is-reattestation-synthesis/)
 - In a new import of your own list, let approvals survive changes to the [tracking columns you confirm](/concepts/evidence-coverage-and-review/#changes-that-do-not-affect-approvals). Any other change still cancels them. [Tracking details decision](/agent-context/zz-log/2026-12-26-tracking-details-and-approvals-synthesis/)

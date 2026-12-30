@@ -1384,7 +1384,7 @@ function agreedNestIdentity(
  * moment a user renames it in the file explorer, and writing to a folder that no
  * longer exists is how a refresh silently forks an import.
  */
-function resolveSetRoot(recorded: string | null, paths: readonly string[]): string | null {
+export function resolveSetRoot(recorded: string | null, paths: readonly string[]): string | null {
 	if (recorded && paths.every((path) => path.startsWith(`${recorded}/`))) return recorded;
 	return recoverImportSetRoot(paths);
 }

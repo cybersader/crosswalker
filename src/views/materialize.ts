@@ -9,6 +9,7 @@ import { evidenceCells, evidenceControl, evidenceDocumentFile, evidenceHeaders, 
 import { readControlEvidence, type EvidenceViewDeps } from './evidence-report-command';
 import { familyFilter, familyHelp, familyQuery } from './mapping-families';
 import { familySummary, familyTable } from './mapping-family-table';
+import { literal } from './markdown-literal';
 import { mappingPivotSource, matrixFilter } from './mapping-pivot';
 import { computePivotGrid, PIVOT_MAX_CELLS, type PivotGridResult } from './pivot-grid';
 import { readQueryFrontmatter } from './query-frontmatter-io';
@@ -22,12 +23,6 @@ const unreadable = 'Crosswalker could not read the saved query. Check its settin
 const tooLarge = 'The results are too large for one readable Markdown note. Choose a smaller mapping set or narrow the query settings and save again.';
 const mappingError = 'Crosswalker could not read all the mappings. Check the mapping files and try again.';
 const MAX_BYTES = 2 * 1024 * 1024;
-
-/** Prevent table breaks, raw HTML, tags, embeds and links in untrusted labels. */
-function literal(value: string): string {
-	return value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[&<>|[\]`*_~#\\$^=%@]|:(?=\/\/)/g, c => `&#${c.charCodeAt(0)};`)
-		.replace(/\b(www)\./gi, '$1&#46;');
-}
 
 /** Keep tables short enough to navigate in reading view. Never truncate. */
 function table(headers: string[], length: number, row: (index: number) => string[]): string {
@@ -175,7 +170,7 @@ async function results(app: App, base: BasesConfigFile, at: Date, evidence: () =
 		}
 		if (links.length * evidenceHeaders.length > PIVOT_MAX_CELLS) return { error: tooLarge };
 		const summary = evidenceSummary(result);
-		return { body: [summary.headline, literal(summary.detail), summary.web, links.length
+		return { body: [summary.headline, literal(summary.detail), result.sourceWarning, summary.web, links.length
 			? evidenceTable(app, links) : 'No evidence links yet.'].filter(Boolean).join('\n\n') };
 	}
 	const family = familyFilter(base, name);

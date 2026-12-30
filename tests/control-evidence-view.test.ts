@@ -126,9 +126,10 @@ it('rechecks at the supplied deadline, on activation and on relevant edits, not 
 	const link = { path: 'link.md', object: '[[Policy]]', status: 'approved', coverage: 'full', reviewer: '', reviewDate: '',
 		expiry: new Date(Date.now() + 4000).toISOString(), baseline: null, expected: undefined };
 	const summary = { curie: 'nist:AC-2', title: 'Green', vault_path: 'control.md', partial_count: 0 };
+	const sourcePath = '_crosswalker/import-sets/iset-abc123/source-columns.json';
 	read.mockResolvedValueOnce({ links: [{ ...link, reason: null }], nextCheck: Date.now() + 5000, damaged: [], unbaselined: 0,
 		summary: { ...summary, coverage_state: 'covered', valid_count: 1, full_count: 1 } });
-	read.mockResolvedValue({ links: [{ ...link, reason: 'expired' }], nextCheck: Date.now() + 60_000, damaged: [], unbaselined: 0,
+	read.mockResolvedValue({ links: [{ ...link, reason: 'expired' }], sourcePath, sourceWarning: 'Controls no longer in the source may still be counted.', nextCheck: Date.now() + 60_000, damaged: [], unbaselined: 0,
 		summary: { ...summary, coverage_state: 'uncovered', valid_count: 0, full_count: 0 } });
 	try {
 		view.onload(); view.onDataUpdated();
@@ -151,6 +152,14 @@ it('rechecks at the supplied deadline, on activation and on relevant edits, not 
 		events.get('delete')!({ path: 'docs/Policy.md' });
 		await jest.advanceTimersByTimeAsync(200);
 		expect(read).toHaveBeenCalledTimes(5);
+		expect(root.textContent).toContain('Controls no longer in the source may still be counted.');
+		// No note needs to change when a clean run resolves a previous warning.
+		read.mockResolvedValueOnce({ sourcePath, links: [], damaged: [], unbaselined: 0, nextCheck: null,
+			summary: { ...summary, coverage_state: 'uncovered', valid_count: 0, full_count: 0 } });
+		events.get('modify')!({ path: sourcePath });
+		await jest.advanceTimersByTimeAsync(200);
+		expect(read).toHaveBeenCalledTimes(6);
+		expect(root.textContent).not.toContain('Controls no longer in the source');
 	} finally {
 		view.onunload();
 		expect(jest.getTimerCount()).toBe(0);

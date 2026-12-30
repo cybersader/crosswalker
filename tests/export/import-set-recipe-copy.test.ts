@@ -24,6 +24,7 @@ import {
 	keepImportSetRecipe,
 	keepImportSetSourceColumns,
 	readImportSetRecipe,
+	readIncompleteSourceCheck,
 	readImportSetSourceColumns,
 	type ImportSetRecipeFiles,
 } from '../../src/import/import-set-recipes';
@@ -377,6 +378,28 @@ describe('kept recipe copies at module level', () => {
 		files.store.set(importSetSourceColumnsPath('iset-abc123')!, '{"kind":"source-columns","columns":["a","a"]}');
 		expect(await readImportSetSourceColumns(files, 'iset-abc123')).toBeNull();
 		expect(await readImportSetSourceColumns(files, 'iset-zzz999')).toBeNull();
+	});
+
+	it('keeps a dated, set-specific warning without changing the export order or trusting damaged data', async () => {
+		const files = memoryFiles();
+		const id = 'iset-abc123';
+		const path = importSetSourceColumnsPath(id)!;
+		const check = { kind: 'refresh' as const, started_at: '2026-12-30T12:34:56.789Z', set_id: id };
+		expect(await readIncompleteSourceCheck(files, id)).toBeNull();
+		await keepImportSetSourceColumns(files, id, ['b', 'a']);
+		expect(await readIncompleteSourceCheck(files, id)).toBeNull();
+		await keepImportSetSourceColumns(files, id, [], check);
+		expect(await readIncompleteSourceCheck(files, id)).toEqual(check);
+		expect(await readImportSetSourceColumns(files, id)).toEqual(['b', 'a']);
+		await keepImportSetSourceColumns(files, id, ['b', 'a']);
+		expect(await readIncompleteSourceCheck(files, id)).toBeNull();
+		for (const bad of [{ set_id: 'iset-wrong1' }, { started_at: 'now' }, { kind: 'unknown' }, { reason: 'unexpected' }, { still_counted: -1 }, { missing: 'yes' }]) {
+			files.store.set(path, JSON.stringify({ kind: 'source-columns', columns: ['b', 'a'], incomplete: { ...check, ...bad } }));
+			expect(await readIncompleteSourceCheck(files, id)).toBeNull();
+			expect(await readImportSetSourceColumns(files, id)).toEqual(['b', 'a']);
+		}
+		files.store.set(path, '{');
+		expect(await readIncompleteSourceCheck(files, id)).toBeNull();
 	});
 
 	it('reads back null for a damaged copy', async () => {

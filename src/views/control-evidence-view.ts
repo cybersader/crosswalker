@@ -112,12 +112,14 @@ function draw(app: App, root: HTMLElement, result: Result, watch: Set<string>) {
 	const { summary, links, damaged } = result;
 	watch.clear();
 	watch.add(summary.vault_path);
+	if (result.sourcePath) watch.add(result.sourcePath);
 	const text = evidenceSummary(result);
 	const time = new Date().toTimeString().slice(0, 5);
 	root.empty();
 	const headline = root.createEl('strong', { text: `${text.headline} Checked at ${time}.` });
 	const checking = headline.createEl('span');
 	root.createDiv({ text: text.detail });
+	if (result.sourceWarning) root.createEl('p', { text: result.sourceWarning });
 	for (const path of damaged) {
 		watch.add(path);
 		root.createEl('p', { text: `Coverage may be understated. Could not read ${path}. Check its link properties.` });
@@ -174,6 +176,7 @@ export function buildEvidenceViewFactory(deps: EvidenceViewDeps, refresh: EventT
 				const watched = (path: string) => this.watch.has(path) || this.watch.has(`/${path.slice(path.lastIndexOf('/') + 1)}`);
 				const changed = ({ path }: { path: string }) => { if (watched(path)) update(); };
 				this.registerEvent(vault.on('create', changed));
+				this.registerEvent(vault.on('modify', file => { if (file.path.endsWith('/source-columns.json')) changed(file); }));
 				this.registerEvent(vault.on('delete', changed));
 				this.registerEvent(vault.on('rename', (file, old) => { if (watched(old) || watched(file.path)) update(); }));
 				this.registerEvent(metadataCache.on('changed', (file, _data, cache) => {

@@ -32,6 +32,8 @@ import { readProjectionStatus, type ProjectionResult } from '../tier2/projector'
 import { asTier2Db, type Tier2DbLike } from '../tier2/db';
 import { readNoteFrontmatterState } from '../export/vault-reader';
 import { isTier1Curie } from '../validation/validator';
+import { coverageSources, sourceWarning } from './coverage-sources';
+import { readIncompleteSourceCheck, importSetSourceColumnsPath } from '../import/import-set-recipes';
 import { renderEvidenceReport } from './evidence-report';
 
 /** One ontology the index knows about, as offered in the chooser. */
@@ -215,7 +217,13 @@ export function readControlEvidence(deps: EvidenceViewDeps, control: string, at?
 		}
 		// Only the report checks the whole vault and can refuse a blanket lookup failure.
 		const damaged = (refresh?.unreadableLinks ?? []).filter(link => !link.subject_curie || link.subject_curie === control);
-		return { ...answer, damaged: damaged.map(link => link.vault_path) };
+		const set = answer.summary.import_set_id;
+		const check = set && await readIncompleteSourceCheck(deps.app.vault.adapter, set);
+		return {
+			...answer, damaged: damaged.map(link => link.vault_path),
+			...(set ? { sourcePath: importSetSourceColumnsPath(set) } : {}),
+			...(check ? { sourceWarning: sourceWarning(check) } : {}),
+		};
 	});
 }
 
@@ -276,9 +284,11 @@ async function writeRefreshedReport(deps: EvidenceReportDeps, ontologyId: string
 		outsideVault: documents.outsideVault,
 		unreadableLinks: refresh?.unreadableLinks,
 	};
+	const sources = await coverageSources(deps.app, ontologyId, data.rows, data.outsideTotal);
 	const status = await checkedStatus(db, refresh);
 	const markdown = renderEvidenceReport({
 		...data,
+		sources,
 		status,
 		generatedAt: generated.toISOString(),
 	});
