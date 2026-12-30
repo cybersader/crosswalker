@@ -15,6 +15,14 @@ Refreshing a set imported by `cw import` or the layout editor used to stop when 
 - **Approvals stay intact and the kept recipe does not change.** Refreshing via `cw import --set`, `cw replay`, or the plugin updates the notes without that property, reports any group note no longer in use, keeps all existing approvals valid, and states that only tracking details changed. Adding the column back in a later refresh restores the property and group note while approvals still count.
 - **Required, structural, renamed, and untrusted columns still stop or cancel approvals as before.** A missing requirement, title, body, ID, folder, or file name column still stops the refresh with the same message. Sets without a tracking list (such as sets from 0.1.9) and sets with a damaged or mixed list still stop when any required column is missing. Renaming a tracking column still counts the new column as part of the requirement and reports the missing name.
 
+### Fixed: typing in a large vault no longer pauses to recount every note (2026-12-29)
+
+Every time Obsidian saved a note while you typed, the status bar rescanned every Markdown note in the vault just to recount installed frameworks. In a 20,000-note vault that caused a noticeable pause on each autosave even when editing an ordinary note. Crosswalker now updates the status bar count from the note that changed while keeping the same rules for unindexed notes, removed controls, group notes, and folder renames or deletes.
+
+### Fixed: startup no longer rebuilds a new search index twice or rewrites the same framework record per note (2026-12-29)
+
+On a first start or after a search index format upgrade, opening the index rebuilt every row from vault notes and startup indexing immediately rebuilt the whole index a second time. Crosswalker now runs that rebuild once while ensuring any direct query still waits for a filled index. During indexing, each framework record is now written once per framework and version instead of once per note, leaving the finished index identical.
+
 ### Fixed: refreshing a set with cw import now keeps its existing note layout (2026-12-29)
 
 Refreshing a set with `cw import --set <id>` without `--recipe` used to detect a fresh command line layout instead of using the recipe the set already ran. For a list imported in the plugin wizard with title-based file names such as `Review access.md`, that renamed the notes to folder-and-ID paths such as `AC/AC-1.md`, added group notes, and broke links in other notes.
