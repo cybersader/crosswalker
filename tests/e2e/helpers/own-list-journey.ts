@@ -91,7 +91,7 @@ export async function linkEvidence(control: string, evidence: string, again: boo
 		}
 	}, again);
 	if (screenshot) await captureThemes(screenshot);
-	await browser.execute(() => Array.from(document.querySelectorAll('.modal-container button')).find((el) => el.textContent === 'Create link')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+	await browser.execute((label) => Array.from(document.querySelectorAll('.modal-container button')).find((el) => el.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true })), again ? 'Update link' : 'Create link');
 	await browser.waitUntil(() => browser.execute(() => !document.querySelector('.modal-container')), { timeout: 20_000, timeoutMsg: 'The evidence window did not close' });
 }
 

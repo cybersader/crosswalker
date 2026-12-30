@@ -6,7 +6,7 @@ tags: [obsidian, getting-started]
 
 Access these commands from Obsidian's command palette (`Ctrl/Cmd + P`). Obsidian adds **Crosswalker:** before each exact command name below.
 
-**Status last verified:** 2026-12-30 for query snapshots against `src/main.ts` and `cli/crosswalker.ts`. 2026-12-29 for typed mapping table import in `cw` (`cli/crosswalker.ts`, `tools/parity/capabilities.ts`, `tests/cli/mapping-exchange.test.ts`). 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
+**Status last verified:** 2026-12-30 for query snapshots, evidence link editor fields, and connections (`src/main.ts`, `src/views/evidence-link-modal.ts`, `src/graph/connections-query.ts`, `cli/crosswalker.ts`). 2026-12-29 for typed mapping table import in `cw` (`cli/crosswalker.ts`, `tools/parity/capabilities.ts`, `tests/cli/mapping-exchange.test.ts`). 2026-12-24 for export messages (`tests/export/mapping-exchange.test.ts`). 2026-12-14 for the evidence query (`tests/e2e/flagship-evidence.spec.ts`) and bundled test data (`src/main.ts` and `src/views/bundled-fixtures.ts`). Other commands: 2026-12-12 against `src/main.ts`, `src/settings/settings-tab.ts`, `src/settings/settings-data.ts`, `tools/parity/capabilities.ts`, `cli/crosswalker.ts`, `spec/stack.schema.json`, `tools/lib/stack-build.ts`, and `src/import/stack/stack-browser-build.ts`.
 
 The tables cover every command registered in `src/` (source: `src/main.ts`). A [recipe](/concepts/terminology/#recipe-roles) is a reusable import setup; a [mapping](/concepts/terminology/#mapping-disambiguation) records a relationship between entries. Command line routes come from the [UI and CLI parity registry](/reference/ui-cli-parity/) (source: `tools/parity/capabilities.ts`). **None** means no equivalent is recorded, not that another command can safely substitute for it.
 
@@ -63,7 +63,7 @@ The command line runs the same [anti-join query](/concepts/query-primitives/): `
 
 | Command | What it does | `cw` equivalent |
 |---|---|---|
-| **Evidence: link evidence to a control** | Opens a guided form to link an evidence document to a control, initially offering the open control note. | None. |
+| **Evidence: link evidence to a control** | Opens a guided form to link an evidence document to a control, with optional reviewer and expiry date fields. Opens directly on the active control note or evidence link note (also reachable from an evidence link note's menu as **Review or update evidence link**), and records the reviewed control version when approving. | None. |
 | **Evidence: create coverage report** | Refreshes coverage data, then writes and opens a report note unless [every attempted evidence file check is inconclusive](/concepts/evidence-coverage-and-review/#check-the-evidence-document). | None. |
 
 Choose the destination folders under [Advanced settings](/reference/settings/#advanced). Evidence linked to one control does not automatically demonstrate coverage of every control mapped to it; each requirement still needs its own review.

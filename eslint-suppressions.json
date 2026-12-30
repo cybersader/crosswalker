@@ -512,11 +512,6 @@
       "count": 2
     }
   },
-  "src/views/evidence-link-modal.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "src/views/evidence-link.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1

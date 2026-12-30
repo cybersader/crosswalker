@@ -335,23 +335,21 @@ describe('AM-39: an update from the evidence window preserves what the window do
 		expect(fmOf(after).kind).toBe('junction-note');
 	});
 
-	it('refreshes its OWN unedited body when a control changes', async () => {
-		// The body says, in words, whether the link counts. Leaving that behind
-		// after a status change would put a sentence on the note contradicting the
-		// property beside it. The window may rewrite a body it can show it wrote:
-		// one byte-identical to what it would have written for the facts the note
-		// itself records.
+	it('refreshes its OWN unedited body when the generated warning changes', async () => {
+		// When a link is created while its evidence file is missing, the body
+		// records that warning. Once the document lands and the link is saved
+		// again, an unedited body is refreshed so the resolved warning clears.
 		const { app, files } = makeVault();
 		files.set(CONTROL.path, `---\ncurie: ${CONTROL.curie}\n---\n\n# AC-2\n`);
-		files.set(EVIDENCE, '# MFA policy\n');
 		await pressCreateLink(app);
-		expect(files.get(LINK_PATH)).toContain('This link is `proposed`');
+		expect(files.get(LINK_PATH)).toContain('[!warning] Evidence document not found');
 
+		files.set(EVIDENCE, '# MFA policy\n');
 		await pressCreateLink(app, { status: 'in_review' });
 
 		const after = files.get(LINK_PATH)!;
-		expect(after).toContain('This link is `in_review`');
-		expect(after).not.toContain('This link is `proposed`');
+		expect(after).not.toContain('[!warning] Evidence document not found');
+		expect(after).toContain('[!note] How coverage is checked');
 	});
 
 	it('leaves an EDITED body alone even when the same control changes', async () => {

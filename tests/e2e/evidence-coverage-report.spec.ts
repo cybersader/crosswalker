@@ -167,7 +167,7 @@ describe('Evidence coverage in a two-framework vault', () => {
 		await browser.execute(() => {
 			const items = Array.from(document.querySelectorAll<HTMLElement>('.modal-container .setting-item'));
 			items.find(el => el.querySelector('.setting-item-name')?.textContent === 'Approve again')!.querySelector<HTMLElement>('.checkbox-container')!.click();
-			items.flatMap(el => Array.from(el.querySelectorAll('button'))).find(el => el.textContent === 'Create link')!.click();
+			items.flatMap(el => Array.from(el.querySelectorAll('button'))).find(el => el.textContent === 'Update link')!.click();
 		});
 		await browser.waitUntil(() => browser.executeObsidian(({ app }, path) => {
 			return app.vault.getMarkdownFiles().some(file => {

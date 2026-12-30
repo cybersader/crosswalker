@@ -76,7 +76,7 @@ import { copyTextWithFallback } from './utils/clipboard';
 import { buildEvidenceViewFactory } from './views/control-evidence-view';
 import { runEvidenceReportCommand } from './views/evidence-report-command';
 import { runHousekeepingRebaselineCommand } from './views/rebaseline-housekeeping';
-import { EvidenceLinkModal } from './views/evidence-link-modal';
+import { EvidenceLinkModal, isEvidenceLinkFrontmatter } from './views/evidence-link-modal';
 import { projectFromTier1, type ProjectionResult } from './tier2/projector';
 import { projectionErrorDiagnostics, projectionErrorNotice, waitForTier2StartupReadiness } from './tier2/startup-readiness';
 import {
@@ -1533,6 +1533,21 @@ export default class CrosswalkerPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file) => {
 				if (!(file instanceof TFile)) return;
+				if (file.extension === 'md' && isEvidenceLinkFrontmatter(this.app.metadataCache.getFileCache(file)?.frontmatter)) {
+					menu.addItem((item) => {
+						item
+							.setTitle('Review or update evidence link')
+							.setIcon('link')
+							.onClick(() => {
+								new EvidenceLinkModal({
+									app: this.app,
+									folder: evidenceJunctionFolder(this.settings),
+									initialControlPath: file.path,
+								}).open();
+							});
+					});
+					return;
+				}
 				if (!isImportableExtension(file.extension)) return;
 				menu.addItem((item) => {
 					item
@@ -1551,6 +1566,26 @@ export default class CrosswalkerPlugin extends Plugin {
 									new ImportWizardModal(this.app, this, { prefillFile: file }).open();
 								}
 							})();
+						});
+				});
+			}),
+		);
+
+		this.registerEvent(
+			this.app.workspace.on('editor-menu', (menu, _editor, info) => {
+				const file = info.file;
+				if (!(file instanceof TFile) || file.extension !== 'md') return;
+				if (!isEvidenceLinkFrontmatter(this.app.metadataCache.getFileCache(file)?.frontmatter)) return;
+				menu.addItem((item) => {
+					item
+						.setTitle('Review or update evidence link')
+						.setIcon('link')
+						.onClick(() => {
+							new EvidenceLinkModal({
+								app: this.app,
+								folder: evidenceJunctionFolder(this.settings),
+								initialControlPath: file.path,
+							}).open();
 						});
 				});
 			}),
