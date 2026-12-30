@@ -6,7 +6,7 @@ tags: [import, workspace, getting-started]
 
 Use the wizard to decide how a framework becomes notes in your vault. For example, you can give each control its own note, group controls by family and put the assessment steps inside each control note.
 
-**Status last verified:** 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior only. Number and date columns were checked 2026-12-24 against `tests/detection-number-columns.test.ts`, and the ID column and tracking detail choices 2026-12-26 against `tests/e2e/identity-column.spec.ts` and `tests/e2e/tracking-columns.spec.ts`.
+**Status last verified:** 2026-12-29 for skipped-control reporting on **Skip existing (safe)** refreshes (`src/generation/skipped-changes.ts`, `src/import/import-wizard.ts`, `tests/skipped-changes.test.ts`). 2026-12-26 for the ID column and tracking detail choices (`tests/e2e/identity-column.spec.ts`, `tests/e2e/tracking-columns.spec.ts`). 2026-12-24 for number and date columns (`tests/detection-number-columns.test.ts`). 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior.
 
 ## Selecting a source
 
@@ -90,7 +90,7 @@ If levels remain, **Below the note** offers **Left out** or **Sections inside ea
 
 1. Choose **Review import** after mapping. In the workbench, check **Destination**, **Your shape map**, sample folder and link counts, and any warnings. In the classic flow, **Preview output** shows the folder structure and sample notes.
 2. Choose **Continue to generation**. Confirm the destination and, if existing imports are listed, check **Import set**. A refresh writes back to that set's existing folder. For a separate copy, choose a new set and a different folder.
-3. Check **If files exist**. **Skip existing (safe)** keeps existing control content. Choose **Replace existing** to update it from the source. Read [what a refresh preserves](/features/generation-engine/#what-a-refresh-preserves) before replacing.
+3. Check **If files exist**. **Skip existing (safe)** leaves existing control notes untouched and opens the results screen to list any skipped controls whose requirement or details differ in the new file (or that lack a recorded fingerprint to compare), with instructions to refresh again using **Replace existing**. Choose **Replace existing** to update managed content from the source. Read [what a refresh preserves](/features/generation-engine/#what-a-refresh-preserves) before replacing.
 4. Choose **Generate**. In the classic table, a missing optional property is omitted from that note. `false` and `0` are values and are kept. Check any reported errors before treating the import as complete.
 
 To reuse a workbench layout, choose **Save as recipe** during review or on the results screen if it appears. Later, use [Run again](/features/config-system/#run-again) to choose a recorded set and supply a fresh source file.

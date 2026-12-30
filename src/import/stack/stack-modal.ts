@@ -1082,7 +1082,7 @@ export class StackSetupModal extends Modal {
 					break;
 				}
 				this.completed.push({ label: slot.entry.label, written: outcome.created + outcome.updated, upToDate: outcome.upToDate, crosswalkLinks: outcome.crosswalkEdges ?? 0, crosswalkLinksUpToDate: outcome.crosswalkLinksUpToDate ?? 0, setId: outcome.importSetId, folder: outcome.destination, warnings: outcome.warnings, conflicts: outcome.conflicts,
-					coverage: [removedControlsText(outcome.leftControls ?? []) ?? [], outcome.withdrawn ? withdrawnControlsText(outcome.withdrawn) : [], outcome.approvalChanges ? approvalChangeLines(outcome.approvalChanges) : []].flat() });
+					coverage: [removedControlsText(outcome.leftControls ?? []) ?? [], outcome.withdrawn ? withdrawnControlsText(outcome.withdrawn, outcome.skippedChanges?.withdrawnKept) : [], outcome.approvalChanges ? approvalChangeLines(outcome.approvalChanges) : []].flat() });
 				if (!await checkpointFrameworkOutcome(outcome, sourceDigest, recipeDigest, file.name,
 					(fact) => this.recordFact(slot.entry.id, fact, false)))
 					this.runWarnings.push(`${slot.entry.label} was imported, but its set could not be confirmed yet. Wait for vault indexing, then run again later to record it.`);

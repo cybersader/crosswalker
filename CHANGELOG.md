@@ -8,6 +8,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: refreshing with "Skip existing" now reports skipped controls that differ in the new file (2026-12-29)
+
+Refreshing an import set with **Skip existing (safe)** previously reported only how many existing notes were skipped. If a control's requirement became stricter in the new file, its note kept the older wording and approved evidence kept counting as full coverage with no notice. Both the wizard and recipe generation paths, along with `cw import --skip-existing`, now compare each skipped control's recorded fingerprints (`review_cid` and `concept_cid`, respecting recorded tracking columns) against the incoming row while leaving skipped notes untouched.
+
+- **Requirement changes stand out first.** Skipped controls whose requirement differs in the new file open the results screen, appear in a sorted, bounded list (20 per page in Obsidian or 20 lines in `cw import`), and tell you how to refresh with **Replace existing** (or `cw import` without `--skip-existing`) while keeping your own text and custom properties intact.
+- **Tracking-only changes and missing fingerprints stay honest.** Controls where only tracking details or formatting differ are listed separately and never described as requirement changes. Notes without a recorded fingerprint are reported as unable to compare rather than guessed. Unchanged skipped controls are never listed.
+- **Withdrawn controls whose notes were skipped are named as still counting.** The results say how many, and that replacing existing notes leaves them out of the total.
+- **Matched by identity, with no writes and no preselection change.** Notes are matched by recorded identity even if moved or renamed, skip mode writes nothing to skipped notes, and **Skip existing (safe)** remains preselected as before.
+
+### Fixed: crosswalk mapping import refuses Crosswalker's own mapping tables and reads compact headers (2026-12-29)
+
+The **Import crosswalk mapping file** vault picker used to list Crosswalker's own `.mapping-table.tsv` and `.removed-reviews.tsv` files. Choosing one imported with zero errors while blanking `sssom_predicate` on every row and dropping `curie_map` and `mapping_set_version` from the release header, and the preview did not name the chosen file. Header comments written without a space after `#` (such as `#mapping_set_id: ...`) were also rejected as missing columns.
+
+- **Internal mapping files are excluded and refused before writing.** The SSSOM vault picker now leaves out `.mapping-table.tsv` and `.removed-reviews.tsv` files, matching the typed mapping table picker. Pasting one or passing one to `cw import` or `cw replay` under any filename is refused from its header before anything is written, with plain instructions naming **Review a mapping table**, importing the original mapping source file, or exporting a shareable crosswalk mapping file (`cw export --format sssom`).
+- **Ordinary SSSOM exports still round-trip cleanly and the preview names the file.** Standard SSSOM files, including files exported by Crosswalker's own SSSOM export, continue to import with original predicates, `curie_map`, and `mapping_set_version` intact. The import preview now displays the chosen vault file path.
+- **Compact `#key:` header comments are supported without affecting data rows.** Header comments without a space after `#` are parsed identically to `# key:` comments, including nested `curie_map` and `creator_id` blocks, while data rows whose first cell starts with `#` remain data rows.
+
 ### Changed: coverage percentages change for withdrawn controls, unreadable dates and expiry days (2026-12-29)
 
 **Your coverage percentages can change.** They can go up where a framework has withdrawn controls, and down where evidence has a date Crosswalker cannot read. Only the coverage report and the evidence views change. Controls, mappings and approvals stay as they are.

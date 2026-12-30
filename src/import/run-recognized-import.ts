@@ -12,6 +12,7 @@ import { evidenceJunctionFolder, outputRootPath } from '../settings/folder-setti
 import type { GenerationError, ImportRecipe, ParsedData } from '../types/config';
 import type { LeftControlEntry, OtherLeftNotes } from '../generation/left-controls';
 import type { ApprovalChanges } from '../generation/approval-changes';
+import type { SkippedChanges } from '../generation/skipped-changes';
 import { recognizedDestination } from './import-wizard';
 import { MappingWorkbench } from './workbench';
 import { analyzeColumns, parseCSVFile, shouldUseStreaming } from './parsers/csv-parser';
@@ -93,6 +94,8 @@ export interface RecognizedImportOutcome {
 	approvalChanges?: ApprovalChanges;
 	/** Entries the recipe says the publisher withdrew. */
 	withdrawn?: number;
+	/** Skipped controls that differ in the incoming file or have no recorded fingerprint. */
+	skippedChanges?: SkippedChanges;
 	/** False when the run could not confirm it read the whole source to check for missing controls. */
 	orphansChecked?: boolean;
 	parsedRowCount: number;
@@ -416,6 +419,7 @@ export async function runRecognizedImport(
 			...(result.otherLeft ? { otherLeft: result.otherLeft } : {}),
 			...(result.approvalChanges ? { approvalChanges: result.approvalChanges } : {}),
 			...(result.withdrawn ? { withdrawn: result.withdrawn } : {}),
+			...(result.skippedChanges ? { skippedChanges: result.skippedChanges } : {}),
 			...(result.orphansChecked !== undefined ? { orphansChecked: result.orphansChecked } : {}),
 			parsedRowCount: parsedData.rowCount,
 		};

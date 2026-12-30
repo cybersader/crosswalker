@@ -47,6 +47,7 @@ import type { App } from 'obsidian';
 import type { DebugLog } from '../utils/debug';
 import type { GenerationResult } from '../types/config';
 import { formatIgnoredColumnsMessage, importSssom, strmToSkos, type SssomImportOptions, type SssomImportResult } from './sssom-importer';
+import { crosswalkerInternalMappingRefusalFromText } from './sssom-parser';
 import { CROSSWALK_PREDICATES, type CrosswalkPredicate } from './mapping/types';
 import {
 	STRM_COLUMNS,
@@ -194,6 +195,9 @@ function readReleaseFile(file: StrmReleaseFile): { record: Omit<MappingSetRecord
 export function strmToSssomDocument(tsvContent: string, releaseFile?: StrmReleaseFile): StrmConversion {
 	const release_file: StrmReleaseFileState = releaseFile ? 'read' : 'missing';
 	const refuse = (message: string): StrmConversion => ({ ok: false, message, release_file });
+
+	const internalRefusal = crosswalkerInternalMappingRefusalFromText(tsvContent);
+	if (internalRefusal) return refuse(internalRefusal);
 
 	let record: Omit<MappingSetRecord, 'importSetId'> | undefined;
 	if (releaseFile) {

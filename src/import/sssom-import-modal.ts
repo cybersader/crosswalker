@@ -38,6 +38,7 @@ import type { GenerationError, GenerationResult } from '../types/config';
 import type { MappingForm } from '../generation/import-set-block';
 import { refreshFormText, renderMappingFormChoice } from './mapping-form-choice';
 import { REMOVED_REVIEWS_SUFFIX } from '../mappings/removed-reviews';
+import { MAPPING_TABLE_SUFFIX } from '../mappings/mapping-table-reader';
 
 /**
  * AM-8. One row error, as a user can read it.
@@ -227,11 +228,14 @@ export class SssomImportModal extends Modal {
 	}
 
 	private async openFilePicker() {
-		// A typed table never is a crosswalk mapping file or Crosswalker's own
-		// stored mapping table, so those are left out of its list.
-		const tsvFiles = this.app.vault.getFiles().filter((f: TFile) => this.typed
-			? f.path.endsWith('.tsv') && !f.path.endsWith('.sssom.tsv') && !f.path.endsWith('.mapping-table.tsv') && !f.path.endsWith(REMOVED_REVIEWS_SUFFIX)
-			: f.path.endsWith('.sssom.tsv') || f.path.endsWith('.tsv'));
+		// Neither picker lists Crosswalker's own stored mapping tables or
+		// removed-reviews files; importing them as an external mapping source
+		// strips stored metadata.
+		const tsvFiles = this.app.vault.getFiles().filter((f: TFile) => {
+			if (!f.path.endsWith('.tsv')) return false;
+			if (f.path.endsWith(MAPPING_TABLE_SUFFIX) || f.path.endsWith(REMOVED_REVIEWS_SUFFIX)) return false;
+			return this.typed ? !f.path.endsWith('.sssom.tsv') : true;
+		});
 		if (tsvFiles.length === 0) {
 			new Notice(this.typed
 				? 'No .tsv files found in this vault. Add a typed mapping table to the vault, or use Paste table.'
@@ -302,9 +306,16 @@ export class SssomImportModal extends Modal {
 		if (!previewEl || !this.parsedTsv) return;
 
 		previewEl.empty();
+		const chosenFilePath = this.source.kind === 'vault-file' ? this.source.path : null;
 		if (this.typed) {
 			// First step for a typed table: say whether a release file came with it,
 			// then refuse here, before any choice, when the table cannot be read.
+			if (chosenFilePath) {
+				previewEl.createEl('p', {
+					cls: 'setting-item-description crosswalker-source-file-line',
+					text: `Source file: ${chosenFilePath}`,
+				});
+			}
 			previewEl.createEl('p', {
 				cls: 'setting-item-description crosswalker-release-file-line',
 				text: this.releaseFile
@@ -333,6 +344,12 @@ export class SssomImportModal extends Modal {
 		this.detectedTarget = pair?.target ?? null;
 
 		if (result.errors.length > 0) {
+			if (!this.typed && chosenFilePath) {
+				previewEl.createEl('p', {
+					cls: 'setting-item-description crosswalker-source-file-line',
+					text: `Source file: ${chosenFilePath}`,
+				});
+			}
 			previewEl.createEl('p', { text: 'Parse errors:', cls: 'mod-warning' });
 			const ul = previewEl.createEl('ul');
 			for (const err of result.errors) ul.createEl('li', { text: this.say(err) });
@@ -342,6 +359,9 @@ export class SssomImportModal extends Modal {
 
 		previewEl.createEl('h3', { text: 'Preview' });
 		const list = previewEl.createEl('dl');
+		if (chosenFilePath) {
+			this.dlEntry(list, 'Source file', chosenFilePath);
+		}
 		this.dlEntry(list, 'Mapping rows', String(this.rowCount));
 		let importSetReady = true;
 		if (this.detectedSource && this.detectedTarget) {

@@ -47,6 +47,7 @@ import { interpolationColumn, parseTemplateSegments } from '../src/render/templa
 import { suggestTrackingColumns } from '../src/import/tracking-column-choice';
 import { missingTrackingColumns, recordableTrackingColumns, takesTrackingColumns } from '../src/generation/tracking-columns';
 import { approvalChangeLines, withdrawnControlsText } from '../src/generation/approval-changes';
+import { skippedChangeLines } from '../src/generation/skipped-changes';
 import { refreshRootProblem } from '../src/import/import-wizard';
 import { discoverImportSets, newSetSchemeFor } from '../src/generation/import-set';
 import { listXLSXSheets } from '../src/import/parsers/xlsx-parser';
@@ -54,7 +55,7 @@ import { analyzeColumns } from '../src/import/parsers/csv-parser';
 import { MappingWorkbench } from '../src/import/workbench';
 import { patchRecipeDocument } from '../src/import/recipe-document';
 import { importSssom, SSSOM_CURIE_PREFIX } from '../src/import/sssom-importer';
-import { parseSssomTsv } from '../src/import/sssom-parser';
+import { crosswalkerInternalMappingRefusalFromText, parseSssomTsv } from '../src/import/sssom-parser';
 import { isTypedMappingTableHeader, runImportStrm, strmToSssomDocument, type StrmReleaseFile } from '../src/import/strm-importer';
 import { candidateCrosswalkCuries } from '../src/generation/generation-engine';
 import { formatLeftControlsCliLines } from '../src/generation/left-controls';
@@ -110,7 +111,7 @@ const USAGE = [
 	'  import    --vault <dir> --source <file> [--recipe <id|path>] [--set new|new-set-qualified|<set id>]',
 	'            [--ontology <id>] [--destination <folder>] [--sheet <name>]',
 	'            [--header-row <n>] [--identity-column <column>|none]',
-	'            [--tracking-columns "<column>,<column>"|none] [--deterministic]',
+	'            [--tracking-columns "<column>,<column>"|none] [--skip-existing] [--deterministic]',
 	'            Refreshing an existing --set without --recipe reuses the recipe kept for that',
 	'            set so notes stay in the same layout. It stops before writing anything if no',
 	'            recipe was kept, more than one revision is recorded, or the file lacks columns',
@@ -520,6 +521,19 @@ async function workbookHint(file: File, entry: RecipeRegistryEntry): Promise<str
 	return `The import read the first sheet with column names on row 1.${named}${suggested} If the columns are elsewhere, pass --sheet <name> and --header-row <row number>.`;
 }
 
+/** Refuse Crosswalker's own mapping-table and removed-reviews files from their header content, regardless of filename. */
+function assertNotInternalMappingFile(bytes: Buffer): void {
+	let offset = 0;
+	if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+		offset = 3;
+	}
+	// Fast path: non-comment files (including binary XLSX and JSON) cannot carry a `#` header block.
+	while (offset < bytes.length && (bytes[offset] === 0x0a || bytes[offset] === 0x0d)) offset += 1;
+	if (offset >= bytes.length || bytes[offset] !== 0x23 /* '#' */) return;
+	const refusal = crosswalkerInternalMappingRefusalFromText(bytes.toString('utf8'));
+	if (refusal) throw new CliError(refusal);
+}
+
 function isTypedMappingTableSource(name: string, bytes: Buffer): boolean {
 	if (/\.sssom\.tsv$/i.test(name)) return false;
 	if (/\.typed-mappings\.tsv$/i.test(name)) return true;
@@ -528,10 +542,14 @@ function isTypedMappingTableSource(name: string, bytes: Buffer): boolean {
 }
 
 async function commandImport(flags: Flags, io: Io): Promise<number> {
-	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'deterministic'], 'import');
+	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'skip-existing', 'deterministic'], 'import');
+	if (flags['skip-existing'] !== undefined && flags['skip-existing'] !== true) {
+		throw new CliError('--skip-existing takes no value. Write it on its own.');
+	}
 	const app = openVault(flags);
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const source = readSource(flags);
+	assertNotInternalMappingFile(source.bytes);
 	const qualifiedMappingSet = stringFlag(flags, 'set') === 'new-set-qualified';
 	const refreshSetId = qualifiedMappingSet ? undefined : setFlag(flags);
 	const recording = cliVaultRecording(vaultDir);
@@ -575,7 +593,7 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 		const baseOptions = {
 			...(destinationFlag ? { outputFolder: destinationFlag } : {}),
 			...(ontologyFlag ? { sourceOntology: ontologyFlag } : {}),
-			overwriteMode: 'replace' as const,
+			overwriteMode: (flags['skip-existing'] ? 'skip' : 'replace') as 'skip' | 'replace',
 			// Explicit isolation for overlapping publisher releases. Preserve the
 			// automatic collision rule; never infer a refresh or change an existing set.
 			importSet,
@@ -926,6 +944,7 @@ async function runImport(
 	}
 
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
+	const skipExisting = booleanFlag(flags, 'skip-existing');
 	const recording = cliVaultRecording(vaultDir);
 	const outcome = await runRecognizedImport(app as never, pluginStub(app, debug) as never, {
 		...baseRequest,
@@ -934,7 +953,9 @@ async function runImport(
 		// `--destination .` is the vault root (''), which is a real choice: a
 		// recipe whose file template already names its folder lands there as written.
 		...(destination !== undefined ? { destination } : {}),
-		...(refreshSetId ? { refreshSetId, overwriteMode: 'replace' as const } : {}),
+		...(refreshSetId
+			? { refreshSetId, overwriteMode: (skipExisting ? 'skip' : 'replace') as 'skip' | 'replace' }
+			: skipExisting ? { overwriteMode: 'skip' as const } : {}),
 		...(identityColumn ? { identityColumn } : {}),
 		...(trackingColumns.length > 0 ? { trackingColumns } : {}),
 		...(recording ? {
@@ -961,6 +982,9 @@ async function runImport(
 		for (const line of leftLines) io.err(line);
 		// Rows that did import may still have changed what an approval was for.
 		if (outcome.approvalChanges) for (const line of approvalChangeLines(outcome.approvalChanges)) io.err(line);
+		if (outcome.skippedChanges) {
+			for (const line of skippedChangeLines(outcome.skippedChanges, { surface: 'cli', setId: refreshSetId ?? outcome.importSetId ?? undefined })) io.err(line);
+		}
 		return 1;
 	}
 	io.out(
@@ -984,8 +1008,11 @@ async function runImport(
 	if (trackingColumns.length > 0) {
 		io.out(`Changes to these columns do not affect approvals: ${trackingColumns.join(', ')}. The choice is fixed for this import. A new import can choose others with --tracking-columns.`);
 	}
-	if (outcome.withdrawn) io.out(withdrawnControlsText(outcome.withdrawn));
+	if (outcome.withdrawn) io.out(withdrawnControlsText(outcome.withdrawn, outcome.skippedChanges?.withdrawnKept));
 	if (outcome.approvalChanges) for (const line of approvalChangeLines(outcome.approvalChanges)) io.out(line);
+	if (outcome.skippedChanges) {
+		for (const line of skippedChangeLines(outcome.skippedChanges, { surface: 'cli', setId: refreshSetId ?? outcome.importSetId ?? undefined })) io.out(line);
+	}
 	for (const line of leftLines) io.out(line);
 	return 0;
 }
@@ -1326,6 +1353,7 @@ async function commandReplay(flags: Flags, io: Io): Promise<number> {
 		throw new CliError(`--digest takes a recipe revision such as sha256- followed by 64 hex characters, not "${digestFlag}". Copy it from the recipe_document_digest line of a note in the set.`);
 	}
 	const source = readSource(flags);
+	assertNotInternalMappingFile(source.bytes);
 	const { recipe, digest } = await keptRecipeForSet(app, setId, digestFlag);
 	if (isMappingTransportRecipe(recipe) || /\.sssom\.tsv$/i.test(source.name) || isTypedMappingTableSource(source.name, source.bytes)) {
 		throw new CliError(
