@@ -9,7 +9,7 @@ sidebar:
 
 Keep a [crosswalk](/concepts/terminology/#crosswalk) between [frameworks](/concepts/terminology/#core-terms) as **notes** if you want to follow links in Obsidian. Choose **a table** if you want to review many mappings without filling the vault with files. Changing storage does not change which release you imported.
 
-**Status last verified:** 2026-12-30 for sets made by older versions (`src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `tests/older-mapping-sets.test.ts`). 2026-12-29 for picker exclusions and header-based refusal of Crosswalker internal mapping files (`src/import/sssom-parser.ts`, `src/import/sssom-import-modal.ts`, `cli/crosswalker.ts`, `tests/sssom-mapping-file-mixup.test.ts`). 2026-12-24 for refresh behavior against `src/mappings/removed-reviews.ts`, `tests/mapping-set.test.ts`, `tests/sssom-importer-mapping-table.test.ts` and `tests/removed-reviews.test.ts`. 2026-12-12 against `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`, `src/mappings/mapping-conversion.ts` and the sources below.
+**Status last verified:** 2026-12-30 for sets made by older versions (`src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `src/views/recipe-templates.ts`, `src/views/mapping-pivot.ts`, `tests/older-mapping-sets.test.ts`, `tests/e2e/matrix-older-confidence.spec.ts`). 2026-12-29 for picker exclusions and header-based refusal of Crosswalker internal mapping files (`src/import/sssom-parser.ts`, `src/import/sssom-import-modal.ts`, `cli/crosswalker.ts`, `tests/sssom-mapping-file-mixup.test.ts`). 2026-12-24 for refresh behavior against `src/mappings/removed-reviews.ts`, `tests/mapping-set.test.ts`, `tests/sssom-importer-mapping-table.test.ts` and `tests/removed-reviews.test.ts`. 2026-12-12 against `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`, `src/mappings/mapping-conversion.ts` and the sources below.
 
 ## What did I import?
 
@@ -58,9 +58,9 @@ Versions 0.1.3 to 0.1.6 recorded which [recipe](/concepts/terminology/#recipe) m
 
 The refresh that follows works as it does for any set. Properties the source provides, such as a label you corrected in the note, take the source's value again, and a note you renamed gets its generated name back.
 
-Upgraded notes keep `sssom_confidence`, the older property for confidence, and their older file names. Two [built-in queries](/features/saved-queries/), **Mapping coverage matrix** and **Mapping coverage matrix by tactic**, filter on `match_confidence` and let a mapping without that property through. They therefore show older mappings below your confidence threshold too. **Mappings by family** and the query database read both properties. To get the current property and file names, import the mapping file as a new set.
+Upgraded notes keep `sssom_confidence`, the older property for confidence, and their older file names. Both [built-in coverage matrices](/features/saved-queries/#create-a-mapping-matrix), **Mappings to a family**, the query database and exports read `match_confidence` first and fall back to `sssom_confidence`, so confidence thresholds apply to older notes the same way they apply to tables and current sets. To get the current property and file names, import the mapping file as a new set.
 
-Sources: `src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `src/views/recipe-templates.ts`, `src/views/mapping-families.ts`, `src/tier2/projector.ts`.
+Sources: `src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `src/views/recipe-templates.ts`, `src/views/mapping-pivot.ts`, `src/views/mapping-families.ts`, `src/tier2/projector.ts`.
 
 ## What survives a refresh?
 

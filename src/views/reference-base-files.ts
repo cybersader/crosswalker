@@ -175,8 +175,8 @@ filters:
   and:
     - file.inFolder("_crosswalker/mappings/csf-to-800-53")
     - or:
-        - match_confidence.isEmpty()
-        - 'match_confidence >= 0.7'
+        - 'match_confidence.isEmpty() && sssom_confidence.isEmpty()'
+        - 'number(if(match_confidence.isEmpty(), sssom_confidence, match_confidence)) >= 0.7'
 views:
   - type: crosswalker-pivot
     name: "NIST CSF → 800-53 coverage matrix"
@@ -195,8 +195,8 @@ filters:
   and:
     - file.inFolder("_crosswalker/mappings/csf-to-mitre-illustrative")
     - or:
-        - match_confidence.isEmpty()
-        - 'match_confidence >= 0.7'
+        - 'match_confidence.isEmpty() && sssom_confidence.isEmpty()'
+        - 'number(if(match_confidence.isEmpty(), sssom_confidence, match_confidence)) >= 0.7'
 views:
   - type: crosswalker-pivot
     name: "Illustrative CSF to ATT&CK links (not coverage)"

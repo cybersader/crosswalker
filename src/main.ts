@@ -1618,11 +1618,11 @@ export default class CrosswalkerPlugin extends Plugin {
 			// v0.1.6 Phase 3: ship reference .base files on first run
 			// (idempotent — never overwrites user edits).
 			void writeReferenceBaseFiles(this.app, this.debug);
-			// v0.1.6 Phase 4.5: regenerate any stale .base files from
-			// `crosswalker_query:` frontmatter (idempotent — skips notes whose
-			// content already matches). Catches stale state after the user
-			// hand-edits frontmatter or the recipe template changes.
-			void regenerateAll(this.app, this.debug);
+			// Update unchanged generated .base files when a built-in template
+			// changes (or recreate missing ones), without overwriting manual
+			// edits to view.base. Explicit Maintenance: refresh saved query
+			// views rebuilds all saved views from index.md.
+			void regenerateAll(this.app, this.debug, { onlyUnchanged: true });
 			// Discoverability entry point 3: attach vault `create` after layout
 			// is ready (so Obsidian's initial load burst does not fire once per
 			// existing file), then take one exact whole-vault baseline.

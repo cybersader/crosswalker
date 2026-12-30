@@ -62,7 +62,7 @@ The review also found that a file for another framework pair could replace a who
 
 ## What this does not do
 
-- It does not rename notes or change `sssom_confidence` to `match_confidence`. The two built-in coverage matrices therefore show older mappings below the confidence threshold too. Changing the property needs its own decision.
+- It does not rename notes or change `sssom_confidence` to `match_confidence`. Changing the property needs its own decision. (In a follow-up the same day for [issue 352](https://github.com/cybersader/crosswalker/issues/352), the two built-in coverage matrices were updated to fall back to `sssom_confidence` when `match_confidence` is absent, so older notes follow the confidence threshold without renaming properties.)
 - It does not add, remove or reset a review.
 - It does not move existing special cases into the list. The [schema evolution page](/development/schema-evolution/#upgrading-older-files) names the candidates.
 

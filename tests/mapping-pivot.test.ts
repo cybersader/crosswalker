@@ -10,7 +10,10 @@ import { assignMappingRowIds, edgeFrontmatterToTableRow, MAPPING_TABLE_FORMAT, s
 import { buildCrosswalkerPivotViewFactory, formatPivotTooLargeMessage } from '../src/views/crosswalker-pivot-view';
 import * as pivotGrid from '../src/views/pivot-grid';
 import { loadImportSetChoices } from '../src/views/import-set-options';
-import { renderRecipeTemplate } from '../src/views/recipe-templates';
+import { mappingPivotSource, matrixFilter } from '../src/views/mapping-pivot';
+import { renderPreviousRecipeTemplates, renderRecipeTemplate } from '../src/views/recipe-templates';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { MAPPING_TABLE_TRADE_OFF } from '../src/import/mapping-form-copy';
 import density from '../recipes/v0-1/crosswalk-density.json';
 
@@ -411,6 +414,98 @@ describe('Saved mapping matrices in the existing Bases pivot', () => {
 		expect(density.query.description).toContain('mapping notes');
 		expect(renderRecipeTemplate('crosswalk-density-by-framework', {})).toContain('notes only');
 		expect(MAPPING_TABLE_TRADE_OFF).toContain('native Bases views');
+	});
+
+	it('recognizes both the updated and previous matrix confidence filters and rejects mixed ones', () => {
+		for (const recipeId of ['nist-csf-coverage-matrix', 'nist-csf-to-mitre-coverage']) {
+			const params = { mapping_set: id, confidence_threshold: 0.7, tactic_filter: recipeId === 'nist-csf-to-mitre-coverage' ? 'Keep' : '' };
+			const current = load(renderRecipeTemplate(recipeId, params)!) as import('obsidian').BasesConfigFile;
+			const previous = load(renderPreviousRecipeTemplates(recipeId, params)[1]) as import('obsidian').BasesConfigFile;
+			const expected = recipeId === 'nist-csf-to-mitre-coverage'
+				? { set: id, threshold: 0.7, tactic: 'Keep' }
+				: { set: id, threshold: 0.7, tactic: undefined };
+			expect(matrixFilter(current, current.views![0].name)).toEqual(expected);
+			expect(matrixFilter(previous, previous.views![0].name)).toEqual(expected);
+		}
+		// Swapping the && operands in the blank check stays recognized.
+		const swapped = matrix();
+		const orClause = swapped.filters.and.find(c => typeof c === 'object' && c && 'or' in c && (c as { or: string[] }).or.some(s => s.includes('match_confidence'))) as { or: string[] };
+		orClause.or[0] = 'sssom_confidence.isEmpty() && match_confidence.isEmpty()';
+		expect(matrixFilter(swapped as unknown as import('obsidian').BasesConfigFile, swapped.views[0].name)).toEqual({ set: id, threshold: 0.7, tactic: undefined });
+
+		// Mixing old blank check with new score expression is rejected as custom.
+		const mixed = matrix();
+		const mixedOr = mixed.filters.and.find(c => typeof c === 'object' && c && 'or' in c && (c as { or: string[] }).or.some(s => s.includes('match_confidence'))) as { or: string[] };
+		mixedOr.or[0] = 'match_confidence.isEmpty()';
+		expect(matrixFilter(mixed as unknown as import('obsidian').BasesConfigFile, mixed.views[0].name)).toEqual({ set: id, custom: true });
+
+		// A standalone sssom_confidence filter is rejected as custom.
+		const custom = matrix();
+		const customOr = custom.filters.and.find(c => typeof c === 'object' && c && 'or' in c && (c as { or: string[] }).or.some(s => s.includes('match_confidence'))) as { or: string[] };
+		customOr.or[1] = 'sssom_confidence >= 0.7';
+		expect(matrixFilter(custom as unknown as import('obsidian').BasesConfigFile, custom.views[0].name)).toEqual({ set: id, custom: true });
+
+		// Real 0.1.9 and 0.1.10 saved matrix views are recognized for table sets without "custom filter".
+		for (const release of ['0.1.9', '0.1.10']) {
+			const fixture = JSON.parse(
+				readFileSync(join(__dirname, 'fixtures/older-query-views', `${release}.json`), 'utf8'),
+			) as { files: Record<string, string> };
+			const matBase = load(fixture.files['_crosswalker/queries/set-coverage-matrix/view.base']) as import('obsidian').BasesConfigFile;
+			expect(matrixFilter(matBase, matBase.views![0].name)).toEqual({ set: 'iset-rkwfn4', threshold: 0.7, tactic: undefined });
+			const tacticBase = load(fixture.files['_crosswalker/queries/set-tactic-matrix/view.base']) as import('obsidian').BasesConfigFile;
+			expect(matrixFilter(tacticBase, tacticBase.views![0].name)).toEqual({ set: 'iset-rkwfn4', threshold: 0.5, tactic: 'Persistence' });
+		}
+	});
+
+	it('applies threshold to sssom_confidence (number or text), prefers match_confidence when both exist, and keeps unscored rows', async () => {
+		const mixed = [
+			{ subject_id: 'S1', object_id: 'T1', sssom_confidence: 0.9 },
+			{ subject_id: 'S2', object_id: 'T2', sssom_confidence: '0.90' },
+			{ subject_id: 'S3', object_id: 'T3', sssom_confidence: 0.5 },
+			{ subject_id: 'S4', object_id: 'T4', sssom_confidence: '0.50' },
+			{ subject_id: 'S5', object_id: 'T5', sssom_confidence: 1 },
+			{ subject_id: 'S6', object_id: 'T6', sssom_confidence: '1' },
+			{ subject_id: 'S7', object_id: 'T7', sssom_confidence: '' },
+			{ subject_id: 'S8', object_id: 'T8' },
+			{ subject_id: 'S9', object_id: 'T9', match_confidence: 0.4, sssom_confidence: 0.9 },
+			{ subject_id: 'S10', object_id: 'T10', match_confidence: 0.9, sssom_confidence: 0.4 },
+			{ subject_id: 'S11', object_id: 'T11', match_confidence: 0, sssom_confidence: 0.9 },
+			{ subject_id: 'S12', object_id: 'T12', match_confidence: '', sssom_confidence: '0.5' },
+			{ subject_id: 'S13', object_id: 'T13', sssom_confidence: ' ' },
+			{ subject_id: 'S14', object_id: 'T14', sssom_confidence: 'high' },
+		].map(row => ({ ...row, kind: 'crosswalk-edge', predicate_id: 'is_equivalent_to', _crosswalker: provenance }));
+		const app = vault({}, mixed);
+		const subjects = async (threshold: number) =>
+			(await mappingPivotSource(app, { set: id, threshold }, undefined, () => true)).entries.map(e => e.subject_id);
+		expect(await subjects(0)).toEqual(['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12']);
+		expect(await subjects(0.5)).toEqual(['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S10', 'S12']);
+		expect(await subjects(0.7)).toEqual(['S1', 'S2', 'S5', 'S6', 'S7', 'S8', 'S10']);
+		expect(await subjects(1)).toEqual(['S5', 'S6', 'S7', 'S8']);
+	});
+
+	it('gives the same counts across real 0.1.6 notes, converted notes and table fixtures at 0, 0.5, 0.7 and 1', async () => {
+		const loadFixture = (name: string) => JSON.parse(
+			readFileSync(join(__dirname, 'fixtures/older-mapping-sets', `${name}.json`), 'utf8'),
+		) as { files: Record<string, string> };
+		const fixtureApp = (name: string) => {
+			const { files } = loadFixture(name);
+			const notes: Record<string, unknown>[] = [];
+			const tables: Record<string, string> = {};
+			for (const [path, text] of Object.entries(files)) {
+				if (path.endsWith('.mapping-table.tsv')) tables[path] = text;
+				else if (path.endsWith('.md')) {
+					const match = /^---\n([\s\S]*?)\n---/.exec(text);
+					if (match) notes.push(load(match[1]) as Record<string, unknown>);
+				}
+			}
+			return vault(tables, notes);
+		};
+		for (const [threshold, expected] of [[0, 3], [0.5, 3], [0.7, 2], [1, 1]] as const) {
+			for (const name of ['0.1.6-notes', '0.1.6-table-to-notes', '0.1.6-table']) {
+				const result = await mappingPivotSource(fixtureApp(name), { set: 'iset-rkwfn4', threshold }, undefined, () => true);
+				expect(result.entries).toHaveLength(expected);
+			}
+		}
 	});
 });
 
