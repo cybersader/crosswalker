@@ -82,6 +82,11 @@ describe('stack-only max-detail recipes', () => {
 		expect(kept.filter(Boolean)).toHaveLength(154);
 	});
 
+	it.each(['nist-800-53-r5-nested', 'cri-profile-v2-2-nested'])('keeps the original recipe guard for a set recorded as %s in 0.1.11', id => {
+		expect(refreshRecipeProblem('saved-copy', [id], 'same', ['same'])).toContain('different recipe');
+		expect(refreshRecipeProblem(id, [id], 'same', ['same'])).toBeNull();
+	});
+
 	it('blocks a nested-set refresh with a flat recipe and uses the slot description for other frameworks', () => {
 		expect(refreshRecipeProblem('nist-800-53-r5-flat', ['nist-800-53-r5-nested'])).toContain('different recipe');
 		expect(refreshRecipeProblem('nist-800-53-r5-nested', ['nist-800-53-r5-nested'])).toBeNull();

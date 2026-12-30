@@ -433,8 +433,9 @@ describeScale('Replay proof: full NIST sources through the UI', function () {
 			for (const file of Object.keys(before)) {
 				const result = managedContentEquivalent(before[file], after[file], { parseYaml, userPreserve });
 				if (!result.equal) nonEquivalent.push({ file, differences: result.differences });
+				const original = crosswalker(before[file], parseYaml);
 				const cw = crosswalker(after[file], parseYaml);
-				if (cw.recipe?.recipe_document_digest !== savedDigest) wrongDigest.push(file);
+				if ([original, cw].some(note => note.recipe?.id !== recipeId || note.recipe?.recipe_document_digest !== savedDigest)) wrongDigest.push(file);
 				setIds.add(String(cw.import_set?.id ?? 'MISSING'));
 			}
 			metric(`${key}_ui_non_equivalent`, nonEquivalent.length);

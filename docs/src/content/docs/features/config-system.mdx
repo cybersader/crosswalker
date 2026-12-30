@@ -6,9 +6,13 @@ tags: [import-config, import]
 
 A [Recipe](/concepts/terminology/#recipe) is a reusable set of instructions for turning a framework export into folders, notes, properties and links. Save the layout once, then use it for the next edition of the framework or share it with a teammate. **The recipe does not include the source file.**
 
+**Status last verified:** 2026-12-30 for saving before the first import and replaying the saved copy in Obsidian (`tests/e2e/replay-proof-nist.spec.ts`).
+
 ## Save a recipe
 
-In the [import wizard](/features/import-wizard/#map-the-shapes), use the live mapping workbench or adjust a recognized recipe. At **Review and confirm**, select **Save as recipe**. Enter a **Name**, optionally add a **Description**, then select **Save**. You can also save from the workbench results screen if it appears.
+In the [import wizard](/features/import-wizard/#map-the-shapes), use the live mapping workbench or adjust a recognized recipe. At **Review and confirm**, select **Save as recipe**. Enter a **Name**, optionally add a **Description**, then select **Save**. If you save before generating notes, both the first import and **Run again** use your saved copy, even if you kept the built-in layout unchanged. You can also save from the workbench results screen if it appears.
+
+If you saved a built-in layout before the first import in 0.1.11, the notes may still name the built-in recipe. Refreshing a linked layout with the saved copy corrects that record once. For a nested NIST 800-53 or CRI Profile set that still names the built-in recipe, use the original built-in layout to refresh it. To use the saved copy instead, choose **Import as a new set**.
 
 Saving a variation of an existing recipe creates a **fork**, a separate recipe that records which recipe it came from. The library shows that ancestry as **Based on**. To update a recipe you saved rather than make a copy, use the **Replace** action naming that recipe and confirm. You cannot replace a built-in recipe.
 

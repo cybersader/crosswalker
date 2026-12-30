@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: the first import uses the recipe you just saved (2026-12-30)
+
+If you used **Save as recipe** before generating notes from a built-in linked or nested layout, the notes could still name the built-in recipe. The first import now records your saved copy. For an affected linked layout, the next refresh with that copy may rewrite the notes once to correct the recipe and record the new run. If the source and recipe stay the same, that correction leaves the controls and their approvals intact. For an affected nested NIST 800-53 or CRI Profile import, refresh with the original built-in layout or start a new set with the saved copy.
+
 ### Fixed: the family filter finds controls grouped into folders (2026-12-30)
 
 When a new spreadsheet import uses Family as a hierarchy level, the column editor now keeps the value as a note property as well as a folder. **Controls by family** can find those notes and starts each result with a link to the control. Startup adds the links to unchanged generated views and leaves custom views and query settings alone. Older folder-only layouts and saved recipes stay as they were.

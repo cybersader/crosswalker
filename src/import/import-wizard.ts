@@ -2914,7 +2914,9 @@ export class ImportFlow {
 	 * a workbench serialization that can spuriously assign a `-custom` ID. Edits
 	 * still use the workbench and cannot refresh a set owned by another recipe. */
 	private effectiveWorkbenchRecipe(): Recipe {
-		if (this.recognizedFastPath && !this.recognizedEdited &&
+		// Save as recipe rebinds the workbench. After that, the library copy
+		// owns this run even though we still recognize the original source.
+		if (this.recognizedFastPath && !this.recognizedEdited && this.workbench?.getRecipeDocument().origin === 'bundled' &&
 			(this.recognizedMatch?.entry.id.endsWith('-nested') || this.recognizedMatch?.entry.id.endsWith('-linked'))) {
 			return this.recognizedMatch.entry.recipe as unknown as Recipe;
 		}
