@@ -393,7 +393,7 @@ describe('D. Connections choices read each set\'s recipe revisions once', () => 
 		}
 		expect(reads.mock.calls.map((c) => [c[1], c[2]])).toEqual(expectedReads);
 		const labels = Object.fromEntries(snapshot.choices.map((c) => [c.id, c.label]));
-		expect(labels[SOURCE]).toBe(`Policy catalog · Source types: Control, Enhancement, Function (${SOURCE}, framework)`);
-		expect(labels[TARGET]).toBe(`Policy release two · Source types: Domain (${TARGET}, framework)`);
+		expect(labels[SOURCE]).toBe(`Policy catalog, source types: Control, Enhancement, Function (${SOURCE}, framework)`);
+		expect(labels[TARGET]).toBe(`Policy release two, source types: Domain (${TARGET}, framework)`);
 	});
 });

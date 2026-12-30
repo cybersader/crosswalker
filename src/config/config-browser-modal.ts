@@ -175,19 +175,16 @@ export class ConfigBrowserModal extends Modal {
 		titleArea.createEl('h3', { text: config.name, cls: 'crosswalker-card-title' });
 
 		const meta = titleArea.createEl('div', { cls: 'crosswalker-card-meta' });
-		meta.createEl('span', {
-			text: plural(config.fingerprint.columnCount, 'column'),
-			cls: 'crosswalker-meta-item'
-		});
-		meta.createEl('span', { text: '·', cls: 'crosswalker-meta-sep' });
-		meta.createEl('span', {
-			text: config.fingerprint.sourceType?.toUpperCase() || 'Unknown',
-			cls: 'crosswalker-meta-item'
-		});
-		meta.createEl('span', { text: '·', cls: 'crosswalker-meta-sep' });
-		meta.createEl('span', {
-			text: this.formatDate(config.updatedAt),
-			cls: 'crosswalker-meta-item'
+		const metaParts = [
+			plural(config.fingerprint.columnCount, 'column'),
+			config.fingerprint.sourceType?.toUpperCase() || 'Unknown',
+			this.formatDate(config.updatedAt),
+		];
+		metaParts.forEach((part, index) => {
+			meta.createEl('span', {
+				text: index < metaParts.length - 1 ? `${part}, ` : part,
+				cls: 'crosswalker-meta-item'
+			});
 		});
 
 		// Expand/collapse button
@@ -324,22 +321,17 @@ export class ConfigBrowserModal extends Modal {
 
 		// Timestamps (below both columns)
 		const timestampSection = details.createEl('div', { cls: 'crosswalker-detail-section crosswalker-timestamps' });
-		timestampSection.createEl('span', {
-			text: `Created: ${this.formatDate(config.createdAt)}`,
-			cls: 'setting-item-description'
-		});
-		timestampSection.createEl('span', { text: ' · ' });
-		timestampSection.createEl('span', {
-			text: `Updated: ${this.formatDate(config.updatedAt)}`,
-			cls: 'setting-item-description'
-		});
-		if (config.lastUsedAt) {
-			timestampSection.createEl('span', { text: ' · ' });
+		const timestamps = [
+			`Created: ${this.formatDate(config.createdAt)}`,
+			`updated: ${this.formatDate(config.updatedAt)}`,
+			...(config.lastUsedAt ? [`last used: ${this.formatDate(config.lastUsedAt)}`] : []),
+		];
+		timestamps.forEach((part, index) => {
 			timestampSection.createEl('span', {
-				text: `Last used: ${this.formatDate(config.lastUsedAt)}`,
+				text: index < timestamps.length - 1 ? `${part}, ` : part,
 				cls: 'setting-item-description'
 			});
-		}
+		});
 
 		// Action buttons
 		const actions = details.createEl('div', { cls: 'crosswalker-card-actions' });

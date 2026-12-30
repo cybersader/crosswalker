@@ -55,7 +55,7 @@ is a thin back-compat host of the identical flow.
 - [ ] With **per-import root folders** (§6.5), each row corresponds to one import's own root, not one row per top-level technique/category folder inside it
 - [ ] Click **Import structured data** — the flow (file select → recognized card or detection → workbench/classic Step 2 → review screen → generate) renders **in the tab itself**, wide, not in a modal
 - [ ] After generating, the flow calls "done" and the tab returns to the home screen with **fresh counts** — no manual refresh needed
-- [ ] Each installed-ontology row shows a live `N notes · N links` count and, when the folder name matches a bundled recipe, an **"Import again"** button (title: "Import again using the [recipe] recipe") that jumps straight into the flow preset to that recipe — skips fingerprint detection entirely
+- [ ] Each installed-ontology row shows a live `N notes, N links` count and, when the folder name matches a bundled recipe, an **"Import again"** button (title: "Import again using the [recipe] recipe") that jumps straight into the flow preset to that recipe — skips fingerprint detection entirely
 - [ ] Import via the **modal** instead (command palette → **Crosswalker: Import structured data**, or the settings launchpad) — confirm it is the same flow/behavior, just windowed differently
 
 ## 1. Import wizard — CSV (the guided happy path)

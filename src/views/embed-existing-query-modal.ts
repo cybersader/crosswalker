@@ -123,15 +123,18 @@ export class EmbedExistingQueryModal extends Modal {
 		const content = row.createDiv({ cls: 'crosswalker-browse-row-content' });
 		content.createDiv({ text: entry.slug, cls: 'crosswalker-browse-row-title' });
 
+		const relTime = formatRelativeTime(entry.generatedAt);
 		const metaLine = content.createDiv({ cls: 'crosswalker-browse-row-meta' });
 		metaLine.createSpan({ text: entry.recipe, cls: 'crosswalker-browse-meta-recipe' });
-		metaLine.createSpan({ text: '·', cls: 'crosswalker-browse-meta-sep' });
+		metaLine.createSpan({ text: ', ', cls: 'crosswalker-browse-meta-sep' });
 		metaLine.createSpan({ text: entry.shape, cls: 'crosswalker-browse-meta-shape' });
-		metaLine.createSpan({ text: '·', cls: 'crosswalker-browse-meta-sep' });
-		metaLine.createSpan({
-			text: formatRelativeTime(entry.generatedAt),
-			cls: 'crosswalker-browse-meta-time',
-		});
+		if (relTime) {
+			metaLine.createSpan({ text: ', ', cls: 'crosswalker-browse-meta-sep' });
+			metaLine.createSpan({
+				text: relTime,
+				cls: 'crosswalker-browse-meta-time',
+			});
+		}
 	}
 
 	private renderCancelOnly(parent: HTMLElement): void {

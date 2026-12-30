@@ -1136,7 +1136,7 @@ export function deriveProvenance(input: ProvenanceInput): Provenance {
 			origin: 'yours',
 			badge: 'Yours',
 			recommended: false,
-			line: `${appliedConfigName} · your saved config${unmodified ? '' : ' · edited'}`,
+			line: `${appliedConfigName}, your saved config${unmodified ? '' : ', edited'}`,
 		};
 	}
 	if (unmodified && isBuiltIn) {
@@ -1144,14 +1144,14 @@ export function deriveProvenance(input: ProvenanceInput): Provenance {
 			origin: 'built-in',
 			badge: 'Built-in',
 			recommended,
-			line: `${presetLabel} · built-in preset · unmodified`,
+			line: `${presetLabel}, built-in preset, unmodified`,
 		};
 	}
 	return {
 		origin: 'custom',
 		badge: `Custom (based on ${presetLabel})`,
 		recommended: false,
-		line: `${presetLabel} · custom · edited`,
+		line: `${presetLabel}, custom, edited`,
 	};
 }
 

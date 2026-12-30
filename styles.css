@@ -669,7 +669,7 @@
 .crosswalker-card-meta {
 	display: flex;
 	align-items: center;
-	gap: 0.35em;
+	gap: 0.25em;
 	margin-top: 0.25em;
 	font-size: 0.8em;
 	color: var(--text-muted);
@@ -1390,7 +1390,7 @@
 	color: var(--text-muted);
 	display: flex;
 	align-items: center;
-	gap: 0.4em;
+	gap: 0.35em;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -1409,7 +1409,8 @@
 }
 
 .crosswalker-browse-meta-sep {
-	opacity: 0.5;
+	margin-left: -0.35em;
+	color: var(--text-faint);
 }
 
 .crosswalker-browse-meta-time {
@@ -3194,19 +3195,12 @@ button.crosswalker-settings-card { height: auto; }
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--cw-s1) var(--cw-s3);
+	gap: var(--cw-s1) 0.35em;
 	margin-top: var(--cw-s2);
 }
 .crosswalker-recognized-metric {
 	font-size: var(--cw-fs-small);
 	color: var(--text-normal);
-	position: relative;
-}
-.crosswalker-recognized-metric:not(:last-child)::after {
-	content: "·";
-	position: absolute;
-	right: calc(var(--cw-s3) / -2 - 1px);
-	color: var(--text-faint);
 }
 .crosswalker-recognized-actions {
 	display: flex;

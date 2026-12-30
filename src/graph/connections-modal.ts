@@ -143,7 +143,8 @@ export class ConnectionsModal extends Modal {
 			const value = JSON.stringify([set, row.curie]);
 			if (seen.has(value)) continue;
 			seen.add(value);
-			this.focusSelect.createEl('option', { value, text: `${row.title ?? row.curie} · ${row.curie} (${set})` });
+			const focusLabel = row.title && row.title !== row.curie ? `${row.title} (${row.curie}, ${set})` : `${row.curie} (${set})`;
+			this.focusSelect.createEl('option', { value, text: focusLabel });
 		}
 		void this.results();
 	}
@@ -159,11 +160,11 @@ export class ConnectionsModal extends Modal {
 			if (request.signal.aborted || this.lifetime.signal.aborted) return;
 			this.output.empty();
 			const { totals: t, filteredTotals: f, coverage: c } = result;
-			this.output.createEl('p', { cls: 'cw-connections-totals', text: `Connections: ${f.positive} · Negative relationships: ${f.negative} · Needs resolution: ${f.unresolved}. Search: ${f.assertions} of ${t.assertions}.` });
+			this.output.createEl('p', { cls: 'cw-connections-totals', text: `Connections: ${f.positive}, negative relationships: ${f.negative}, needs resolution: ${f.unresolved}. Search: ${f.assertions} of ${t.assertions}.` });
 			if (!c.complete || c.metadataWarnings.length) this.output.createEl('p', { cls: 'cw-connections-warning', text: 'Some vault records could not be checked. See coverage details below.' });
 			const coverage = this.output.createEl('details', { cls: 'cw-connections-coverage' });
 			coverage.createEl('summary', { text: 'Counts, coverage and limitations' });
-			coverage.createEl('p', { text: `Before search: Connections: ${t.positive} · Negative relationships: ${t.negative} · Needs resolution: ${t.unresolved}. Total assertions: ${t.assertions}.` });
+			coverage.createEl('p', { text: `Before search: ${t.positive} connections, ${t.negative} negative relationships, ${t.unresolved} needing resolution. Total assertions: ${t.assertions}.` });
 			coverage.createEl('p', { text: `${CONNECTIONS_MEMBERSHIP_TEXT} This does not establish which releases a publisher intended.` });
 			coverage.createEl('p', { text: `Connections counts resolved nonnegative assertions. Needs resolution counts unresolved candidates separately. Negative total counts each resolved assertion once. For the current search, NOT: ${f.not}; no_relationship: ${f.noRelationship}. These two counts may overlap.` });
 			coverage.createEl('p', { text: `Coverage ${c.complete ? 'complete for readable canonical assertions' : 'has exclusions'}: ${c.mappingExclusions.length} mapping exclusions, ${c.unclassifiedSkips.length} other files not evaluated, ${c.junctionNotesNotEvaluated} evidence notes not evaluated.` });

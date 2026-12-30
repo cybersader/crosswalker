@@ -23,6 +23,14 @@ Every time Obsidian saved a note while you typed, the status bar rescanned every
 
 On a first start or after a search index format upgrade, opening the index rebuilt every row from vault notes and startup indexing immediately rebuilt the whole index a second time. Crosswalker now runs that rebuild once while ensuring any direct query still waits for a filled index. During indexing, each framework record is now written once per framework and version instead of once per note, leaving the finished index identical.
 
+### Changed: replace inline middle dots with commas and plain words across screens (2026-12-29)
+
+Plugin screens, notices, selectors and benchmark summaries previously separated inline metadata with middle dots or bullets (`·` and `•`). Those surfaces now use commas, semicolons, parentheses, or plain phrasing that reads cleanly aloud and keeps distinct items separated for screen readers.
+
+- **Import wizard, shape workbench, and framework stack:** file sizes, draft metadata, recognized-source summaries, JSON record previews, preset options, column examples, sample counts, plan counts, provenance lines, and stack recognition/completion rows now read in plain prose instead of dot-separated fragments.
+- **Workspace, connections, saved configurations, recipe library, and saved queries:** installed-framework count rows, connection dropdowns and totals, configuration card metadata and timestamps, recipe lineage lines, query browser and embed picker metadata, and the dev reset modal's protected-corpus label no longer emit middle dots.
+- **Unchanged for vault stability:** mapping-note filename templates (`READABLE_SSSOM_FILE_TEMPLATE` and the frozen layout templates in `mapping-recipe.ts` and `crosswalk-edge-pass.ts`) remain unchanged so existing vaults and recipe fingerprints stay intact. A new unit test scans `src/`, `cli/`, `tools/lib/`, and `styles.css` so new inline middle dots fail CI unless explicitly allowlisted.
+
 ### Fixed: refreshing a set with cw import now keeps its existing note layout (2026-12-29)
 
 Refreshing a set with `cw import --set <id>` without `--recipe` used to detect a fresh command line layout instead of using the recipe the set already ran. For a list imported in the plugin wizard with title-based file names such as `Review access.md`, that renamed the notes to folder-and-ID paths such as `AC/AC-1.md`, added group notes, and broke links in other notes.

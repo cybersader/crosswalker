@@ -997,7 +997,7 @@ export default class CrosswalkerPlugin extends Plugin {
 					for (const g of groups.filter((x) => x.protected)) {
 						const row = c.createDiv({ cls: 'crosswalker-fixture-row crosswalker-fixture-protected' });
 						const txt = row.createDiv();
-						txt.createEl('div', { text: `${g.folder}/  ·  protected corpus`, cls: 'crosswalker-fixture-title' });
+						txt.createEl('div', { text: `${g.folder}/ (protected corpus)`, cls: 'crosswalker-fixture-title' });
 						txt.createEl('div', { text: `${plural(g.count, 'note')} kept`, cls: 'crosswalker-fixture-meta' });
 					}
 					const footer = c.createDiv({ cls: 'crosswalker-modal-footer' });

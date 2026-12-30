@@ -79,7 +79,7 @@ describe('deriveProvenance', () => {
 		const p = deriveProvenance({ presetLabel: 'Browsable framework', isBuiltIn: true, unmodified: true, recommended: false });
 		expect(p.origin).toBe('built-in');
 		expect(p.badge).toBe('Built-in');
-		expect(p.line).toBe('Browsable framework · built-in preset · unmodified');
+		expect(p.line).toBe('Browsable framework, built-in preset, unmodified');
 		expect(p.recommended).toBe(false);
 	});
 
@@ -92,7 +92,7 @@ describe('deriveProvenance', () => {
 		const p = deriveProvenance({ presetLabel: 'Browsable framework', isBuiltIn: true, unmodified: false, recommended: false });
 		expect(p.origin).toBe('custom');
 		expect(p.badge).toBe('Custom (based on Browsable framework)');
-		expect(p.line).toBe('Browsable framework · custom · edited');
+		expect(p.line).toBe('Browsable framework, custom, edited');
 		expect(p.recommended).toBe(false);
 	});
 
@@ -100,7 +100,7 @@ describe('deriveProvenance', () => {
 		const p = deriveProvenance({ presetLabel: 'Browsable framework', isBuiltIn: true, unmodified: true, recommended: true, appliedConfigName: 'My NIST house style' });
 		expect(p.origin).toBe('yours');
 		expect(p.badge).toBe('Yours');
-		expect(p.line).toBe('My NIST house style · your saved config');
+		expect(p.line).toBe('My NIST house style, your saved config');
 		// A saved config is never itself the "recommended" preset tag.
 		expect(p.recommended).toBe(false);
 	});
@@ -108,7 +108,7 @@ describe('deriveProvenance', () => {
 	it('marks an edited saved config', () => {
 		const p = deriveProvenance({ presetLabel: 'Browsable framework', isBuiltIn: true, unmodified: false, recommended: false, appliedConfigName: 'My style' });
 		expect(p.origin).toBe('yours');
-		expect(p.line).toBe('My style · your saved config · edited');
+		expect(p.line).toBe('My style, your saved config, edited');
 	});
 });
 
