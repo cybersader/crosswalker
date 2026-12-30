@@ -779,7 +779,8 @@ export function applyHeaderAliases<T extends ParsedData>(data: T, entry: RecipeR
 	const rows = Array.isArray(data.rows) ? data.rows.map(mapRow) : (async function* () {
 		for await (const row of data.rows) yield mapRow(row);
 	})();
-	return { ...data, columns: [...data.columns, ...chosen.map(({ canonical }) => canonical)], rows };
+	return { ...data, columns: [...data.columns, ...chosen.map(({ canonical }) => canonical)], rows,
+		...(data.unmerged ? { unmerged: data.unmerged.map(mapRow) } : {}) };
 }
 
 /** Supersession is comparison copy, not a permanent rename of a saved recipe. */

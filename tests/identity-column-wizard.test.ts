@@ -19,6 +19,8 @@ const yaml = require('js-yaml') as { load: (text: string) => unknown };
 type FlowApp = ConstructorParameters<typeof ImportFlow>[0];
 type FlowPlugin = ConstructorParameters<typeof ImportFlow>[1];
 interface Internals {
+	fillDown: string[];
+	updateSpreadsheet(): void;
 	doGenerate(): Promise<void>;
 	renderStep(): void;
 	prepareStep3(force?: boolean): Promise<unknown>;
@@ -224,4 +226,28 @@ describe('recognizing controls by an ID column in the wizard', () => {
 		select.dispatchEvent(new Event('change'));
 		expect(inner.snapshotDraft().identityColumn).toBeNull();
 	});
+});
+
+
+it('stops repeating a level immediately when it becomes the ID column on review', async () => {
+	const vault = makeVault();
+	const { flow, inner } = await open(vault, ['Control ID,Control Name,Code', ...rows(12).map((row, i) => row.replace('IT', i === 1 ? '' : `X${i}`))]);
+	flow.columnConfigs.set('Code', { useAs: 'hierarchy', outputKey: 'code' });
+	inner.fillDown = ['Code'];
+	inner.updateSpreadsheet();
+	await inner.prepareStep3();
+	const second = () => (flow.parsedData!.rows as Record<string, string>[])[1].Code;
+	expect(second()).toBe('X0');
+	const box = document.createElement('div');
+	inner.renderIdentityChoice(box);
+	const select = box.querySelector('select')!;
+	select.value = 'column:Code';
+	select.dispatchEvent(new Event('change'));
+	expect(inner.identityColumn).toBe('Code');
+	expect(inner.fillDown).toEqual([]);
+	expect(second()).toBe('');
+	await inner.prepareStep3();
+	expect(review(inner)).toContain('has no Code');
+	await inner.doGenerate();
+	expect([...vault.files.values()].join('\n')).toContain('fill_down: []');
 });

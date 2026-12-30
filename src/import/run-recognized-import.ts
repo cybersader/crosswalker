@@ -1,3 +1,4 @@
+import { newSpreadsheetRule, spreadsheetRows } from '../source/spreadsheet';
 import { App, TFile } from 'obsidian';
 import type CrosswalkerPlugin from '../main';
 import { candidateRunIdentities, candidateSourceRows, releaseIdentityPlanningSource, generateNotes, slugifyForCurie } from '../generation/generation-engine';
@@ -60,6 +61,8 @@ export interface RecognizedImportRequest {
 	identityColumn?: string;
 	/** The columns that only track upkeep, for the same kind of new set. */
 	trackingColumns?: readonly string[];
+	fillDown?: readonly string[];
+	filledBlanks?: Map<string, number>;
 	onProgress?: (current: number, total: number, message: string) => void;
 	/** Review-time parsed source, reused rather than parsing the publisher file twice. */
 	parsedData?: ParsedData;
@@ -361,7 +364,7 @@ export async function runRecognizedImport(
 		const config = buildRecognizedImportConfig(workbench);
 		const candidateRecipe = req.sourceWhere?.trim()
 			? { ...recipeOverride, source: { ...recipeOverride.source, where: req.sourceWhere } } : recipeOverride;
-		let preparedIdentityRows = req.refreshSetId ? null : await candidateSourceRows(parsedData, candidateRecipe);
+		let preparedIdentityRows = req.refreshSetId ? null : await candidateSourceRows(spreadsheetRows(parsedData, newSpreadsheetRule(parsedData, req.fillDown, candidateRecipe, req.identityColumn)), candidateRecipe);
 		const importSet = req.refreshSetId ? { id: req.refreshSetId } : await newSetSchemeFor(
 			app, slugifyForCurie(req.entry.ontology), candidateRunIdentities(preparedIdentityRows!.rows, candidateRecipe, {
 				basePath: destination, config, streamed: !Array.isArray(parsedData.rows), rowNumbers: preparedIdentityRows!.rowNumbers,
@@ -378,6 +381,8 @@ export async function runRecognizedImport(
 				basePath: destination,
 				importSet,
 				...(req.identityColumn ? { identityColumn: req.identityColumn } : {}),
+				fillDown: req.fillDown,
+				filledBlanks: req.filledBlanks,
 				...(req.trackingColumns?.length ? { trackingColumns: req.trackingColumns } : {}),
 				overwriteMode: req.overwriteMode ?? 'error',
 				createFolders: true,

@@ -4,6 +4,8 @@
  *
  * Synthetic data only: `demo-a:` / `demo-b:` ids.
  */
+import * as Papa from 'papaparse';
+import { parseCSV } from '../src/import/parsers/csv-parser';
 import type { App } from 'obsidian';
 import { TFile, TFolder, parseYaml } from 'obsidian';
 import { importSssom, sssomRecipeDigest, buildSyntheticRecipe, LEGACY_SSSOM_FILE_TEMPLATE, READABLE_SSSOM_FILE_TEMPLATE } from '../src/import/sssom-importer';
@@ -1330,4 +1332,48 @@ describe('readable standalone mapping filenames', () => {
 			expect(vault.written.get(vault.notes()[0])).not.toContain('Second');
 		} finally { spy.mockRestore(); }
 	});
+});
+
+it('keeps the CSV mapping recipe, release note and both conversion forms free of spreadsheet pins', async () => {
+	const vault = makeVault();
+	// Run the mapping recipe on CSV rows through the real engine. The mapping
+	// importer supplies the release metadata and writes the separate release note.
+	const generate = engine.generateFromRecipe;
+	const spy = jest.spyOn(engine, 'generateFromRecipe').mockImplementation(async (app, data, recipe, options, debug) => {
+		if (!Array.isArray(data.rows)) throw new Error('Expected eager mapping rows');
+		const csv = await parseCSV(Papa.unparse(data.rows));
+		expect(csv.container?.kind).toBe('flat');
+		return generate(app, csv, recipe, options, debug);
+	});
+	let id: string;
+	try { id = await importNotes(vault); } finally { spy.mockRestore(); }
+	const check = async (form: 'notes' | 'table', interrupted = false) => {
+		const [set] = await discoverImportSets(vault.app);
+		expect(set).toMatchObject({ id, mapping_form: form });
+		expect(set.fill_down).toBeUndefined();
+		for (const [path, text] of vault.written) {
+			if (path.endsWith('.md') || path.endsWith('.mapping-table.tsv')) expect(text).not.toContain('fill_down');
+		}
+		const before = new Map(vault.written);
+		const refresh = await importSssom(vault.app, sssom(ROWS), null, null, {
+			importSet: { id }, outputFolder: FOLDER, mappingForm: form, runTier2Projection: false,
+		});
+		if (interrupted) {
+			expect(refresh.generation?.errors[0].message).toMatch(/conversion|converting/i);
+			expect(vault.written).toEqual(before);
+		} else expect(refresh.generation?.errors).toEqual([]);
+	};
+	await check('notes');
+	for (const to of ['table', 'notes'] as const) {
+		vault.faults.failWrite = (path, text) => path.endsWith('.converting.json') && text.includes('"phase": "verifying"');
+		const stopped = await startConversion(vault.app, {}, id, to);
+		expect(stopped.reason).toMatch(/write interrupted/);
+		vault.faults.failWrite = undefined;
+		expect(vault.notes()).toHaveLength(3);
+		expect(vault.written.has(TABLE)).toBe(true);
+		await check(to === 'table' ? 'notes' : 'table', true);
+		const [marker] = await readConversionMarkers(vault.app);
+		expect((await resumeConversion(vault.app, {}, marker)).reason).toBeUndefined();
+		await check(to);
+	}
 });

@@ -43,12 +43,14 @@ interface Source {
 	file: string;
 	sheet: string | null;
 	recipeName: string;
-	/** Notes the full source produces (leg A counts the same sources). */
+	/** Source records, excluding any additional notes for their parents. */
 	expectedNotes: number;
+	csfLevels?: { function: number; category: number; hub: number };
 }
 
 const SOURCES: Source[] = [
-	{ label: 'NIST CSF 2.0', file: 'Frameworks/csf2.xlsx', sheet: 'CSF 2.0', recipeName: `${NAME_PREFIX} CSF 2`, expectedNotes: 185 },
+	{ label: 'NIST CSF 2.0', file: 'Frameworks/csf2.xlsx', sheet: 'CSF 2.0', recipeName: `${NAME_PREFIX} CSF 2`, expectedNotes: 185,
+		csfLevels: { function: 6, category: 34, hub: 1 } },
 	{ label: 'NIST SP 800-53 Rev 5', file: 'Frameworks/NIST_SP-800-53_rev5_catalog_load.csv', sheet: null, recipeName: `${NAME_PREFIX} 800-53`, expectedNotes: 1189 },
 ];
 
@@ -380,7 +382,23 @@ describeScale('Replay proof: full NIST sources through the UI', function () {
 			const before = await readNotes(root);
 			const notes = Object.keys(before).length;
 			metric(`${key}_ui_note_count`, notes);
-			expect(notes).toBe(source.expectedNotes);
+			if (source.csfLevels) {
+				// The linked workbook recipe also writes implied parents and a root index.
+				// A duplicate subcategory must never count as one of those notes.
+				const parse = await yamlParser([before]);
+				const levels = { function: 0, category: 0, hub: 0 };
+				const subcategories: string[] = [];
+				for (const text of Object.values(before)) {
+					const fm = parse(splitNoteText(text).frontmatterText) as Record<string, unknown>;
+					if (typeof fm.subcategory_id === 'string') subcategories.push(fm.subcategory_id);
+					else if (fm.implied_level === 'function' || fm.implied_level === 'category') levels[fm.implied_level]++;
+					else if (fm.kind === 'hub') levels.hub++;
+					else throw new Error('The CSF import wrote a note with no recognized role.');
+				}
+				expect(subcategories).toHaveLength(source.expectedNotes);
+				expect(new Set(subcategories).size).toBe(source.expectedNotes);
+				expect(levels).toEqual(source.csfLevels);
+			} else expect(notes).toBe(source.expectedNotes);
 
 			// --- Close and reopen Browse import recipes, then Run again on the card.
 			const firstActions = await openLibraryCard(recipeId);

@@ -236,12 +236,6 @@
   "src/import/stack/licensed-workbook-readers.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-member-access": {
-      "count": 2
     }
   },
   "src/import/stack/mapping-readers.ts": {

@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Fixed: spreadsheet imports keep merged categories (2026-12-30)
+
+New imports read vertically merged Excel cells on every covered data row. For unmerged blanks in a folder column, the wizard shows an example and asks whether to repeat the previous value. The command line accepts `--fill-down Family`. The command line reports how many blanks it filled per column. A change in a repeated column or a folder made from one whole category starts a new group. A folder made from part of a control ID does not. The import set remembers the choice, so refreshing an older spreadsheet leaves its blank cells and approval history alone.
+
 ### Fixed: cleaner first steps for connections and evidence links (2026-12-30)
 
 Fixed four first-user friction points across framework connections and evidence link notes ([#345](https://github.com/cybersader/crosswalker/issues/345)):

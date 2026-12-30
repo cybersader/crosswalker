@@ -99,7 +99,11 @@ export async function parseXLSXFile(file: File, options: XLSXParseOptions = {}):
 	}
 	if (!sheetName) throw new Error('Workbook contains no sheets.');
 
-	const rows = readSheetRows(wb, sheetName, options.headerRow ?? 0);
+	const header = options.headerRow ?? 0;
+	const original = wb.Sheets[sheetName];
+	const expanded = expandDataMerges(original, header);
+	const unmerged = expanded !== original ? readSheetRows(wb, sheetName, header) : undefined;
+	const rows = readSheetRows(wb, sheetName, header, expanded);
 
 	// Column order from the first row's keys; union in any stragglers (sparse
 	// sheets can omit trailing empty cells per row).
@@ -121,6 +125,7 @@ export async function parseXLSXFile(file: File, options: XLSXParseOptions = {}):
 		rowCount: rows.length,
 		sheetName,
 		sourceByteDigest,
+		...(unmerged ? { unmerged } : {}),
 		// Ch 46 source contract 4.2: `source.joins` locates a secondary
 		// collection in ANOTHER SHEET OF THESE SAME CAPTURED WORKBOOK BYTES. The
 		// handle re-decodes only when a join is declared; it retains the private
@@ -142,8 +147,7 @@ export async function parseXLSXFile(file: File, options: XLSXParseOptions = {}):
  * the primary parse and by a `source.joins` secondary read so both sides of a
  * join see cells the same way.
  */
-function readSheetRows(wb: XLSX.WorkBook, sheetName: string, headerRow: number): Record<string, string>[] {
-	const ws = wb.Sheets[sheetName];
+function readSheetRows(wb: XLSX.WorkBook, sheetName: string, headerRow: number, ws = wb.Sheets[sheetName]): Record<string, string>[] {
 	if (!ws) throw new Error(`Sheet "${sheetName}" not found. Available sheets: ${wb.SheetNames.join(', ')}`);
 	const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, {
 		range: headerRow,
@@ -158,4 +162,42 @@ function readSheetRows(wb: XLSX.WorkBook, sheetName: string, headerRow: number):
 		}
 		return row;
 	});
+}
+
+/** A vertical merge has one displayed value. A rectangle spanning columns
+ * does not say which field owns it. Only the publisher adapters have a
+ * contract for those. Never turn a title or a blank row into a record. */
+export function expandDataMerges(sheet: XLSX.WorkSheet, headerRow: number, rectangular = false): XLSX.WorkSheet {
+	if (!sheet['!ref'] || !sheet['!merges']?.length) return sheet;
+	const area = XLSX.utils.decode_range(sheet['!ref']);
+	const populated = new Set<number>();
+	const at = (source: XLSX.WorkSheet, address: string) => source[address] as XLSX.CellObject | undefined;
+	for (const key of Object.keys(sheet)) {
+		const address = /^[A-Z]+([0-9]+)$/.exec(key);
+		if (!address) continue;
+		const value = at(sheet, key)?.v;
+		if (value == null || value === '') continue;
+		populated.add(Number(address[1]) - 1);
+	}
+	let result = sheet;
+	// Bound work even for corrupt files with overlapping, sheet-sized ranges.
+	let remaining = 2_000_000;
+	for (const { s, e } of sheet['!merges']) {
+		if (s.r <= headerRow || (!rectangular && (s.c !== e.c || s.r >= e.r))) continue;
+		const cell = at(sheet, XLSX.utils.encode_cell(s));
+		if (cell?.v == null || cell.v === '') continue;
+		for (let r = s.r; r <= Math.min(e.r, area.e.r); r++) {
+			if (--remaining < 0) throw new Error('Too many merged cells. Split the worksheet into smaller tables and try again.');
+			if (!rectangular && !populated.has(r)) continue;
+			for (let c = s.c; c <= Math.min(e.c, area.e.c); c++) {
+				if (--remaining < 0) throw new Error('Too many merged cells. Split the worksheet into smaller tables and try again.');
+				const address = XLSX.utils.encode_cell({ r, c });
+				const current = at(result, address)?.v;
+				if (current != null && current !== '') continue;
+				if (result === sheet) result = { ...sheet };
+				result[address] = cell;
+			}
+		}
+	}
+	return result;
 }

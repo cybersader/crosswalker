@@ -9,7 +9,7 @@ tags: [schema, foundation, v0-1, architecture]
 
 Writing notes with your own tool? Start with [Tier 1 frontmatter](#tier-1-note-frontmatter). Describing how an importer should turn source rows into those notes? Use the [recipe](#4-recipe-schema-contract-and-importrecipe-specification). Validating the instructions does not validate the resulting notes, and a valid note need not come from a recipe.
 
-**Status last verified:** 2026-12-12, verified field by field against `spec/tier1.schema.json` and `spec/recipe.schema.json`, and against the other contracts below, `src/validation/validator.ts`, `src/import/recipe-document.ts`, `src/render/index.ts`, `src/generation/provenance.ts` and the implementation files cited in each section.
+**Status last verified:** 2026-12-30 for `import_set.fill_down` and `import_set.fill_down_groups` against `spec/tier1.schema.json` and `src/generation/provenance.ts`. 2026-12-12, verified field by field against `spec/tier1.schema.json` and `spec/recipe.schema.json`, and against the other contracts below, `src/validation/validator.ts`, `src/import/recipe-document.ts`, `src/render/index.ts`, `src/generation/provenance.ts` and the implementation files cited in each section.
 
 This is a field reference. For a working producer, follow [Emit valid notes](/development/emit-tier-1/). For compatibility and migration rules, use [Schema evolution](/development/schema-evolution/). The [historical sketches and change notes](/agent-context/v0-1-schema-spec-history/) are not input formats.
 
@@ -19,7 +19,7 @@ A [Schema Contract](/concepts/terminology/#schema-contract) defines what a valid
 
 | File | Identifier (`$id`) | Version | Governs | Root |
 |---|---|---|---|---|
-| [spec/tier1.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) | `https://crosswalker.dev/spec/tier1.schema.json` | 1.15.0 | [Note properties](#tier-1-note-frontmatter) | Open in every branch |
+| [spec/tier1.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/tier1.schema.json) | `https://crosswalker.dev/spec/tier1.schema.json` | 1.16.0 | [Note properties](#tier-1-note-frontmatter) | Open in every branch |
 | [spec/recipe.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/recipe.schema.json) | `https://crosswalker.dev/spec/recipe.schema.json` | 1.24.0 | [Import instructions](#4-recipe-schema-contract-and-importrecipe-specification) | Closed |
 | [spec/execution-record.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/execution-record.schema.json) | `https://crosswalker.dev/spec/execution-record.schema.json` | 1.0.0 | [Receipt for a completed run](#execution-record) | Closed |
 | [spec/package-manifest.schema.json](https://github.com/cybersader/crosswalker/blob/main/spec/package-manifest.schema.json) | `https://crosswalker.dev/spec/package-manifest.schema.json` | 1.0.0 | [Distributed files and signatures](#package-manifest) | Closed |
@@ -226,6 +226,8 @@ An [import set](/concepts/terminology/#import-set) is the collection an import o
 | `ontology` | No | String | Pins the namespace used to mint CURIEs. |
 | `derivation` | No | `filename-stem-v1`, `declared-facts-v1`, `declared-column-v1` | Uses the legacy stem rule when absent. `declared-facts-v1` prefers declared source identity. `declared-column-v1` does the same but reads the identifier from `identity_column`. |
 | `identity_column` | With `declared-column-v1` only | Nonblank string | Pins the exact source header that names each entry. Not allowed with any other derivation. |
+| `fill_down` | No | Array of unique, nonblank strings | Read vertically merged Excel data cells on every covered record. Repeat the preceding value in blank cells only for the named columns. Read them in source order. A different nonblank value clears repeats to its right. An empty list reads merges only. Absence keeps the original cells for [older sets](/concepts/import-ownership-and-refresh/). |
+| `fill_down_groups` | No | Nonempty array of unique, nonblank strings | Whole-column folder levels to the left of a repeated column, fixed at creation. Exclude the ID and folders built from parts or combinations of values. Their blanks stay blank. A change from the last nonblank value clears repeats to the right after merges expand. These names cannot also appear in `fill_down`. Omit when there are no extra boundaries. Refresh requires all recorded columns regardless of layout. |
 | `tracking_columns` | No | Array of unique, nonblank strings | Names the source headers that only track upkeep. Their values are left out of `review_cid` and `review_groups` and nothing else. Absent means every column counts. If the notes of one set disagree or a list is damaged, every column counts. |
 | `nest_identity` | No | Level map to `global` or `path` | Pins identity by record ID or escaped ancestry; absent means global. |
 | `outline_identity` | No | Object | Pins the outline definition, not the rendered folder names. |
@@ -712,6 +714,7 @@ Source: `spec/tier1.schema.json`, `$comment`.
 | 1.13.0 | 2026-12-26 | `removed_from_source` on concept provenance |
 | 1.14.0 | 2026-12-29 | `withdrawn_in_source` on concept provenance |
 | 1.15.0 | 2026-12-29 | A day alone or a local time in `review_date` and `expires_at` |
+| 1.16.0 | 2026-12-30 | `import_set.fill_down` and `import_set.fill_down_groups` for [spreadsheet categories](/features/import-wizard/#repeated-categories) |
 
 ### Recipe versions
 

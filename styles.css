@@ -1530,6 +1530,7 @@
 
 /* "Recognize each control by", on the column step and again on review */
 .crosswalker-identity-column,
+.crosswalker-repeat:not(:empty),
 .crosswalker-tracking-columns,
 .crosswalker-refused-rows {
 	margin-bottom: 16px;

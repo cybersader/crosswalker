@@ -1,3 +1,4 @@
+import { newSpreadsheetRule, spreadsheetRows } from '../source/spreadsheet';
 import { recipeHashForRun } from './recipe-run-hash';
 /**
  * Generation Engine
@@ -217,6 +218,10 @@ export interface GenerationOptions {
 	 * records them; a refresh reads the set's own record and ignores this.
 	 */
 	trackingColumns?: readonly string[];
+	/** Columns to repeat for a new spreadsheet. Refreshes keep the recorded rule. */
+	fillDown?: readonly string[];
+	/** Optional source-cell tally for the command-line summary, including zeroes. */
+	filledBlanks?: Map<string, number>;
 
 	/** How to handle existing files */
 	overwriteMode: 'skip' | 'replace' | 'error';
@@ -782,7 +787,9 @@ export async function generateNotes(
 		const importSet = await resolveImportSet(app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline,
 			undefined, undefined, recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
 			recipeNoteKind === 'crosswalk-edge' ? undefined
-				: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn));
+				: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn),
+			newSpreadsheetRule(parsedData, options.fillDown, recipe, options.identityColumn));
+		parsedData = spreadsheetRows(parsedData, importSet, options.filledBlanks);
 		// Same as the recipe entry: callers (the wizard's Run again record) need
 		// the set this run wrote into, by minted id.
 		result.importSetId = importSet.id;
@@ -3673,6 +3680,8 @@ export interface RecipeImportOptions {
 	identityColumn?: string;
 	/** See `GenerationOptions.trackingColumns`. */
 	trackingColumns?: readonly string[];
+	/** Columns to repeat for a new spreadsheet. Refreshes keep the recorded rule. */
+	fillDown?: readonly string[];
 	/** Producing framework set for a declared crosswalk edge run; stamped after resolution. */
 	producerSetId?: string;
 	/**
@@ -3838,7 +3847,9 @@ async function generateRecipeNotes(
 		recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
 		recipeNoteKind === 'crosswalk-edge' ? undefined
 			: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn),
+		newSpreadsheetRule(parsedData, options.fillDown, recipe, options.identityColumn),
 	);
+	parsedData = spreadsheetRows(parsedData, resolvedImportSet);
 	const importSet = options.producerSetId
 		? { ...resolvedImportSet, parent_set: options.producerSetId }
 		: resolvedImportSet;

@@ -1,3 +1,4 @@
+import { folderColumns, groupColumns, newSpreadsheetRule, repeatExample, spreadsheetIdentity, spreadsheetRows } from '../source/spreadsheet';
 import { plural } from '../utils/plural';
 import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
 import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
@@ -390,6 +391,9 @@ export class ImportFlow {
 	private identitySuggestion: IdentityColumnSuggestion | null = null;
 
 	/** The columns a new import records as tracking details. Suggested and kept the same way. */
+	private spreadsheet: ParsedData | null = null;
+	private fillDown: string[] = [];
+	private repeatBox?: HTMLElement;
 	private trackingColumns: string[] = [];
 	private trackingColumnsChosen = false;
 	private trackingSuggestion: string[] = [];
@@ -798,6 +802,8 @@ export class ImportFlow {
 		this.currentStep = draft.currentStep;
 		this.sourceFile = null;
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.sourceType = draft.sourceType;
 		this.jsonNest = draft.jsonNest ?? null;
 		this.selectedSheet = draft.selectedSheet;
@@ -816,6 +822,7 @@ export class ImportFlow {
 		this.frameworkId = draft.frameworkId ?? '';
 		this.identityColumnChosen = draft.identityColumn !== undefined;
 		this.identityColumn = draft.identityColumn ?? null;
+		this.fillDown = draft.fillDown ?? [];
 		this.trackingColumnsChosen = draft.trackingColumns !== undefined;
 		this.trackingColumns = [...(draft.trackingColumns ?? [])];
 		// Restored column decisions are authoritative — don't let a re-parse
@@ -1090,6 +1097,8 @@ export class ImportFlow {
 		this.curatedDestination = null;
 		this.workbench = null;
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.availableSheets = [];
 		this.selectedSheet = null;
 		this.xlsxHeaderRow = 0;
@@ -1312,6 +1321,8 @@ export class ImportFlow {
 	 */
 	private invalidateParse(): void {
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.columnInfos = [];
 		// Recognition is computed from the parsed columns, so all four flags are
 		// answers about a parse that no longer exists.
@@ -2213,11 +2224,12 @@ export class ImportFlow {
 		}
 		// The two questions every first run asks, answered up front:
 		container.createEl('p', {
-			text: 'All columns are imported as frontmatter properties by default. Nothing is dropped unless you set it to Skip. Change "Use as" to map a column onto a different vault primitive (folder, filename, link, body); the last column previews the result.',
+			text: 'Choose how to use each column. The last column shows an example. Blank cells stay blank unless you choose to repeat a value.',
 			cls: 'setting-item-description'
 		});
 
 		this.renderIdentityChoice(container);
+		this.renderRepeatChoice(container);
 		this.renderTrackingChoice(container);
 
 		// Build column mapping lookup from applied config
@@ -2433,6 +2445,7 @@ export class ImportFlow {
 					currentConfig.folderTemplates = deriveIdSplitTemplates(colInfo.name, this.sampleValuesForColumn(colInfo.name));
 				}
 				this.columnConfigs.set(colInfo.name, currentConfig);
+				this.refreshRepeatChoice();
 				updatePreview();
 				this.scheduleDraftSave();
 			});
@@ -2532,6 +2545,7 @@ export class ImportFlow {
 			);
 		}
 		this.renderIdentityChoice(container);
+		this.renderRepeatChoice(container);
 		this.renderTrackingChoice(container);
 		this.workbench.render(container.createDiv());
 	}
@@ -2587,6 +2601,7 @@ export class ImportFlow {
 				// provenance from "Built-in vetted" to "Custom (based on <recipe>)".
 				if (this.recognizedFastPath) this.recognizedEdited = true;
 				this.refreshTrackingChoice();
+				this.refreshRepeatChoice();
 				if (this.savedRecipeName) {
 					this.savedRecipeName = null;
 					this.setSaveRecipeLabels();
@@ -3121,9 +3136,10 @@ export class ImportFlow {
 			}
 			this.indexingBlocked = null;
 			try {
+				this.discoveredSets = await discoverImportSets(app, undefined);
+				this.updateSpreadsheet();
 				this.preparedIdentityRows = inputs && this.parsedData
 					? await candidateSourceRows(this.parsedData, inputs.recipe) : null;
-				this.discoveredSets = await discoverImportSets(app, undefined);
 				this.identityClaims = await discoverIdentityClaims(app, this.discoveredSets);
 				this.setDiscoveryError = null;
 				// The set list names the recipe that made each set. Without the
@@ -3165,6 +3181,7 @@ export class ImportFlow {
 			// look unchanged from "discovery has not run" and suppressed the re-render.
 			this.discoveredSets === null ? '<undiscovered>' : this.discoveredSets.map((set) => `${set.id}@${set.root ?? ''}`).join(','),
 			choiceKey,
+			this.preparedIdentityRows ? 'ready' : 'pending',
 		].join('|');
 	}
 
@@ -3324,7 +3341,10 @@ export class ImportFlow {
 	 * no `the user chose it` flag to keep.
 	 */
 	private chooseImportSet(choice: ImportSetOption | null): void {
+		const previousRows = this.parsedData?.rows;
 		this.importSetChoice = choice;
+		this.updateSpreadsheet();
+		if (this.parsedData?.rows !== previousRows) this.step3Signature = null;
 		if (this.runAgain) this.runAgainSetOverridden = true;
 		this.renderStep();
 	}
@@ -3365,6 +3385,10 @@ export class ImportFlow {
 					? STALE_SET_MESSAGE
 					: 'Choose an import set to refresh, or choose to import as a new set.');
 			}
+			const group = set.fill_down_groups?.find(column => !this.parsedData?.columns.includes(column));
+			if (group) throw new Error(`This import starts a new group when “${group}” changes. Restore that column before refreshing.`);
+			const missing = set.fill_down?.find(column => !this.parsedData?.columns.includes(column));
+			if (missing) throw new Error(`This import repeats values in “${missing}”. Restore that column before refreshing.`);
 			const problem = this.refreshRootProblem() ?? identityColumnProblem(set.identity_column, this.parsedData?.columns ?? []);
 			if (problem) throw new Error(problem);
 			// Existing classic imports use a legacy shim rather than the workbench recipe.
@@ -3840,6 +3864,7 @@ export class ImportFlow {
 			overwriteMode: this.overwriteMode,
 			frameworkId: this.frameworkId,
 			...(this.identityColumnChosen ? { identityColumn: this.identityColumn } : {}),
+			...(this.fillDown.length ? { fillDown: this.fillDown } : {}),
 			...(this.trackingColumnsChosen ? { trackingColumns: [...this.trackingColumns] } : {}),
 			// B5: which entry path produced this draft's mapping (see
 			// hydrateFromDraft's / isWorkbenchMode's doc comments).
@@ -4808,6 +4833,59 @@ export class ImportFlow {
 			this.identityRecipeInputs()?.recipe ?? { target: { layout: [] } }, this.newSetIdentityColumn());
 	}
 
+	private levelColumns(): string[] {
+		if (!this.workbench) return [...this.columnConfigs].filter(([, rule]) => rule.useAs === 'hierarchy' || rule.useAs === 'folder-tree').map(([key]) => key);
+		const levels = this.workbench.getMapping().mappings.flatMap(mapping => mapping.levels);
+		return [...new Set(levels.filter(level => level.destinations.some(d => d.primitive === 'folder' || d.primitive === 'note'))
+			.flatMap(level => [level.source].flat()).flatMap(ref => 'column' in ref ? [ref.column] : []))];
+	}
+
+	private updateSpreadsheet(): void {
+		if (!this.spreadsheet) return;
+		const set = this.refreshTargetSet();
+		const rule = set ?? newSpreadsheetRule(this.spreadsheet, this.fillDown, this.fillDown.length ? this.identityRecipeInputs()?.recipe : undefined, this.newSetIdentityColumn());
+		if ([...(rule.fill_down ?? []), ...(rule.fill_down_groups ?? [])].some(column => !this.spreadsheet!.columns.includes(column))) return;
+		const data = spreadsheetRows(this.spreadsheet, rule);
+		if (data === this.parsedData) return;
+		this.parsedData = data;
+		this.workbench?.setPreviewSource(data);
+		this.preparedIdentityRows = null;
+	}
+
+	private renderRepeatChoice(container: HTMLElement): void {
+		this.repeatBox = container.createDiv({ cls: 'crosswalker-repeat' });
+		this.refreshRepeatChoice();
+	}
+
+	private refreshRepeatChoice(): void {
+		const box = this.repeatBox;
+		const data = this.spreadsheet;
+		if (!box || !data) return;
+		box.replaceChildren();
+		if (data.unmerged) box.createEl('p', { text: 'Each row in a vertically merged cell uses the value shown in Excel.', cls: 'setting-item-description' });
+		const levels = this.levelColumns().filter(column => !spreadsheetIdentity(column, this.newSetIdentityColumn()));
+		this.fillDown = this.fillDown.filter(column => levels.includes(column));
+		this.updateSpreadsheet();
+		const recipe = this.identityRecipeInputs()?.recipe;
+		const folders = recipe ? folderColumns(recipe, this.newSetIdentityColumn()) : [];
+		for (const column of levels) {
+			const boundaries = groupColumns(data.columns, [column], [...folders, ...this.fillDown]);
+			const sample = repeatExample(data, column, boundaries);
+			if (!sample) continue;
+			const enabled = this.fillDown.includes(column);
+			const until = boundaries.length ? `, until ${boundaries.join(' or ')} changes` : '';
+			new Setting(box).setName(`Repeat “${column}” in blank cells`)
+				.setDesc(`${plural(sample.count, 'row')} ${sample.count === 1 ? 'has' : 'have'} a blank after a value like “${sample.example}”. ${enabled ? `Each blank uses the value above it${until}.` : 'Those cells will stay blank.'}`)
+				.addToggle(toggle => toggle.setValue(enabled).onChange(value => {
+					this.step3Signature = null;
+					this.fillDown = value ? [...this.fillDown, column] : this.fillDown.filter(key => key !== column);
+					this.scheduleDraftSave();
+					this.refreshRepeatChoice();
+					if (this.workbench) this.renderStep();
+				}));
+		}
+	}
+
 	/** "Tracking details", shown where columns are chosen and again on review. */
 	private renderTrackingChoice(container: HTMLElement): void {
 		this.trackingChoiceEl = container.createDiv({ cls: 'crosswalker-tracking-columns' });
@@ -4893,6 +4971,9 @@ export class ImportFlow {
 				dropdown.setValue(this.identityColumn ? `column:${this.identityColumn}` : '').onChange((value) => {
 					this.identityColumn = value === '' ? null : value.slice('column:'.length);
 					this.identityColumnChosen = true;
+					this.fillDown = this.fillDown.filter(column => !spreadsheetIdentity(column, this.newSetIdentityColumn()));
+					this.step3Signature = null;
+					this.updateSpreadsheet();
 					this.scheduleDraftSave();
 					this.renderStep();
 				});
@@ -4913,6 +4994,9 @@ export class ImportFlow {
 	/** The same answer on review: the choice for a new import, the recorded rule for a refresh, and the rows it refuses. */
 	private renderIdentityReview(container: HTMLElement): void {
 		const refreshing = this.refreshTargetSet();
+		const repeat = refreshing ? refreshing.fill_down : this.fillDown;
+		if (repeat?.length) container.createEl('p', { text: `Blank cells in ${repeat.join(', ')} repeat the value above them within each group. A refresh keeps this choice.` });
+		if (refreshing && !repeat && this.spreadsheet?.unmerged) container.createEl('p', { text: 'This set was imported before merged cells were repeated. A refresh keeps the original blanks.' });
 		if (refreshing) {
 			const problem = identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? []);
 			if (problem) {
@@ -5096,8 +5180,10 @@ export class ImportFlow {
 				}
 			}
 
+			this.spreadsheet = this.sourceType === 'json' ? null : this.parsedData;
 			this.applySmartDefaults();
 			await this.suggestIdentity();
+			this.updateSpreadsheet();
 			this.isParsing = false;
 			return true;
 		} catch (error) {
@@ -5273,6 +5359,7 @@ export class ImportFlow {
 				if (inputs) this.preparedIdentityRows = await candidateSourceRows(this.parsedData, inputs.recipe);
 			}
 			options.importSet = selectedSet;
+			options.fillDown = this.fillDown;
 			const identityColumn = this.newSetIdentityColumn();
 			if (identityColumn) options.identityColumn = identityColumn;
 			const trackingColumns = this.trackable(this.trackingColumns);
@@ -5286,7 +5373,7 @@ export class ImportFlow {
 			// Run generation
 			const result = await generateNotes(
 				this.app,
-				this.parsedData,
+				this.spreadsheet ?? this.parsedData,
 				config,
 				options,
 				this.plugin.debug
