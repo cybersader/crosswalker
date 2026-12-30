@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 The 0.1 design phase concluded 2026-05-04 and implementation began the same day. As of 2026-07-21, milestones v0.1.1 through v0.1.5 are ✅ shipped; v0.1.6 has delivered its Bases/query, SSSOM, primitives, ingestion, and shape-workbench phases; v0.1.7 is active with the exporter first slice and canonical ImportRecipe fidelity foundation delivered.
 
+### Changed: smaller plugin download with no feature changes (2026-12-30)
+
+The production plugin download (`main.js`, `manifest.json` and `styles.css`) is 56,899 gzip bytes smaller (1,142,674 gzip bytes total, down from 1,199,573), leaving room under the 1,200,000-byte release limit. Production builds now omit unused spreadsheet writers and non-Excel format parsers from the bundled spreadsheet reader and omit unused SQLite storage adapters from the bundled database glue. Every supported `.xlsx` and `.xls` workbook, query index feature and licence notice stays the same. A file of another type that was renamed to `.xlsx` or `.xls` is now refused with its real type and what to do.
+
 ### Fixed: refreshing with "Skip existing" now reports skipped controls that differ in the new file (2026-12-29)
 
 Refreshing an import set with **Skip existing (safe)** previously reported only how many existing notes were skipped. If a control's requirement became stricter in the new file, its note kept the older wording and approved evidence kept counting as full coverage with no notice. Both the wizard and recipe generation paths, along with `cw import --skip-existing`, now compare each skipped control's recorded fingerprints (`review_cid` and `concept_cid`, respecting recorded tracking columns) against the incoming row while leaving skipped notes untouched.

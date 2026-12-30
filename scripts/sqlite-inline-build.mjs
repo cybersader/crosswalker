@@ -79,11 +79,117 @@ export function compressSqliteWasm(wasmBytes) {
 	return compressed;
 }
 
+const SQLITE_PROMISER_START = '//#region src/bin/sqlite3-worker1-promiser.mjs';
+const SQLITE_PROMISER_END = '//#endregion';
+const SQLITE_EXPORT_ANCHOR = 'export { sqlite3_bundler_friendly_default as default, sqlite3_worker1_promiser_default as sqlite3Worker1Promiser };';
+const SQLITE_EXPORT_TRIMMED = 'export { sqlite3_bundler_friendly_default as default };';
+
+const SQLITE_DROPPED_INITIALIZERS = [
+	['worker1-api', 'sqlite3.initWorker1API = function()'],
+	['vtab-api', 'sqlite3.vtab = vtab;'],
+	['kvvfs-vfs', 'sqlite3.config.disable?.vfs?.kvvfs'],
+	['opfs-proxy-vfs', 'opfs-async-proxy'],
+	['opfs-install', 'const installOpfsVfs = async function'],
+	['opfs-wl-install', 'const installOpfsWlVfs = async function'],
+];
+
+const SQLITE_KEPT_INITIALIZERS = [
+	['version', 'sqlite3.version ='],
+	['capi-wasm', 'globalThis.WhWasmUtilInstaller(wasm)'],
+	['oo1', 'sqlite3.oo1 ='],
+	['vfs', 'sqlite3.vfs = vfs;'],
+	['opfs-sahpool', 'sqlite3.installOpfsSAHPoolVfs = async function'],
+];
+
 /**
- * Deterministically minify @sqlite.org/sqlite-wasm/dist/index.mjs as ES2020 ESM.
+ * Remove unused optional subsystems from `@sqlite.org/sqlite-wasm/dist/index.mjs`
+ * before minification: the built-in Worker1 promiser and Worker1 API (Crosswalker
+ * runs its own worker in `src/tier2/worker-source.ts`), JS virtual-table helpers
+ * (`sqlite3.vtab`), `kvvfs`, and the COOP/COEP `opfs` / `opfs-wl` VFS layers
+ * (Crosswalker uses `opfs-sahpool` plus `:memory:` fallback).
+ *
+ * Uses TypeScript's AST parser to locate exact `sqlite3ApiBootstrap.initializers.push`
+ * statements and fails loudly if any expected dropped or kept section changes.
+ */
+export function trimSqliteMjs(mjsText) {
+	const normalized = mjsText.replace(/\r\n/g, '\n');
+
+	const promStart = normalized.indexOf(SQLITE_PROMISER_START);
+	if (promStart === -1 || normalized.indexOf(SQLITE_PROMISER_START, promStart + SQLITE_PROMISER_START.length) !== -1) {
+		fail('Missing or duplicate sqlite3-worker1-promiser region in dist/index.mjs. Review @sqlite.org/sqlite-wasm upgrade.');
+	}
+	const promEnd = normalized.indexOf(SQLITE_PROMISER_END, promStart);
+	if (promEnd === -1) {
+		fail('Missing //#endregion for sqlite3-worker1-promiser in dist/index.mjs. Review @sqlite.org/sqlite-wasm upgrade.');
+	}
+
+	const exportIdx = normalized.indexOf(SQLITE_EXPORT_ANCHOR);
+	if (exportIdx === -1 || normalized.indexOf(SQLITE_EXPORT_ANCHOR, exportIdx + SQLITE_EXPORT_ANCHOR.length) !== -1) {
+		fail('Missing or duplicate export line in dist/index.mjs. Review @sqlite.org/sqlite-wasm upgrade.');
+	}
+
+	const source = ts.createSourceFile('index.mjs', normalized, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+	if (source.parseDiagnostics.length > 0) {
+		const diagnostic = source.parseDiagnostics[0];
+		fail(`dist/index.mjs could not be parsed as JavaScript: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`);
+	}
+
+	const initializers = [];
+	const visit = (node) => {
+		if (ts.isExpressionStatement(node) && ts.isCallExpression(node.expression)) {
+			if (node.expression.expression.getText(source) === 'globalThis.sqlite3ApiBootstrap.initializers.push') {
+				const start = node.getStart(source);
+				const end = node.getEnd();
+				initializers.push({ start, end, text: normalized.slice(start, end) });
+				return;
+			}
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+
+	const dropNodes = new Set();
+	for (const [label, marker] of SQLITE_DROPPED_INITIALIZERS) {
+		const matches = initializers.filter((item) => item.text.includes(marker));
+		if (matches.length !== 1) {
+			fail(`Expected exactly 1 sqlite3ApiBootstrap initializer for ${label}; found ${matches.length}. Review @sqlite.org/sqlite-wasm upgrade.`);
+		}
+		dropNodes.add(matches[0]);
+	}
+
+	const kept = initializers.filter((item) => !dropNodes.has(item));
+	for (const [label, marker] of SQLITE_KEPT_INITIALIZERS) {
+		const matches = kept.filter((item) => item.text.includes(marker));
+		if (matches.length !== 1) {
+			fail(`Expected exactly 1 kept sqlite3ApiBootstrap initializer for ${label}; found ${matches.length}. Review @sqlite.org/sqlite-wasm upgrade.`);
+		}
+	}
+
+	const removals = [
+		{ start: promStart, end: promEnd + SQLITE_PROMISER_END.length, replacement: '' },
+		...[...dropNodes].map((node) => ({ start: node.start, end: node.end, replacement: '' })),
+		{ start: exportIdx, end: exportIdx + SQLITE_EXPORT_ANCHOR.length, replacement: SQLITE_EXPORT_TRIMMED },
+	].sort((a, b) => b.start - a.start);
+
+	for (let i = 1; i < removals.length; i++) {
+		if (removals[i].end > removals[i - 1].start) {
+			fail('Overlapping removal ranges in trimSqliteMjs');
+		}
+	}
+
+	let trimmed = normalized;
+	for (const edit of removals) {
+		trimmed = trimmed.slice(0, edit.start) + edit.replacement + trimmed.slice(edit.end);
+	}
+	return trimmed;
+}
+
+/**
+ * Deterministically trim unused subsystems and minify @sqlite.org/sqlite-wasm/dist/index.mjs
+ * as ES2020 ESM.
  */
 export function minifySqliteMjs(mjsText) {
-	return esbuild.transformSync(mjsText, {
+	return esbuild.transformSync(trimSqliteMjs(mjsText), {
 		loader: 'js',
 		format: 'esm',
 		target: 'es2020',
@@ -331,6 +437,9 @@ export function verifyInlineSqliteBundle({ bundlePath, metafile, assets = resolv
 	const embeddedMjs = Buffer.from(literals.mjsText, 'utf8');
 	const wasm = assertExactBytes('sqlite3.wasm', embeddedWasm, sourceWasm);
 	const mjs = assertExactBytes('dist/index.mjs', embeddedMjs, expectedMjs);
+	if (mjs.length > 185_000) {
+		fail(`dist/index.mjs minified size guard failed: got ${mjs.length} bytes (expected <= 185000 after trimming unused VFS/Worker1/VTab initializers; untrimmed is ~219 KB)`);
+	}
 	assertMetafileContract(metafile, bundlePath, assets);
 	const report = {
 		packageVersion: assets.packageVersion,

@@ -261,3 +261,221 @@ describe('bundled query templates', () => {
 		expect(matches).toEqual([true, true, false, false]);
 	});
 });
+
+describe('production slim xlsx transform', () => {
+	const xlsxMjsPath = join(ROOT, 'node_modules', 'xlsx', 'xlsx.mjs');
+
+	it('only matches node_modules/xlsx/xlsx.mjs', () => {
+		const matches = runHelper<boolean[]>(
+			'return input.map((path) => helper.XLSX_MODULE_FILTER.test(path));',
+			[
+				'/repo/node_modules/xlsx/xlsx.mjs',
+				'C:\\repo\\node_modules\\xlsx\\xlsx.mjs',
+				'/repo/node_modules/xlsx/xlsx.js',
+				'/repo/src/import/parsers/xlsx-parser.ts',
+			],
+		);
+		expect(matches).toEqual([true, true, false, false]);
+	});
+
+	it('fails loudly if any SheetJS anchor disappears or duplicates', () => {
+		const errors = runHelper<string[]>(`
+			const src = readFileSync(${JSON.stringify(xlsxMjsPath)}, 'utf8');
+			const cases = [
+				src.replace('var CFB = /*#__PURE__*/(function _CFB(){', 'var CFB = (function(){'),
+				src.replace('var utils/*:any*/ = {', 'var utils = {'),
+				src.replace('if(name.slice(-4)===".bin") return parse_wb_bin((data/*:any*/), opts);', ''),
+				src.replace('if(typeof parse_numbers_iwa != "undefined") {', ''),
+			];
+			return cases.map((mutated) => {
+				try { helper.slimXlsxModule(mutated); return ''; } catch (e) { return e.message; }
+			});
+		`);
+		for (const msg of errors) expect(msg).toContain('[crosswalker slim-xlsx]');
+	});
+
+	it('shrinks the bundled xlsx reader and matches unmodified SheetJS cell-by-cell across every accepted format and edge case', () => {
+		const report = runHelper<{
+			origBytes: number;
+			slimBytes: number;
+			checkedCases: number;
+			mismatches: string[];
+			damagedMismatches: string[];
+			unsupportedErrors: Record<string, string>;
+		}>(`
+			const vm = await import('node:vm');
+			const { default: esbuild } = await import('esbuild');
+			const { unzipSync, zipSync, strFromU8, strToU8 } = await import('fflate');
+			const origXlsx = await import('xlsx');
+
+			const entryCode = "import * as XLSX from 'xlsx'; export { XLSX };";
+			const buildOne = async (plugins) => {
+				const res = await esbuild.build({
+					stdin: { contents: entryCode, resolveDir: ${JSON.stringify(ROOT)}, loader: 'js' },
+					bundle: true, write: false, format: 'cjs', target: 'es2020', minify: true, treeShaking: true, plugins,
+				});
+				return res.outputFiles[0].text;
+			};
+			const origBundle = await buildOne([]);
+			const slimBundle = await buildOne([helper.createSlimXlsxPlugin()]);
+			const mod = { exports: {} };
+			new vm.Script('(function(exports, require, module){' + slimBundle + '\\n})').runInThisContext()(mod.exports, () => { throw new Error('unexpected require'); }, mod);
+			const slimXlsx = mod.exports.XLSX;
+
+			const toU8 = (raw) => raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+			const writeBook = (wb, bookType = 'xlsx', bookSST = false) => toU8(origXlsx.write(wb, { type: 'array', bookType, bookSST }));
+
+			// 1. Rich synthetic workbook: dates, times, numbers, percentages, formulas, merged cells, Unicode, hidden & empty sheets
+			const richWb = origXlsx.utils.book_new();
+			const wsTypes = {
+				'!ref': 'A1:H5',
+				'!merges': [origXlsx.utils.decode_range('A2:A3')],
+				A1: { t: 's', v: 'ID' }, B1: { t: 's', v: 'Code' }, C1: { t: 's', v: 'Amount' },
+				D1: { t: 's', v: 'Date' }, E1: { t: 's', v: 'Time' }, F1: { t: 's', v: 'Pct' },
+				G1: { t: 's', v: 'Formula' }, H1: { t: 's', v: 'Unicode\\r\\nText' },
+				A2: { t: 's', v: 'R-1' }, B2: { t: 's', v: '4.10' }, C2: { t: 'n', v: 1234.5, z: '#,##0.00' },
+				D2: { t: 'n', v: 45292, z: 'yyyy-mm-dd' }, E2: { t: 'n', v: 0.5625, z: 'hh:mm:ss' },
+				F2: { t: 'n', v: 0.125, z: '0.00%' }, G2: { t: 'n', f: 'SUM(1,2)', v: 3, z: '0.00' },
+				H2: { t: 's', v: 'Référence\\nΚωδικός 項目 ✓' },
+				B3: { t: 'n', v: 7, z: '000' }, C3: { t: 'n', v: -42.5, z: '0.00' },
+				D3: { t: 'n', v: 45351.75, z: 'yyyy-mm-dd hh:mm' }, E3: { t: 'n', v: 0.25, z: 'h:mm AM/PM' },
+				F3: { t: 'n', v: 1, z: '0%' }, G3: { t: 's', f: '"AC-"&"01"', v: 'AC-01' },
+				H3: { t: 'b', f: 'TRUE()', v: true },
+				A4: { t: 's', v: 'R-3' }, B4: { t: 'e', v: 0x07, w: '#DIV/0!' },
+				A5: { t: 's', v: 'R-4' }, B5: { t: 's', v: '007' },
+			};
+			origXlsx.utils.book_append_sheet(richWb, wsTypes, 'Data');
+			origXlsx.utils.book_append_sheet(richWb, {}, 'Empty');
+			origXlsx.utils.book_append_sheet(richWb, origXlsx.utils.aoa_to_sheet([['k', 'v'], ['a', '1']]), 'Hidden');
+			richWb.Workbook = { Sheets: [{ name: 'Data', Hidden: 0 }, { name: 'Empty', Hidden: 0 }, { name: 'Hidden', Hidden: 1 }] };
+
+			// 2. Inline rich-text XML & shared-string rich-text XML in .xlsx
+			const inlineRichBytes = (() => {
+				const wb = origXlsx.utils.book_new();
+				origXlsx.utils.book_append_sheet(wb, origXlsx.utils.aoa_to_sheet([['id', 'desc'], ['RT-1', 'PLACEHOLDER']]), 'Rich');
+				const entries = unzipSync(writeBook(wb, 'xlsx', false));
+				const sheetXml = strFromU8(entries['xl/worksheets/sheet1.xml']).replace(
+					/<c r="B2"[^>]*>.*?<\\/c>/,
+					'<c r="B2" t="inlineStr"><is><r><t xml:space="preserve">Bold </t></r><r><rPr><b/></rPr><t>Segment</t></r></is></c>'
+				);
+				entries['xl/worksheets/sheet1.xml'] = strToU8(sheetXml);
+				return zipSync(entries);
+			})();
+			const sharedRichBytes = (() => {
+				const wb = origXlsx.utils.book_new();
+				origXlsx.utils.book_append_sheet(wb, origXlsx.utils.aoa_to_sheet([['id', 'desc'], ['SR-1', 'PLACEHOLDER']]), 'SharedRich');
+				const entries = unzipSync(writeBook(wb, 'xlsx', true));
+				const sstXml = strFromU8(entries['xl/sharedStrings.xml']).replace(
+					'<t>PLACEHOLDER</t>',
+					'<r><t xml:space="preserve">Part 1 </t></r><r><rPr><i/></rPr><t>Part 2</t></r>'
+				);
+				entries['xl/sharedStrings.xml'] = strToU8(sstXml);
+				return zipSync(entries);
+			})();
+
+			const biff5Wb = origXlsx.utils.book_new();
+			origXlsx.utils.book_append_sheet(biff5Wb, origXlsx.utils.aoa_to_sheet([['id', 'num', 'txt'], ['B-1', 12.5, 'Hello'], ['B-2', 42, 'World']]), 'Biff5');
+
+			// 3. SpreadsheetML 2003 XML saved as .xls
+			const xlmlBytes = strToU8(
+				'<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'
+				+ '<Worksheet ss:Name="Sheet1"><Table><Row><Cell><Data ss:Type="String">ID</Data></Cell><Cell><Data ss:Type="String">Val</Data></Cell></Row>'
+				+ '<Row><Cell><Data ss:Type="String">X-1</Data></Cell><Cell><Data ss:Type="Number">42</Data></Cell></Row></Table></Worksheet></Workbook>'
+			);
+			// 4. HTML table saved as .xls
+			const htmlBytes = strToU8('<html><body><table><tr><th>ID</th><th>Title</th></tr><tr><td>H-1</td><td>HTML row</td></tr></table></body></html>');
+			// 5. Plaintext CSV starting with "ID," saved as .xls (must NOT trip SYLK check!)
+			const idCsvBytes = strToU8('ID,Name\\nC-1,Alpha\\nC-2,Beta\\n');
+
+			const cases = [
+				['xlsx-inline', writeBook(richWb, 'xlsx', false)],
+				['xlsx-shared', writeBook(richWb, 'xlsx', true)],
+				['xlsx-inline-richtext', inlineRichBytes],
+				['xlsx-shared-richtext', sharedRichBytes],
+				['xls-biff8', writeBook(richWb, 'biff8', false)],
+				['xls-biff5', writeBook(biff5Wb, 'biff5', false)],
+				['xls-xlml', xlmlBytes],
+				['xls-html', htmlBytes],
+				['xls-csv-starting-with-ID', idCsvBytes],
+			];
+
+			const dumpBook = (lib, bytes) => {
+				const wb = lib.read(bytes.slice(), { type: 'array' });
+				const out = { SheetNames: wb.SheetNames, Sheets: {} };
+				for (const name of wb.SheetNames) {
+					const ws = wb.Sheets[name] || {};
+					const cells = {};
+					for (const [k, v] of Object.entries(ws)) {
+						if (k.startsWith('!')) continue;
+						cells[k] = { t: v.t, v: v.v, w: v.w };
+					}
+					out.Sheets[name] = {
+						ref: ws['!ref'] ?? null,
+						merges: ws['!merges'] ?? null,
+						cells,
+						aoa: lib.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: true }),
+						rows: lib.utils.sheet_to_json(ws, { raw: false, defval: '', blankrows: false }),
+					};
+				}
+				return out;
+			};
+
+			const mismatches = [];
+			for (const [label, bytes] of cases) {
+				const a = JSON.stringify(dumpBook(origXlsx, bytes));
+				const b = JSON.stringify(dumpBook(slimXlsx, bytes));
+				if (a !== b) mismatches.push(label);
+			}
+
+			// Damaged files: compare throw/no-throw behavior
+			const damaged = [
+				['truncated-zip', writeBook(richWb, 'xlsx', false).slice(0, 80)],
+				['corrupt-ole', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0])],
+				['png-magic', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+				['tiff-magic', new Uint8Array([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00])],
+			];
+			const damagedMismatches = [];
+			for (const [label, bytes] of damaged) {
+				let errA = null, errB = null;
+				try { origXlsx.read(bytes.slice(), { type: 'array' }); } catch (e) { errA = e.message; }
+				try { slimXlsx.read(bytes.slice(), { type: 'array' }); } catch (e) { errB = e.message; }
+				if ((errA === null) !== (errB === null)) damagedMismatches.push(label + ':' + errA + '!=' + errB);
+			}
+
+			// Unsupported non-Excel formats must fail loudly with clear error
+			const unsupported = {
+				ods: zipSync({ 'META-INF/manifest.xml': strToU8('<manifest/>') }),
+				numbers: zipSync({ 'Index/Document.iwa': new Uint8Array([0, 1, 2]) }),
+				xlsb: writeBook(biff5Wb, 'xlsb', false),
+				sylk: strToU8('ID;PWXL;N;E\\nC;Y1;X1;K"hi"\\nE\\n'),
+				dif: strToU8('TABLE\\r\\n0,1\\r\\n"EXCEL"\\r\\n'),
+				rtf: strToU8('{\\\\rtf1\\\\ansi hi}'),
+				dbf: new Uint8Array([0x03, 0x1a, 0x01, 0x01, 0, 0, 0, 0]),
+				wk1: new Uint8Array([0x00, 0x00, 0x02, 0x00, 0x06, 0x04]),
+			};
+			const unsupportedErrors = {};
+			for (const [label, bytes] of Object.entries(unsupported)) {
+				try { slimXlsx.read(bytes, { type: 'array' }); unsupportedErrors[label] = ''; }
+				catch (e) { unsupportedErrors[label] = e.message; }
+			}
+
+			return {
+				origBytes: origBundle.length,
+				slimBytes: slimBundle.length,
+				checkedCases: cases.length,
+				mismatches,
+				damagedMismatches,
+				unsupportedErrors,
+			};
+		`);
+
+		expect(report.slimBytes).toBeLessThan(270_000);
+		expect(report.origBytes - report.slimBytes).toBeGreaterThan(100_000);
+		expect(report.checkedCases).toBe(9);
+		expect(report.mismatches).toEqual([]);
+		expect(report.damagedMismatches).toEqual([]);
+		for (const [fmt, msg] of Object.entries(report.unsupportedErrors)) {
+			expect({ fmt, msg }).toEqual({ fmt, msg: expect.stringMatching(/^This is an? .+ file\. Save it as \.xlsx in your spreadsheet program$/) });
+		}
+	});
+});

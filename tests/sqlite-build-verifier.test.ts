@@ -249,4 +249,80 @@ describe('inline sqlite production-build verifier', () => {
 		expect(result.status).toBe(0);
 		expect(result.output.trim()).toBe('ok');
 	});
+
+	it('trims unused VFS/Worker1/VTab initializers from dist/index.mjs, keeps SAHPool and OO1, and fails loudly on anchor drift', () => {
+		const result = spawnSync(
+			process.execPath,
+			[
+				'--input-type=module',
+				'-e',
+				`
+				import { readFileSync } from 'node:fs';
+				import { trimSqliteMjs, minifySqliteMjs } from ${JSON.stringify(HELPER_URL)};
+				const raw = readFileSync(${JSON.stringify(MJS_PATH)}, 'utf8');
+				const minified = minifySqliteMjs(raw);
+				for (const gone of ['sqlite3Worker1Promiser', 'initWorker1API', 'opfs-async-proxy', 'installOpfsVfs', 'installOpfsWlVfs', 'kvvfs-']) {
+					if (minified.includes(gone)) throw new Error('Expected ' + gone + ' to be removed from minified dist/index.mjs');
+				}
+				for (const kept of ['installOpfsSAHPoolVfs', '.oo1=', '.vfs=', '.version=']) {
+					if (!minified.includes(kept)) throw new Error('Expected ' + kept + ' to stay in minified dist/index.mjs');
+				}
+				if (minified.length > 185_000) throw new Error('Expected minified dist/index.mjs <= 185000 bytes, got ' + minified.length);
+				for (const broken of [
+					raw.replace('sqlite3.initWorker1API = function()', 'sqlite3.initOther = function()'),
+					raw.replace('sqlite3.installOpfsSAHPoolVfs = async function', 'sqlite3.installOther = async function'),
+					raw.replace('//#region src/bin/sqlite3-worker1-promiser.mjs', ''),
+				]) {
+					let threw = false;
+					try { trimSqliteMjs(broken); } catch { threw = true; }
+					if (!threw) throw new Error('Expected trimSqliteMjs to fail loudly on mutated source');
+				}
+				console.log('ok:' + minified.length);
+				`,
+			],
+			{ cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 },
+		);
+		expect(result.stderr).toBe('');
+		expect(result.status).toBe(0);
+		expect(result.stdout.trim()).toMatch(/^ok:\d+$/);
+	});
+
+	it('initializes SQLite and runs OO1 queries using the trimmed+minified dist/index.mjs and compressed WASM', () => {
+		const dir = mkdtempSync(path.join(tmpdir(), 'crosswalker-sqlite-boot-'));
+		try {
+			const mjsOut = path.join(dir, 'sqlite3-trimmed.mjs');
+			const result = spawnSync(
+				process.execPath,
+				[
+					'--input-type=module',
+					'-e',
+					`
+					import { readFileSync, writeFileSync } from 'node:fs';
+					import { pathToFileURL } from 'node:url';
+					import { gunzipSync } from 'node:zlib';
+					import { compressSqliteWasm, minifySqliteMjs } from ${JSON.stringify(HELPER_URL)};
+					const wasmBytes = gunzipSync(compressSqliteWasm(readFileSync(${JSON.stringify(WASM_PATH)})));
+					const mjsText = minifySqliteMjs(readFileSync(${JSON.stringify(MJS_PATH)}, 'utf8'));
+					writeFileSync(${JSON.stringify(mjsOut)}, mjsText, 'utf8');
+					const mod = await import(pathToFileURL(${JSON.stringify(mjsOut)}).href);
+					const sqlite3 = await mod.default({ wasmBinary: wasmBytes, print: () => {}, printErr: () => {} });
+					if (typeof sqlite3.installOpfsSAHPoolVfs !== 'function') throw new Error('Missing installOpfsSAHPoolVfs');
+					const db = new sqlite3.oo1.DB(':memory:');
+					db.exec("CREATE TABLE t(id TEXT PRIMARY KEY, n INTEGER); INSERT INTO t VALUES ('a', 7), ('b', 11);");
+					const rows = db.exec({ sql: 'SELECT id, n FROM t ORDER BY id', rowMode: 'array', returnValue: 'resultRows' });
+					db.close();
+					process.stdout.write(JSON.stringify({ version: sqlite3.version.libVersion, rows }));
+					`,
+				],
+				{ cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024, timeout: 30_000 },
+			);
+			expect(result.stderr).toBe('');
+			expect(result.status).toBe(0);
+			const parsed = JSON.parse(result.stdout) as { version: string; rows: unknown[][] };
+			expect(parsed.version).toMatch(/^3\./);
+			expect(parsed.rows).toEqual([['a', 7], ['b', 11]]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });
