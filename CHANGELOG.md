@@ -2659,6 +2659,44 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
+## [0.1.10] (draft)
+
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+
+**Your coverage percentages can change with this update.** The report now leaves out controls that no longer apply, and stops counting evidence whose dates cannot be read. Your controls, mappings and approvals are not changed by the update itself.
+
+### Coverage you can check (2026-12-29)
+
+- **Controls that left your framework no longer count against you.** After a refresh, a control that is gone from the file is listed separately with its evidence. It counts again if it comes back.
+- **Withdrawn controls leave the total too.** The total for NIST CSF 2.0 goes from 185 to 106, and for SP 800-53 Rev. 5 from 1,189 to 1,007. **For a framework you already imported, refresh it once with the built-in recipe** to see this.
+- **Evidence with a date Crosswalker cannot read does not count until you fix it.** A date such as `31 Dec 2020` used to count forever. The report lists each one. A review date in the future no longer counts either.
+- **Evidence counts through the end of its expiry day**, on your own clock.
+- **The report counts only controls, not Crosswalker's own group notes**, and shows how much of your coverage rests on approvals it can check against today's requirement.
+
+### Imports and refreshes (2026-12-29)
+
+- **New imports recognize each control by its ID column**, so a new title no longer looks like a new control. You can choose another column.
+- **A new owner or review date no longer cancels an approval** in new imports. Crosswalker suggests which columns are tracking details, and you confirm them. Frameworks you imported earlier keep the rule they were imported with.
+- **"Skip existing" tells you what you skipped.** The results list each control whose requirement changed in the new file and how to update it.
+- **Crosswalker's own mapping tables can no longer be imported by mistake** as a mapping file, which used to erase the original relationship types.
+- **On the command line, refreshing a set keeps its layout.** `cw import --set` used to choose a new one, which could rename notes.
+- **Two controls whose names differ only in upper or lower case** are now reported, because Windows and macOS would merge them into one file.
+
+### Faster and easier to read (2026-12-29)
+
+- Typing no longer pauses while a large vault is counted, and the first start after an update builds the index once instead of twice.
+- The main screens fit a phone-width window. This was checked at phone width on a computer, not on a phone.
+
+### What you may notice (2026-12-29)
+
+- The search index rebuilds itself once after you update.
+- Going back to `0.1.9` and refreshing brings withdrawn controls back into the total until you update again.
+
+### Requirements and installation (2026-12-29)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
 ## [0.1.9] - 2026-12-25
 
 Ninth public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
