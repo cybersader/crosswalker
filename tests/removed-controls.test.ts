@@ -810,6 +810,29 @@ describe('controls the publisher withdrew', () => {
 		// A recipe that is itself wrong stops before it writes anything.
 		const wrong = await v.refresh('recipe', LIST, { recipe: stating({ where: 'text ~> /x/' }), set: 'new', base: 'Other' });
 		expect(wrong).toMatchObject({ success: false, created: [], errors: [{ declaration: 'source.withdrawn.where' }] });
+		const badLookup = { ...lookup, joins: { gone: { ...lookup.joins.gone, from: { iterator: '$.gone[*]', where: '$eval("1")' } } } };
+		expect(await v.refresh('recipe', LIST, { recipe: stating(badLookup), set: 'new', base: 'Other' })).toMatchObject({ success: false, created: [], errors: [{ declaration: 'source.withdrawn.joins.gone.from.where' }] });
+	});
+
+	it('names approvals that stop counting even when nothing could be compared with the control', async () => {
+		const v = vault();
+		await v.refresh('recipe', LIST);
+		v.approve('AC-1', 'AC-2', 'AC-3', 'AC-4');
+		// AC-1 has no record of what was reviewed; AC-2 is a note from before fingerprints.
+		v.write('Links/AC-1.md', v.read('Links/AC-1.md').replace(/reviewed_against:\n(?:  .*\n)+/, ''));
+		v.write(v.note('AC-2'), v.read(v.note('AC-2')).replace(/  review_cid: .*\n/, ''));
+		// Approved for another control, so it never counted.
+		v.write('Links/AC-3.md', v.read('Links/AC-3.md').replace(/(reviewed_against:\n  curie: ).*\n/, '$1"mine:AC-9"\n'));
+		expect(await v.coverage()).toMatchObject({ covered: 3, total: 4 });
+		const result = await v.refresh('recipe', withdraw('AC-1', 'AC-2', 'AC-3'), { recipe: stating() });
+		expect(result.approvalChanges?.withdrawn?.controls.map(({ curie, links }) => [curie, links])).toEqual([['mine:AC-1', 1], ['mine:AC-2', 1]]);
+		expect(await v.coverage()).toMatchObject({ covered: 1, total: 1 });
+	});
+
+	it('says why a total is zero when the publisher withdrew every control', async () => {
+		const v = vault();
+		await v.refresh('recipe', withdraw('AC-1', 'AC-2', 'AC-3', 'AC-4'), { recipe: stating() });
+		expect((await v.coverage()).text).toContain('Every control imported under this name is marked as withdrawn by its publisher, so there is nothing to cover.');
 	});
 
 	it('reads a separate list of withdrawals without adding it to the control', async () => {
@@ -823,6 +846,10 @@ describe('controls the publisher withdrew', () => {
 		expect(await v.refresh('recipe', LIST, { recipe: stating(lookup), container })).toMatchObject({ withdrawn: 1, errors: [] });
 		expect(marks(v)).toEqual(['AC-2']);
 		expect(cids()).toEqual(before);
+		// A file whose list names no withdrawal is an ordinary file.
+		const none: SourceContainer = { kind: 'json', readDocument: async () => ({ gone: [gone[2]] }) };
+		const quiet = await v.refresh('recipe', LIST, { recipe: stating(lookup), container: none });
+		expect([quiet.withdrawn, quiet.warnings ?? [], marks(v)]).toEqual([undefined, [], []]);
 	});
 
 	it('appears once when it also leaves the source, as a control that is gone', async () => {
@@ -835,7 +862,8 @@ describe('controls the publisher withdrew', () => {
 		expect([total, section(text, 'Withdrawn controls')]).toEqual([3, '']);
 		expect(apart.match(/AC-1\.md\\\|/g)).toHaveLength(1);
 		expect(await listControlsOutsideTotal(db, 'mine')).toMatchObject([{ why: 'removed', curie: 'mine:AC-1' }]);
-		await v.refresh('recipe', LIST, { recipe: stating() });
+		const back = await v.refresh('recipe', LIST, { recipe: stating(), mode: 'skip' });
+		expect(back.updated).toEqual([v.note('AC-1')]);
 		expect([marks(v), v.marked()]).toEqual([[], []]);
 	});
 

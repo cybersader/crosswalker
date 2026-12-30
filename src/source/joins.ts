@@ -126,6 +126,8 @@ export interface PrepareJoinsContext {
 	budget: SourceStageBudget;
 	/** Where these joins are declared, for errors. Defaults to `source.joins`. */
 	root?: string;
+	/** A `from.where` that keeps nothing is an answer (nothing was withdrawn), not a mistake. */
+	mayBeEmpty?: boolean;
 }
 
 /**
@@ -262,7 +264,7 @@ async function prepareOneJoin(
 				tally.excluded += 1;
 			}
 		}
-		assertAdmittedSomething(compiled, tally);
+		if (!ctx.mayBeEmpty) assertAdmittedSomething(compiled, tally);
 		secondary = kept;
 	}
 

@@ -65,7 +65,7 @@ export class ApprovalChangeLog {
 	private readonly outputs: Array<{ column: string; read: (properties: Properties) => unknown }> = [];
 	private readonly changedColumns = new Set<string>();
 	private trackingOnly = 0;
-	private readonly changed = new Map<string, { before: string; title: string | null; path: string; withdrawn: boolean }>();
+	private readonly changed = new Map<string, { before: string | null; title: string | null; path: string; withdrawn: boolean }>();
 
 	constructor(private readonly set: ImportSetReference, columns: readonly string[], recipe: Pick<Recipe, 'target' | 'source'>) {
 		const { headers, missing } = trackedHeaders(set.tracking_columns, columns, recipe, set.identity_column);
@@ -98,12 +98,14 @@ export class ApprovalChangeLog {
 	record(curie: string, path: string, previous: Properties, next: Properties): void {
 		if (next.kind === 'junction-note' || next.kind === 'crosswalk-edge') return;
 		const [before, after] = [asObject(previous._crosswalker), asObject(next._crosswalker)];
-		if (typeof before.review_cid !== 'string') return;
 		const withdrawn = isWithdrawnInSource(next);
+		const reviewCid = typeof before.review_cid === 'string' ? before.review_cid : null;
+		// Without a fingerprint nobody can say the requirement changed, but a withdrawal is certain.
+		if (reviewCid === null && !withdrawn) return;
 		// Its links did not count before this run either.
 		if (withdrawn && (isWithdrawnInSource(previous) || isRemovedFromSource(previous))) return;
-		if (withdrawn || before.review_cid !== after.review_cid) {
-			this.changed.set(curie, { before: before.review_cid, title: extractControlTitle(next), path, withdrawn });
+		if (withdrawn || reviewCid !== after.review_cid) {
+			this.changed.set(curie, { before: reviewCid, title: extractControlTitle(next), path, withdrawn });
 			return;
 		}
 		if (before.concept_cid === after.concept_cid) return;
@@ -164,7 +166,7 @@ export class ApprovalChangeLog {
 			if (properties?.kind !== 'junction-note') continue;
 			const curie = text(properties.subject_curie);
 			const control = this.changed.get(curie);
-			if (control && countedBefore(properties, curie, control.before, clock)) links.set(curie, (links.get(curie) ?? 0) + 1);
+			if (control && countedBefore(properties, curie, control, clock)) links.set(curie, (links.get(curie) ?? 0) + 1);
 		}
 		return { links, unread };
 	}
@@ -186,13 +188,19 @@ async function readUnindexedLink(app: App, file: TFile): Promise<Properties | nu
  * Did this link count until now? The same conditions the coverage report applies
  * (`VALID_JUNCTION_CONDITIONS` in evidence-coverage.ts), except that it does not
  * look for the evidence document. Whether a date can be used is one shared answer.
+ *
+ * An approval that cannot be compared with the control counts in the report. After a
+ * changed requirement it still does, so it is not reported. After a withdrawal it stops.
  */
-function countedBefore(link: Properties, curie: string, reviewCid: string, clock: EvidenceClock): boolean {
+function countedBefore(link: Properties, curie: string, control: { before: string | null; withdrawn: boolean }, clock: EvidenceClock): boolean {
 	const against = asObject(link.reviewed_against);
+	const [reviewedCurie, reviewedCid] = [text(against.curie), text(against.review_cid)];
+	const matches = reviewedCurie === curie && reviewedCid !== '' && reviewedCid === control.before;
+	const cannotCompare = (reviewedCurie === '' || reviewedCurie === curie) && (reviewedCid === '' || control.before === null);
 	// A link without Crosswalker's own record, its ID or either end is never indexed, so it never counted.
 	return !!link._crosswalker && !!text(link.curie) && !!link.subject && !!link.object && link.predicate === CANONICAL_EVIDENCE_PREDICATE && link.status === 'approved'
 		&& (link.coverage === 'full' || link.coverage === 'partial')
-		&& text(against.curie) === curie && against.review_cid === reviewCid
+		&& (matches || (control.withdrawn && cannotCompare))
 		&& evidenceDateVerdict(evidenceDateText(link.expires_at), evidenceDateText(link.review_date), clock) === null;
 }
 

@@ -5077,7 +5077,7 @@ async function settleLeftControls(
 			return;
 		}
 		result.skipped = result.skipped.filter((path) => path !== file.path);
-		result.updated.push(file.path);
+		if (!result.updated.includes(file.path)) result.updated.push(file.path);
 		if (!removed) for (const conflict of result.conflicts ?? []) if (conflict.path === file.path && !conflict.imported) conflict.backInSource = true;
 		debug?.info('generation', 'removed-mark', `${removed ? 'Left the total' : 'Back in the total'}: ${file.path}`, { path: file.path, curie, removed, mark });
 	};

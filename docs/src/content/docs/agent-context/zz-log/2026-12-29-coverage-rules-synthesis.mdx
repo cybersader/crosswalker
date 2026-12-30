@@ -37,7 +37,7 @@ Three days earlier the owner had asked whether coverage is "an opinionated usage
 Being wrong in one direction costs more than in the other. A current control taken out by mistake raises the percentage, and nobody looks into it. So the statement asks **where the marker stands**, never whether a word occurs:
 
 - NIST CSF 2.0 workbook: the text after the ID starts with `[Withdrawn:`.
-- NIST SP 800-53 Rev. 5 catalog CSV: the control text starts with `Withdrawn:`. In two rows, `CP-10(3)` and `SC-19`, that file has the marker at the start of the discussion instead.
+- NIST SP 800-53 Rev. 5 catalog CSV: the control text starts with `Withdrawn:`. In two rows, `CP-10(3)` and `SC-19`, that file has the marker at the start of the discussion instead. NIST's Excel catalog writes the same marker with a bracket, `[Withdrawn:`, so the recipes accept both. Each file marks the same 182 controls.
 - NIST CSF 2.0 from CPRT: the element itself does not say it. The export has a separate `withdraw_reason` element whose identifier is `WR-` plus the entry's own, so the recipe looks that up.
 
 "Withdrawn consent is honored within a day" stays in the total. So does a control whose own `status` says withdrawn, because that property belongs to the source or to the person.
@@ -50,7 +50,7 @@ The predicate language could ask only whether a text contains something. It gain
 |---|---|---|
 | NIST CSF 2.0 workbook | Yes, 79 of 185 | `nist-csf-2-flat`, `nist-csf-2-linked` |
 | NIST CSF 2.0 from CPRT | Yes, 79 subcategories and 12 categories | `nist-csf-2-cprt`, `nist-csf-2-cprt-linked`, `nist-csf-2-cprt-hierarchical` |
-| NIST SP 800-53 Rev. 5 CSV | Yes, 182 of 1,189 | `nist-800-53-r5-flat`, `nist-800-53-r5-nested`, `nist-800-53-linked` |
+| NIST SP 800-53 Rev. 5 catalog, CSV or Excel | Yes, 182 of 1,189 | `nist-800-53-r5-flat`, `nist-800-53-r5-nested`, `nist-800-53-linked` |
 | CIS Controls 8.1.2, CRI Profile 2.2, SCF 2026.1.1, ATT&CK 16.1, D3FEND, F3 1.2 | No. Those files list only current entries, or have no marker. | None |
 
 With the held files, the total goes from 185 to 106 for CSF 2.0 and from 1,189 to 1,007 for SP 800-53. From CPRT it goes from 679 to 588, because those recipes also import implementation examples and withdrawal reasons as entries of their own. That was so before and has not changed.

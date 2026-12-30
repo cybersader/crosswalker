@@ -99,7 +99,7 @@ const DECLARED_WHERE: Record<string, string> = {
 
 /** The shipped recipes that state which entries their publisher withdrew. Pinned for the same reason. */
 const CSF_WITHDRAWN = "$substring($trim($substringAfter(Subcategory, ':')), 0, 11) = '[Withdrawn:'";
-const N53_WITHDRAWN = "$substring($trim(control_text), 0, 10) = 'Withdrawn:' or $substring($trim(discussion), 0, 10) = 'Withdrawn:'";
+const N53_WITHDRAWN = "$substring($trim(control_text), 0, 10) = 'Withdrawn:' or $substring($trim(control_text), 0, 11) = '[Withdrawn:' or $substring($trim(discussion), 0, 10) = 'Withdrawn:' or $substring($trim(discussion), 0, 11) = '[Withdrawn:'";
 const DECLARED_WITHDRAWN: Record<string, string> = {
 	'recipes/import/nist-800-53-flat.json': N53_WITHDRAWN,
 	'recipes/import/nist-800-53-linked.json': N53_WITHDRAWN,

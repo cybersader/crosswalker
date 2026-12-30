@@ -113,10 +113,9 @@ function draw(app: App, root: HTMLElement, result: Result, watch: Set<string>) {
 		row.createEl('td', { text: label(link.coverage) });
 		noteLink(app, row.createEl('td'), link.path, link.status || 'Not set', 'Open the evidence link note');
 		row.createEl('td', { text: link.reviewer || 'Not set' });
-		// An expiry is shown as written: midnight in another zone is not the whole day.
-		const reviewed = link.reviewDate.replace(/^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/, '$1');
-		for (const [text, date] of [[reviewed, link.reviewDate], [link.expiry, link.expiry]]) {
-			row.createEl('td', { text: text || 'Not set', attr: { title: date } });
+		// Dates are shown as written: midnight in another zone is not the whole day.
+		for (const date of [link.reviewDate, link.expiry]) {
+			row.createEl('td', { text: date || 'Not set', attr: { title: date } });
 		}
 	}
 	return checking;

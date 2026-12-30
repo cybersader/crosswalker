@@ -83,9 +83,12 @@ describe('entries the publisher marks as withdrawn', () => {
 	const catalog = [['identifier', 'name', 'control_text', 'discussion', 'related'],
 		['ZZ-1', 'Rule one', 'Handle requests Withdrawn: by the sender.', 'Withdrawn requests are common.', ''],
 		['ZZ-2', 'Rule two', 'Withdrawn: incorporated into ZZ-1.', '', ''],
-		['ZZ-3', 'Rule three', 'Addressed elsewhere.', 'Withdrawn: incorporated into .', '']];
+		['ZZ-3', 'Rule three', 'Addressed elsewhere.', 'Withdrawn: incorporated into .', ''],
+		// NIST's Excel catalog writes the same marker with a bracket.
+		['ZZ-4', 'Rule four', '[Withdrawn: Incorporated into ZZ-1.]', '', ''],
+		['ZZ-5', 'Rule five', 'Keep every [Withdrawn: reason] entry.', '', '']];
 	it.each(['nist-800-53-r5-flat', 'nist-800-53-r5-nested', 'nist-800-53-linked'])('%s reads the marker at the start of either text', async (id) => {
-		expect((await totals(catalog, ['--recipe', id], 'nist-800-53')).counted).toEqual(['nist-800-53:ZZ-1']);
+		expect((await totals(catalog, ['--recipe', id], 'nist-800-53')).counted).toEqual(['nist-800-53:ZZ-1', 'nist-800-53:ZZ-5']);
 	});
 
 	it.each(['nist-csf-2-cprt', 'nist-csf-2-cprt-linked', 'nist-csf-2-cprt-hierarchical'])('%s reads the separate list of reasons', async (id) => {

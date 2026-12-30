@@ -114,7 +114,7 @@ export const REASON_HELP: Record<ExclusionReason, string> = {
 /** Names the date as it was written, because that is what the person has to look for. */
 export function exclusionHelp(reason: ExclusionReason, badDate?: string): string {
 	if (badDate) {
-		return `Crosswalker cannot use the ${badDate}, so the evidence does not count until the date is fixed. Write dates like 2026-12-31.`;
+		return `Crosswalker cannot use the ${badDate}, so the evidence does not count until the date is fixed. Write dates like 2026-12-31.${badDate.includes('which is in the future') ? ' A review date later than tomorrow does not count, because that review has not happened yet.' : ''}`;
 	}
 	return REASON_HELP[reason] ?? '';
 }
@@ -311,7 +311,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	if (dates > 0) {
 		out.push(
 			`> [!warning] ${dates} ${dates === 1 ? 'link does' : 'links do'} not count because of a date Crosswalker cannot use\n`
-			+ `> The evidence counts again once the date is fixed. See [[#Dates to fix]].`,
+			+ `> Fix the date so Crosswalker can check the evidence again. See [[#Dates to fix]].`,
 			'',
 		);
 	}
@@ -328,7 +328,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		// An empty ontology and a broken query look identical in a table of
 		// zeroes, so say which one this is.
 		out.push(outsideTotal.length > 0
-			? `Every control imported under this name has left its source${withdrawn.length > 0 ? ' or was withdrawn' : ''}, so there is nothing to cover.`
+			? `Every control imported under this name ${withdrawn.length === 0 ? 'has left its source' : withdrawn.length === outsideTotal.length ? 'is marked as withdrawn by its publisher' : 'has left its source or was withdrawn'}, so there is nothing to cover.`
 			: 'No controls were found for this ontology in the index. '
 				+ 'That means nothing has been imported under this name, not that nothing is covered.');
 		out.push('');
@@ -553,7 +553,7 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 		if (early.length) renderExcludedTable(out, early);
 		if (badDates.length) {
 			out.push('### Dates to fix', '',
-				'Crosswalker cannot use these dates, so the evidence does not count until they are fixed. Open the link, write the date like 2026-12-31 and run the report again.', '',
+				'Crosswalker cannot use these dates, so the evidence does not count until they are fixed. Open the link, write the date like 2026-12-31 and run the report again. A review date later than tomorrow does not count, because that review has not happened yet.', '',
 				'| Link | Control | Date as written |', '|---|---|---|');
 			for (const item of badDates) out.push(`| [[${cell(item.vault_path)}]] | ${cell(item.subject_curie ?? item.subject)} | ${cell(item.date_problem ?? 'Unknown')} |`);
 			out.push('');

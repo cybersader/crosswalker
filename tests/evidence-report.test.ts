@@ -107,9 +107,10 @@ describe('wording that must not round, guess or hide', () => {
 	it('lists each date nobody can read once, with the control, the date as written and the format to use', () => {
 		const bad = (vault_path: string, date_problem: string) => link({ vault_path, reason: 'unusable-date', date_problem, subject_baseline: 'changed' });
 		const md = renderEvidenceReport(input({ excluded: [bad('A.md', 'expiry date “31. Dec 2099”'), bad('B.md', 'review date “a | b”'), link({ reason: 'expired' })] }));
-		expect(md).toContain('> [!warning] 2 links do not count because of a date Crosswalker cannot use\n> The evidence counts again once the date is fixed. See [[#Dates to fix]].');
+		expect(md).toContain('> [!warning] 2 links do not count because of a date Crosswalker cannot use\n> Fix the date so Crosswalker can check the evidence again. See [[#Dates to fix]].');
 		const [, part] = md.split('### Dates to fix\n');
 		expect(part).toContain('write the date like 2026-12-31');
+		expect(part).toContain('A review date later than tomorrow does not count, because that review has not happened yet.');
 		expect(part).toMatch(/\| \[\[A\.md\]\] \| \S*AC-2 \| expiry date “31\. Dec 2099” \|\n\| \[\[B\.md\]\] \| \S*AC-2 \| review date “a \\\| b” \|/);
 		expect(md.match(/\[\[A\.md\]\]/g)).toHaveLength(1);
 		expect(md).toContain('### Other reasons (1)');

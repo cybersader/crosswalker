@@ -314,6 +314,11 @@ export async function prepareSourceStage(
 	let withdrawnProblem: string | undefined;
 	if (withdrawnDeclaration) {
 		const expression = compileSourceExpression(withdrawnDeclaration.where, { declaration: WITHDRAWN_DECLARATION, budget });
+		for (const [alias, join] of Object.entries(withdrawnDeclaration.joins ?? {})) {
+			for (const [key, text] of [['from.where', join.from?.where], ['on.primary', join.on?.primary], ['on.secondary', join.on?.secondary]] as const) {
+				if (text !== undefined && text !== null) compileSourceExpression(text, { declaration: `source.withdrawn.joins.${alias}.${key}`, budget });
+			}
+		}
 		try {
 			const lookups = hasJoins(withdrawnDeclaration.joins) ? await prepareJoins(withdrawnDeclaration.joins!, {
 				primaryKeyUniverse: universe,
@@ -321,6 +326,7 @@ export async function prepareSourceStage(
 				container: parsedData.container,
 				budget,
 				root: 'source.withdrawn.joins',
+				mayBeEmpty: true,
 			}) : EMPTY_JOINS;
 			const known = [...names, ...lookups.map((join) => join.alias)];
 			assertReferencesExist(expression, universe.size === 0 ? universe : new Set(known), known);

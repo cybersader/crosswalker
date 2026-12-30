@@ -7,7 +7,7 @@ import { checkedFooter, metafilePath } from "./scripts/third-party-notices.mjs";
 import {
 	RELEASE_DIR,
 	RELEASE_FILES,
-	createSchemaAnnotationStripPlugin,
+	createQueryTemplateCommentStripPlugin, createSchemaAnnotationStripPlugin,
 	minifyStylesheet,
 } from "./scripts/production-assets.mjs";
 import {
@@ -108,8 +108,9 @@ const context = await esbuild.context({
 	metafile: true,
 	write: !prod,
 	plugins: [
-		// Release builds drop schema annotations no validator reads (spec/ is unchanged).
-		...(prod ? [createSchemaAnnotationStripPlugin()] : []),
+		// Release builds drop schema annotations and query template comments that
+		// nothing reads (spec/ and recipes/ are unchanged).
+		...(prod ? [createSchemaAnnotationStripPlugin(), createQueryTemplateCommentStripPlugin()] : []),
 		createInlineSqliteAssetsPlugin(sqliteAssets, {
 			minifyWorker: prod,
 			onWorkerMetafile: meta => { workerMetafile = meta; },
