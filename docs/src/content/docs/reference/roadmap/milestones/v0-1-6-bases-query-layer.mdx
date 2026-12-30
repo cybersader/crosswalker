@@ -56,7 +56,7 @@ Build dates are historical. A test file, a screenshot or inclusion in `tests/man
 - [x] 2026-12-13: Test migration to per-query folders, preservation of edited definitions and repeat runs in Jest (`tests/migrate-query-layout.test.ts`). Manual migration checks remain open.
 - [ ] Verify the full template inventory, generated examples and links from the import, recipe, metadata and GRC guides.
 - [ ] Confirm the original first-run exclusion prompt for `_crosswalker/views/` or retire it explicitly. `tests/e2e/materialize-command.spec.ts` contains placeholders, not passing assertions.
-- [ ] Decide whether to retain the original result snapshot proposal: timestamped Markdown, generated-file flags, an ignore rule for `_crosswalker/audit/` and a latest pointer. Neither the settings snapshot nor a release package implements it.
+- [ ] Build the result snapshot [decided on 2026-05-08](/agent-context/zz-log/2026-05-07-bases-query-layer-architecture-synthesis/#d1-materialization-timing--v016-or-v018): saved only on request, as a new timestamped Markdown file with generated-file flags, never overwriting an older one. Neither the settings snapshot nor a release package does this ([issue 213](https://github.com/cybersader/crosswalker/issues/213)).
 - [ ] Incrementally refresh only affected mapping pairs after a source change. Explicit re-import is not a file watcher.
 
 ## Open questions
