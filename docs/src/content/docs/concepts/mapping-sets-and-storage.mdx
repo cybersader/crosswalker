@@ -9,7 +9,7 @@ sidebar:
 
 Keep a [crosswalk](/concepts/terminology/#crosswalk) between [frameworks](/concepts/terminology/#core-terms) as **notes** if you want to follow links in Obsidian. Choose **a table** if you want to review many mappings without filling the vault with files. Changing storage does not change which release you imported.
 
-**Status last verified:** 2026-12-29 for picker exclusions and header-based refusal of Crosswalker internal mapping files (`src/import/sssom-parser.ts`, `src/import/sssom-import-modal.ts`, `cli/crosswalker.ts`, `tests/sssom-mapping-file-mixup.test.ts`). 2026-12-24 for refresh behavior against `src/mappings/removed-reviews.ts`, `tests/mapping-set.test.ts`, `tests/sssom-importer-mapping-table.test.ts` and `tests/removed-reviews.test.ts`. 2026-12-12 against `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`, `src/mappings/mapping-conversion.ts` and the sources below.
+**Status last verified:** 2026-12-30 for sets made by older versions (`src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `tests/older-mapping-sets.test.ts`). 2026-12-29 for picker exclusions and header-based refusal of Crosswalker internal mapping files (`src/import/sssom-parser.ts`, `src/import/sssom-import-modal.ts`, `cli/crosswalker.ts`, `tests/sssom-mapping-file-mixup.test.ts`). 2026-12-24 for refresh behavior against `src/mappings/removed-reviews.ts`, `tests/mapping-set.test.ts`, `tests/sssom-importer-mapping-table.test.ts` and `tests/removed-reviews.test.ts`. 2026-12-12 against `spec/tier1.schema.json`, `src/mappings/mapping-set.ts`, `src/mappings/mapping-table.ts`, `src/mappings/mapping-conversion.ts` and the sources below.
 
 ## What did I import?
 
@@ -39,10 +39,28 @@ The import control warns (source: `src/import/mapping-form-copy.ts`):
 
 **Convert the example:** Open **Installed stacks** in the workspace. On the crosswalk's row, choose **Convert to table**. The GV.OC-01 claim becomes a row, with its review status, reviewer and review notes. The release moves into the header. Crosswalker checks the new records against the originals before moving the old files to the trash. Use **Convert to notes** to reverse the change. It refuses a table with two rows for the same subject and object, or a review status other than proposed, in_review, approved or deprecated.
 
-- These are **stack buttons**, not general commands for standalone imports. They require a recorded, present mapping set. If interrupted, choose **Finish** there or run **Finish interrupted mapping conversions**. Once the old files start going to the trash, finish rather than cancel.
-- Conversion stops if it cannot reproduce the notes, for example if you added prose outside the managed body. Keep notes for that use. Conversion and mapping-file refresh also require a verifiable original [recipe](/concepts/terminology/#recipe), the instructions that produced the set. Sets whose mappings lack the complete recipe stamp, or whose retained original recipe is missing, are refused. If the retained original is missing or cannot be verified, restore the exact original from a backup or import the mappings into a new set. Crosswalker does not repair it (source: `src/mappings/mapping-recipe.ts`). Conversion also stops if a note's title or tags were edited, the set holds notes that are not mappings or spans several folders, or the vault is still indexing (source: `src/mappings/mapping-conversion.ts`, `src/mappings/mapping-recipe.ts`).
+- These are **stack buttons**, not general commands for standalone imports. They require a recorded, present mapping set. If interrupted, choose **Finish** there or run **Finish interrupted mapping conversions**. Once the old files start going to the trash, finish rather than cancel. Cancelling removes only what the conversion wrote. If another table sits at that path by then, Crosswalker leaves it there and asks you to move it first.
+- Conversion stops if it cannot reproduce the notes, for example if you added prose outside the managed body. Keep notes for that use. Conversion and mapping-file refresh also require a verifiable original [recipe](/concepts/terminology/#recipe), the instructions that produced the set. Sets from versions 0.1.3 to 0.1.6 lack part of it and are [upgraded first](#sets-made-by-older-versions). If the retained original is missing or cannot be verified, restore the exact original from a backup or import the mappings into a new set. Crosswalker does not repair it (source: `src/mappings/mapping-recipe.ts`). Conversion also stops if a note's title or tags were edited, the set holds notes that are not mappings or spans several folders, or the vault is still indexing (source: `src/mappings/mapping-conversion.ts`, `src/mappings/mapping-recipe.ts`).
 
 Sources: `src/import/stack/installed-stacks.ts`, `src/import/stack/mapping-conversion-ui.ts`, `src/main.ts`, `src/mappings/mapping-conversion.ts`, `src/mappings/mapping-recipe.ts`.
+
+## Sets made by older versions
+
+Versions 0.1.3 to 0.1.6 recorded which [recipe](/concepts/terminology/#recipe) made a mapping set but kept no copy of it. The next time you refresh or convert such a set, Crosswalker upgrades it first and says so once in the results. There is nothing to choose.
+
+| Set | What happens |
+| --- | --- |
+| Made or last refreshed by 0.1.3 to 0.1.6 | Crosswalker checks every mapping, saves the missing recipe copy under `_crosswalker/import-sets/`, and adds one line to its own `_crosswalker` record in each note or in the table header. The upgrade does not touch reviews, your notes and fields, body text, file names or links. |
+| Made by 0.1.0 to 0.1.2 | Refused, with nothing changed. You can still open and read the set. Import the mapping file as a new set to continue. Reviews are not copied. |
+| Any set where a note no longer holds what the older version wrote, for example because its title was edited | Refused, with nothing changed. The message counts these notes and names up to ten, each with what to put back. |
+
+`cw import --set <id> --skip-existing` leaves existing notes alone, so it does not upgrade them. If the upgrade is interrupted, the message says how many files are done. Refresh or convert the set again to finish. Crosswalker checks every file again first, so an edit you made in between is not overwritten.
+
+The refresh that follows works as it does for any set. Properties the source provides, such as a label you corrected in the note, take the source's value again, and a note you renamed gets its generated name back.
+
+Upgraded notes keep `sssom_confidence`, the older property for confidence, and their older file names. Two [built-in queries](/features/saved-queries/), **Mapping coverage matrix** and **Mapping coverage matrix by tactic**, filter on `match_confidence` and let a mapping without that property through. They therefore show older mappings below your confidence threshold too. **Mappings by family** and the query database read both properties. To get the current property and file names, import the mapping file as a new set.
+
+Sources: `src/mappings/older-mapping-set.ts`, `src/upgrades/file-upgrades.ts`, `src/views/recipe-templates.ts`, `src/views/mapping-families.ts`, `src/tier2/projector.ts`.
 
 ## What survives a refresh?
 
@@ -73,6 +91,10 @@ Within the same release and directed pair, Crosswalker first matches the relatio
 | --- | --- |
 | **Notes** | The missing note stays in the vault as an [orphan](/concepts/import-ownership-and-refresh/#what-follows-a-moved-note) with its review, and the mapping import results do not list it. |
 | **Table** | The row leaves the active table. If it holds a review status other than `proposed`, a reviewer, notes or custom fields, Crosswalker writes and verifies it in `<table stem>.removed-reviews.tsv` beside the table (with the date, release and owning import set ID) before updating the table, and names how many were kept, up to three examples and the path in the results. Unreviewed and `proposed`-only rows leave without a companion entry. Kept rows stay out of counts, digests, exports, queries, the graph and the review view. If the exact same claim and evidence return uniquely in a later refresh, its review comes back and the entry is removed from the companion file after the table write is verified. A renumbered control or changed relationship never inherits the old review. |
+
+**Changes made during a refresh.** Crosswalker replaces a note, a mapping table or the removed reviews file only if it still holds what the refresh read. If you save a review or a sync lands in between, your version stays. For a table, the message asks you to run the refresh again, and the reviews it had just copied to the removed reviews file are taken back. If that fails, Crosswalker keeps the older and the newer decision side by side in that file, restores neither, and names the mapping so you can settle it. A table that would come out the same is not written.
+
+**The wrong file or set.** A refresh stops before writing if the file maps another pair of frameworks than the set does. A file may list the pair the other way round, contain further pairs or use other names for the frameworks, as long as one mapping connects the same two identifier prefixes. For web addresses, the host and path before the last part count as the prefix. A table is replaced as a whole, so `cw import --set <id> --skip-existing` is refused for it.
 
 Unreadable rows block table refresh and review saves. A damaged companion file, a companion file that fails read-back verification or one owned by another import set also stops table refresh before touching the table. Pending edits follow a renumbered claim when you save. If the claim disappears, changes relationship or can no longer be matched unambiguously, the editor reports dropped edits.
 
@@ -147,6 +169,7 @@ The groups are review decisions, reviewer names, review dates, notes, source det
 
 ## Related
 
+- [Upgrading files from older versions](/agent-context/zz-log/2026-12-30-upgrading-older-files-synthesis/): why old sets are upgraded in place.
 - [Why typed tables carry a companion release file](/agent-context/zz-log/2026-10-03-mapping-set-typed-table-and-recipe-synthesis/)
 - [How a framework column becomes separate mapping notes](/agent-context/zz-log/2026-09-21-deep-reification-and-import-control-synthesis/)
 - [Evidence coverage and review](/concepts/evidence-coverage-and-review/): evidence for a control is a different claim.

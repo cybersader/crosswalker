@@ -20,6 +20,28 @@ Older `materialized/result.json` files contained settings without results. They 
 
 The production plugin download (`main.js`, `manifest.json` and `styles.css`) is 56,899 gzip bytes smaller (1,142,674 gzip bytes total, down from 1,199,573), leaving room under the 1,200,000-byte release limit. Production builds now omit unused spreadsheet writers and non-Excel format parsers from the bundled spreadsheet reader and omit unused SQLite storage adapters from the bundled database glue. Every supported `.xlsx` and `.xls` workbook, query index feature and licence notice stays the same. A file of another type that was renamed to `.xlsx` or `.xls` is now refused with its real type and what to do.
 
+### Fixed: mapping sets from 0.1.3 to 0.1.6 can be refreshed and converted again (2026-12-30)
+
+Mapping sets made by versions 0.1.3 to 0.1.6 stopped with a message about a "proven no-op fixture" when you refreshed them or switched them between notes and a table. Crosswalker now upgrades them first and says so once in the results ([#210](https://github.com/cybersader/crosswalker/issues/210)).
+
+- **The upgrade changes only Crosswalker's own record.** It checks every mapping before the first write. Reviews, reviewers, your notes and fields, body text, file names, the set ID and links stay as they were. If it is interrupted, run the refresh or conversion again. The refresh that follows then works as for any set: source values replace a label you corrected in a note, and a renamed note gets its generated name back.
+- **It works everywhere a set can be refreshed or converted:** the mapping import window, framework stacks and `cw import --set`. A conversion that 0.1.6 left half finished can be finished too.
+- **Sets that cannot be verified are still refused, now in plain words.** This covers sets from 0.1.0 to 0.1.2 and notes whose generated title or text was edited by hand. One message names up to ten such notes, each with what to put back, and nothing is changed.
+- **Framework stacks offer these sets for refresh and show why a refresh was refused.** They used to say only to check the mapping file and destination.
+- **`cw import --set` refreshes a set stored as a table.** It used to ask for notes and stop, for current sets too. `--skip-existing` is refused for a table, because a table is replaced as a whole.
+- **Older notes keep `sssom_confidence`.** The two built-in coverage matrices filter on `match_confidence`, so they show these mappings whatever their confidence. See [Mapping sets and storage](https://crosswalker.io/concepts/mapping-sets-and-storage/#sets-made-by-older-versions).
+
+### Fixed: a mapping refresh no longer overwrites work saved while it runs, or accepts the wrong file (2026-12-30)
+
+These apply to every mapping set, whichever version made it.
+
+- **A review saved during a table refresh is kept.** The refresh stops and asks you to run it again. Saving a review no longer undoes a refresh that landed at the same moment, and edits to the removed reviews file are kept too. If you withdraw an approval while its mapping is being removed, the approval does not come back with the mapping. When the removed reviews file holds different decisions for one mapping, none is restored and the results name it.
+- **A note is judged by its file, not by Obsidian's cache.** After a sync or a restore, a refresh could take over a note that belonged to another import set, with its approval, and cancelling a conversion could move it, or another set's table, to the trash. They are now left alone.
+- **A mapping file for another pair of frameworks is refused.** It could replace a whole table. A file that lists the pair the other way round or holds further pairs still works. Web addresses are compared by host and path.
+- **A table refresh that changes nothing no longer writes the file.** A table you move while a refresh runs is not written a second time at its old place, and `cw import` names the table it wrote.
+- **A conversion no longer stops with "vault indexing is incomplete"** because Obsidian was still reading the files the conversion itself had just written. For the same reason, a refresh could take a set for one with older naming and write its notes a second time.
+- **A damaged recipe copy is noticed when it is saved.** The copy is read back, so a set is never left pointing at a recipe nobody can read.
+
 ### Fixed: refreshing with "Skip existing" now reports skipped controls that differ in the new file (2026-12-29)
 
 Refreshing an import set with **Skip existing (safe)** previously reported only how many existing notes were skipped. If a control's requirement became stricter in the new file, its note kept the older wording and approved evidence kept counting as full coverage with no notice. Both the wizard and recipe generation paths, along with `cw import --skip-existing`, now compare each skipped control's recorded fingerprints (`review_cid` and `concept_cid`, respecting recorded tracking columns) against the incoming row while leaving skipped notes untouched.

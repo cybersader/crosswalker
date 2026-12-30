@@ -189,6 +189,19 @@ export async function writeNoteIfUnchanged(
 	return differed ? changedDuringImport() : { ok: true };
 }
 
+/**
+ * Replace a whole mapping file only if it still holds the text the replacement
+ * was worked out from. Failure mode prevented: a review saved, or a sync landing,
+ * between the read and the write vanishing under an older copy.
+ */
+export async function replaceIfUnchanged(app: App, file: TFile | null, path: string, expected: string, next: string): Promise<void> {
+	// Moved or deleted: writing it again would leave the set with two files.
+	if (!file) throw new Error(`Could not replace ${path} because it was moved or deleted while Crosswalker was working on it, so it was not written.`);
+	if (!(await writeNoteIfUnchanged(app, file, { path, text: expected }, next)).ok) {
+		throw new Error(`Could not replace ${path} because it changed while Crosswalker was working on it, for example through a review or a sync. Nothing in it was overwritten.`);
+	}
+}
+
 // Moved to the pure `note-text.ts` so node-side callers (tests, the
 // equivalence helper) can split notes without importing obsidian.
 export { splitNoteText };
@@ -297,6 +310,22 @@ export type MergeOutcome =
 	| { ok: false; code: ExistingNoteConflictCode | NoteWriteConflictCode; detail: string };
 
 /**
+ * Whether a file holds something other than the note this run chose it for. The
+ * choice is made from Obsidian's cache, which can be behind a sync or a restore,
+ * and only ever falls on a note this set owns. So the file must name that owner,
+ * and that identity unless the cache knows of none either. Ids are compared
+ * without surrounding spaces, as the identity index does. Hubs and implied
+ * concepts may change identity by design, and a hub may still lack an owner.
+ */
+export function holdsAnotherNote(app: App, file: TFile, held: Record<string, any>, fresh: Record<string, any>, kind: MergeExistingNoteArgs['kind']): boolean {
+	const id = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
+	const owner = (note: Record<string, any>): string => id((note._crosswalker as { import_set?: { id?: unknown } } | undefined)?.import_set?.id);
+	if (owner(held) !== owner(fresh) && (kind !== 'facet-hub' || owner(held))) return true;
+	if (kind !== 'note' || id(held.curie) === id(fresh.curie)) return false;
+	return !!id(held.curie) || !!id(app.metadataCache.getFileCache(file)?.frontmatter?.curie);
+}
+
+/**
  * Decide what an existing note becomes under `Replace`.
  *
  * The written note is:
@@ -335,6 +364,8 @@ export async function mergeExistingNote(args: MergeExistingNoteArgs): Promise<Me
 			detail: err instanceof Error ? err.message : String(err),
 		};
 	}
+
+	if (holdsAnotherNote(app, file, existing.frontmatter, freshFrontmatter, kind)) return changedDuringImport();
 
 	const snapshot: NoteSnapshot = { path: readPath, text: existing.text };
 	const scan = scanRegions(existing.body);

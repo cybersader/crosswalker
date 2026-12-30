@@ -19,9 +19,9 @@ it('probe: the pre-change guard refuses the normalized digest stamped by legacy 
  expect(slotRunChoices(fact(rawHash), true, 'source', tableHash).choices).toEqual(['new']);
 });
 
-it('recognizes only four exact raw/normalized historical stamps', () => {
+it('recognizes only the exact raw/normalized historical stamps', () => {
  const known = knownSssomRecipeDigests(source, target);
- expect(new Set(known).size).toBe(4);
+ expect(new Set(known).size).toBe(6);
  expect(sssomRecipeDigest(source, target)).toBe(known[2]);
  for (const hash of known) {
   const effective = effectiveSssomDigest(source, target, [hash]);
@@ -35,7 +35,7 @@ it('recognizes only four exact raw/normalized historical stamps', () => {
  }
 });
 
-it.each([0, 2])('offers Run again for raw run facts and normalized table headers of template pair %i', pairIndex => {
+it.each([0, 2, 4])('offers Run again for raw run facts and normalized table headers of template pair %i', pairIndex => {
  const known = knownSssomRecipeDigests(source, target);
  const raw = known[pairIndex], normalized = known[pairIndex + 1];
  const effective = effectiveSssomDigest(source, target, [normalized]);
@@ -44,6 +44,11 @@ it.each([0, 2])('offers Run again for raw run facts and normalized table headers
  // One refresh records the authoritative set stamp. The next Run again agrees too.
  expect(mappingSlotRunChoices(source, target, fact(effective), true, 'source', effective, guard).choices).toContain('refresh');
  expect(mappingSlotRunChoices(source, target, fact(normalized), true, 'source', raw).choices).toContain('refresh');
+});
+
+it('keeps the current default recipe among the frozen ones', () => {
+ // A changed default must be appended to frozenMappingRecipes, or sets made before the change stop refreshing.
+ expect(knownSssomRecipeDigests(source, target)).toContain(sssomRecipeDigest(source, target));
 });
 
 it('refuses legacy/readable cross-pairs and every unknown hash, even equal unknown values', () => {

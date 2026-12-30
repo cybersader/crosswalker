@@ -27,6 +27,7 @@ import { recognizeStackSources, type StackCandidate, type StackRecognition, type
 import { builtInMappingTsv, importMappingSlots, mappingCompletionText, needsLateCrosswalkRefresh, reconnectMappings, stackMappingDependencies, waitForIndexedDestination, type CompletedMapping } from './stack-run';
 import { frameworkImportError } from './stack-errors';
 import { effectiveSssomDigest } from '../sssom-importer';
+import { MAPPING_SET_UPGRADED } from '../../mappings/mapping-recipe';
 import { checkpointFrameworkOutcome, fromDefinition, mappingKey, replaceStackDefinition, slotRunChoices, mappingSlotRunChoices, toDefinition,
 	type RunChoice, type StackDefinition, type StackRunRecord, type SlotRunFact } from './stack-persistence';
 import type { DiscoveredImportSet } from '../../generation/import-set';
@@ -1245,7 +1246,7 @@ export class StackSetupModal extends Modal {
 			}
 			if (item.duplicateRowsSkipped) row.createDiv({ cls: 'crosswalker-stack-muted', text: `${plural(item.duplicateRowsSkipped, 'duplicate row')} skipped` });
 			for (const skip of item.sheetSkips ?? []) row.createDiv({ cls: 'crosswalker-stack-warning', text: `Sheet ${skip.sheet} skipped: ${skip.reason}. Choose a workbook with matching Focal/Reference columns to include it.` });
-			for (const message of item.unresolved) row.createDiv({ cls: 'crosswalker-stack-warning', text: message });
+			for (const message of item.unresolved) row.createDiv({ cls: `crosswalker-stack-${message === MAPPING_SET_UPGRADED ? 'muted' : 'warning'}`, text: message });
 		}
 		for (const warning of this.runWarnings) scroll.createDiv({ cls: 'crosswalker-stack-warning', text: warning });
 		if (this.error) scroll.createDiv({ cls: 'crosswalker-stack-warning', text: this.error });

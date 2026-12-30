@@ -110,6 +110,9 @@ export async function keepImportSetRecipe(
 			await ensureParentFolders(files, path);
 		}
 		await files.write(path, text);
+		// A write can resolve and still leave a cut-off file, and notes stamped with
+		// this digest would then point at a recipe nobody can read.
+		if (!verifiedRecipe(await files.read(path), digest)) return { ok: false, path, error: 'the saved recipe copy could not be read back' };
 		return { ok: true, outcome: 'written', path };
 	} catch (err) {
 		return { ok: false, path, error: err instanceof Error ? err.message : String(err) };

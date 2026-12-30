@@ -17,6 +17,7 @@ import { recordVaultOutput } from '../audit/execution/vault-output';
 import type { ExecutionRecorder } from '../audit/execution';
 import { TFile, normalizePath, type App } from 'obsidian';
 import { createFolderEnsurer } from '../generation/generation-engine';
+import { replaceIfUnchanged } from '../generation/existing-note';
 import { OCCURRENCE_KEY_FIELDS, serializeMappingTable, type MappingTableHeader, type MappingTableRow } from './mapping-table';
 import { normalizeMappingSetId } from '../utils/mapping-provenance';
 import { hasMappingReview, recordReviewReset, resetReviewNotes, type MappingReviewResets } from './mapping-review-refresh';
@@ -30,6 +31,8 @@ export interface MappingTableWritePlan {
 	header: MappingTableHeader;
 	/** Ids already assigned (`assignMappingRowIds`). */
 	rows: MappingTableRow[];
+	/** The table's text this plan was worked out from. Required to replace a table a person may be editing. */
+	expected?: string;
 }
 
 /** Custom fields are preserved separately and do not count as reviews. */
@@ -211,9 +214,10 @@ function parentOf(path: string): string {
 export async function writeMappingTable(app: App, plan: MappingTableWritePlan, recorder?: ExecutionRecorder): Promise<{ bytes: number; created: boolean }> {
 	const path = normalizePath(plan.path);
 	const content = serializeMappingTable(plan.header, plan.rows);
+	const existing = app.vault.getAbstractFileByPath(path);
+	if (!existing && plan.expected !== undefined) await replaceIfUnchanged(app, null, path, plan.expected, content);
 	const parent = parentOf(path);
 	if (parent) await createFolderEnsurer(app)(parent);
-	const existing = app.vault.getAbstractFileByPath(path);
 	if (existing && !(existing instanceof TFile)) {
 		throw new Error(`Could not write the mapping table because a folder already exists at ${path}. Rename or move that folder, then run the import again.`);
 	}
@@ -222,7 +226,8 @@ export async function writeMappingTable(app: App, plan: MappingTableWritePlan, r
 	let previousBytes: Uint8Array | undefined;
 	if (existing) {
 		if (recorder) previousBytes = new Uint8Array(await app.vault.readBinary(existing));
-		await app.vault.modify(existing, content);
+		if (plan.expected === undefined) await app.vault.modify(existing, content);
+		else await replaceIfUnchanged(app, existing, path, plan.expected, content);
 		file = existing;
 		created = false;
 	} else {
