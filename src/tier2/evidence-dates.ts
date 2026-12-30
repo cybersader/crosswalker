@@ -29,7 +29,7 @@ export function evidenceDateText(value: unknown): string | null {
 		// A YAML reader that turns dates into objects gives a bare day as midnight UTC.
 		return value.toISOString().replace(/T00:00:00\.000Z$/, '');
 	}
-	const text = typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value);
+	const text = typeof value === 'string' ? value : JSON.stringify(value) ?? '';
 	return text.replace(/\s+/g, ' ').trim() || null;
 }
 
@@ -60,17 +60,30 @@ function localDay(at: Date): string {
 	return `${String(at.getFullYear()).padStart(4, '0')}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 }
 
+/** A review is good for this many days after the day it happened. */
+export const EVIDENCE_REVIEW_DAYS = 180;
+
 /** Why a link's dates keep it from counting. Null from `evidenceDateVerdict` means they do not. */
 export interface EvidenceDateVerdict {
-	reason: 'unusable-date';
-	/** Which date, as it was written. */
-	problem: string;
+	reason: 'expired' | 'unusable-date' | 'stale';
+	/** For `unusable-date`: which date, as it was written. */
+	problem?: string;
 }
 
-/** `expires` and `reviewed` as `evidenceDateText` gives them. */
+/**
+ * `expires` and `reviewed` as `evidenceDateText` gives them.
+ *
+ * Days are whole days on the reader's own calendar. Evidence that expires on a
+ * day counts until that day ends, and a review counts until the end of the 180th
+ * day after it. An expiry with a time is that moment, and stops counting then.
+ *
+ * One reason per link. A deadline that has passed comes first, because it is
+ * certain; an unreadable date comes before a review that is too old.
+ */
 export function evidenceDateVerdict(expires: string | null, reviewed: string | null, clock: EvidenceClock): EvidenceDateVerdict | null {
 	const expiry = expires === null ? null : parseEvidenceDate(expires);
 	const review = reviewed === null ? null : parseEvidenceDate(reviewed);
+	if (expiry && ('day' in expiry ? expiry.day < clock.today : expiry.at <= clock.now)) return { reason: 'expired' };
 	const problems: string[] = [];
 	if (expires !== null && !expiry) problems.push(`expiry date “${expires}”`);
 	if (reviewed !== null && !review) problems.push(`review date “${reviewed}”`);
@@ -78,7 +91,26 @@ export function evidenceDateVerdict(expires: string | null, reviewed: string | n
 	// the evidence fresh for decades. One day's grace: a reviewer east of here may
 	// already be in tomorrow.
 	else if (review && dayOf(review) > addDays(clock.today, 1)) problems.push(`review date “${reviewed}”, which is in the future`);
-	return problems.length > 0 ? { reason: 'unusable-date', problem: problems.join(' and ') } : null;
+	if (problems.length > 0) return { reason: 'unusable-date', problem: problems.join(' and ') };
+	return review && addDays(dayOf(review), EVIDENCE_REVIEW_DAYS) < clock.today ? { reason: 'stale' } : null;
+}
+
+/** When the verdict on these dates can next change, or null when time alone never changes it. */
+export function nextDateChange(expires: string | null, reviewed: string | null, clock: EvidenceClock): number | null {
+	const expiry = expires === null ? null : parseEvidenceDate(expires);
+	const review = reviewed === null ? null : parseEvidenceDate(reviewed);
+	const changes = [
+		...(expiry ? ['day' in expiry ? startOfDay(addDays(expiry.day, 1)) : expiry.at] : []),
+		// The day before a review, when a date in the future becomes acceptable, and the day after its last good one.
+		...(review ? [startOfDay(addDays(dayOf(review), -1)), startOfDay(addDays(dayOf(review), EVIDENCE_REVIEW_DAYS + 1))] : []),
+	].filter((at) => at > clock.now);
+	return changes.length > 0 ? Math.min(...changes) : null;
+}
+
+/** Midnight on the reader's clock, or the first moment of a day whose midnight a clock change skips. */
+function startOfDay(day: string): number {
+	const [year, month, date] = day.split('-').map(Number);
+	return new Date(year, month - 1, date).getTime();
 }
 
 function dayOf(date: EvidenceDate): string {

@@ -4,6 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import ts from 'typescript';
 import { evidenceClock, evidenceDateText, evidenceDateVerdict, parseEvidenceDate } from '../src/tier2/evidence-dates';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 
@@ -44,5 +46,43 @@ describe('which dates can be read', () => {
 			expect([value, valid(value), parseEvidenceDate(value) !== null]).toEqual([value, true, true]);
 		}
 		for (const value of ['31 Dec 2026', '2026-1-5', '2026-02-30', 20261231, ['2026-12-31']]) expect([value, valid(value)]).toEqual([value, false]);
+	});
+});
+
+/**
+ * The module runs in a process of its own per time zone, because a process reads
+ * its zone once. Each row: the dates, and the exact moment they stop counting.
+ */
+describe('when evidence stops counting, on the reader\'s own calendar', () => {
+	const code = ts.transpileModule(readFileSync(join(__dirname, '../src/tier2/evidence-dates.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+	const run = (zone: string, rows: unknown): unknown => JSON.parse(execFileSync(process.execPath, ['-e', `${code}
+		console.log(JSON.stringify(${JSON.stringify(rows)}.map(([expires, reviewed, end]) => {
+			const at = (offset) => evidenceClock(new Date(Date.parse(end) + offset));
+			const reason = (offset) => evidenceDateVerdict(expires, reviewed, at(offset))?.reason ?? 'counts';
+			return [reason(-1), reason(0), new Date(nextDateChange(expires, reviewed, at(-1))).toISOString(), at(0).today];
+		})));`], { env: { ...process.env, TZ: zone }, encoding: 'utf8' }));
+
+	it.each<[string, string, Array<[string | null, string | null, string]>]>([
+		['Pacific/Kiritimati', 'fourteen hours ahead, at the end of a year', [['2026-12-31', null, '2026-12-31T10:00:00.000Z'], [null, '2026-07-04', '2026-12-31T10:00:00.000Z']]],
+		['Pacific/Pago_Pago', 'eleven hours behind, at the end of a year', [['2026-12-31', null, '2027-01-01T11:00:00.000Z'], [null, '2026-07-04', '2027-01-01T11:00:00.000Z']]],
+		['Asia/Kolkata', 'half an hour off, with a review late the day before elsewhere', [['2026-12-31', null, '2026-12-31T18:30:00.000Z'], [null, '2026-07-01T23:30:00-07:00', '2026-12-29T18:30:00.000Z']]],
+		['America/New_York', 'a day of 25 hours, one of 23, and a review across both', [['2026-11-01', null, '2026-11-02T05:00:00.000Z'], ['2027-03-14', null, '2027-03-15T04:00:00.000Z'], [null, '2026-09-20', '2027-03-20T04:00:00.000Z'], ['2026-12-31T17:00', null, '2026-12-31T22:00:00.000Z']]],
+		['America/Havana', 'a midnight that the clock skips', [['2027-03-13', null, '2027-03-14T05:00:00.000Z']]],
+		['UTC', 'the date Crosswalker used to end a day early', [['2026-12-31', null, '2027-01-01T00:00:00.000Z']]],
+	])('%s: %s', (zone, _why, rows) => {
+		const moments: typeof rows = [['2026-12-31T17:00:00+05:30', null, '2026-12-31T11:30:00.000Z'], ['2026-12-31T00:00:00Z', null, '2026-12-31T00:00:00.000Z']];
+		expect(run(zone, [...rows, ...moments])).toEqual([...rows, ...moments].map(([expires, , end]) => ['counts', expires ? 'expired' : 'stale', end, expect.any(String)]));
+	});
+
+	it('takes the day from the reader, not from UTC', () => {
+		const rows = [['2026-12-31', null, '2026-12-31T10:00:00.000Z']];
+		expect([(run('Pacific/Kiritimati', rows) as string[][])[0][3], (run('Pacific/Pago_Pago', [[...rows[0].slice(0, 2), '2027-01-01T11:00:00.000Z']]) as string[][])[0][3]]).toEqual(['2027-01-01', '2027-01-01']);
+	});
+
+	it('gives one reason: a passed deadline, then a date nobody can read, then an old review', () => {
+		expect(verdict('2026-12-28', 'soon')).toEqual({ reason: 'expired' });
+		expect(verdict('soon', '2020-01-01')).toEqual({ reason: 'unusable-date', problem: 'expiry date “soon”' });
+		expect(verdict('2026-12-29', '2026-07-02')).toBeNull();
+		expect(verdict('2026-12-29', '2026-07-01')).toEqual({ reason: 'stale' });
 	});
 });

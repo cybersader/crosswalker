@@ -95,8 +95,7 @@
  * evidence document that matches no concept.
  */
 
-import { EVIDENCE_REVIEW_DAYS } from './migrations';
-import { evidenceClock, evidenceDateText, evidenceDateVerdict, type EvidenceClock, type EvidenceDateVerdict } from './evidence-dates';
+import { evidenceClock, evidenceDateText, evidenceDateVerdict, nextDateChange, type EvidenceClock, type EvidenceDateVerdict } from './evidence-dates';
 import { closureFromConcept } from './queries';
 import { asTier2Db, type Tier2Db, type Tier2DbLike } from './db';
 import { parseEvidenceTarget, type EvidenceDocumentResolver } from './evidence-documents';
@@ -339,7 +338,7 @@ const DIFFERENT_CONTROL_REVIEWED = `(j.reviewed_against_curie IS NOT NULL
  * different statement from "the link is broken" — it still resolves, and
  * re-approving it restores the count.
  *
- * A link whose `subject_baseline` is `unrecorded` sits inside `fresh` or
+ * A link whose `subject_baseline` is `unrecorded` sits inside `dated` or
  * `not-set` and therefore still counts. That is the absence ruling, expressed
  * as the one line of SQL that is NOT here.
  *
@@ -352,7 +351,7 @@ const VALID_JUNCTION_CONDITIONS = `
 	j.predicate = $predicate
 	AND j.status = 'approved'
 	AND j.coverage IN ('full', 'partial')
-	AND j.freshness NOT IN ('expired', 'stale', 'subject-changed')
+	AND j.freshness <> 'subject-changed'
 	AND NOT (${DIFFERENT_CONTROL_REVIEWED})
 	AND j.vault_path NOT IN (SELECT value FROM json_each($set_aside))
 	AND j.vault_path NOT IN (SELECT value FROM json_each($dated_out))
@@ -610,17 +609,12 @@ export async function listUnbaselinedValidJunctions(
  * predicate AND no identity is reported as the predicate problem, because
  * fixing the predicate is what the author actually intended to write.
  *
- * `subject-changed` sits ABOVE the `stale` catch-all deliberately. Below it, a
- * content-invalidated link would be reported as "not reviewed recently enough"
- * — a confidently stated wrong reason, which is worse than no reason at all.
- * A link that is both expired and content-changed reports `expired`, because
- * that is the branch the freshness view already picked; the second fact is not
- * lost, it is carried separately on `subject_baseline`.
+ * The dates come before `subject-changed`: both point at a new review, and the
+ * date is the deadline the organization itself set. The second fact is not lost,
+ * it is carried separately on `subject_baseline`.
  *
  * The `evidence-*` reasons come last: a link reaches them only by passing
- * every index rule, so they never hide a more actionable problem. Above the
- * `stale` catch-all for the same reason `subject-changed` is: a link set aside
- * over its document must not be told it was not reviewed recently enough.
+ * every index rule, so they never hide a more actionable problem.
  */
 export async function diagnoseExcludedJunctions(
 	dbLike: Tier2DbLike,
@@ -661,11 +655,8 @@ export async function diagnoseExcludedJunctions(
 						THEN 'coverage-not-asserted'
 					WHEN ${DIFFERENT_CONTROL_REVIEWED} THEN 'different-control-reviewed'
 					WHEN j.vault_path IN (SELECT value FROM json_each($dated_out)) THEN 'dated-out'
-					WHEN j.freshness = 'expired' THEN 'expired'
 					WHEN j.freshness = 'subject-changed' THEN 'subject-changed'
-					WHEN j.vault_path IN (SELECT value FROM json_each($set_aside))
-						THEN 'evidence-set-aside'
-					ELSE 'stale'
+					ELSE 'evidence-set-aside'
 				END AS reason,
 				${DIFFERENT_CONTROL_REVIEWED} AS different_control,
 				(SELECT json_group_array(c.ontology_id) FROM concepts c WHERE c.curie = j.subject_curie) AS frameworks,
@@ -702,7 +693,7 @@ export async function diagnoseExcludedJunctions(
 		const verdict = String(r[6]) === 'dated-out' ? dated.get(row.vault_path) : undefined;
 		if (verdict) {
 			row.reason = verdict.reason;
-			row.date_problem = verdict.problem;
+			if (verdict.problem) row.date_problem = verdict.problem;
 		}
 		// The SQL can say only that the document check set this link aside; the
 		// check itself holds which way and what was expected.
@@ -816,16 +807,6 @@ export function allDocumentChecksFailed(documents: EvidenceDocumentCheck): boole
 	return documents.lookedUp > 0 && unconfirmed >= documents.lookedUp;
 }
 
-/** The freshness view compares stored text strictly against whole UTC seconds.
- * A literal Z matches that second; a fractional suffix sorts before Z. Only
- * schedule a wake-up here. SQLite still decides the verdict on every read. */
-function nextBoundary(timestamp: string, days: number, now: number): number | null {
-	if (!timestamp) return null;
-	const second = `${timestamp.slice(0, 19)}Z`;
-	const change = Date.parse(second) + days * 86_400_000 + (timestamp < second ? 0 : 1000);
-	return change > now ? change : null;
-}
-
 /** Link details for one control. The report owns eligibility and exclusion
  * priority; the detail query only adds the fields recorded on each link. */
 export async function evidenceForControl(
@@ -839,7 +820,6 @@ export async function evidenceForControl(
 	if (!concepts.length) return null;
 	const ontology = String(concepts[0][0]);
 	const documents = await checkEvidenceDocuments(db, resolve, readObject, ontology, control, clock);
-	const { now } = clock;
 	const [summary] = await evidenceCoverageByConcept(db, ontology, documents, control);
 	const excluded = await diagnoseExcludedJunctions(db, documents, control);
 	const reasons = new Map(excluded.map(link => [link.vault_path, link]));
@@ -852,9 +832,7 @@ export async function evidenceForControl(
 	let nextCheck = Infinity;
 	const links = rows.map(row => {
 		const [path, object, coverage, status, reviewer, reviewDate, expiry] = row.map(value => typeof value === 'string' ? value : '');
-		for (const boundary of [nextBoundary(expiry, 0, now), nextBoundary(reviewDate, EVIDENCE_REVIEW_DAYS, now)]) {
-			if (boundary !== null) nextCheck = Math.min(nextCheck, boundary);
-		}
+		nextCheck = Math.min(nextCheck, nextDateChange(evidenceDateText(expiry), evidenceDateText(reviewDate), clock) ?? Infinity);
 		const exclusion = reasons.get(path);
 		return { path, object: documents.correctedObjects?.get(path) ?? object, coverage, status, reviewer, reviewDate, expiry,
 			reason: exclusion?.reason ?? null, expected: exclusion?.evidence_target, dateProblem: exclusion?.date_problem,

@@ -14,6 +14,7 @@
 
 import { renderEvidenceReport } from '../src/views/evidence-report';
 import { applyMigrations } from '../src/tier2/migrations';
+import { evidenceClock } from '../src/tier2/evidence-dates';
 import {
 	CANONICAL_EVIDENCE_PREDICATE,
 	checkEvidenceDocuments,
@@ -107,20 +108,29 @@ describe('evidence coverage anti-join', () => {
 	});
 	afterEach(() => db.close());
 
-	it('schedules the next change at the first SQLite second past expiry or review age', async () => {
+	it('judges one answer at one moment, and wakes up when the first date changes it', async () => {
 		const id = `${ONTOLOGY}:AC-1`;
 		addConcept(db, id);
-		const future = Math.floor(Date.now() / 1000) * 1000 + 60_000;
-		const stamp = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
-		addJunction(db, 'earlier', { review_date: stamp(future - 180 * 86400000) });
-		addJunction(db, 'later', { expires_at: stamp(future + 60_000) });
-		addJunction(db, 'old', { expires_at: '2000-01-01T00:00:00Z' });
-		const read = () => evidenceForControl(db, id, () => 'present');
-		expect(await read()).toMatchObject({ nextCheck: future + 1000, unbaselined: 2 });
-		db.exec("DELETE FROM junction_notes WHERE vault_path = 'earlier'");
-		expect(await read()).toMatchObject({ nextCheck: future + 61_000, links: [
-			{ baseline: 'unrecorded', reason: null }, { reason: 'expired' },
-		] });
+		const moment = new Date(2026, 11, 31, 12).getTime();
+		addJunction(db, 'moment', { expires_at: new Date(moment).toISOString() });
+		addJunction(db, 'review', { review_date: '2026-07-06' });
+		addJunction(db, 'day', { expires_at: '2026-12-31' });
+		addJunction(db, 'unreadable', { expires_at: 'TBD' });
+		const local = (month: number, day: number, hour = 0) => new Date(2027, month, day, hour).getTime();
+		const read = async (at: number) => {
+			const answer = await evidenceForControl(db, id, () => 'present', undefined, evidenceClock(new Date(at)));
+			return { next: answer!.nextCheck, out: Object.fromEntries(answer!.links.flatMap((link) => link.reason ? [[link.path, link.reason]] : [])), counts: answer!.summary.valid_count };
+		};
+		expect(await read(moment - 1)).toEqual({ next: moment, out: { unreadable: 'unusable-date' }, counts: 3 });
+		expect(await read(moment)).toEqual({ next: local(0, 1), out: { moment: 'expired', unreadable: 'unusable-date' }, counts: 2 });
+		// 2 January is the 180th day after the review.
+		expect(await read(local(0, 1))).toEqual({ next: local(0, 3), out: { moment: 'expired', day: 'expired', unreadable: 'unusable-date' }, counts: 1 });
+		expect(await read(local(0, 3))).toEqual({ next: null, out: { moment: 'expired', day: 'expired', review: 'stale', unreadable: 'unusable-date' }, counts: 0 });
+		// The other questions take their moment from the document check.
+		const documents = await checkEvidenceDocuments(db, () => 'present', undefined, ONTOLOGY, undefined, evidenceClock(new Date(local(0, 2, 23))));
+		expect((await evidenceCoverageByConcept(db, ONTOLOGY, documents))[0].valid_count).toBe(1);
+		expect(await diagnoseExcludedJunctions(db, documents)).toHaveLength(3);
+		expect(await listUnbaselinedValidJunctions(db, documents)).toHaveLength(1);
 	});
 
 	it('distinguishes a removed control, no links and web-only coverage', async () => {

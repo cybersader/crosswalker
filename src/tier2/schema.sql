@@ -165,20 +165,17 @@ SELECT * FROM concepts WHERE is_group = 0 AND is_removed = 0 AND is_withdrawn = 
 -- Junction notes with computed freshness (view)
 --
 -- TWO independent columns, because they answer two different questions.
--- `freshness` asks "is this still good"; `subject_baseline` asks "can we even
--- tell". A link with no recorded baseline is 'unrecorded' and STILL COUNTS --
--- an unmeasured fact is never reported as a negative one.
+-- `freshness` says what the index can know without a clock; `subject_baseline`
+-- asks "can we even tell". A link with no recorded baseline is 'unrecorded' and
+-- STILL COUNTS -- an unmeasured fact is never reported as a negative one.
 --
--- Branch order is load-bearing twice over:
---   1. 'not-set' sits BELOW 'subject-changed'. It fires only when expires_at
---      and review_date are both NULL, which makes the two branches above it
---      false by construction, so moving it down changes nothing for existing
---      data. Leaving it first would short-circuit content invalidation for
---      every link with no review dates -- most links in most vaults.
---   2. 'expired' beats 'subject-changed'. Both point at the same action, and
---      the one carrying a dated policy deadline the org owns is the more
---      actionable of the two. No fact is lost: subject_baseline is computed
---      independently and still reads 'changed'.
+-- No date is judged here. A stored view has only the database's clock, which
+-- runs in UTC and compares text: it ended a day at the wrong hour for most
+-- people, and a date nobody can read never expired. 'dated' means the link has
+-- an expiry or review date, and `evidence-dates.ts` decides what it says today.
+--
+-- 'not-set' sits BELOW 'subject-changed': leaving it first would short-circuit
+-- content invalidation for every link with no dates -- most links in most vaults.
 --
 -- LEFT JOIN, never inner: an attestation whose subject is not in the index must
 -- still appear here, or it vanishes from the coverage query AND from the
@@ -197,19 +194,13 @@ CREATE VIEW IF NOT EXISTS junction_notes_with_freshness AS
 SELECT
   jn.*,
   CASE
-    WHEN jn.expires_at IS NOT NULL
-         AND jn.expires_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-      THEN 'expired'
-    WHEN jn.review_date IS NOT NULL
-         AND jn.review_date < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-180 days')
-      THEN 'stale'
     WHEN jn.reviewed_against_cid IS NOT NULL
          AND c.review_cid IS NOT NULL
          AND c.review_cid <> jn.reviewed_against_cid
       THEN 'subject-changed'
     WHEN jn.expires_at IS NULL AND jn.review_date IS NULL
       THEN 'not-set'
-    ELSE 'fresh'
+    ELSE 'dated'
   END AS freshness,
   CASE
     WHEN jn.reviewed_against_cid IS NULL         THEN 'unrecorded'

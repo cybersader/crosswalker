@@ -16,7 +16,6 @@
 import { asTier2Db, type Tier2DbLike } from './db';
 
 export const TIER2_SCHEMA_VERSION = 'tier2-sqlite-v9';
-export const EVIDENCE_REVIEW_DAYS = 180;
 
 /**
  * Bundled DDL for tier2-sqlite-v9. The canonical authoring surface is
@@ -142,19 +141,13 @@ CREATE VIEW IF NOT EXISTS junction_notes_with_freshness AS
 SELECT
   jn.*,
   CASE
-    WHEN jn.expires_at IS NOT NULL
-         AND jn.expires_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-      THEN 'expired'
-    WHEN jn.review_date IS NOT NULL
-         AND jn.review_date < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${EVIDENCE_REVIEW_DAYS} days')
-      THEN 'stale'
     WHEN jn.reviewed_against_cid IS NOT NULL
          AND c.review_cid IS NOT NULL
          AND c.review_cid <> jn.reviewed_against_cid
       THEN 'subject-changed'
     WHEN jn.expires_at IS NULL AND jn.review_date IS NULL
       THEN 'not-set'
-    ELSE 'fresh'
+    ELSE 'dated'
   END AS freshness,
   CASE
     WHEN jn.reviewed_against_cid IS NULL         THEN 'unrecorded'
