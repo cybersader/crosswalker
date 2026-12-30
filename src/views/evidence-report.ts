@@ -34,6 +34,8 @@ import {
 	type SupersededSubject,
 	type UnbaselinedJunction,
 } from '../tier2/evidence-coverage';
+import { sourceWarning, type CoverageSource } from './coverage-sources';
+import { literal } from './markdown-literal';
 import { parseEvidenceTarget } from '../tier2/evidence-documents';
 import type { ProjectionStatus, UnreadableLink } from '../tier2/projector';
 
@@ -42,6 +44,7 @@ export interface EvidenceReportInput {
 	ontologyId: string;
 	summary: EvidenceCoverageSummary;
 	rows: EvidenceCoverageRow[];
+	sources?: readonly CoverageSource[];
 	excluded: ExcludedJunction[];
 	/** Controls the source no longer has or marks as withdrawn. Not in the totals, and listed apart with their evidence. */
 	outsideTotal?: readonly ControlOutsideTotal[];
@@ -212,6 +215,21 @@ export function renderEvidenceReport(input: EvidenceReportInput): string {
 	out.push('');
 	out.push(`# Evidence coverage — ${input.ontologyId}`);
 	out.push('');
+
+	const sources = input.sources ?? [];
+	const unowned = rows.length - sources.reduce((sum, source) => sum + source.count, 0);
+	const combined = sources.length > 1 || (sources.length === 1 && unowned > 0);
+	for (const source of sources) {
+		if (!source.incomplete) continue;
+		out.push('> [!warning] The control total may be inaccurate',
+			`> ${sourceWarning(source.incomplete, combined ? literal(source.name) : undefined)}`, '');
+	}
+	if (combined) {
+		out.push(sources.length > 1 ? `This report combines ${sources.length} import sets.` : 'Some controls have no recorded import set.', '');
+		for (const { name, count } of sources) out.push(`- ${literal(name)}: ${count} ${count === 1 ? 'control' : 'controls'}`);
+		if (unowned) out.push(`- No recorded import set: ${unowned} ${unowned === 1 ? 'control' : 'controls'}`);
+		out.push('');
+	}
 
 	const unreadable = input.unreadableLinks ?? [];
 	if (unreadable.length) {

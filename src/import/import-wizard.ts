@@ -5361,7 +5361,7 @@ export class ImportFlow {
 					: [leftCount > 0 ? `${plural(leftCount, 'orphan')}.` : 'No orphans.', ...other.map((section) => `${section.heading}: ${section.items.length}.`)].join(' ');
 				// Anything but a clean, fully checked run sends the user to the screen
 				// that carries the detail, and the same flag gates drawing it below.
-				const needsResults = movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined || result.skippedChanges !== undefined;
+				const needsResults = !!result.sourceCheckSaveWarning || movedCount > 0 || orphanCount > 0 || (result.leftControls?.length ?? 0) > 0 || !orphansChecked || (result.conflicts?.length ?? 0) > 0 || result.approvalChanges !== undefined || result.skippedChanges !== undefined;
 				const affected = result.approvalChanges?.affected;
 				const approvalText = affected ? ` ${affectedSummaryText(affected)}.` : '';
 				const skippedNotice = result.skippedChanges ? ` ${skippedChangesNoticeText(result.skippedChanges)}` : '';
@@ -5494,6 +5494,7 @@ export class ImportFlow {
 		skippedChanges?: SkippedChanges;
 		/** AM-7. False when orphan detection was suppressed, so `no orphans` is never printed for a run that never looked. */
 		orphansChecked?: boolean;
+		sourceCheckSaveWarning?: string;
 	}) {
 		const hostEl = this.host.containerEl;
 		hostEl.empty();
@@ -5503,6 +5504,7 @@ export class ImportFlow {
 
 		// Summary
 		const summary = contentEl.createEl('div', { cls: 'crosswalker-results-summary' });
+		if (result.sourceCheckSaveWarning) summary.createEl('p').createEl('strong', { text: result.sourceCheckSaveWarning });
 		summary.createEl('p', { text: `Created or updated: ${plural(result.created.length + (result.updated?.length ?? 0), 'note')}; already up to date: ${plural((result.upToDate?.length ?? 0), 'note')}` });
 		if (result.crosswalkEdges) {
 			summary.createEl('p', {

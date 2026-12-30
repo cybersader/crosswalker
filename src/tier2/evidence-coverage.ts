@@ -109,6 +109,7 @@ export type CoverageState = 'covered' | 'partial' | 'uncovered';
 
 /** One concept plus its valid-evidence tallies. */
 export interface EvidenceCoverageRow {
+	import_set_id?: string;
 	curie: string;
 	title: string;
 	vault_path: string;
@@ -395,7 +396,7 @@ const SUCCESSOR_EDGE_EXISTS = `
 `;
 
 /** Row shape returned by the grouped coverage query, before state derivation. */
-type RawCoverageRow = [string, string, string, number, number, number, string | null, number, number];
+type RawCoverageRow = [string, string, string, number, number, number, string | null, number, number, string | null];
 
 /** Derive the reported state. `full` evidence outranks `partial`; absence is absence. */
 function deriveState(fullCount: number, validCount: number): CoverageState {
@@ -431,7 +432,8 @@ export async function evidenceCoverageByConcept(
 				-- This framework's own text. The freshness view compares one arbitrary
 				-- framework when two share a control ID.
 				COALESCE(SUM(j.reviewed_against_cid = c.review_cid), 0) AS checkable_count,
-				COALESCE(SUM(j.reviewed_against_cid = c.review_cid AND j.coverage = 'full'), 0) AS checkable_full
+				COALESCE(SUM(j.reviewed_against_cid = c.review_cid AND j.coverage = 'full'), 0) AS checkable_full,
+				c.import_set_id
 			FROM framework_entries c
 			LEFT JOIN junction_notes_with_freshness j
 				ON j.subject_curie = c.curie
@@ -448,6 +450,7 @@ export async function evidenceCoverageByConcept(
 
 	return rows.map((r) => {
 		const row: EvidenceCoverageRow = {
+			...(r[9] ? { import_set_id: r[9] } : {}),
 			curie: String(r[0]),
 			title: String(r[1]),
 			vault_path: String(r[2]),
@@ -485,6 +488,7 @@ export async function conceptsWithoutValidEvidence(
 
 /** One control outside the total, with every evidence link that names it, whatever its review status. */
 export interface ControlOutsideTotal {
+	import_set_id?: string;
 	/** Its source no longer has it, or has it and marks it as withdrawn. Never both: gone wins. */
 	why: 'removed' | 'withdrawn';
 	curie: string;
@@ -496,7 +500,7 @@ export interface ControlOutsideTotal {
 /** The controls a coverage total leaves out because their source no longer has them or their publisher withdrew them. */
 export async function listControlsOutsideTotal(dbLike: Tier2DbLike, ontologyId: string): Promise<ControlOutsideTotal[]> {
 	const rows = await asTier2Db(dbLike).exec({
-		sql: `SELECT c.curie, c.title, c.vault_path, j.vault_path, j.object, CASE WHEN c.is_removed = 1 THEN 'removed' ELSE 'withdrawn' END
+		sql: `SELECT c.curie, c.title, c.vault_path, j.vault_path, j.object, CASE WHEN c.is_removed = 1 THEN 'removed' ELSE 'withdrawn' END, c.import_set_id
 			FROM concepts c LEFT JOIN junction_notes j ON j.subject_curie = c.curie AND j.predicate = $predicate
 			WHERE c.ontology_id = $ontology AND (c.is_removed = 1 OR c.is_withdrawn = 1) AND c.is_group = 0
 			ORDER BY c.curie, j.vault_path`,
@@ -504,8 +508,8 @@ export async function listControlsOutsideTotal(dbLike: Tier2DbLike, ontologyId: 
 		rowMode: 'array', returnValue: 'resultRows',
 	});
 	const controls = new Map<string, ControlOutsideTotal>();
-	for (const [curie, title, path, link, object, why] of rows.map((row) => row.map(storedText))) {
-		const control = controls.get(curie) ?? { why: why as ControlOutsideTotal['why'], curie, title, vault_path: path, links: [] };
+	for (const [curie, title, path, link, object, why, setId] of rows.map((row) => row.map(storedText))) {
+		const control = controls.get(curie) ?? { why: why as ControlOutsideTotal['why'], curie, title, vault_path: path, links: [], ...(setId ? { import_set_id: setId } : {}) };
 		controls.set(curie, control);
 		if (link) control.links.push({ vault_path: link, object });
 	}

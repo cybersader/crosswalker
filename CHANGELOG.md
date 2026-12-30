@@ -16,6 +16,12 @@ The 0.1 design phase concluded 2026-05-04 and implementation began the same day.
 - **Unchanged saved views from any earlier release (0.1.0 through 0.1.10) update automatically when Obsidian opens.** You do not need to recreate them or run a command. Startup no longer overwrites a `view.base` file whose contents differ from the generated templates for `index.md`'s settings, so manual edits to `view.base` stay intact. If you edit `params` in `index.md`, or if you edited `view.base` and want to rebuild it from `index.md`, run **Crosswalker: Maintenance: refresh saved query views** (copy `view.base` outside the query folder first if you want to keep manual edits to it).
 - **`cw snapshot` and saved table views still recognize unchanged views saved by earlier releases.** Running `cw snapshot` on an unchanged 0.1.7 to 0.1.10 saved matrix before Obsidian refreshes `view.base` produces the updated counts instead of refusing the view. Older folder-based queries from 0.1.0 to 0.1.6 keep their message asking you to create a new query for a mapping set.
 
+### Fixed: evidence coverage explains unexpected control totals (2026-12-30)
+
+If a refresh could not check which controls left the source, the next report warns above the summary that those controls may still count. It says when the refresh ran and how to correct it. The warning clears once a refresh reads the whole source and accounts for every missing control. If the check cannot be saved, the wizard stays open to explain why the report may be out of date. The evidence view for a control and its saved snapshot carry the same caution. After a partial first import, the warning that controls may be missing survives failed retries.
+
+When a framework includes several import sets, the report names them and shows how many controls each contributes. It also shows how many controls have no recorded import set alongside the named sets. The counting rules have not changed.
+
 ### Fixed: saved query snapshots now keep the results you reviewed (2026-12-30)
 
 **Explore data: save a snapshot of the current query** now lets you choose a saved query from any tab. Both mapping coverage matrices, **Mappings to a family** and **Evidence for a control** open a new dated Markdown note with results, settings and exclusions. You can read the note without Crosswalker. The command line uses the same calculation with `cw snapshot --vault <folder> --query <slug>`.

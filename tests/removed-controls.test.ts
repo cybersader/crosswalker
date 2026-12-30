@@ -10,6 +10,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { runCli } from '../cli/crosswalker';
 import { createFsApp } from '../cli/fs-app';
 import { generateFromRecipe, generateNotes, type GenerationResult } from '../src/generation/generation-engine';
 import { approvalChangeLines, withdrawnControlsText } from '../src/generation/approval-changes';
@@ -29,7 +30,7 @@ import { EvidenceLinkModal, scanControlCandidates } from '../src/views/evidence-
 import { listEvidenceControls, readControlEvidence, writeEvidenceReport } from '../src/views/evidence-report-command';
 import { discoverInstalledFrameworks } from '../src/discovery/installed-frameworks';
 import { loadUnmappedFrameworkReport } from '../src/views/unmapped-framework-report';
-import { installByteFile, tempDir } from './cli/helpers';
+import { captureIo, installByteFile, tempDir } from './cli/helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { DatabaseSync } = require('node:sqlite');
@@ -76,6 +77,8 @@ function vault() {
 				const raw = app.vault[read];
 				app.vault[read] = async (file: unknown) => (await raw(file)).replace('\uFEFF', '');
 			}
+			const write = app.vault.adapter.write;
+			app.vault.adapter.write = (file: string, text: string) => file === v.failWrite ? Promise.reject(new Error('disk full')) : write(file, text);
 			const process = app.vault.process;
 			app.vault.process = (file: { path: string }, edit: (text: string) => string) => file.path === v.failWrite ? Promise.reject(new Error('disk full')) : process(file, edit);
 			return app;
@@ -84,9 +87,9 @@ function vault() {
 		write: (file: string, text: string) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text); },
 		note: (id: string, base = 'Set') => `${base}/${id}.md`,
 		marked: () => (v.app.vault.getMarkdownFiles() as { path: string }[]).map((file) => file.path).filter((file) => v.read(file).includes(MARK)).sort(),
-		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe; container?: SourceContainer; template?: string } = {}): Promise<GenerationResult> {
-			const data: ParsedData = { columns: Object.keys(rows[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length, ...(opts.container ? { container: opts.container } : {}) };
-			const shared = { basePath: opts.base ?? 'Set', importSet: opts.set === 'new' ? 'new' as const : { id: opts.set ?? SET }, overwriteMode: opts.mode ?? 'replace' as const, createFolders: true };
+		async refresh(entry: Entry, rows: Row[], opts: { where?: string; mode?: 'skip' | 'replace' | 'error'; set?: string; base?: string; recipe?: Recipe; container?: SourceContainer; template?: string; data?: ParsedData; onProgress?: (current: number, total: number, message: string) => void } = {}): Promise<GenerationResult> {
+			const data: ParsedData = opts.data ?? { columns: Object.keys(rows[0] ?? LIST[0]), rows: rows.map((row) => ({ ...row })), rowCount: rows.length, ...(opts.container ? { container: opts.container } : {}) };
+			const shared = { onProgress: opts.onProgress, basePath: opts.base ?? 'Set', importSet: opts.set === 'new' ? 'new' as const : { id: opts.set ?? SET }, overwriteMode: opts.mode ?? 'replace' as const, createFolders: true };
 			const use = opts.recipe ?? recipe(opts.where);
 			return entry === 'recipe' ? generateFromRecipe(v.app, data, use, shared)
 				: generateNotes(v.app, data, { name: 'mine', mapping: { hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: opts.template ?? '{id}.md', sanitize: true } } }, { ...shared, recipeOverride: use });
@@ -131,7 +134,186 @@ async function index(app: any): Promise<any> {
 	return db;
 }
 
+const INCOMPLETE = 'Controls no longer in the source may still be counted.';
+
+it('carries a failed cw import into a later report even without run history', async () => {
+	const v = vault();
+	const source = path.join(tempDir('controls-source'), 'mine.csv');
+	const run = async (numbers: number[], ...flags: string[]) => {
+		fs.writeFileSync(source, ['Control ID,Control Name,Description', ...numbers.map(n => `AC-${n},${TITLES[n - 1]},Review this each month and keep a record for the next audit.`)].join('\n'));
+		const io = captureIo();
+		const code = await runCli(['import', '--vault', v.root, '--source', source, ...flags], io.io);
+		return { code, out: io.out.join('\n'), err: io.err.join('\n') };
+	};
+	const first = await run([1, 2, 3], '--ontology', 'mine', '--destination', 'Set');
+	expect(first).toMatchObject({ code: 0 });
+	const set = /Set id: (iset-[a-z0-9]+)/.exec(first.out)![1];
+	expect(await run([2, 3, 3], '--set', set)).toMatchObject({ code: 1, err: expect.stringContaining('Missing controls were not checked') });
+	fs.renameSync(path.join(v.root, '_crosswalker/executions'), path.join(v.root, 'Archived runs'));
+	expect((await v.coverage()).text).toContain(INCOMPLETE);
+	expect(await run([2, 3], '--set', set)).toMatchObject({ code: 0 });
+	expect((await v.coverage()).text).not.toContain(INCOMPLETE);
+});
+
+it('names the sets behind one framework and clears only the one that finished checking', async () => {
+	const v = vault();
+	const a = { base: 'North/List' };
+	const b = { base: 'South/List', set: 'iset-def123' };
+	await v.refresh('recipe', LIST.slice(0, 2), a);
+	await v.refresh('recipe', LIST.slice(2), b);
+	await v.refresh('recipe', [LIST[0], LIST[0]], a);
+	await v.refresh('recipe', [LIST[2]], b);
+	const report = await v.coverage();
+	expect(report.total).toBe(3);
+	const intro = report.text.split('## Summary')[0];
+	expect(intro).toContain('This report combines 2 import sets.');
+	expect(intro).toContain('North/List: 2 controls');
+	expect(intro).toContain('South/List: 1 control');
+	expect(intro).toContain('last recorded refresh of North/List');
+	expect(intro).not.toContain('iset-');
+	await v.refresh('recipe', [LIST[0]], a);
+	expect((await v.coverage()).text).not.toContain(INCOMPLETE);
+});
+
 describe.each<Entry>(['wizard', 'recipe'])('a refresh through the %s entry point', (entry) => {
+	it.each(['empty', 'unclosed quote', 'changed IDs', 'refused mark', 'composite name'])('keeps the warning after a successful row pass with %s', async (cause) => {
+		const v = vault();
+		const use = recipe();
+		const template = cause === 'composite name' ? '{id}-{level}.md' : '{id}.md';
+		use.target.layout[0].template = template;
+		const opts = { recipe: use, template };
+		await v.refresh(entry, LIST, opts);
+		await v.refresh(entry, [LIST[1], LIST[1]], opts);
+		if (cause === 'refused mark') v.failWrite = v.note('AC-1');
+		const data = cause === 'unclosed quote' ? await parseCSVFile(new File(['id,title,text,level\nAC-2,Two,Text,basic\nAC-3,Three,Text,"basic\nAC-4,Four,Text,basic\n'], 'list.csv')) : undefined;
+		const rows = cause === 'empty' ? [] : cause === 'changed IDs' ? LIST.slice(0, 2).map(row => ({ ...row, id: `BR-${row.id}` })) : without('AC-1');
+		const result = await v.refresh(entry, rows, { ...opts, data });
+		expect(result).toMatchObject({ orphansChecked: true, errors: [] });
+		const doubt = cause === 'unclosed quote' ? 'unreadable' : cause === 'refused mark' ? 'unrecorded' : 'unproven';
+		expect(result.leftControls?.[0].doubt).toBe(doubt);
+		const report = await v.coverage();
+		expect(report.total).toBe(cause === 'changed IDs' ? 6 : 4);
+		const intro = report.text.split('## Summary')[0];
+		expect(intro).toContain('The control total may be inaccurate');
+		if (cause === 'empty') expect(intro).toContain('found no rows');
+		if (cause === 'unclosed quote') expect(intro).toContain('could not read the whole source');
+		else if (cause === 'refused mark') expect(intro).toContain('could not update');
+		else expect(intro).toContain(cause === 'composite name' ? '1 control still counted' : '4 controls still counted');
+		v.failWrite = '';
+		if (cause !== 'changed IDs') {
+			await v.refresh(entry, LIST, opts);
+			expect((await v.coverage()).text).not.toContain('The control total may be inaccurate');
+		}
+	});
+
+	it.each(['import', 'refresh', 'callback', 'save failure'])('records interrupted writes without hiding the original error (%s)', async (cause) => {
+		const v = vault();
+		if (cause !== 'import') await v.refresh(entry, LIST);
+		if (cause === 'save failure') v.failWrite = `_crosswalker/import-sets/${SET}/source-columns.json`;
+		const fail = () => { throw new Error('EIO interrupted'); };
+		const rows = Array.from({ length: 12 }, (_, i) => ({ ...LIST[0], id: `BR-${i}` }));
+		const data = { columns: Object.keys(LIST[0]), rows: (async function* () { yield rows[0]; yield rows[1]; fail(); })(), rowCount: -1 };
+		const run = v.refresh(entry, rows, cause === 'callback' ? { onProgress: current => { if (current === 10) fail(); } } : { data });
+		if (entry === 'recipe') await expect(run).rejects.toThrow('EIO interrupted');
+		else {
+			const result = await run;
+			expect(result.errors[0].message).toContain('EIO interrupted');
+			if (cause === 'save failure') expect(result.warnings).toEqual(expect.arrayContaining([expect.objectContaining({ message: expect.stringContaining('could not save the source check') })]));
+		}
+		if (cause === 'save failure') return;
+		const report = await v.coverage();
+		expect(report.total).toBeGreaterThan(cause === 'import' ? 0 : 4);
+		expect(report.text).toContain(cause === 'import' ? 'Some controls may be missing' : INCOMPLETE);
+	});
+
+	it('warns on an unreadable first file even when every parsed row produced a note', async () => {
+		const v = vault();
+		const data = await parseCSVFile(new File(['id,title,text,level\nAC-1,One,Text,"basic\nAC-2,Two,Text,basic\n'], 'list.csv'));
+		const result = await v.refresh(entry, [], { data });
+		expect(result).toMatchObject({ orphansChecked: true, errors: [] });
+		const report = await v.coverage();
+		expect(report.total).toBe(1);
+		expect(report.text).toContain('could not read the whole source');
+		expect(report.text).toContain('Some controls may be missing');
+		expect(report.text).not.toContain(INCOMPLETE);
+	});
+
+	it('does not undo a settled check if the final notification throws', async () => {
+		const v = vault();
+		await v.refresh(entry, LIST);
+		await v.refresh(entry, [LIST[1], LIST[1]]);
+		const run = v.refresh(entry, without('AC-1'), { onProgress: (_, __, message) => {
+			if (message === 'Complete') throw new Error('notification failed');
+		} });
+		if (entry === 'recipe') await expect(run).rejects.toThrow('notification failed');
+		else expect((await run).errors[0].message).toContain('notification failed');
+		const report = await v.coverage();
+		expect(report.total).toBe(3);
+		expect(report.text).not.toContain('The control total may be inaccurate');
+	});
+
+	it('keeps both uncertainties across incomplete retries', async () => {
+		const v = vault();
+		await v.refresh(entry, [LIST[0], LIST[0]]);
+		for (const row of LIST.slice(1, 3)) {
+			await v.refresh(entry, [LIST[0], LIST[0], row]);
+			const report = await v.coverage();
+			expect(report.text).toContain(INCOMPLETE);
+			expect(report.text).toContain('Some controls may be missing');
+		}
+		await v.refresh(entry, LIST);
+		expect((await v.coverage()).text).not.toContain('The control total may be inaccurate');
+	});
+
+	it('explains controls with no recorded import beside a named set', async () => {
+		const v = vault();
+		await v.refresh(entry, LIST);
+		const path = v.note('AC-1');
+		v.write(path, v.read(path).replace(/^  import_set:\n(?:    .*\n)+/m, ''));
+		const intro = (await v.coverage()).text.split('## Summary')[0];
+		expect(intro).toContain('No recorded import set: 1 control');
+		expect(intro).toContain('Set: 3 controls');
+		expect(intro).not.toContain('2 import sets');
+	});
+
+	it('reserves real folder names before numbering duplicate set names', async () => {
+		const v = vault();
+		for (const [i, base] of ['Team', 'Team (2)', 'Team'].entries()) await v.refresh(entry, [LIST[i]], { set: 'new', base });
+		const intro = (await v.coverage()).text.split('## Summary')[0];
+		for (const name of ['Team', 'Team (2)', 'Team (3)']) expect(intro).toContain(`${name}: 1 control`);
+	});
+
+	it('warns about a partial first import without implying any controls left', async () => {
+		const v = vault();
+		const result = await v.refresh(entry, [LIST[0], LIST[0]], { set: 'new' });
+		expect(result.orphansChecked).toBe(false);
+		const report = await v.coverage();
+		expect(report.text).toContain('Some controls may be missing from the total.');
+		expect(report.text).not.toContain(INCOMPLETE);
+		await v.refresh(entry, LIST, { set: result.importSetId });
+		expect((await v.coverage()).text).not.toContain('Some controls may be missing');
+	});
+
+	it('records an unchecked refresh even when every row fails and clears it on a complete pass', async () => {
+		const v = vault();
+		await v.refresh(entry, LIST);
+		expect((await v.coverage()).text).not.toContain(INCOMPLETE);
+		const failed = await v.refresh(entry, without('AC-1'), { mode: 'error' });
+		expect(failed).toMatchObject({ orphansChecked: false, created: [], updated: [] });
+		const report = await v.coverage();
+		expect(report.total).toBe(4);
+		const intro = report.text.split('## Summary')[0];
+		expect(intro).toContain(INCOMPLETE);
+		expect(intro).toMatch(/last recorded refresh on \d{4}-\d\d-\d\d at \d\d:\d\d UTC did not finish checking/);
+		expect(intro).toContain('Refresh this framework again with the complete source file. If the results list problems, fix those first.');
+		const deps = { app: v.app, openTier2: async () => ({ db: report.db }), refreshForReport: async () => ({ success: true }) };
+		expect(await readControlEvidence(deps, 'mine:AC-1')).toMatchObject({ sourceWarning: expect.stringContaining(INCOMPLETE) });
+		await v.refresh(entry, without('AC-1'));
+		const checked = await v.coverage();
+		expect(checked.total).toBe(3);
+		expect(checked.text).not.toContain(INCOMPLETE);
+	});
+
 	it('takes a dropped control out of the total, lists it apart, and counts it again when it returns', async () => {
 		const v = vault();
 		await v.refresh(entry, LIST);

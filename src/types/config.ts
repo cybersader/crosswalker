@@ -465,6 +465,8 @@ export interface GenerationResult {
 	 * `_crosswalker/import-sets/<set id>/`. Non-fatal; a warning says what to do.
 	 */
 	runRecipeKeepFailed?: boolean;
+	/** Show this specific warning even when the wizard would otherwise close. */
+	sourceCheckSaveWarning?: string;
 	/**
 	 * Files this run created: nothing was at the address before the run.
 	 * A note that already existed is never counted here, even when the run

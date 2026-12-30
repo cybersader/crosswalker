@@ -104,8 +104,8 @@ export class SourceLookup {
 
 	/** The same source, with every raw value looked at as it is read. A stream stays one, and is read once. */
 	watch(data: ParsedData): ParsedData {
-		if (this.wanted.size === 0) return data;
 		this.data = data;
+		if (this.wanted.size === 0) return data;
 		// Only a file of plain text can hide rows inside a cell; see `look`.
 		const flat = data.container?.kind !== 'workbook' && data.container?.kind !== 'json';
 		const see = (row: unknown): void => {
@@ -149,6 +149,11 @@ export class SourceLookup {
 	works(met: Iterable<string>): boolean {
 		const known = [...met].filter((curie) => this.owned.get(curie));
 		return this.records > 0 && !this.unreadable && known.length > 0 && known.every((curie) => this.has(curie));
+	}
+
+	/** Only meaningful for a refresh with existing IDs to look for. */
+	get empty(): boolean {
+		return this.wanted.size > 0 && this.records === 0;
 	}
 
 	get unreadable(): boolean {

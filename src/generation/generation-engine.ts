@@ -69,7 +69,7 @@ import {
 import type { ExecutionRecorder } from '../audit/execution';
 import { computeRecipeDocumentDigest } from './hash';
 import { normalizeRecipe } from '../import/recipe-document';
-import { IMPORT_SET_RECIPES_FOLDER, keepImportSetRecipe, keepImportSetSourceColumns, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
+import { IMPORT_SET_RECIPES_FOLDER, keepImportSetRecipe, keepImportSetSourceColumns, type SourceCheckProblem, vaultImportSetRecipeFiles } from '../import/import-set-recipes';
 import type { CrosswalkerImportRecipe } from '../types/generated/recipe';
 import { discoverImportSets, derivationOf, resolveImportSet, type ImportSetOption, type ImportSetReference } from './import-set';
 import { DECLARED_COLUMN_DERIVATION, readsDeclaredFacts } from './import-set-block';
@@ -508,21 +508,28 @@ export async function forEachConcurrent<T>(
 	let index = 0;
 	let drained = false;
 	const active = new Set<Promise<void>>();
-
-	const fill = async () => {
-		while (active.size < limit && !drained) {
-			const next = await it.next(); // works for sync + async iterators
-			if (next.done) { drained = true; break; }
-			const idx = index++;
-			const p = Promise.resolve(worker(next.value, idx)).finally(() => active.delete(p));
-			active.add(p);
+	// A worker can fail while another row is being read. Observe that failure
+	// immediately, stop scheduling work and let outstanding note writes finish
+	// before the caller records the interrupted run.
+	let failure: { error: unknown } | undefined;
+	const failed = (error: unknown) => { failure ??= { error }; };
+	try {
+		while (!failure && (!drained || active.size)) {
+			while (!failure && active.size < limit && !drained) {
+				const next = await it.next();
+				if (next.done) { drained = true; break; }
+				if (failure) break;
+				const p = Promise.resolve(worker(next.value, index++)).catch(failed).finally(() => active.delete(p));
+				active.add(p);
+			}
+			if (active.size) await Promise.race(active);
 		}
-	};
-
-	await fill();
-	while (active.size > 0) {
-		await Promise.race(active);
-		await fill();
+	} catch (error) {
+		failed(error);
+	}
+	if (failure) {
+		await Promise.all(active);
+		throw failure.error;
 	}
 }
 
@@ -698,6 +705,7 @@ export async function generateNotes(
 	requireIdentitySourceAvailable(parsedData);
 	const options: GenerationOptions = { ...rawOptions, basePath: normalizeBasePath(rawOptions.basePath) };
 	const startTime = Date.now();
+	const pending: PendingSourceCheck = {};
 	const result: GenerationResult = {
 		success: true,
 		created: [],
@@ -997,6 +1005,9 @@ export async function generateNotes(
 		let validationFailed = 0;
 		const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
 		options.executionRecorder?.markOutputsReached();
+		pending.keep = (problem) => keepRunRecipe(app, recipe, importSet.id, columns, result, {
+			hadMembers: ownedIdentityIndex.size > 0, startedAt: options.executionRecorder?.startedAt ?? new Date(startTime).toISOString(), problem,
+		}, debug);
 		let sourceStageFailure: SourceStageError | null = null;
 		const captureSourceStageFailure = (stageErr: unknown): void => {
 			if (!(stageErr instanceof SourceStageError)) throw stageErr;
@@ -1606,7 +1617,7 @@ export async function generateNotes(
 				.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 			if (orphans.length > 0) result.orphans = orphans;
 		}
-		await settleLeftControls(
+		const problem = await settleLeftControls(
 			app,
 			result,
 			recipeNoteKind,
@@ -1621,6 +1632,8 @@ export async function generateNotes(
 			options.executionRecorder,
 			debug,
 		);
+		await pending.keep?.(problem);
+		pending.keep = undefined;
 		await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 		const skippedSummary = skippedChanges?.finish();
 		if (skippedSummary) result.skippedChanges = skippedSummary;
@@ -1636,13 +1649,6 @@ export async function generateNotes(
 			result,
 			debug,
 		);
-
-		// Every run keeps the recipe it executed, the classic column-mapping shim's
-		// included: its notes carry that recipe's digest, and the classic wizard is
-		// the default import path, so without the copy most notes export as
-		// properties only. Same rule as generateFromRecipe; this entry point has no
-		// `provenanceRecipe` override, so the stamped recipe is always the run's.
-		await keepRunRecipe(app, recipe, importSet.id, parsedData.columns, result, debug);
 
 		syncGenerationToRecorder(options.executionRecorder, {
 			importSetId: importSet.id,
@@ -1660,6 +1666,7 @@ export async function generateNotes(
 		}
 
 	} catch (error) {
+		await recordInterruptedCheck(pending);
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		result.success = false;
 		result.errors.push({
@@ -2318,41 +2325,60 @@ function stampedRecipeDocumentDigest(recipe: object, options: { provenanceRecipe
 	return options.provenanceRecipe ? options.provenanceRecipe.recipeDocumentDigest : recipeDocumentDigestFor(recipe);
 }
 
+/** Armed only once output can start. Mapping conversions never keep a temporary recipe. */
+interface PendingSourceCheck {
+	keep?: (problem: SourceCheckProblem | undefined) => Promise<void>;
+}
+
+async function recordInterruptedCheck(pending: PendingSourceCheck): Promise<void> {
+	try {
+		await pending.keep?.({});
+	} catch {
+		// Preserving the original exception takes precedence over saving the warning.
+	}
+}
+
 /**
  * Keep a copy of the exact recipe this run executed, under the import set it
  * wrote into (see src/import/import-set-recipes.ts), so a recipe-aware CSV
  * export can invert notes whose recipe was never saved, or was edited since.
  * Keyed by the minted set id and the digest the notes carry, never by a path.
  *
- * The source's column order is recorded beside it, so the export can lay its
- * columns out the way the source file did. That record costs only column
- * order when it cannot be written, so a failure there is logged, not warned.
- *
- * Runs only when notes were written or kept: they are what carry the stamp the
- * copy is looked up by. Never fails the import: a write failure becomes one
- * warning that names the cause and the fix.
+ * Only the control pass knows whether it checked the whole source. Keep that
+ * uncertainty alongside its headers, including on a refresh where every row
+ * failed. The recipe itself is still kept only for notes that carry its stamp.
  */
 async function keepRunRecipe(
 	app: App,
-	recipe: object,
-	importSetId: string | undefined,
+	recipe: Recipe,
+	importSetId: string,
 	sourceColumns: readonly string[],
 	result: GenerationResult,
+	run: { hadMembers: boolean; startedAt: string; problem?: SourceCheckProblem },
 	debug?: DebugLog,
 ): Promise<void> {
-	if (!importSetId) return;
-	if (result.created.length + result.updated.length + result.upToDate.length + result.skipped.length === 0) return;
-	const columnFiles = vaultImportSetRecipeFiles(app);
-	if (columnFiles) {
-		const order = await keepImportSetSourceColumns(columnFiles, importSetId, sourceColumns);
-		if (!order.ok) debug?.warn('generation', 'source-columns-keep-failed', 'Could not record the source column order', { path: order.path, error: order.error });
+	const retained = result.created.length + result.updated.length + result.upToDate.length + result.skipped.length > 0;
+	const controls = !['crosswalk-edge', 'junction-note'].includes(noteKindOf(recipe));
+	if (!retained && !(controls && run.hadMembers)) return;
+	const files = vaultImportSetRecipeFiles(app);
+	if (!files) return;
+	const order = await keepImportSetSourceColumns(files, importSetId, retained ? sourceColumns : [],
+		controls && run.problem ? {
+			...run.problem,
+			kind: run.hadMembers ? 'refresh' : 'import', started_at: run.startedAt, set_id: importSetId,
+		} : undefined);
+	if (!order.ok) {
+		debug?.warn('generation', 'source-columns-keep-failed', 'Could not record source information', { path: order.path, error: order.error });
+		if (controls) {
+			result.sourceCheckSaveWarning = 'Crosswalker could not save the source check, so the coverage report may show an outdated warning or miss one. Check that the vault is writable, then refresh again.';
+			(result.warnings ??= []).push({ row: 0, message: result.sourceCheckSaveWarning });
+		}
 	}
+	if (!retained) return;
 	// No digest means the notes carry none either (a recipe that cannot be
 	// normalized stamps nothing), so there is no key a reader could look up.
 	const digest = recipeDocumentDigestFor(recipe);
 	if (!digest) return;
-	const files = vaultImportSetRecipeFiles(app);
-	if (!files) return;
 	const kept = await keepImportSetRecipe(
 		files,
 		importSetId,
@@ -3760,6 +3786,23 @@ export async function generateFromRecipe(
 	rawOptions: RecipeImportOptions,
 	debug?: DebugLog,
 ): Promise<GenerationResult> {
+	const pending: PendingSourceCheck = {};
+	try {
+		return await generateRecipeNotes(app, parsedData, recipe, rawOptions, pending, debug);
+	} catch (error) {
+		await recordInterruptedCheck(pending);
+		throw error;
+	}
+}
+
+async function generateRecipeNotes(
+	app: App,
+	parsedData: ParsedData,
+	recipe: Recipe,
+	rawOptions: RecipeImportOptions,
+	pending: PendingSourceCheck,
+	debug?: DebugLog,
+): Promise<GenerationResult> {
 	// AM-49. The other engine boundary, same rule (see `normalizeBasePath`): the
 	// root is normalized once here and every consumer below reads `options`, so
 	// the string the notes are written under and the string they are compared
@@ -4091,6 +4134,9 @@ export async function generateFromRecipe(
 	let validationFailed = 0;
 	const effectiveExecutionId = options.executionId ?? options.executionRecorder?.executionId;
 	options.executionRecorder?.markOutputsReached();
+	if (!options.provenanceRecipe) pending.keep = (problem) => keepRunRecipe(app, recipe, importSet.id, columns, result, {
+		hadMembers: ownedIdentityIndex.size > 0, startedAt: options.executionRecorder?.startedAt ?? new Date(startTime).toISOString(), problem,
+	}, debug);
 	let sourceStageFailure: SourceStageError | null = null;
 	const captureSourceStageFailure = (stageErr: unknown): void => {
 		if (!(stageErr instanceof SourceStageError)) throw stageErr;
@@ -4745,7 +4791,7 @@ export async function generateFromRecipe(
 			.sort((a, b) => a.curie.localeCompare(b.curie) || a.path.localeCompare(b.path));
 		if (orphans.length > 0) result.orphans = orphans;
 	}
-	await settleLeftControls(
+	const problem = await settleLeftControls(
 		app,
 		result,
 		recipeNoteKind,
@@ -4760,6 +4806,8 @@ export async function generateFromRecipe(
 		options.executionRecorder,
 		debug,
 	);
+	await pending.keep?.(problem);
+	pending.keep = undefined;
 	await reportApprovalChanges(app, approvalLog, enrichRecords, result, debug);
 	const skippedSummary = skippedChanges?.finish();
 	if (skippedSummary) result.skippedChanges = skippedSummary;
@@ -4775,11 +4823,6 @@ export async function generateFromRecipe(
 		result,
 		debug,
 	);
-
-	// A run stamping another recipe's identity (`provenanceRecipe`, the mapping
-	// conversion job) executes a transport variant, not the stamped recipe, so it
-	// has no copy to keep: the set's original import already kept one.
-	if (!options.provenanceRecipe) await keepRunRecipe(app, recipe, importSet.id, parsedData.columns, result, debug);
 
 	if (options.onProgress) options.onProgress(completed, total, 'Complete');
 	if (result.errors.length > 0) result.success = false;
@@ -5085,8 +5128,10 @@ async function settleLeftControls(
 	sameFilenameRefusals: readonly SameFilenameRefusal[],
 	executionRecorder: ExecutionRecorder | undefined,
 	debug: DebugLog | undefined,
-): Promise<void> {
+): Promise<SourceCheckProblem | undefined> {
 	if (recipeNoteKind === 'crosswalk-edge' || recipeNoteKind === 'junction-note') return;
+	let failedRemoval = false;
+	let failedReturn = false;
 	const setMark = async (curie: string, file: TFile, removed: boolean, mark: 'removed_from_source' | 'withdrawn_in_source' = 'removed_from_source'): Promise<void> => {
 		// The notes are already written, so a problem here never fails the run.
 		const outcome = await setRemovedMark(app, file, { curie, importSetId }, removed,
@@ -5098,6 +5143,8 @@ async function settleLeftControls(
 		});
 		if (outcome === 'unchanged') return;
 		if (outcome === 'refused') {
+			if (removed) failedRemoval = true;
+			else failedReturn = true;
 			recordConflict(result, debug, file.path, curie, 'removed-mark-not-written', (removed
 				? 'This control left the source, but Crosswalker could not record that in its note, so it still counts in the coverage report.'
 				: mark === 'withdrawn_in_source'
@@ -5141,8 +5188,7 @@ async function settleLeftControls(
 		}
 	}
 
-	if (leftInputs.length === 0 && sameFilenameRefusals.length === 0) return;
-	const entries = matchLeftControls({ leftControls: leftInputs, sourceControls, sameFilenameRefusals });
+	const entries = leftInputs.length === 0 && sameFilenameRefusals.length === 0 ? [] : matchLeftControls({ leftControls: leftInputs, sourceControls, sameFilenameRefusals });
 	for (const entry of entries) {
 		const file = ownedIdentityIndex.get(entry.curie);
 		const doubt = doubts.get(entry.curie) ?? (result.orphansChecked ? undefined : 'unchecked');
@@ -5152,6 +5198,15 @@ async function settleLeftControls(
 		} else entry.doubt = doubt ?? 'unrecorded';
 	}
 	if (entries.length > 0) result.leftControls = entries;
+
+	// Clear the warning only if the whole source was read AND every missing
+	// control was settled. A successful row loop alone proves neither.
+	const missing = failedReturn || entries.some(entry => entry.doubt === 'earlier');
+	if (lookup.unreadable) return { reason: 'unreadable', missing: true };
+	if (!result.orphansChecked) return missing ? { missing } : {};
+	if (failedRemoval || failedReturn || entries.some(entry => entry.doubt === 'unrecorded')) return { reason: 'unrecorded', missing };
+	const stillCounted = entries.filter(entry => entry.doubt === 'unproven').length;
+	if (stillCounted || missing) return { reason: lookup.empty ? 'empty' : 'unproven', still_counted: stillCounted, missing };
 }
 
 /** The notes are already written, so a problem while looking for approvals never fails the run. */

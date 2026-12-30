@@ -196,6 +196,17 @@ it('projects evidence afresh for each CLI call and ignores earlier snapshots', a
 	expect(readFileSync(join(root, after.stdout.trim()), 'utf8')).toContain('1 of 1 link counts');
 }, 30_000);
 
+it('keeps the source warning in a saved evidence snapshot even when there are no links', () => {
+	note('Blue.md', { curie: 'sky:A1', title: 'Blue', _crosswalker: owner });
+	write(`_crosswalker/import-sets/${params.mapping_set}/source-columns.json`, JSON.stringify({
+		kind: 'source-columns', columns: ['id'], incomplete: { kind: 'refresh', started_at: stamp.toISOString(), set_id: params.mapping_set },
+	}));
+	query('evidence-for-control', { control: 'sky:A1' });
+	const result = cli();
+	expect(result.stderr).toBe('');
+	expect(readFileSync(join(root, result.stdout.trim()), 'utf8')).toContain('Controls no longer in the source may still be counted.');
+}, 30_000);
+
 it('splits wide grids into readable tables without dropping the last column or the last row', () => {
 	const entries = Array.from({ length: 500 }, (_, i) => ({ a: `A${1000 + i}`, b: `B${1000 + i}` }));
 	const grid = computePivotGrid(entries, { rowsBy: 'a', colsBy: 'b' });
