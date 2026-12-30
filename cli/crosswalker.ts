@@ -72,6 +72,7 @@ import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 import { recipeStampOf } from '../src/export/recipe-for-note';
 import { readImportSetRecipe, readImportSetSourceColumns } from '../src/import/import-set-recipes';
+import { headerHint } from '../src/import/parsers/table-peek';
 import type { ParsedData } from '../src/types/config';
 import type { CrosswalkerImportRecipe } from '../src/types/generated/recipe';
 import { DebugLog } from '../src/utils/debug';
@@ -498,10 +499,9 @@ export function tableFlags(flags: Flags, extension: string): { table: string; he
 	const ext = extension.toLowerCase();
 	if (ext === 'csv' || ext === 'tsv') {
 		if (table !== '') throw new CliError('--sheet is for workbooks (.xlsx) and JSON files. A CSV has one table; remove --sheet.');
-		if (headerRow !== 0) throw new CliError('--header-row is for workbooks (.xlsx). Remove the banner rows from the CSV, or save it from the workbook with the headers on the first row.');
 	}
 	if (ext === 'json' && rawRow !== undefined) {
-		throw new CliError('--header-row is for workbooks (.xlsx). A JSON source has no header row; remove --header-row.');
+		throw new CliError('A JSON source has no header row. Remove --header-row.');
 	}
 	return { table, headerRow };
 }
@@ -872,6 +872,12 @@ async function runImport(
 	} catch (error) {
 		const cause = error instanceof Error ? error.message : String(error);
 		throw new CliError(`Could not read ${source.name}: ${cause}. Check the file is CSV, TSV, XLSX or JSON, then run the import again.`);
+	}
+	if (parsedData.headerSuggestion) {
+		const hint = headerHint(baseRequest.headerRow, parsedData.headerSuggestion);
+		const advice = `${hint} Pass --header-row ${parsedData.headerSuggestion.row} to use them.`;
+		if (refreshSetId === undefined && flags['header-row'] === undefined && parsedData.headerSuggestion.singleCellTitle) throw new CliError(`${advice} To keep the first row, pass --header-row 1. Nothing was changed.`);
+		io.err(`warning: ${advice}`);
 	}
 	const rawSourceColumns = [...parsedData.columns];
 

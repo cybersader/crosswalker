@@ -491,3 +491,14 @@ it('the recipe entry keeps the original spreadsheet reading rule across refreshe
 	expect(read()._crosswalker.review_cid).toBe(review_cid);
 	expect(read()._crosswalker.import_set.fill_down).toEqual(['Owner']);
 });
+
+it.each<Entry>(['wizard', 'recipe'])('identifies unnamed and duplicate note rows without an ID column before %s generation', async entry => {
+	const rows = ['Gate', '', 'Gate', 'Bell'].map(title => ({ 'Control Name': title, Owner: 'Operations' }));
+	const mapping = { hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{Control Name}', sanitize: true } };
+	const plan = candidateRunIdentities(rows, recipeFor('Control Name'), { basePath: BASE, mapping, checkNoteNames: true });
+	expect(plan.refusedRows.map(row => row.row)).toEqual([2, 3]);
+	const { app, files } = makeApp();
+	const result = await run(app, rows, { entry });
+	expect(result.errors.map(error => error.row).sort()).toEqual([2, 3]);
+	expect(files.has(`${BASE}/.md`)).toBe(false);
+});

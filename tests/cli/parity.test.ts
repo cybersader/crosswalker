@@ -109,8 +109,10 @@ describe('cw import parity with the plugin import path', () => {
 			const bytes = fs.readFileSync(SOURCE);
 			const handle = new TFile('nist-mini.csv');
 			Object.assign(handle, { name: 'nist-mini.csv', basename: 'nist-mini', extension: 'csv' });
-			const request = { file: handle, table: '', headerRow: 1 } as const;
+			// The wizard and source scanner count rows from zero. The CLI displays them from one.
+			const request = { file: handle, table: '', headerRow: 0 } as const;
 			const parsedData = await parseRecognizedSource(new File([bytes], 'nist-mini.csv'), { ...request, entry: RECIPE_REGISTRY[0] });
+			expect(parsedData.columns).toContain('id');
 			const entry = defaultRecipeEntry(parsedData, ONTOLOGY, DESTINATION, debug);
 			const outcome = await runRecognizedImport(memory.app, {
 				app: memory.app, settings: DEFAULT_SETTINGS, debug, runProjection: null, precomputeClosure: null,

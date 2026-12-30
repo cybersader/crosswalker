@@ -1,3 +1,4 @@
+import { headerHint } from './parsers/table-peek';
 import { folderColumns, groupColumns, newSpreadsheetRule, repeatExample, spreadsheetIdentity, spreadsheetRows } from '../source/spreadsheet';
 import { plural } from '../utils/plural';
 import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
@@ -604,6 +605,7 @@ export class ImportFlow {
 	private applyRunAgainBinding(): void {
 		const source = this.runAgain?.source;
 		if (!source) return;
+		if (this.sourceType === 'csv') this.xlsxHeaderRow = source.headerRow ?? 0;
 		if (this.sourceType === 'xlsx' && source.sheet !== undefined
 			&& (this.availableSheets.length === 0 || this.availableSheets.includes(source.sheet))) {
 			this.selectedSheet = source.sheet;
@@ -703,6 +705,7 @@ export class ImportFlow {
 			if (!importSetId || !this.workbench || !this.parsedData || !this.sourceFile) return;
 			const source: RecipeRunRecord['source'] = { name: this.sourceFile.name };
 			if (this.parsedData.sourceByteDigest) source.digest = this.parsedData.sourceByteDigest;
+			if (this.sourceType === 'csv' && this.xlsxHeaderRow) source.headerRow = this.xlsxHeaderRow;
 			if (this.sourceType === 'xlsx' && this.selectedSheet !== null) {
 				source.sheet = this.selectedSheet;
 				source.headerRow = this.xlsxHeaderRow;
@@ -751,6 +754,10 @@ export class ImportFlow {
 			this.jsonIterator = binding.iterator ?? '';
 		}
 		const ok = await this.reparseFromVault(file.path, file.name);
+		if (ok && this.parsedData?.headerSuggestion) {
+			this.renderStep();
+			return;
+		}
 		if (ok && this.presetLibraryRecipeId) {
 			await this.applyLibraryPreset();
 			return;
@@ -1144,6 +1151,10 @@ export class ImportFlow {
 	 * moved to review or held on Step 1 to show a card or suggestion.
 	 */
 	private async afterStep1Parse(): Promise<boolean> {
+		if (this.parsedData?.headerSuggestion) {
+			this.renderStep();
+			return false;
+		}
 		// A recipe the user chose by hand wins over any guess.
 		if (this.presetLibraryRecipeId) {
 			await this.applyLibraryPreset();
@@ -1344,7 +1355,7 @@ export class ImportFlow {
 		// Update both actions in place: rebuilding Step 1 would steal input focus.
 		this.host.containerEl.querySelectorAll<HTMLButtonElement>('button.crosswalker-step-continue')
 			.forEach(button => button.setText(this.continuationLabel()));
-		this.host.containerEl.querySelectorAll('.crosswalker-recognized-card, .crosswalker-config-suggestion')
+		this.host.containerEl.querySelectorAll('.crosswalker-recognized-card, .crosswalker-config-suggestion, .crosswalker-header-choice')
 			.forEach((element) => element.remove());
 	}
 
@@ -1601,9 +1612,11 @@ export class ImportFlow {
 							if (this.sheetSuggestion && this.sheetSuggestion.overridden !== wasOverridden) this.renderStep();
 						});
 					});
+			}
+			if (this.sourceType === 'csv' || (this.sourceType === 'xlsx' && this.availableSheets.length > 0)) {
 				new Setting(container)
 					.setName('Header row')
-					.setDesc('The spreadsheet row that holds the column names, as numbered in Excel. Raise it to skip banner rows above them.')
+					.setDesc('Enter the row number that holds the column names. Count the first row as 1.')
 					.addText((t) => {
 						t.setValue(String(this.xlsxHeaderRow + 1));
 						t.inputEl.type = 'number';
@@ -1661,6 +1674,22 @@ export class ImportFlow {
 		// vetted bundled recipe matches; otherwise fall back to saved-config
 		// suggestions. The two never stack — the recognized card stays calm.
 		if (this.parsedData && !this.isParsing) {
+			const suggestion = this.parsedData.headerSuggestion;
+			if (suggestion) {
+				const box = container.createDiv({ cls: 'crosswalker-header-choice' });
+				new Setting(box).setName(headerHint(this.xlsxHeaderRow, suggestion))
+					.setDesc('Use the suggested row, or keep your selection and choose layout.')
+					.addButton(button => button.setButtonText(`Use row ${suggestion.row}`).setCta().onClick(async () => {
+						this.setHeaderRow(suggestion.row - 1);
+						if (await this.validateCurrentStep()) {
+							this.currentStep = 2;
+							await this.saveDraftNow();
+							this.renderStep();
+						}
+					}));
+				box.scrollIntoView({ block: 'center' });
+				return;
+			}
 			const shownRecognized = this.renderRecognizedSourceCard(container);
 			if (!shownRecognized) this.renderConfigSuggestions(container);
 		}
@@ -2936,6 +2965,7 @@ export class ImportFlow {
 		try {
 			const { claims, refusedRows } = candidateRunIdentities(rows, inputs.recipe, {
 				basePath: this.currentOutputPath(), config: inputs.config, importSet, identityColumn: this.newSetIdentityColumn(),
+				checkNoteNames: this.isOwnFlatList(),
 				streamed: !isEagerRows(this.parsedData.rows),
 				rowNumbers: this.preparedIdentityRows?.rowNumbers,
 				...(this.isWorkbenchMode() && this.workbench ? {
@@ -4015,7 +4045,7 @@ export class ImportFlow {
 			}
 		});
 
-		return { perRow, totalSourceRows: this.parsedData.rowCount ?? rows.length };
+		return { perRow, totalSourceRows: rows.length };
 	}
 
 	/**
@@ -5019,13 +5049,13 @@ export class ImportFlow {
 		const list = box.createEl('ul');
 		for (const row of refused.slice(0, 5)) list.createEl('li', { text: refusedRowLine(row, column) });
 		if (refused.length > 5) list.createEl('li', { text: `${(refused.length - 5).toLocaleString()} more, listed in the results after you import.` });
-		box.createEl('p', { text: `Everything else is imported. Fix these rows in your file first${refreshing ? '' : ', or choose another column'}.`, cls: 'setting-item-description' });
+		box.createEl('p', { text: `Fix these rows in your file first${refreshing ? '' : ', or choose another column'}.`, cls: 'setting-item-description' });
 	}
 
 	/** The rows this import would refuse, from the plan generation itself follows. */
 	private refusedRows(): readonly RefusedRow[] {
 		const refreshing = this.refreshTargetSet();
-		if (!(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
+		if (!this.isOwnFlatList() && !(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
 		// The column is gone, so the refresh stops before any row. Say only that.
 		if (refreshing && identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? [])) return [];
 		return this.identityRefusals.get(this.candidateIdentities(refreshing ?? undefined)) ?? [];
@@ -5116,6 +5146,7 @@ export class ImportFlow {
 				}
 
 				this.parsedData = await parseCSVFile(this.sourceFile, {
+					headerRow: this.xlsxHeaderRow + 1,
 					streaming: useStreaming,
 					onProgress: (progress) => {
 						this.parseProgress = progress;

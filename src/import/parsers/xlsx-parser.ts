@@ -16,7 +16,7 @@ import * as XLSX from 'xlsx';
 import { computeSourceByteDigest } from '../../generation/hash';
 import { ParsedData } from '../../types/config';
 import { assertNoReservedSourceColumn } from '../../source/joins';
-import { PEEK_ROWS, type TablePeek } from './table-peek';
+import { likelyHeader, PEEK_ROWS, type TablePeek } from './table-peek';
 
 export interface XLSXParseOptions {
 	/** Sheet to parse — name, or 0-based index. Defaults to the first sheet. */
@@ -38,26 +38,29 @@ export function peekXLSXBytes(bytes: Uint8Array, rows = PEEK_ROWS): TablePeek[] 
 	const workbook = readWorkbookBytes(bytes);
 	const limit = Math.max(0, Math.floor(rows));
 	return workbook.SheetNames.map((table) => {
-		const sheet = workbook.Sheets[table];
-		const reference = sheet?.['!ref'];
-		if (!sheet || !reference || limit === 0) return { table, rows: [] };
-		const used = XLSX.utils.decode_range(reference);
-		const range = {
-			s: { r: 0, c: used.s.c },
-			e: { r: Math.min(used.e.r, limit - 1), c: used.e.c },
-		};
-		const peeked = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-			header: 1,
-			range,
-			defval: '',
-			raw: false,
-			blankrows: true,
-		});
-		return {
-			table,
-			rows: peeked.map((row) => row.map((cell) => String(cell ?? '').trim())),
-		};
+		return peekSheet(workbook.Sheets[table], table, limit);
 	});
+}
+
+function peekSheet(sheet: XLSX.WorkSheet, table: string, limit: number): TablePeek {
+	const reference = sheet?.['!ref'];
+	if (!sheet || !reference || limit === 0) return { table, rows: [] };
+	const used = XLSX.utils.decode_range(reference);
+	const range = {
+		s: { r: 0, c: used.s.c },
+		e: { r: Math.min(used.e.r, limit - 1), c: used.e.c },
+	};
+	const peeked = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+		header: 1,
+		range,
+		defval: '',
+		raw: false,
+		blankrows: true,
+	});
+	return {
+		table,
+		rows: peeked.map((row) => row.map((cell) => String(cell ?? '').trim())),
+	};
 }
 
 async function readWorkbook(file: File): Promise<XLSX.WorkBook> {
@@ -101,6 +104,7 @@ export async function parseXLSXFile(file: File, options: XLSXParseOptions = {}):
 
 	const header = options.headerRow ?? 0;
 	const original = wb.Sheets[sheetName];
+	const hint = likelyHeader(peekSheet(original, sheetName, PEEK_ROWS).rows, header);
 	const expanded = expandDataMerges(original, header);
 	const unmerged = expanded !== original ? readSheetRows(wb, sheetName, header) : undefined;
 	const rows = readSheetRows(wb, sheetName, header, expanded);
@@ -126,6 +130,7 @@ export async function parseXLSXFile(file: File, options: XLSXParseOptions = {}):
 		sheetName,
 		sourceByteDigest,
 		...(unmerged ? { unmerged } : {}),
+		...(hint ? { headerSuggestion: hint } : {}),
 		// Ch 46 source contract 4.2: `source.joins` locates a secondary
 		// collection in ANOTHER SHEET OF THESE SAME CAPTURED WORKBOOK BYTES. The
 		// handle re-decodes only when a join is declared; it retains the private

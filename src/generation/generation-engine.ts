@@ -1097,10 +1097,10 @@ export async function generateNotes(
 					}
 
 					// Skip if no valid path generated
-					if (!noteData.path) {
+					if (missingNoteName(noteData.path)) {
 						result.errors.push({
 							row: rowNum,
-							message: 'Could not generate file path - missing hierarchy or title data'
+							message: 'This row has no note name. Fill in its title or choose another title column.'
 						});
 						return;
 					}
@@ -4279,10 +4279,10 @@ async function generateRecipeNotes(
 				? normalizePath(`${options.basePath}/${recipePath}`)
 				: normalizePath(recipePath));
 
-			if (!fullPath || fullPath === '.md') {
+			if (missingNoteName(fullPath)) {
 				result.errors.push({
 					row: rowNum,
-					message: 'Empty or invalid path produced by render(); check recipe.target.layout templates.',
+					message: 'This row has no note name. Fill in its title or choose another title column.',
 				});
 				return;
 			}
@@ -7600,6 +7600,8 @@ export function candidateRunIdentities(
 		streamed?: boolean;
 		rowNumbers?: readonly number[];
 		importSet?: ImportSetReference;
+		/** Only plain lists without a recipe can treat a missing title as a row refusal. */
+		checkNoteNames?: boolean;
 		/** The ID column a new set would record. Ignored when `importSet` is given. */
 		identityColumn?: string;
 	},
@@ -7631,7 +7633,7 @@ export function candidateRunIdentities(
 				: options.curieLocalPart ? options.curieLocalPart(row, rowNum, set)
 					: readsDeclaredFacts(derivationOf(set)) ? conceptLocalPart(row, set, fallback, basePrefix)
 						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, rowNum, set, basePrefix)];
-		if (set.identity_column) {
+		if (set.identity_column || (options.checkNoteNames && kind === 'concept' && !recipe.source?.nest?.length && !recipe.source?.outline)) {
 			// The rows the import will refuse, by the import's own checks in its own
 			// order. They claim no identity, and the review names them.
 			const refused = refusedByIdentityColumn(args, rowNum, set.identity_column, firstByCurie);
@@ -7644,13 +7646,13 @@ export function candidateRunIdentities(
 				refusedRows.push({ row: rowNum, name: null, reason: 'unnamed' });
 				continue;
 			}
-			const firstRow = firstByPath.get(path);
+			const firstRow = firstByPath.get(path.toLowerCase());
 			if (firstRow !== undefined) {
 				refusedRows.push({ row: rowNum, name: rowName(row, fallback), reason: 'same-name', firstRow });
 				continue;
 			}
 			firstByCurie.set(deriveRowCurie(...args), rowNum);
-			firstByPath.set(path, rowNum);
+			firstByPath.set(path.toLowerCase(), rowNum);
 		}
 		inputs.push(args);
 		if (!enrichmentEnabled) continue;
@@ -7674,7 +7676,7 @@ export function candidateRunIdentities(
 }
 
 function refusedByIdentityColumn(
-	args: Parameters<typeof deriveRowCurieRaw>, rowNum: number, column: string, firstByCurie: ReadonlyMap<string, number>,
+	args: Parameters<typeof deriveRowCurieRaw>, rowNum: number, column: string | undefined, firstByCurie: ReadonlyMap<string, number>,
 ): RefusedRow | null {
 	const [row, , , , , fallback] = args;
 	let curie: string;
@@ -7686,8 +7688,13 @@ function refusedByIdentityColumn(
 	}
 	const firstRow = firstByCurie.get(curie);
 	if (firstRow === undefined) return null;
+	if (!column) return { row: rowNum, name: rowName(row, fallback), reason: 'same-identity', firstRow, value: curie };
 	const value = identityColumnValue(row, column) ?? curie;
 	return { row: rowNum, name: rowName(row, fallback, value), reason: 'repeated', value, firstRow };
+}
+
+function missingNoteName(path: string): boolean {
+	return !path || /(?:^|\/)\.md$/i.test(path);
 }
 
 /** The recipe-relative path a row renders to, or null when it renders none; the import reports that itself. */
@@ -7698,7 +7705,8 @@ function plannedPath(
 	optionalColumns?: ReadonlySet<string>,
 ): string | null {
 	try {
-		return normalizePath(render(recipe, { curie, scope: row }, undefined, undefined, optionalColumns).primary.path);
+		const path = normalizePath(render(recipe, { curie, scope: row }, undefined, undefined, optionalColumns).primary.path);
+		return missingNoteName(path) ? null : path;
 	} catch (error) {
 		if (error instanceof RenderError) return null;
 		throw error;

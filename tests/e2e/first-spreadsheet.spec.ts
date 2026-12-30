@@ -24,13 +24,14 @@ async function pickWorkbook() {
 		input.dispatchEvent(new Event('change'));
 	}, bytes, WIZARD);
 	await browser.waitUntil(async () => (await wizardText()).includes('Header row'));
-	await browser.execute((wizard) => {
-		const input = document.querySelector<HTMLInputElement>(`${wizard} input[type=number]`)!;
-		input.value = '4';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-		input.dispatchEvent(new Event('change', { bubbles: true }));
-	}, WIZARD);
-	await next('Recognize each control by').catch(async error => { throw new Error(`${String(error)}: ${await wizardText()}`); });
+	await acceptHeader('excel');
+}
+
+async function acceptHeader(format: string) {
+	await next('Row 4 has column names: Control ID, Control Name, Family.');
+	await show('.crosswalker-header-choice', `first-${format}-header`);
+	await browser.$(`${WIZARD} .crosswalker-header-choice button`).click();
+	await browser.waitUntil(async () => (await wizardText()).includes('Recognize each control by'));
 }
 
 describe('Importing a spreadsheet with grouped controls', function () {
@@ -43,7 +44,7 @@ describe('Importing a spreadsheet with grouped controls', function () {
 		});
 	});
 	afterEach(async () => { await closeImportWizard(); });
-	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse'); });
+	after(async () => { await removeFixtures('Frameworks/building', 'Frameworks/warehouse', 'Frameworks/incomplete'); });
 
 	it('names the boundary that stops a subcategory repeating into another family', async () => {
 		await readSource(['Control ID,Control Name,Family,Sub', '1,Gate,Doors,Locks', '2,Latch,Doors,',
@@ -67,7 +68,15 @@ describe('Importing a spreadsheet with grouped controls', function () {
 				expect(await wizardText()).toContain('vertically merged');
 				await show('.crosswalker-repeat', 'first-excel-merged');
 			} else {
-				await readSource(rows.map(row => row.join(',')).join('\n'), 'warehouse.csv');
+				expect(await openImportWizard()).toMatchObject({ opened: true });
+				await browser.execute((csv, wizard) => {
+					const input = document.querySelector<HTMLInputElement>(`${wizard} input[type=file]`)!;
+					const files = new DataTransfer();
+					files.items.add(new File([csv], 'warehouse.csv'));
+					input.files = files.files;
+					input.dispatchEvent(new Event('change'));
+				}, 'Warehouse checks\nPrepared in May\n\n' + rows.map(row => row.join(',')).join('\n'), WIZARD);
+				await acceptHeader('csv');
 				expect(await wizardText()).toContain('2 rows have a blank after a value like “Doors”');
 				await show('.crosswalker-repeat', 'first-csv-choice');
 				await browser.$(`${WIZARD} .crosswalker-repeat .checkbox-container`).click();
@@ -91,4 +100,20 @@ describe('Importing a spreadsheet with grouped controls', function () {
 			await captureThemes(`first-${name}-result`);
 		});
 	}
+
+	it('marks an incomplete import in the workspace after preview names the refused row', async () => {
+		await readSource('Control ID,Control Name\n1,Open gate\n2,Lock gate\n3,Lock gate', 'incomplete.csv');
+		await next('Preview output');
+		expect(await wizardText()).toContain('1 row will not become a note');
+		await next('Generate notes');
+		await generate();
+		await browser.waitUntil(async () => (await wizardText()).includes('Generation results'), { timeout: 30_000 });
+		await closeImportWizard();
+		await browser.executeObsidianCommand('crosswalker:open-crosswalker-workspace');
+		const warning = browser.$('.crosswalker-incomplete');
+		await warning.waitForDisplayed({ timeout: 20_000 });
+		expect(await warning.getText()).toContain('Refresh this framework again');
+		await browser.execute(() => document.querySelector('.crosswalker-incomplete')?.scrollIntoView({ block: 'center' }));
+		await captureThemes('first-incomplete');
+	});
 });

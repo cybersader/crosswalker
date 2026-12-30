@@ -27,6 +27,8 @@ import {
 	frameworkSummaryText,
 	frameworksSummaryText,
 } from './workspace-view-helpers';
+import { readIncompleteSourceCheck } from '../import/import-set-recipes';
+import { sourceWarning } from './coverage-sources';
 import { discoverInstalledFrameworks } from '../discovery/installed-frameworks';
 import { settleVaultIndex } from '../generation/import-set';
 import { colorGraphByFramework } from '../graph/graph-color-command';
@@ -235,6 +237,7 @@ export class CrosswalkerWorkspaceView extends ItemView {
 		});
 
 		const list = section.createDiv({ cls: 'crosswalker-workspace-ontology-list' });
+		const warnings = new Map<string, HTMLElement[]>();
 		for (const summary of summaries) {
 			const item = list.createDiv({ cls: 'crosswalker-workspace-ontology-item' });
 			const ico = item.createSpan({ cls: 'crosswalker-workspace-ontology-ico' });
@@ -251,6 +254,12 @@ export class CrosswalkerWorkspaceView extends ItemView {
 					countLabel(summary.crosswalkCount ?? 0, 'crosswalk'),
 				].join(', '),
 			});
+
+			for (const id of summary.importSetIds ?? []) {
+				const bodies = warnings.get(id) ?? [];
+				bodies.push(body);
+				warnings.set(id, bodies);
+			}
 
 			const actions = item.createDiv({ cls: 'crosswalker-workspace-ontology-actions' });
 			const copy = actions.createEl('button', {
@@ -276,6 +285,15 @@ export class CrosswalkerWorkspaceView extends ItemView {
 				btn.addEventListener('click', () => this.startFlow({ presetRecipeId: match.id }));
 			}
 		}
+		// Draw all counts first. Read once per owner, sequentially, without
+		// holding up the rest of the workspace or starting a vault-wide scan.
+		void (async () => {
+			for (const [id, bodies] of warnings) {
+				const check = await readIncompleteSourceCheck(this.app.vault.adapter, id);
+				if (token !== this.renderToken) return;
+				if (check) for (const body of bodies) body.createDiv({ cls: 'crosswalker-warning crosswalker-incomplete', text: sourceWarning(check) });
+			}
+		})();
 	}
 
 	// =========================================================================

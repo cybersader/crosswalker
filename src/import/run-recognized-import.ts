@@ -143,7 +143,7 @@ export async function parseRecognizedSource(file: File, request: RecognizedImpor
 	switch (request.file.extension.toLowerCase()) {
 		case 'csv':
 		case 'tsv':
-			return parseCSVFile(file, { streaming: shouldUseStreaming(file) });
+			return parseCSVFile(file, { streaming: shouldUseStreaming(file), headerRow: (request.headerRow ?? 0) + 1 });
 		case 'xlsx':
 		case 'xls':
 			return parseXLSXFile(file, { sheet: request.table, headerRow: request.headerRow });
