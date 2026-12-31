@@ -318,7 +318,7 @@ it.each(['csv', 'xlsx'])('fills categories under inferred ID-prefix folders and 
 		const fm = yaml.load(/^---\n([\s\S]*?)\n---/.exec(bytes.toString())![1]) as Record<string, any>;
 		if (!fm.source_order) return [];
 		expect(fm._crosswalker.import_set.fill_down_groups).toBeUndefined();
-		return [[fm.curie, fm.family, fm.subfamily ?? null, fm._crosswalker.import_set.id]];
+		return [[fm.curie, fm.Family, fm.Subfamily ?? null, fm._crosswalker.import_set.id]];
 	}).sort();
 	const id = values()[0][3];
 	const expected = [['plain:P-1', 'Doors', 'Locks', id], ['plain:P-2', 'Doors', 'Locks', id],
@@ -378,17 +378,35 @@ it('repeats only requested columns on new imports and reuses the choice on refre
 	expect(first).toMatchObject({ code: 0, err: '' });
 	const latch = (dir: string) => controls(dir).find(item => item.curie === 'mine:2')!.block;
 	const block = latch(vault);
-	const family = () => fs.readFileSync(path.join(vault, 'F/Latch.md'), 'utf8');
-	expect(family()).toContain('family: Doors');
+	const notes = (dir: string) => [...readTree(dir).keys()].filter(file => file.startsWith('F/')).sort();
+	const latchPath = notes(vault).find(file => /^curie: "?mine:2"?$/m.test(fs.readFileSync(path.join(vault, file), 'utf8')))!;
+	const family = () => fs.readFileSync(path.join(vault, latchPath), 'utf8');
+	expect(family()).toContain('Family: Doors');
+	// The same notes in the same places as a sheet somebody filled in by hand.
+	const byHand = tempDir('by-hand');
+	await cw(byHand, csv.replace('Latch,', 'Latch,Doors').replace('Sensor,', 'Sensor,Alarms'));
+	expect(notes(vault)).toEqual(notes(byHand));
+	expect(latch(vault).review_cid).toBe(latch(byHand).review_cid);
 	expect(block.import_set.fill_down).toEqual(['Family']);
 	approveAll(vault);
 	const next = await cw(vault, csv, '--set', block.import_set.id);
 	expect(next.code).toBe(0);
 	expect(next.out).not.toContain('another look');
 	expect(latch(vault).review_cid).toBe(block.review_cid);
-	expect(family()).toContain('family: Doors');
+	expect(family()).toContain('Family: Doors');
 	expect((await cw(vault, csv, '--set', block.import_set.id, '--fill-down', 'Family')).err).toContain('Remove --fill-down');
 	const other = tempDir('no-repeat');
 	await cw(other, csv);
 	expect(latch(other).review_cid).not.toBe(block.review_cid);
+});
+
+it('chooses the layout from the repeated values, so a category never names the notes', async () => {
+	// Written once per group, Family is unique per filled row and used to become the note name.
+	const csv = ['Control ID,Family,Title', '1,Doors,Gate', '2,,Latch', '3,Alarms,Bell'].join('\n');
+	const vault = tempDir('repeat-layout');
+	const first = await cw(vault, csv, '--fill-down', 'Family');
+	expect(first).toMatchObject({ code: 0, err: '' });
+	expect(first.out).toContain('3 rows');
+	expect(first.out).toContain('Filled 1 blank cell in “Family”.');
+	expect(controls(vault).map(item => item.curie).sort()).toEqual(['mine:1', 'mine:2', 'mine:3']);
 });

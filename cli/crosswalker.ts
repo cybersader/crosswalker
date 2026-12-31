@@ -39,7 +39,7 @@ import {
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
-import { spreadsheetIdentity } from '../src/source/spreadsheet';
+import { spreadsheetIdentity, spreadsheetRows } from '../src/source/spreadsheet';
 import { identityColumnProblem } from '../src/generation/identity-column';
 import { computeRecipeHash } from '../src/generation/hash';
 import { isRemovedFromSource } from '../src/generation/removed-controls';
@@ -888,29 +888,31 @@ async function runImport(
 	const refreshSet = refreshSetId && (destinationFlag === undefined || keptRefresh) ? await discoveredSet(app, refreshSetId) : undefined;
 	const refreshRoot = refreshSetId && destinationFlag === undefined ? setRootFrom(refreshSet, refreshSetId) : undefined;
 	const destination = destinationFlag ?? refreshRoot ?? (explicit ? undefined : `${DEFAULT_SETTINGS.defaultOutputPath}/${slugOf(source.name)}`);
+	const repeat = stringFlag(flags, 'fill-down', false, 'Name the columns to repeat, for example --fill-down Family.');
+	const fillDown = repeat === undefined ? [] : parsedData.columns.includes(repeat) ? [repeat] : headerList(repeat);
+	if (repeat !== undefined && (refreshSetId || handle.extension === 'json')) {
+		throw new CliError('Only a new spreadsheet import can choose columns to repeat. Remove --fill-down and try again.');
+	}
+	if (repeat !== undefined && (!fillDown.length || fillDown.some(column => !parsedData.columns.includes(column) || spreadsheetIdentity(column, identityColumn)))) {
+		throw new CliError('Choose a column from the spreadsheet other than the ID column for --fill-down.');
+	}
 	let entry: RecipeRegistryEntry;
 	if (explicit) {
 		entry = ontologyFlag ? { ...explicit, ontology } : explicit;
 		parsedData = applyHeaderAliases(parsedData, entry);
 	} else {
 		try {
-			entry = defaultRecipeEntry(parsedData, ontology, destination!, debug);
+			// Choose the layout from the values the notes will have. Before the repeat, a
+			// category filled once per group looks unique and would name the notes.
+			entry = defaultRecipeEntry(fillDown.length ? spreadsheetRows(parsedData, { fill_down: fillDown }) : parsedData, ontology, destination!, debug);
 		} catch (error) {
 			const cause = error instanceof Error ? error.message : String(error);
 			throw new CliError(`Could not work out a layout for ${source.name}: ${cause.replace(/\.$/, '')}. Pass a recipe with --recipe, then run the import again.`);
 		}
 	}
 
-	const repeat = stringFlag(flags, 'fill-down', false, 'Name the columns to repeat, for example --fill-down Family.');
-	const fillDown = repeat === undefined ? [] : parsedData.columns.includes(repeat) ? [repeat] : headerList(repeat);
 	if (repeat !== undefined && entry.recipe.target.layout.find(level => level.mechanism === 'file')?.kind === 'crosswalk-edge') {
 		throw new CliError('Mapping files do not repeat blank cells. Remove --fill-down and try again.');
-	}
-	if (repeat !== undefined && (refreshSetId || handle.extension === 'json')) {
-		throw new CliError('Only a new spreadsheet import can choose columns to repeat. Remove --fill-down and try again.');
-	}
-	if (repeat !== undefined && (!fillDown.length || fillDown.some(column => !parsedData.columns.includes(column) || spreadsheetIdentity(column, identityColumn)))) {
-		throw new CliError('Choose a column from the spreadsheet other than the ID column for --fill-down.');
 	}
 	const trackingColumns = await newTrackingColumns(flags, parsedData, explicit !== null || refreshSetId !== undefined,
 		() => entry.recipe as unknown as Parameters<typeof recordableTrackingColumns>[2], identityColumn);
