@@ -90,6 +90,8 @@ export interface ImportSetBlockFacts {
 	outlineIdentity: OutlineIdentityPin | null;
 	/** The source header that names each entry; set exactly when derivation is declared-column-v1. */
 	identityColumn: string | null;
+	fillDown?: string[];
+	fillDownGroups?: string[];
 	/** The source headers that only track upkeep, or null. Damage is a fact here, never a refusal. */
 	trackingColumns: string[] | null;
 	trackingColumnsDamaged: boolean;
@@ -151,6 +153,14 @@ export function validateImportSetBlock(
 			[where],
 		);
 	}
+	const fill = raw.fill_down;
+	const groups = raw.fill_down_groups;
+	const valid = (value: unknown): value is string[] => Array.isArray(value)
+		&& value.every(column => typeof column === 'string' && column.trim()) && new Set(value).size === value.length;
+	if ((fill !== undefined && !valid(fill)) || (groups !== undefined && (!valid(groups) || !groups.length
+		|| !valid(fill) || !fill.length || groups.some(column => fill.includes(column))))) {
+		throw new ImportSetProvenanceError(`The columns to repeat at ${where} are damaged. Restore the original import details before refreshing.`, [where]);
+	}
 	const tracking = readTrackingColumns(raw.tracking_columns);
 	return {
 		id,
@@ -163,6 +173,8 @@ export function validateImportSetBlock(
 		nestIdentity: readNestIdentity(raw.nest_identity, where),
 		outlineIdentity: readOutlineIdentity(raw.outline_identity, where),
 		identityColumn: readIdentityColumn(raw.identity_column, derivation, where),
+		...(fill ? { fillDown: [...fill].sort() } : {}),
+		...(groups ? { fillDownGroups: [...groups].sort() } : {}),
 		trackingColumns: tracking.columns,
 		trackingColumnsDamaged: tracking.damaged,
 	};

@@ -39,6 +39,7 @@ import {
 } from '../src/import/recipe-registry';
 import { parseRecognizedSource, runRecognizedImport } from '../src/import/run-recognized-import';
 import { suggestIdentityColumn } from '../src/import/identity-column-choice';
+import { spreadsheetIdentity, spreadsheetRows } from '../src/source/spreadsheet';
 import { identityColumnProblem } from '../src/generation/identity-column';
 import { computeRecipeHash } from '../src/generation/hash';
 import { isRemovedFromSource } from '../src/generation/removed-controls';
@@ -71,6 +72,7 @@ import { obsidianRecipeLibraryFiles } from '../src/import/recipe-library-modal';
 import { validateTier1Frontmatter } from '../src/validation/validator';
 import { recipeStampOf } from '../src/export/recipe-for-note';
 import { readImportSetRecipe, readImportSetSourceColumns } from '../src/import/import-set-recipes';
+import { headerHint } from '../src/import/parsers/table-peek';
 import type { ParsedData } from '../src/types/config';
 import type { CrosswalkerImportRecipe } from '../src/types/generated/recipe';
 import { DebugLog } from '../src/utils/debug';
@@ -111,6 +113,7 @@ const USAGE = [
 	'  import    --vault <dir> --source <file> [--recipe <id|path>] [--set new|new-set-qualified|<set id>]',
 	'            [--ontology <id>] [--destination <folder>] [--sheet <name>]',
 	'            [--header-row <n>] [--identity-column <column>|none]',
+	'            [--fill-down "<column>,<column>"]',
 	'            [--tracking-columns "<column>,<column>"|none] [--skip-existing] [--deterministic]',
 	'            Refreshing an existing --set without --recipe reuses the recipe kept for that',
 	'            set so notes stay in the same layout. It stops before writing anything if no',
@@ -122,6 +125,7 @@ const USAGE = [
 	'            --identity-column names the column a new import without a recipe recognizes',
 	'            its controls by. Left out, a column such as Control ID is used when there is one.',
 	'            none records no column: id, control_id or code is still read, else the note name.',
+	'            --fill-down repeats values in blank cells for a new set. A change in a repeated column or a whole folder column stops repeats to its right.',
 	'            --tracking-columns names the columns of that same new import that only track upkeep,',
 	'            such as Owner. Changing them never cancels an approval. Left out, clear ones are used.',
 	'  validate  --vault <dir> [--folder <folder>]',
@@ -495,10 +499,9 @@ export function tableFlags(flags: Flags, extension: string): { table: string; he
 	const ext = extension.toLowerCase();
 	if (ext === 'csv' || ext === 'tsv') {
 		if (table !== '') throw new CliError('--sheet is for workbooks (.xlsx) and JSON files. A CSV has one table; remove --sheet.');
-		if (headerRow !== 0) throw new CliError('--header-row is for workbooks (.xlsx). Remove the banner rows from the CSV, or save it from the workbook with the headers on the first row.');
 	}
 	if (ext === 'json' && rawRow !== undefined) {
-		throw new CliError('--header-row is for workbooks (.xlsx). A JSON source has no header row; remove --header-row.');
+		throw new CliError('A JSON source has no header row. Remove --header-row.');
 	}
 	return { table, headerRow };
 }
@@ -544,7 +547,7 @@ function isTypedMappingTableSource(name: string, bytes: Buffer): boolean {
 }
 
 async function commandImport(flags: Flags, io: Io): Promise<number> {
-	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'skip-existing', 'deterministic'], 'import');
+	allowOnly(flags, ['vault', 'source', 'recipe', 'set', 'ontology', 'destination', 'sheet', 'header-row', 'identity-column', 'tracking-columns', 'fill-down', 'skip-existing', 'deterministic'], 'import');
 	if (flags['skip-existing'] !== undefined && flags['skip-existing'] !== true) {
 		throw new CliError('--skip-existing takes no value. Write it on its own.');
 	}
@@ -559,6 +562,7 @@ async function commandImport(flags: Flags, io: Io): Promise<number> {
 	const isSssom = /\.sssom\.tsv$/i.test(source.name);
 	const isTypedTable = !isSssom && isTypedMappingTableSource(source.name, source.bytes);
 	if (isSssom || isTypedTable) {
+		if (flags['fill-down'] !== undefined) throw new CliError('Mapping files do not repeat blank cells. Remove --fill-down and try again.');
 		const label = isTypedTable ? 'A typed mapping table' : 'A mapping file (.sssom.tsv)';
 		const destinationFlag = folderFlag(flags, 'destination', false);
 		const ontologyFlag = stringFlag(flags, 'ontology');
@@ -862,12 +866,18 @@ async function runImport(
 	const handle = sourceHandle(source.name);
 	const sourceFile = new File([source.bytes], source.name);
 	const baseRequest = { file: handle, ...tableFlags(flags, handle.extension) };
-	let parsedData;
+	let parsedData: ParsedData;
 	try {
 		parsedData = await parseRecognizedSource(sourceFile, { ...baseRequest, entry: explicit ?? RECIPE_REGISTRY[0] });
 	} catch (error) {
 		const cause = error instanceof Error ? error.message : String(error);
 		throw new CliError(`Could not read ${source.name}: ${cause}. Check the file is CSV, TSV, XLSX or JSON, then run the import again.`);
+	}
+	if (parsedData.headerSuggestion) {
+		const hint = headerHint(baseRequest.headerRow, parsedData.headerSuggestion);
+		const advice = `${hint} Pass --header-row ${parsedData.headerSuggestion.row} to use them.`;
+		if (refreshSetId === undefined && flags['header-row'] === undefined && parsedData.headerSuggestion.singleCellTitle) throw new CliError(`${advice} To keep the first row, pass --header-row 1. Nothing was changed.`);
+		io.err(`warning: ${advice}`);
 	}
 	const rawSourceColumns = [...parsedData.columns];
 
@@ -878,19 +888,32 @@ async function runImport(
 	const refreshSet = refreshSetId && (destinationFlag === undefined || keptRefresh) ? await discoveredSet(app, refreshSetId) : undefined;
 	const refreshRoot = refreshSetId && destinationFlag === undefined ? setRootFrom(refreshSet, refreshSetId) : undefined;
 	const destination = destinationFlag ?? refreshRoot ?? (explicit ? undefined : `${DEFAULT_SETTINGS.defaultOutputPath}/${slugOf(source.name)}`);
+	const repeat = stringFlag(flags, 'fill-down', false, 'Name the columns to repeat, for example --fill-down Family.');
+	const fillDown = repeat === undefined ? [] : parsedData.columns.includes(repeat) ? [repeat] : headerList(repeat);
+	if (repeat !== undefined && (refreshSetId || handle.extension === 'json')) {
+		throw new CliError('Only a new spreadsheet import can choose columns to repeat. Remove --fill-down and try again.');
+	}
+	if (repeat !== undefined && (!fillDown.length || fillDown.some(column => !parsedData.columns.includes(column) || spreadsheetIdentity(column, identityColumn)))) {
+		throw new CliError('Choose a column from the spreadsheet other than the ID column for --fill-down.');
+	}
 	let entry: RecipeRegistryEntry;
 	if (explicit) {
 		entry = ontologyFlag ? { ...explicit, ontology } : explicit;
 		parsedData = applyHeaderAliases(parsedData, entry);
 	} else {
 		try {
-			entry = defaultRecipeEntry(parsedData, ontology, destination!, debug);
+			// Choose the layout from the values the notes will have. Before the repeat, a
+			// category filled once per group looks unique and would name the notes.
+			entry = defaultRecipeEntry(fillDown.length ? spreadsheetRows(parsedData, { fill_down: fillDown }) : parsedData, ontology, destination!, debug);
 		} catch (error) {
 			const cause = error instanceof Error ? error.message : String(error);
 			throw new CliError(`Could not work out a layout for ${source.name}: ${cause.replace(/\.$/, '')}. Pass a recipe with --recipe, then run the import again.`);
 		}
 	}
 
+	if (repeat !== undefined && entry.recipe.target.layout.find(level => level.mechanism === 'file')?.kind === 'crosswalk-edge') {
+		throw new CliError('Mapping files do not repeat blank cells. Remove --fill-down and try again.');
+	}
 	const trackingColumns = await newTrackingColumns(flags, parsedData, explicit !== null || refreshSetId !== undefined,
 		() => entry.recipe as unknown as Parameters<typeof recordableTrackingColumns>[2], identityColumn);
 
@@ -904,6 +927,8 @@ async function runImport(
 			}
 			return '';
 		};
+		const group = refreshSet?.fill_down_groups?.find(column => !parsedData.columns.includes(column));
+		if (group) throw new CliError(`This import starts a new group when “${group}” changes. Restore that column before refreshing.${await workbookContext()}`);
 		const idProblem = identityColumnProblem(keptRefresh.identityColumn, parsedData.columns);
 		if (idProblem) throw new CliError(`${idProblem}${await workbookContext()}`);
 		const optionalMissing = missingTrackingColumns(
@@ -953,6 +978,7 @@ async function runImport(
 	const vaultDir = stringFlag(flags, 'vault', true, 'Pass the vault folder, for example --vault ./my-vault.');
 	const skipExisting = booleanFlag(flags, 'skip-existing');
 	const recording = cliVaultRecording(vaultDir);
+	const filledBlanks = new Map<string, number>();
 	const outcome = await runRecognizedImport(app as never, pluginStub(app, debug) as never, {
 		...baseRequest,
 		entry,
@@ -965,6 +991,7 @@ async function runImport(
 			: skipExisting ? { overwriteMode: 'skip' as const } : {}),
 		...(identityColumn ? { identityColumn } : {}),
 		...(trackingColumns.length > 0 ? { trackingColumns } : {}),
+		fillDown, filledBlanks,
 		...(recording ? {
 			executionRecording: {
 				...recording,
@@ -999,6 +1026,10 @@ async function runImport(
 		`${outcome.created} created, ${outcome.updated} updated, ${outcome.upToDate} up to date, ${outcome.skipped} skipped.` +
 		(outcome.importSetId ? ` Set id: ${outcome.importSetId}.` : ''),
 	);
+	for (const [column, count] of filledBlanks) {
+		io.out(count ? `Filled ${count} blank ${count === 1 ? 'cell' : 'cells'} in “${column}”.`
+			: `No blank cells were filled in “${column}”. A blank needs an earlier value in the same group.`);
+	}
 	if (ignoredNewColumns.length > 0) {
 		const one = ignoredNewColumns.length === 1;
 		io.out(

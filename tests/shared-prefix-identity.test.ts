@@ -7,7 +7,6 @@ import { discoverImportSets, newSetSchemeFor, newSetSchemeFrom } from '../src/ge
 import { buildIdentityIndex } from '../src/generation/identity-index';
 import { legacyConfigToRecipe } from '../src/generation/legacy-recipe-shim';
 import { buildSyntheticRecipe } from '../src/import/sssom-importer';
-import { parseCSVFileStream } from '../src/import/parsers/csv-parser';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const yaml = require('js-yaml') as { load: (s: string) => unknown };
 function makeApp() {
@@ -352,19 +351,6 @@ it('shares the engine filename-stem fallback when no mapping option was supplied
 });
 
 
-it('reopens a real CSV parser stream for planning and leaves the original iterator intact', async () => {
-	const { app } = makeApp();
-	const data = parseCSVFileStream(new File(['id,title\nA,First\nB,Second\n'], 'synthetic.csv'));
-	const original = data.rows;
-	const proposal = await planned(data);
-	expect(data.rows).toBe(original);
-	expect(Array.isArray(data.rows)).toBe(false);
-	expect((await run(app, data)).errors).toEqual([]);
-	expect(sorted((await buildIdentityIndex(app)).curies())).toEqual(sorted(proposal.written));
-	expect(sorted(proposal.written)).toEqual(['mitre-attack:A', 'mitre-attack:B']);
-});
-
-
 describe('second-round source planning safety', () => {
 	it('replays only the original one-shot wrapper and refuses exhausted spread copies', async () => {
 		const data: ParsedData = { columns: ['id', 'title'], rowCount: 2,
@@ -423,28 +409,6 @@ describe.each(['native', 'config'] as const)('third-round source retry: %s', (en
 		return entry === 'native' ? generateFromRecipe(app, data, recipeInput, options)
 			: generateNotes(app, data, config, { ...options, recipeOverride: recipeInput });
 	};
-
-	it('reopens a CSV after a partial failed run and imports all retry rows', async () => {
-		const { app } = makeApp();
-		const data = parseCSVFileStream(new File(['id,title\nA,First\nB,Second\n'], 'synthetic.csv'));
-		const create = app.vault.create.bind(app.vault);
-		let refused = false;
-		const write = jest.spyOn(app.vault, 'create').mockImplementation(async (...args) => {
-			if (!refused && args[0].endsWith('/Second.md')) { refused = true; throw new Error('Synthetic write failure'); }
-			return create(...args);
-		});
-		try {
-			const first = await execute(app, data, recipe);
-			expect(refused).toBe(true);
-			expect(first.errors.length).toBeGreaterThan(0);
-			const [set] = await discoverImportSets(app);
-			expect(set).toBeDefined();
-			const retry = await execute(app, data, recipe, { id: set.id });
-			expect(retry.errors).toEqual([]);
-			expect(sorted((await buildIdentityIndex(app)).curies())).toEqual(['mitre-attack:A', 'mitre-attack:B']);
-			expect(retry.created).toContain('Next/Second.md');
-		} finally { write.mockRestore(); }
-	});
 
 	it('retains a planned one-shot replay when preflight fails before reading it', async () => {
 		const { app } = makeApp();

@@ -209,6 +209,9 @@ export function isEagerRows(
  * touch this interface.
  */
 export interface ParsedData {
+	headerSuggestion?: import('../import/parsers/table-peek').HeaderSuggestion;
+	/** Original cells, only when Excel merges changed the displayed rows. Legacy refreshes read these. */
+	unmerged?: Record<string, unknown>[];
 	columns: string[];
 	rows: Record<string, any>[] | AsyncIterable<Record<string, any>>;
 	/** Independent row read for identity planning without consuming the live stream. */

@@ -1528,8 +1528,18 @@
 	font-size: 0.9em;
 }
 
+.crosswalker-import-set-review > button {
+	max-width: 100%;
+	height: auto;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	padding-block: 6px;
+	margin-bottom: 12px;
+}
+
 /* "Recognize each control by", on the column step and again on review */
 .crosswalker-identity-column,
+.crosswalker-repeat:not(:empty),
 .crosswalker-tracking-columns,
 .crosswalker-refused-rows {
 	margin-bottom: 16px;

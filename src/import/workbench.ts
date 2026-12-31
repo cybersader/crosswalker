@@ -468,6 +468,11 @@ export class MappingWorkbench {
 		return this.columnSig;
 	}
 
+	/** A repeat choice changes the samples, not the mappings the user edited. */
+	setPreviewSource(data: ParsedData): void {
+		this.opts.parsedData = data;
+	}
+
 	/** The shape mappings (the single coherent model). */
 	getMapping(): ImportMapping {
 		return this.mapping;

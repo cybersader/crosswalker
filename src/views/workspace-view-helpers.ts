@@ -21,6 +21,7 @@ export interface MinimalVaultNode {
 	ontologyId?: string;
 	/** `_crosswalker.recipe.id`, used only to choose the best display label/action. */
 	recipeId?: string;
+	importSetId?: string;
 	/** True for a control that is no longer in its source. */
 	removed?: boolean;
 	/** Number of frontmatter wikilinks in this note. */
@@ -39,6 +40,8 @@ export interface InstalledOntologySummary {
 	/** User-facing label, when a bundled recipe recognizes the identity. */
 	name: string;
 	noteCount: number;
+	/** Distinct owners, including when a framework combines several imports. */
+	importSetIds?: string[];
 	/** Of those notes, controls that are no longer in the source. Absent when there are none. */
 	removedCount?: number;
 	linkCount: number;
@@ -149,6 +152,7 @@ function summarizeOntologyNotes(
 		removedCount: number;
 		linkCount: number;
 		recipeIds: Set<string>;
+		importSetIds: Set<string>;
 		notesWithParent: number;
 		keys: Map<string, number>;
 		folder: string | null;
@@ -163,7 +167,7 @@ function summarizeOntologyNotes(
 		let group = groups.get(id);
 		if (!group) {
 			group = {
-				id, noteCount: 0, removedCount: 0, linkCount: 0, recipeIds: new Set<string>(),
+				id, noteCount: 0, removedCount: 0, linkCount: 0, recipeIds: new Set<string>(), importSetIds: new Set<string>(),
 				notesWithParent: 0, keys: new Map<string, number>(), folder: null, sampleIds: [],
 			};
 			groups.set(id, group);
@@ -172,6 +176,7 @@ function summarizeOntologyNotes(
 		if (node.removed) group.removedCount += 1;
 		group.linkCount += node.linkCount ?? 0;
 		if (node.recipeId) group.recipeIds.add(node.recipeId);
+		if (node.importSetId) group.importSetIds.add(node.importSetId);
 		if (node.hasParent) group.notesWithParent += 1;
 		for (const key of node.propertyKeys ?? []) group.keys.set(key, (group.keys.get(key) ?? 0) + 1);
 		const folder = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : '';
@@ -188,6 +193,7 @@ function summarizeOntologyNotes(
 				id: group.id,
 				name: recipe?.label ?? group.id,
 				noteCount: group.noteCount,
+				...(group.importSetIds.size ? { importSetIds: [...group.importSetIds] } : {}),
 				...(group.removedCount > 0 ? { removedCount: group.removedCount } : {}),
 				linkCount: group.linkCount,
 				...(recipeId ? { recipeId } : {}),
@@ -257,6 +263,7 @@ export function frameworksSummaryText(summaries: readonly InstalledOntologySumma
 
 /** Identity facts a note's frontmatter carries. Path never participates. */
 export interface NoteIdentityFacts {
+	importSetId?: string;
 	producerKind?: string;
 	noteKind?: string;
 	ontologyId?: string;
@@ -281,14 +288,17 @@ export function identityFactsFromFrontmatter(frontmatter: unknown): NoteIdentity
 		kind?: unknown;
 		_crosswalker?: {
 			producer?: { kind?: unknown };
+			import_set?: { id?: unknown };
 			source_ref?: { curie?: unknown };
 			recipe?: { id?: unknown };
 		};
 	};
 	const producerKind = fm._crosswalker?.producer?.kind;
 	const recipeId = fm._crosswalker?.recipe?.id;
+	const importSetId = fm._crosswalker?.import_set?.id;
 	const ontologyId = curiePrefix(fm.curie) ?? curiePrefix(fm._crosswalker?.source_ref?.curie);
 	return {
+		...(typeof importSetId === 'string' ? { importSetId } : {}),
 		...(typeof producerKind === 'string' ? { producerKind } : {}),
 		...(typeof fm.kind === 'string' ? { noteKind: fm.kind } : {}),
 		...(ontologyId ? { ontologyId } : {}),

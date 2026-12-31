@@ -1,3 +1,4 @@
+import { newSpreadsheetRule, spreadsheetRows } from '../source/spreadsheet';
 import { recipeHashForRun } from './recipe-run-hash';
 /**
  * Generation Engine
@@ -138,7 +139,7 @@ import {
 	type NoteSnapshot,
 } from './existing-note';
 import { deriveRecipeFacetMemberships, type FacetMembership } from '../import/mapping/facets';
-import { resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
+import { defaultPropertyKey, resolveUniquePropertyKeys, type PropertyKeyRequest, type ResolvedPropertyKey } from '../import/property-key';
 import type { CrosswalkColumnEntry, NestedRecordLevel } from '../types/generated/recipe';
 import { normalizeMappingSetId, normalizePredicateModifierInput } from '../utils/mapping-provenance';
 import {
@@ -217,6 +218,10 @@ export interface GenerationOptions {
 	 * records them; a refresh reads the set's own record and ignores this.
 	 */
 	trackingColumns?: readonly string[];
+	/** Columns to repeat for a new spreadsheet. Refreshes keep the recorded rule. */
+	fillDown?: readonly string[];
+	/** Optional source-cell tally for the command-line summary, including zeroes. */
+	filledBlanks?: Map<string, number>;
 
 	/** How to handle existing files */
 	overwriteMode: 'skip' | 'replace' | 'error';
@@ -782,7 +787,9 @@ export async function generateNotes(
 		const importSet = await resolveImportSet(app, options.basePath, options.importSet, proposedOntologyId, recipe.source?.nest ?? recipe.source?.outline,
 			undefined, undefined, recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
 			recipeNoteKind === 'crosswalk-edge' ? undefined
-				: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn));
+				: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn),
+			newSpreadsheetRule(parsedData, options.fillDown, recipe, options.identityColumn));
+		parsedData = spreadsheetRows(parsedData, importSet, options.filledBlanks);
 		// Same as the recipe entry: callers (the wizard's Run again record) need
 		// the set this run wrote into, by minted id.
 		result.importSetId = importSet.id;
@@ -1090,10 +1097,10 @@ export async function generateNotes(
 					}
 
 					// Skip if no valid path generated
-					if (!noteData.path) {
+					if (missingNoteName(noteData.path)) {
 						result.errors.push({
 							row: rowNum,
-							message: 'Could not generate file path - missing hierarchy or title data'
+							message: 'This row has no note name. Fill in its title or choose another title column.'
 						});
 						return;
 					}
@@ -3448,10 +3455,24 @@ export function resolveWizardPropertyKeys(
 	return resolveUniquePropertyKeys(requests);
 }
 
+/** Whole-column folder levels can also be queried as properties. Resolve
+ * the extra keys last, so no explicit property or link ever changes key. */
+export function levelPropertyKeys(
+	columnConfigs: Map<string, { useAs: string; outputKey: string }>,
+	columns: string[],
+): Map<string, string> {
+	const taken = [...resolveWizardPropertyKeys(columnConfigs, columns).values()].map(value => value.key);
+	const requests = columns.filter(column => columnConfigs.get(column)?.useAs === 'hierarchy')
+		.map(column => ({ column, key: columnConfigs.get(column)?.outputKey.trim() || defaultPropertyKey(column) }));
+	const keys = resolveUniquePropertyKeys(requests, [...taken, 'curie', 'kind', '_crosswalker', 'tags', 'aliases']);
+	return new Map([...keys].map(([column, value]) => [column, value.key]));
+}
+
 export function buildConfigFromWizardState(
 	columnConfigs: Map<string, { useAs: string; outputKey: string; folderTemplates?: string[] }>,
 	parsedColumns: string[],
-	appliedConfigFilename?: { template?: string; sanitize?: boolean; maxLength?: number }
+	appliedConfigFilename?: { template?: string; sanitize?: boolean; maxLength?: number },
+	levelKeys?: ReadonlyMap<string, string>,
 ): Partial<ImportRecipe> {
 	const hierarchy: HierarchyMapping[] = [];
 	const frontmatter: FrontmatterMapping[] = [];
@@ -3545,6 +3566,13 @@ export function buildConfigFromWizardState(
 			sanitize: appliedConfigFilename.sanitize ?? true,
 			...(appliedConfigFilename.maxLength !== undefined && { maxLength: appliedConfigFilename.maxLength }),
 		};
+	}
+
+	// Keep the first property (the fallback note name) in place. Without
+	// one, the legacy recipe falls back to `id`, never the folder value.
+	if (levelKeys?.size) {
+		if (!resolvedFilename && !frontmatter.length) resolvedFilename = { template: '{id}', sanitize: true };
+		for (const [column, key] of levelKeys) frontmatter.push({ column, key });
 	}
 
 	return {
@@ -3673,6 +3701,8 @@ export interface RecipeImportOptions {
 	identityColumn?: string;
 	/** See `GenerationOptions.trackingColumns`. */
 	trackingColumns?: readonly string[];
+	/** Columns to repeat for a new spreadsheet. Refreshes keep the recorded rule. */
+	fillDown?: readonly string[];
 	/** Producing framework set for a declared crosswalk edge run; stamped after resolution. */
 	producerSetId?: string;
 	/**
@@ -3838,7 +3868,9 @@ async function generateRecipeNotes(
 		recipeNoteKind === 'crosswalk-edge' ? undefined : options.identityColumn,
 		recipeNoteKind === 'crosswalk-edge' ? undefined
 			: recordableTrackingColumns(options.trackingColumns, parsedData.columns, recipe, options.identityColumn),
+		newSpreadsheetRule(parsedData, options.fillDown, recipe, options.identityColumn),
 	);
+	parsedData = spreadsheetRows(parsedData, resolvedImportSet);
 	const importSet = options.producerSetId
 		? { ...resolvedImportSet, parent_set: options.producerSetId }
 		: resolvedImportSet;
@@ -4268,10 +4300,10 @@ async function generateRecipeNotes(
 				? normalizePath(`${options.basePath}/${recipePath}`)
 				: normalizePath(recipePath));
 
-			if (!fullPath || fullPath === '.md') {
+			if (missingNoteName(fullPath)) {
 				result.errors.push({
 					row: rowNum,
-					message: 'Empty or invalid path produced by render(); check recipe.target.layout templates.',
+					message: 'This row has no note name. Fill in its title or choose another title column.',
 				});
 				return;
 			}
@@ -7589,6 +7621,8 @@ export function candidateRunIdentities(
 		streamed?: boolean;
 		rowNumbers?: readonly number[];
 		importSet?: ImportSetReference;
+		/** Only plain lists without a recipe can treat a missing title as a row refusal. */
+		checkNoteNames?: boolean;
 		/** The ID column a new set would record. Ignored when `importSet` is given. */
 		identityColumn?: string;
 	},
@@ -7620,7 +7654,7 @@ export function candidateRunIdentities(
 				: options.curieLocalPart ? options.curieLocalPart(row, rowNum, set)
 					: readsDeclaredFacts(derivationOf(set)) ? conceptLocalPart(row, set, fallback, basePrefix)
 						: mapping ? deriveFilenameStem(row, mapping, rowNum) : defaultCurieLocalPart(row, rowNum, set, basePrefix)];
-		if (set.identity_column) {
+		if (set.identity_column || (options.checkNoteNames && kind === 'concept' && !recipe.source?.nest?.length && !recipe.source?.outline)) {
 			// The rows the import will refuse, by the import's own checks in its own
 			// order. They claim no identity, and the review names them.
 			const refused = refusedByIdentityColumn(args, rowNum, set.identity_column, firstByCurie);
@@ -7633,13 +7667,13 @@ export function candidateRunIdentities(
 				refusedRows.push({ row: rowNum, name: null, reason: 'unnamed' });
 				continue;
 			}
-			const firstRow = firstByPath.get(path);
+			const firstRow = firstByPath.get(path.toLowerCase());
 			if (firstRow !== undefined) {
 				refusedRows.push({ row: rowNum, name: rowName(row, fallback), reason: 'same-name', firstRow });
 				continue;
 			}
 			firstByCurie.set(deriveRowCurie(...args), rowNum);
-			firstByPath.set(path, rowNum);
+			firstByPath.set(path.toLowerCase(), rowNum);
 		}
 		inputs.push(args);
 		if (!enrichmentEnabled) continue;
@@ -7663,7 +7697,7 @@ export function candidateRunIdentities(
 }
 
 function refusedByIdentityColumn(
-	args: Parameters<typeof deriveRowCurieRaw>, rowNum: number, column: string, firstByCurie: ReadonlyMap<string, number>,
+	args: Parameters<typeof deriveRowCurieRaw>, rowNum: number, column: string | undefined, firstByCurie: ReadonlyMap<string, number>,
 ): RefusedRow | null {
 	const [row, , , , , fallback] = args;
 	let curie: string;
@@ -7675,8 +7709,13 @@ function refusedByIdentityColumn(
 	}
 	const firstRow = firstByCurie.get(curie);
 	if (firstRow === undefined) return null;
+	if (!column) return { row: rowNum, name: rowName(row, fallback), reason: 'same-identity', firstRow, value: curie };
 	const value = identityColumnValue(row, column) ?? curie;
 	return { row: rowNum, name: rowName(row, fallback, value), reason: 'repeated', value, firstRow };
+}
+
+function missingNoteName(path: string): boolean {
+	return !path || /(?:^|\/)\.md$/i.test(path);
 }
 
 /** The recipe-relative path a row renders to, or null when it renders none; the import reports that itself. */
@@ -7687,7 +7726,8 @@ function plannedPath(
 	optionalColumns?: ReadonlySet<string>,
 ): string | null {
 	try {
-		return normalizePath(render(recipe, { curie, scope: row }, undefined, undefined, optionalColumns).primary.path);
+		const path = normalizePath(render(recipe, { curie, scope: row }, undefined, undefined, optionalColumns).primary.path);
+		return missingNoteName(path) ? null : path;
 	} catch (error) {
 		if (error instanceof RenderError) return null;
 		throw error;

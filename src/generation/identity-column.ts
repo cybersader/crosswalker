@@ -89,7 +89,7 @@ export interface RefusedRow {
 	row: number;
 	/** What a person calls the row: its title, or the note name it would get. */
 	name: string | null;
-	reason: 'blank' | 'repeated' | 'same-name' | 'unnamed';
+	reason: 'blank' | 'repeated' | 'same-name' | 'same-identity' | 'unnamed';
 	/** The repeated ID. */
 	value?: string;
 	/** The earlier row that already has the ID or the note name. */
@@ -103,6 +103,7 @@ export function refusedRowLine(refused: RefusedRow, column: string): string {
 		case 'blank': return `${row} has no ${column}.`;
 		case 'repeated': return `${row} repeats the ${column} "${refused.value}" from row ${refused.firstRow}.`;
 		case 'unnamed': return `${row} has no value to name its note by.`;
+		case 'same-identity': return `${row} would have the same identifier as row ${refused.firstRow}.`;
 		case 'same-name': return `${row} would get the same note name as row ${refused.firstRow}.`;
 	}
 }

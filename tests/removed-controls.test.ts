@@ -21,7 +21,7 @@ import type { Recipe } from '../src/render';
 import { applyMigrations } from '../src/tier2/migrations';
 import { diagnoseExcludedJunctions, listControlsOutsideTotal, listSupersededSubjects } from '../src/tier2/evidence-coverage';
 import { projectFromTier1 } from '../src/tier2/projector';
-import { parseCSVFile, parseCSVFileStream } from '../src/import/parsers/csv-parser';
+import { parseCSVFile } from '../src/import/parsers/csv-parser';
 import { parseJSONFile } from '../src/import/parsers/json-parser';
 import { resolveHousekeepingRebaselineCandidates } from '../src/views/rebaseline-housekeeping';
 import type { ParsedData, SourceContainer } from '../src/types/config';
@@ -695,7 +695,7 @@ describe('a control without a note is looked up in the file by its ID', () => {
 		const v = vault();
 		await v.refresh('recipe', LIST);
 		const file = new File([text], 'list.csv');
-		const data = how === 'streamed' ? streamOf(file) : await parseCSVFile(file);
+		const data = await parseCSVFile(file, { streaming: how === 'streamed' });
 		const use = { ...recipe(), target: { layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }] } } as Recipe;
 		await generateFromRecipe(v.app, data, use, { basePath: 'Set', importSet: { id: SET }, overwriteMode: 'replace', createFolders: true });
 		expect(v.marked()).not.toContain(v.note(hidden));
@@ -757,16 +757,6 @@ describe('a control without a note is looked up in the file by its ID', () => {
 		expect(read).toBe(3);
 	});
 });
-
-/** PapaParse reads text here, because its file reader needs a browser. */
-function streamOf(file: File): ParsedData {
-	const papa = require('papaparse'); // eslint-disable-line @typescript-eslint/no-var-requires
-	const parse = papa.parse;
-	const spy = jest.spyOn(papa, 'parse').mockImplementation((_file: unknown, config: unknown) => { void file.text().then((text) => parse(text, config)); return undefined; });
-	const data = parseCSVFileStream(file);
-	spy.mockRestore();
-	return data;
-}
 
 function recipeWithoutLevels(): Recipe {
 	return { recipe: 'mine', source: { ontology: 'mine', levels: ['control'] }, target: { layout: [{ level: 'control', mechanism: 'file', template: '{id}.md' }] } } as Recipe;

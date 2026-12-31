@@ -248,7 +248,7 @@ describe('workbook suggestions in ImportFlow', () => {
 		expect(input?.value).toBe('2');
 		expect(input?.min).toBe('1');
 		expect(headerSetting?.querySelector('.setting-item-description')?.textContent).toBe(
-			'The spreadsheet row that holds the column names, as numbered in Excel. Raise it to skip banner rows above them.',
+			'Enter the row number that holds the column names. Count the first row as 1.',
 		);
 
 		input!.value = '3';

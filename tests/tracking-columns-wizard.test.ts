@@ -25,6 +25,7 @@ interface Internals {
 	doGenerate(): Promise<void>;
 	renderStep(): void;
 	prepareStep3(force?: boolean): Promise<unknown>;
+	renderRepeatChoice(container: HTMLElement): void;
 	renderTrackingChoice(container: HTMLElement): void;
 	renderTrackingReview(container: HTMLElement): void;
 	waitForMetadataResolve(): Promise<void>;
@@ -48,6 +49,17 @@ beforeAll(() => {
 		constructor(private readonly host: HTMLElement) {}
 		setName(text: string) { this.host.append(`${text} `); return this; }
 		setDesc(text: string) { this.host.append(`${text} `); return this; }
+		addToggle(build: (toggle: unknown) => void) {
+			const el = document.createElement('input');
+			el.type = 'checkbox';
+			this.host.append(el);
+			const toggle = {
+				setValue(value: boolean) { el.checked = value; return toggle; },
+				onChange(run: (value: boolean) => void) { el.onchange = () => run(el.checked); return toggle; },
+			};
+			build(toggle);
+			return this;
+		}
 		addButton(build: (button: unknown) => void) {
 			const el = document.createElement('button');
 			this.host.append(el);
@@ -237,4 +249,94 @@ describe('choosing tracking details in the wizard', () => {
 		more.click();
 		expect(shown()).toBe(23);
 	});
+});
+
+it('does not reset repeated categories when a folder tree comes from the control ID', async () => {
+	const { flow, inner, containerEl } = await open(makeVault(), ['Control ID,Family,Control Name',
+		'P-1,Doors,Gate', 'P-2,,Latch', 'P-3,Alarms,Bell', 'P-4,,Horn']);
+	flow.columnConfigs.set('Control ID', { useAs: 'folder-tree', outputKey: 'id', folderTemplates: ['{Control ID|split(-,0)}'] });
+	inner.renderRepeatChoice(containerEl);
+	expect(containerEl.textContent).toContain('2 rows have a blank after a value like “Doors”');
+	const toggle = containerEl.querySelector('input')!;
+	toggle.checked = true;
+	toggle.dispatchEvent(new Event('change'));
+	expect(containerEl.textContent).not.toContain('until Control ID changes');
+	expect((flow.parsedData!.rows as Record<string, string>[]).map(row => row.Family)).toEqual(['Doors', 'Doors', 'Alarms', 'Alarms']);
+});
+
+it('counts and repeats only blanks inside the same folder, including on refresh', async () => {
+	const vault = makeVault();
+	const lines = ['Control ID,Control Name,Family,Sub', '1,Gate,Doors,Locks', '2,Latch,Doors,', '3,Bell,Alarms,', '4,Sensor,Alarms,Sirens'];
+	const wizard = async () => {
+		const page = await open(vault, lines);
+		page.flow.columnConfigs.set('Sub', { useAs: 'hierarchy', outputKey: 'sub' });
+		return page;
+	};
+	const { flow, inner, containerEl } = await wizard();
+	inner.renderRepeatChoice(containerEl);
+	expect(containerEl.textContent).toContain('Those cells will stay blank.');
+	expect(containerEl.textContent).toContain('1 row has a blank after a value like “Locks”');
+	const toggle = containerEl.querySelector('input')!;
+	toggle.checked = true;
+	toggle.dispatchEvent(new Event('change'));
+	expect(containerEl.textContent).toContain('Each blank uses the value above it, until Family changes.');
+	expect((flow.parsedData!.rows as Record<string, string>[]).map(row => row.Sub)).toEqual(['Locks', 'Locks', '', 'Sirens']);
+	await inner.prepareStep3();
+	await inner.doGenerate();
+	const block = note(vault.files, 'Latch')._crosswalker.import_set;
+	expect(block).toMatchObject({ fill_down: ['Sub'], fill_down_groups: ['Family'] });
+	const next = await wizard();
+	await next.inner.prepareStep3();
+	next.inner.importSetChoice = { id: block.id };
+	await next.inner.prepareStep3(true);
+	await next.inner.doGenerate();
+	expect([...vault.files.keys()]).toEqual(expect.arrayContaining([
+		expect.stringMatching('/Doors/Locks/Latch.md$'), expect.stringMatching('/Alarms/Bell.md$'),
+	]));
+});
+
+it('shows the count and example, previews the choice and keeps it when refreshing from a fresh wizard', async () => {
+	const vault = makeVault();
+	const lines = ['Control ID,Control Name,Family', '1,Gate,Doors', '2,Latch,', '3,Bell,Alarms', '4,Sensor,'];
+	const { flow, inner, containerEl } = await open(vault, lines);
+	inner.renderRepeatChoice(containerEl);
+	expect(containerEl.textContent).toContain('2 rows have a blank after a value like “Doors”');
+	const rows = () => (flow.parsedData!.rows as Record<string, string>[]).map(row => row.Family);
+	expect(rows()).toEqual(['Doors', '', 'Alarms', '']);
+	const repeat = containerEl.querySelector('input')!;
+	repeat.checked = true;
+	repeat.dispatchEvent(new Event('change'));
+	expect(rows()).toEqual(['Doors', 'Doors', 'Alarms', 'Alarms']);
+	await inner.prepareStep3();
+	await inner.doGenerate();
+	expect(note(vault.files, 'Latch').family).toBe('Doors');
+	expect(note(vault.files, 'Sensor').family).toBe('Alarms');
+	const block = note(vault.files, 'Latch')._crosswalker;
+	expect(block.import_set.fill_down).toEqual(['Family']);
+	expect([...vault.files.keys()].some(path => path.endsWith('/Doors/Latch.md'))).toBe(true);
+	approve(vault.files, 'Latch');
+	const next = await open(vault, lines);
+	await next.inner.prepareStep3();
+	next.inner.importSetChoice = { id: block.import_set.id };
+	await next.inner.prepareStep3(true);
+	await next.inner.doGenerate();
+	expect(note(vault.files, 'Latch')._crosswalker.review_cid).toBe(block.review_cid);
+	expect(note(vault.files, 'Latch').family).toBe('Doors');
+});
+
+
+it('does not add level properties when refreshing a folder-only layout', async () => {
+	const vault = makeVault();
+	const lines = ['Control ID,Control Name,Family', '1,Gate,Doors', '2,Latch,Doors', '3,Bell,Alarms', '4,Sensor,Alarms'];
+	const first = await open(vault, lines);
+	first.flow.appliedConfig = { id: 'saved', name: 'saved', config: {} } as never;
+	await first.inner.prepareStep3();
+	await first.inner.doGenerate();
+	const original = note(vault.files, 'Latch');
+	expect(original).not.toHaveProperty('family');
+	const again = await open(vault, lines);
+	await again.inner.prepareStep3();
+	again.inner.importSetChoice = { id: original._crosswalker.import_set.id };
+	await again.inner.doGenerate();
+	expect(note(vault.files, 'Latch')).not.toHaveProperty('family');
 });

@@ -1,3 +1,4 @@
+import { expandDataMerges } from '../parsers/xlsx-parser';
 import * as XLSX from 'xlsx';
 import type { SssomRow } from '../sssom-parser';
 import { depad80053, olirRowsToSssom } from './mapping-readers';
@@ -11,15 +12,7 @@ export function workbookTable(workbook: XLSX.WorkBook, name: string, required: r
 	if (!original?.['!ref']) throw new Error(`Missing worksheet ${name}. Check the selected workbook release.`);
 	// Merged endpoint cells repeat a declared value, unlike genuinely blank
 	// endpoints. Expand only explicit merges; never guess a fill-down rule.
-	const sheet = { ...original };
-	for (const merge of original['!merges'] ?? []) {
-		const cell = original[XLSX.utils.encode_cell(merge.s)];
-		if (!cell) continue;
-		for (let r = merge.s.r; r <= merge.e.r; r++) for (let c = merge.s.c; c <= merge.e.c; c++) {
-			const address = XLSX.utils.encode_cell({ r, c });
-			if (!sheet[address] || sheet[address].v === '' || sheet[address].v == null) sheet[address] = cell;
-		}
-	}
+	const sheet = expandDataMerges(original, -1, true);
 	const area = XLSX.utils.decode_range(sheet['!ref']!);
 	const preview = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: '', blankrows: true,
 		range: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: Math.min(area.e.r, 49), c: area.e.c } }) });

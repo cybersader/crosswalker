@@ -187,14 +187,16 @@ describeScale('Crosswalker plugin — CRI Profile v2.2 flat recipe corpus proof 
 		});
 		expect(indexed.total).toBe(EXPECTED_RECORD_COUNT);
 		metric('metadata_index_settle_ms', indexed.waitedMs);
+		// A notes-form mapping set also writes one release record. It has no
+		// endpoints, so check those fields only on the actual links below.
 		const indexedEdges = await requireFrontmatterIndexed({
 			pathPrefixes: MAPPING_DESTINATION,
-			expectedCount: expectedCrosswalkEdgeCount,
-			requireKeys: ['curie', 'subject_id', 'predicate_id', 'object_id', '_crosswalker'],
+			expectedCount: expectedCrosswalkEdgeCount + 1,
+			requireKeys: ['kind', '_crosswalker'],
 			timeoutMs: 120_000,
 			pollMs: 100,
 		});
-		expect(indexedEdges.total).toBe(expectedCrosswalkEdgeCount);
+		expect(indexedEdges.total).toBe(expectedCrosswalkEdgeCount + 1);
 		metric('crosswalk_metadata_index_settle_ms', indexedEdges.waitedMs);
 
 		// Frontmatter shape check on one note, by KEY PRESENCE and by value SHAPE.
@@ -311,12 +313,21 @@ describeScale('Crosswalker plugin — CRI Profile v2.2 flat recipe corpus proof 
 			}
 			const edgeSetIds = new Set<string>();
 			let edgeCount = 0;
+			let releaseCount = 0;
+			let invalidEdgeCount = 0;
 			let invalidOwnerCount = 0;
 			let sourceFileMismatchCount = 0;
 			for (const file of app.vault.getMarkdownFiles()) {
 				if (!file.path.startsWith(`${args.mappingRoot}/`)) continue;
-				edgeCount += 1;
 				const fm = app.metadataCache.getFileCache(file)?.frontmatter;
+				if (fm?._crosswalker?.import_set?.id !== args.mappingSetId) invalidOwnerCount += 1;
+				if (fm?.kind === 'mapping-set') {
+					if (fm.assertion_count === args.expectedEdges) releaseCount += 1;
+					continue;
+				}
+				edgeCount += 1;
+				if (fm?.kind !== 'crosswalk-edge' || !['curie', 'subject_id', 'predicate_id', 'object_id']
+					.every(key => Object.prototype.hasOwnProperty.call(fm, key))) invalidEdgeCount += 1;
 				if (fm?._crosswalker?.import_set?.ontology !== 'sssom') invalidOwnerCount += 1;
 				if (fm?._crosswalker?.source_ref?.file !== args.sourceFileName) sourceFileMismatchCount += 1;
 				const id = fm?._crosswalker?.import_set?.id;
@@ -324,6 +335,8 @@ describeScale('Crosswalker plugin — CRI Profile v2.2 flat recipe corpus proof 
 			}
 			return {
 				edgeCount,
+				releaseCount,
+				invalidEdgeCount,
 				invalidOwnerCount,
 				sourceFileMismatchCount,
 				conceptSetCount: conceptSetIds.size,
@@ -333,10 +346,14 @@ describeScale('Crosswalker plugin — CRI Profile v2.2 flat recipe corpus proof 
 		}, {
 			conceptRoot: DESTINATION,
 			mappingRoot: MAPPING_DESTINATION,
+			mappingSetId: generation.crosswalkEdges.sets[0],
+			expectedEdges: expectedCrosswalkEdgeCount,
 			sourceFileName: SOURCE_FILE_NAME,
 		});
 		expect(edgeProof).toEqual({
 			edgeCount: expectedCrosswalkEdgeCount,
+			releaseCount: 1,
+			invalidEdgeCount: 0,
 			invalidOwnerCount: 0,
 			sourceFileMismatchCount: 0,
 			conceptSetCount: 1,

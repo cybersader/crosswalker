@@ -177,7 +177,7 @@ describe('SheetJS workbook reader parity (made-up data)', () => {
 				'Status — ✓': 'Active',
 			},
 			{
-				'Référence Code': '',
+				'Référence Code': 'M-01',
 				'Κωδικός Label': 'Second merged row\nwith break',
 				'Идентификатор': 'Tabbed text',
 				'項目番号': '1.0',
@@ -383,4 +383,18 @@ describe('SheetJS prototype pollution guards (CVE-2023-30533)', () => {
 		expect(({} as Record<string, unknown>).c).toBeUndefined();
 		expect(parsed.rows).toEqual([{ id: 'C-1', title: 'Commented synthetic row' }]);
 	});
+});
+
+it('reads only vertical data merges, clips oversized ranges and never creates blank records', async () => {
+	const wb = XLSX.utils.book_new();
+	const sheet = XLSX.utils.aoa_to_sheet([['Banner'], ['ID', 'Family', 'Group', 'Other'], ['1', 'Access', 'East'], [], ['2'], ['3', 'Keys']]);
+	sheet['!merges'] = ['A1:D1', 'D2:D3', 'C3:D5', 'B3:B1048576'].map(XLSX.utils.decode_range);
+	XLSX.utils.book_append_sheet(wb, sheet, 'List');
+	const data = await parseXLSXFile(makeFile(writeBytes(wb), 'mine.xlsx'), { headerRow: 1 });
+	expect(data.rows).toEqual([
+		{ ID: '1', Family: 'Access', Group: 'East', Other: '' },
+		{ ID: '2', Family: 'Access', Group: '', Other: '' },
+		{ ID: '3', Family: 'Keys', Group: '', Other: '' },
+	]);
+	expect(data.unmerged?.[1].Family).toBe('');
 });

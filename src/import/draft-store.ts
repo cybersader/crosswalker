@@ -77,6 +77,7 @@ export interface WizardDraft {
 	identityColumn?: string | null;
 	/** The tracking columns the user settled on by hand, possibly none. Absent when they left the suggestion. */
 	trackingColumns?: string[];
+	fillDown?: string[];
 
 	// Shape-workbench mapping (spec §7i). Plain JSON — the whole ImportMapping is
 	// pure data, so it serializes and round-trips as-is. Present only when the

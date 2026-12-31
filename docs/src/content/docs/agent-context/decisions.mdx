@@ -24,6 +24,8 @@ Use the first link in each entry for current behavior and the remaining links fo
 
 ## Import sets, identity and refresh
 
+- On a new [spreadsheet import](/features/import-wizard/#repeated-categories), read a vertical Excel merge as one value shared by its data rows. Repeat unmerged blanks only in columns the person chooses. In source order, a different nonblank value in a repeated column or a whole-column folder level clears repeats to its right. Never use the ID, a partial value or a combination of columns as a folder boundary. Pin the repeated columns (`fill_down`) and any additional folder boundaries (`fill_down_groups`) [on the set](/agent-context/v0-1-schema-spec/#tier-1-note-frontmatter), since changing the rows on refresh could move notes and cancel approvals. Earlier sets keep the blank cells (2026-12-30).
+
 - The [import set](/concepts/import-ownership-and-refresh/) owns its records. Refresh is explicit and matches identities even after a move. [Ownership](/agent-context/zz-log/2026-08-21-import-set-ownership/) and [identity reconciliation](/agent-context/zz-log/2026-08-21-reimport-is-identity-reconciliation/)
 - In a new import of your own list, recognize each control [by its ID column](/concepts/import-ownership-and-refresh/#recognize-controls-by-an-id-column), so a new title does not make a new control. An existing set keeps its rule. [Contract for the recorded column](/agent-context/v0-1-schema-spec/)
 - [Shared prefixes](/concepts/import-ownership-and-refresh/#when-catalogs-share-identifiers) alone do not prove a collision. Compare exact identifiers and keep an existing set's identity rules fixed. [Collision decision](/agent-context/zz-log/2026-10-30-shared-prefix-identity-synthesis/)

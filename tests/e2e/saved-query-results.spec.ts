@@ -55,7 +55,7 @@ describe('Saved queries in native Bases with only Crosswalker enabled', () => {
 			Array.from(row.querySelectorAll<HTMLElement>('.bases-rendered-value'), value => value.innerText)), selector);
 		expect(rows).toHaveLength(2);
 		expect(rows.flat()).not.toContain('AU-1');
-		expect(rows.sort()).toEqual([['AC', 'AC-2'], ['AC', 'AC-3']]);
+		expect(rows.sort()).toEqual([['AC-2', 'AC', 'AC-2'], ['AC-3', 'AC', 'AC-3']]);
 	});
 
 	it('shows only qualifying control pairs in the mapping coverage matrix', async () => {

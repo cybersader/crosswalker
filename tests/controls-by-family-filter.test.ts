@@ -70,7 +70,7 @@ jest.mock('obsidian', () => {
 import { load } from 'js-yaml';
 import { TFile } from 'obsidian';
 import { renderRecipeTemplate } from '../src/views/recipe-templates';
-import { renderParameterEditor } from '../src/views/recipe-parameter-editor';
+import { inspectFrameworkFamilyProperty, renderParameterEditor } from '../src/views/recipe-parameter-editor';
 import { buildLoadedRecipe } from '../src/views/recipe-loader';
 import listView from '../recipes/v0-1/list-view.json';
 
@@ -273,11 +273,14 @@ describe('controls-by-family-list missing family property guidance (#216)', () =
 		handle.dispose?.();
 	});
 
-	it('allows prefix filtering with no warning when the chosen import records a family property', async () => {
+	it.each([
+		{ Family: 'AC-1' }, { FAMILY: 'AC-1' }, { family: 'AC-1' },
+		{ Family: '', family: 'AC-1' }, { family: 'AC-1', Family: '' }, { FAMILY: 'AC-1', Family: '' },
+	])('allows prefix filtering on the property Bases reads: %j', async properties => {
 		const { app } = makeMockApp({
 			'Frameworks/Demo/AC-1.md': {
 				id: 'AC-1',
-				family: 'AC-1',
+				...properties,
 				_crosswalker: { import_set: { id: 'iset-a1b2c3' } },
 			},
 		});
@@ -300,6 +303,12 @@ describe('controls-by-family-list missing family property guidance (#216)', () =
 		expect(handle.isComplete()).toBe(true);
 		handle.dispose?.();
 	});
+
+	it.each([{ Family: 'AC-1', family: '' }, { family: null, Family: 'AC-1' }, { Family: '', FAMILY: 'AC-1' }])(
+		'respects an empty exact key or the first case-insensitive key: %j', properties => {
+			const { app } = makeMockApp({ 'A.md': { ...properties, _crosswalker: { import_set: { id: 'iset-a1b2c3' } } } });
+			expect(inspectFrameworkFamilyProperty(app as any, 'iset-a1b2c3').state).toBe('no-family');
+		});
 
 	it('reports indexing instead of claiming family is missing when metadataCache is cold', async () => {
 		const notes: Record<string, Record<string, unknown> | null> = {

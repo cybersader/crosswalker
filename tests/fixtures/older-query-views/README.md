@@ -7,6 +7,7 @@ Each JSON file holds real `_crosswalker/queries/<slug>/{index.md,view.base}` fil
 | `0.1.6.json` | `0.1.0` through `0.1.6` |
 | `0.1.9.json` | `0.1.7` through `0.1.9` |
 | `0.1.10.json` | `0.1.10` |
+| `0.1.11.json` | `0.1.11` |
 
 ## Regenerating
 
@@ -14,7 +15,7 @@ Run the script inside a detached temporary worktree of each tag and remove the w
 
 ```bash
 work=$(mktemp -d)
-for tag in 0.1.6 0.1.9 0.1.10; do
+for tag in 0.1.6 0.1.9 0.1.10 0.1.11; do
   git worktree add --detach "$work/$tag" "$tag"
   mkdir -p "$work/$tag/cli" "$work/$tag/tools/lib" "$work/$tag/tests/__mocks__"
   cp cli/fs-app.ts cli/preload.ts "$work/$tag/cli/"

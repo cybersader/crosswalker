@@ -154,3 +154,9 @@ describe('deriveInstalledOntologies', () => {
 		expect(deriveInstalledOntologies(root, registry)).toEqual([]);
 	});
 });
+
+it('checks each recorded owner only once even when two sets share the same framework name', () => {
+	const root = { name: 'F', path: 'F', children: ['iset-aaaaaa', 'iset-bbbbbb', 'iset-aaaaaa'].map((importSetId, i) =>
+		generated(`F/${i}.md`, 'team', { importSetId })) };
+	expect(deriveInstalledOntologies(root, registry)[0].importSetIds).toEqual(['iset-aaaaaa', 'iset-bbbbbb']);
+});

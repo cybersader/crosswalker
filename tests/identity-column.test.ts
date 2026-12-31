@@ -9,8 +9,10 @@
  * Invented data only.
  */
 import { TFile, TFolder } from 'obsidian';
+import { newSpreadsheetRule, repeatExample, spreadsheetRows } from '../src/source/spreadsheet';
 import {
 	candidateRunIdentities,
+	levelPropertyKeys,
 	generateFromRecipe,
 	generateNotes,
 	type GenerationResult,
@@ -423,4 +425,92 @@ describe('choosing the ID column for a new list', () => {
 		expect((await live.next()).value).toMatchObject({ 'Control ID': 'A-0' });
 		expect(await suggestIdentityColumn({ ...eager, rows: stream() })).toMatchObject({ column: null });
 	});
+});
+
+it('rejects damaged or inconsistent spreadsheet group records', async () => {
+	const { app, files } = makeApp();
+	const data: ParsedData = { ...parsed(LIST), container: { kind: 'flat' } };
+	await generateFromRecipe(app, data, recipeFor('Control Name'), { basePath: BASE, fillDown: ['Owner'] });
+	const block = fm(files, 'Lock screens')._crosswalker.import_set;
+	expect(block.fill_down_groups).toBeUndefined();
+	for (const groups of [[], [' '], ['Owner'], ['Family', 'Family'], 'Family', null]) {
+		expect(() => validateImportSetBlock({ ...block, fill_down_groups: groups }, 'note.md')).toThrow(/damaged/);
+	}
+	for (const fill of [undefined, []]) {
+		expect(() => validateImportSetBlock({ ...block, fill_down: fill, fill_down_groups: ['Family'] }, 'note.md')).toThrow(/damaged/);
+	}
+	const path = `${BASE}/Lock screens.md`;
+	files.set(path, files.get(path)!.replace(/^( +)fill_down:/m, '$1fill_down_groups: [Family]\n$1fill_down:'));
+	await expect(discoverImportSets(app)).rejects.toThrow(/disagree about which cells to repeat/);
+});
+
+it('pins only a whole folder column, never the chosen ID, a prefix or a combination', () => {
+	const recipe = recipeFor('Title');
+	recipe.target.layout.unshift(...['{Key}', '{A|prefix(-,0)}', '{B|split(-,0)}', '{A}-{B}', '{Category|optional}'].map((template, i) =>
+		({ mechanism: 'folder' as const, level: `group-${i}`, template })));
+	const data: ParsedData = { columns: ['Key', 'A', 'B', 'Category', 'Sub', 'Title'], rows: [], rowCount: 0, container: { kind: 'flat' } };
+	expect(newSpreadsheetRule({ ...data, columns: ['id', 'Title'] }, ['id'])).toEqual({ fill_down: [] });
+	expect(newSpreadsheetRule(data, ['Key'], recipe, 'Key')).toEqual({ fill_down: [] });
+	expect(newSpreadsheetRule(data, ['Sub'], recipe, 'Key')).toEqual({ fill_down: ['Sub'], fill_down_groups: ['Category'] });
+});
+
+it('resets nested repeats in source order on every stream pass without filling a boundary column', async () => {
+	const columns = ['ID', 'Zone', 'Area', 'Tag'];
+	const rows = [['1', 'Doors', 'Locks', 'A'], ['2', '', '', 'B'], ['3', 'Doors', '', 'C'],
+		['4', 'Alarms', '', 'D'], ['5', '', 'Sirens', 'E'], ['6', '', '', 'F']]
+		.map(values => Object.fromEntries(columns.map((name, i) => [name, values[i]])));
+	const data: ParsedData = { columns, rows, rowCount: rows.length, container: { kind: 'flat' } };
+	const plain = recipeFor('ID');
+	expect(newSpreadsheetRule(data, ['Area'], plain)).toEqual({ fill_down: ['Area'] });
+	expect(repeatExample(data, 'Area', ['Zone'])).toEqual({ count: 3, example: 'Locks' });
+	const stream = async function* () { yield* rows; };
+	for (const rule of [{ fill_down: ['Area', 'Zone'] }, { fill_down: ['Area'], fill_down_groups: ['Zone'] }]) {
+		const filled = spreadsheetRows({ ...data, rows: stream(), reopenRows: stream }, rule);
+		for (const pass of [filled.rows, filled.reopenRows!()]) {
+			const actual = [];
+			for await (const row of pass) actual.push([row.Zone, row.Area]);
+			expect(actual.map(row => row[1])).toEqual(['Locks', 'Locks', 'Locks', '', 'Sirens', 'Sirens']);
+			expect(actual[1][0]).toBe(rule.fill_down_groups ? '' : 'Doors');
+		}
+	}
+	expect(rows[1].Area).toBe('');
+});
+
+it('the recipe entry keeps the original spreadsheet reading rule across refreshes', async () => {
+	const { app, files } = makeApp();
+	const rows = LIST.map((row, i) => ({ ...row, Owner: i === 0 ? 'Blue' : '' }));
+	const data: ParsedData = { ...parsed(rows), container: { kind: 'flat' } };
+	const recipe = recipeFor('Control Name');
+	const first = await generateFromRecipe(app, data, recipe, { basePath: BASE, fillDown: ['Owner'] });
+	expect(first.errors).toEqual([]);
+	const read = () => fm(files, 'Remove leavers');
+	expect(read().owner).toBe('Blue');
+	const { review_cid } = read()._crosswalker;
+	const set = { id: first.importSetId! };
+	const again = await generateFromRecipe(app, data, recipe, { basePath: BASE, importSet: set, overwriteMode: 'replace', fillDown: [] });
+	expect(again.errors).toEqual([]);
+	expect(read()._crosswalker.review_cid).toBe(review_cid);
+	expect(read()._crosswalker.import_set.fill_down).toEqual(['Owner']);
+});
+
+it.each<Entry>(['wizard', 'recipe'])('identifies unnamed and duplicate note rows without an ID column before %s generation', async entry => {
+	const rows = ['Gate', '', 'Gate', 'Bell'].map(title => ({ 'Control Name': title, Owner: 'Operations' }));
+	const mapping = { hierarchy: [], frontmatter: [], links: [], body: [], filename: { template: '{Control Name}', sanitize: true } };
+	const plan = candidateRunIdentities(rows, recipeFor('Control Name'), { basePath: BASE, mapping, checkNoteNames: true });
+	expect(plan.refusedRows.map(row => row.row)).toEqual([2, 3]);
+	const { app, files } = makeApp();
+	const result = await run(app, rows, { entry });
+	expect(result.errors.map(error => error.row).sort()).toEqual([2, 3]);
+	expect(files.has(`${BASE}/.md`)).toBe(false);
+});
+
+
+it('resolves level properties after explicit keys and protects the control identity', () => {
+	const columns = new Map([
+		['Family', { useAs: 'hierarchy', outputKey: '' }],
+		['Family name', { useAs: 'frontmatter', outputKey: 'family' }],
+		['Kind', { useAs: 'hierarchy', outputKey: '' }],
+		['Group', { useAs: 'hierarchy', outputKey: 'section' }],
+	]);
+	expect(Object.fromEntries(levelPropertyKeys(columns, [...columns.keys()]))).toEqual({ Family: 'family_2', Kind: 'kind_2', Group: 'section' });
 });

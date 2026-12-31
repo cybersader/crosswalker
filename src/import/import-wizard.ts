@@ -1,5 +1,8 @@
+import { headerHint } from './parsers/table-peek';
+import { folderColumns, groupColumns, newSpreadsheetRule, repeatExample, spreadsheetIdentity, spreadsheetRows } from '../source/spreadsheet';
 import { plural } from '../utils/plural';
-import { identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
+import { injectiveDeclaredIdLocalPart } from '../generation/curie';
+import { columnNamesRow, findIdentityHeader, identityColumnValue, identityColumnProblem, refusedRowLine, type RefusedRow } from '../generation/identity-column';
 import { identityColumnChoices, statesIdentityItself, suggestIdentityColumn, type IdentityColumnSuggestion } from './identity-column-choice';
 import { suggestTrackingColumns } from './tracking-column-choice';
 import { recordableTrackingColumns, trackedHeaders } from '../generation/tracking-columns';
@@ -55,12 +58,14 @@ import { VaultImportFilePicker } from '../ui/vault-file-picker';
 import { renderPresetGuide } from './import-preset-guide';
 import {
 	candidateRunIdentities,
+	curiePrefixFor,
 	candidateSourceRows,
 	releaseIdentityPlanningSource,
 	resolveRunOntology,
 	generateNotes,
 	buildConfigFromWizardState,
 	resolveWizardPropertyKeys,
+	levelPropertyKeys,
 	deriveIdSplitTemplates,
 	estimateOutput,
 	formatYamlKey,
@@ -77,6 +82,8 @@ import {
 	resolveDraftSource,
 	type WizardDraft,
 } from './draft-store';
+import { readImportSetRecipe } from './import-set-recipes';
+import { recipeStampOf } from '../export/recipe-for-note';
 import { defaultPropertyKey } from './property-key';
 import { columnDisplay, columnSamples } from './column-display';
 import { MappingWorkbench, renderProvenanceBadge, type ColumnDest } from './workbench';
@@ -390,6 +397,9 @@ export class ImportFlow {
 	private identitySuggestion: IdentityColumnSuggestion | null = null;
 
 	/** The columns a new import records as tracking details. Suggested and kept the same way. */
+	private spreadsheet: ParsedData | null = null;
+	private fillDown: string[] = [];
+	private repeatBox?: HTMLElement;
 	private trackingColumns: string[] = [];
 	private trackingColumnsChosen = false;
 	private trackingSuggestion: string[] = [];
@@ -600,6 +610,7 @@ export class ImportFlow {
 	private applyRunAgainBinding(): void {
 		const source = this.runAgain?.source;
 		if (!source) return;
+		if (this.sourceType === 'csv') this.xlsxHeaderRow = source.headerRow ?? 0;
 		if (this.sourceType === 'xlsx' && source.sheet !== undefined
 			&& (this.availableSheets.length === 0 || this.availableSheets.includes(source.sheet))) {
 			this.selectedSheet = source.sheet;
@@ -699,6 +710,7 @@ export class ImportFlow {
 			if (!importSetId || !this.workbench || !this.parsedData || !this.sourceFile) return;
 			const source: RecipeRunRecord['source'] = { name: this.sourceFile.name };
 			if (this.parsedData.sourceByteDigest) source.digest = this.parsedData.sourceByteDigest;
+			if (this.sourceType === 'csv' && this.xlsxHeaderRow) source.headerRow = this.xlsxHeaderRow;
 			if (this.sourceType === 'xlsx' && this.selectedSheet !== null) {
 				source.sheet = this.selectedSheet;
 				source.headerRow = this.xlsxHeaderRow;
@@ -747,6 +759,10 @@ export class ImportFlow {
 			this.jsonIterator = binding.iterator ?? '';
 		}
 		const ok = await this.reparseFromVault(file.path, file.name);
+		if (ok && this.parsedData?.headerSuggestion) {
+			this.renderStep();
+			return;
+		}
 		if (ok && this.presetLibraryRecipeId) {
 			await this.applyLibraryPreset();
 			return;
@@ -798,6 +814,8 @@ export class ImportFlow {
 		this.currentStep = draft.currentStep;
 		this.sourceFile = null;
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.sourceType = draft.sourceType;
 		this.jsonNest = draft.jsonNest ?? null;
 		this.selectedSheet = draft.selectedSheet;
@@ -816,6 +834,7 @@ export class ImportFlow {
 		this.frameworkId = draft.frameworkId ?? '';
 		this.identityColumnChosen = draft.identityColumn !== undefined;
 		this.identityColumn = draft.identityColumn ?? null;
+		this.fillDown = draft.fillDown ?? [];
 		this.trackingColumnsChosen = draft.trackingColumns !== undefined;
 		this.trackingColumns = [...(draft.trackingColumns ?? [])];
 		// Restored column decisions are authoritative — don't let a re-parse
@@ -1090,6 +1109,8 @@ export class ImportFlow {
 		this.curatedDestination = null;
 		this.workbench = null;
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.availableSheets = [];
 		this.selectedSheet = null;
 		this.xlsxHeaderRow = 0;
@@ -1135,6 +1156,10 @@ export class ImportFlow {
 	 * moved to review or held on Step 1 to show a card or suggestion.
 	 */
 	private async afterStep1Parse(): Promise<boolean> {
+		if (this.parsedData?.headerSuggestion) {
+			this.renderStep();
+			return false;
+		}
 		// A recipe the user chose by hand wins over any guess.
 		if (this.presetLibraryRecipeId) {
 			await this.applyLibraryPreset();
@@ -1312,6 +1337,8 @@ export class ImportFlow {
 	 */
 	private invalidateParse(): void {
 		this.parsedData = null;
+		this.spreadsheet = null;
+		this.fillDown = [];
 		this.columnInfos = [];
 		// Recognition is computed from the parsed columns, so all four flags are
 		// answers about a parse that no longer exists.
@@ -1333,7 +1360,7 @@ export class ImportFlow {
 		// Update both actions in place: rebuilding Step 1 would steal input focus.
 		this.host.containerEl.querySelectorAll<HTMLButtonElement>('button.crosswalker-step-continue')
 			.forEach(button => button.setText(this.continuationLabel()));
-		this.host.containerEl.querySelectorAll('.crosswalker-recognized-card, .crosswalker-config-suggestion')
+		this.host.containerEl.querySelectorAll('.crosswalker-recognized-card, .crosswalker-config-suggestion, .crosswalker-header-choice')
 			.forEach((element) => element.remove());
 	}
 
@@ -1590,9 +1617,11 @@ export class ImportFlow {
 							if (this.sheetSuggestion && this.sheetSuggestion.overridden !== wasOverridden) this.renderStep();
 						});
 					});
+			}
+			if (this.sourceType === 'csv' || (this.sourceType === 'xlsx' && this.availableSheets.length > 0)) {
 				new Setting(container)
 					.setName('Header row')
-					.setDesc('The spreadsheet row that holds the column names, as numbered in Excel. Raise it to skip banner rows above them.')
+					.setDesc('Enter the row number that holds the column names. Count the first row as 1.')
 					.addText((t) => {
 						t.setValue(String(this.xlsxHeaderRow + 1));
 						t.inputEl.type = 'number';
@@ -1650,6 +1679,22 @@ export class ImportFlow {
 		// vetted bundled recipe matches; otherwise fall back to saved-config
 		// suggestions. The two never stack — the recognized card stays calm.
 		if (this.parsedData && !this.isParsing) {
+			const suggestion = this.parsedData.headerSuggestion;
+			if (suggestion) {
+				const box = container.createDiv({ cls: 'crosswalker-header-choice' });
+				new Setting(box).setName(headerHint(this.xlsxHeaderRow, suggestion))
+					.setDesc('Use the suggested row, or keep your selection and choose layout.')
+					.addButton(button => button.setButtonText(`Use row ${suggestion.row}`).setCta().onClick(async () => {
+						this.setHeaderRow(suggestion.row - 1);
+						if (await this.validateCurrentStep()) {
+							this.currentStep = 2;
+							await this.saveDraftNow();
+							this.renderStep();
+						}
+					}));
+				box.scrollIntoView({ block: 'center' });
+				return;
+			}
 			const shownRecognized = this.renderRecognizedSourceCard(container);
 			if (!shownRecognized) this.renderConfigSuggestions(container);
 		}
@@ -2213,11 +2258,12 @@ export class ImportFlow {
 		}
 		// The two questions every first run asks, answered up front:
 		container.createEl('p', {
-			text: 'All columns are imported as frontmatter properties by default. Nothing is dropped unless you set it to Skip. Change "Use as" to map a column onto a different vault primitive (folder, filename, link, body); the last column previews the result.',
+			text: 'Choose how to use each column. The last column shows an example. Blank cells stay blank unless you choose to repeat a value.',
 			cls: 'setting-item-description'
 		});
 
 		this.renderIdentityChoice(container);
+		this.renderRepeatChoice(container);
 		this.renderTrackingChoice(container);
 
 		// Build column mapping lookup from applied config
@@ -2274,7 +2320,10 @@ export class ImportFlow {
 		const vaultPreview = (cfg: { useAs: string; outputKey: string; folderTemplates?: string[] }, sample: string, columnName: string): string => {
 			const v = this.truncate(sample || 'value', 18);
 			switch (cfg.useAs) {
-				case 'hierarchy': return `📁 ${v}/`;
+				case 'hierarchy': {
+					const key = this.classicLevelKeys().get(columnName);
+					return key ? `📁 ${v}/, ${key}: ${v}` : `📁 ${v}/`;
+				}
 				case 'folder-tree': {
 					// Show the actual nested path the id parses into, e.g.
 					// "DE.AE-02 → 📁 DE/DE.AE/DE.AE-02.md".
@@ -2433,6 +2482,7 @@ export class ImportFlow {
 					currentConfig.folderTemplates = deriveIdSplitTemplates(colInfo.name, this.sampleValuesForColumn(colInfo.name));
 				}
 				this.columnConfigs.set(colInfo.name, currentConfig);
+				this.refreshRepeatChoice();
 				updatePreview();
 				this.scheduleDraftSave();
 			});
@@ -2532,6 +2582,7 @@ export class ImportFlow {
 			);
 		}
 		this.renderIdentityChoice(container);
+		this.renderRepeatChoice(container);
 		this.renderTrackingChoice(container);
 		this.workbench.render(container.createDiv());
 	}
@@ -2587,6 +2638,7 @@ export class ImportFlow {
 				// provenance from "Built-in vetted" to "Custom (based on <recipe>)".
 				if (this.recognizedFastPath) this.recognizedEdited = true;
 				this.refreshTrackingChoice();
+				this.refreshRepeatChoice();
 				if (this.savedRecipeName) {
 					this.savedRecipeName = null;
 					this.setSaveRecipeLabels();
@@ -2862,7 +2914,9 @@ export class ImportFlow {
 	 * a workbench serialization that can spuriously assign a `-custom` ID. Edits
 	 * still use the workbench and cannot refresh a set owned by another recipe. */
 	private effectiveWorkbenchRecipe(): Recipe {
-		if (this.recognizedFastPath && !this.recognizedEdited &&
+		// Save as recipe rebinds the workbench. After that, the library copy
+		// owns this run even though we still recognize the original source.
+		if (this.recognizedFastPath && !this.recognizedEdited && this.workbench?.getRecipeDocument().origin === 'bundled' &&
 			(this.recognizedMatch?.entry.id.endsWith('-nested') || this.recognizedMatch?.entry.id.endsWith('-linked'))) {
 			return this.recognizedMatch.entry.recipe as unknown as Recipe;
 		}
@@ -2921,6 +2975,7 @@ export class ImportFlow {
 		try {
 			const { claims, refusedRows } = candidateRunIdentities(rows, inputs.recipe, {
 				basePath: this.currentOutputPath(), config: inputs.config, importSet, identityColumn: this.newSetIdentityColumn(),
+				checkNoteNames: this.isOwnFlatList(),
 				streamed: !isEagerRows(this.parsedData.rows),
 				rowNumbers: this.preparedIdentityRows?.rowNumbers,
 				...(this.isWorkbenchMode() && this.workbench ? {
@@ -2946,12 +3001,12 @@ export class ImportFlow {
 		}
 	}
 
-	private newSetIdentityExplanation(): string {
+	private newSetIdentityExplanation(omitPlain = false): string {
 		const candidates = this.candidateIdentities();
 		if (this.identityPlanningProblem) return this.identityPlanningProblem;
 		const sets = this.discoveredSets ?? [];
 		return newSetIdentitySummary(candidates, this.identityClaims ?? new Set(sets.flatMap((set) => [...set.curies])),
-			sets, (set) => this.setDisplayName(set), this.importSetChoice === 'new-set-qualified');
+			sets, (set) => this.setDisplayName(set), this.importSetChoice === 'new-set-qualified', omitPlain);
 	}
 
 	private sourceIdentityKeys(): { recipeId: string | null; ontologyPrefix: string | null } {
@@ -3004,15 +3059,57 @@ export class ImportFlow {
 	 * distinguishes nothing. Several candidates produce no offer either, because
 	 * `which one` is exactly the question a guess cannot answer.
 	 */
-	private offeredRefreshSet(sets: readonly DiscoveredImportSet[]): DiscoveredImportSet | null {
+	private offeredRefreshSet(sets: readonly DiscoveredImportSet[], reasons = new Map<string, string>()): DiscoveredImportSet | null {
 		const prefix = this.sourceIdentityKeys().ontologyPrefix;
 		if (prefix === null || ImportFlow.isIdentitySentinel(prefix)) return null;
-		// Compare the identities this source would actually refresh under EACH
-		// set's pinned scheme. A shared prefix alone never earns an offer.
-		const candidates = identityOverlappingSets(sets.filter((set) =>
-			slugifyForCurie(set.ontology ?? '') === prefix || set.ontologyPrefixes.includes(prefix)),
-			(set) => this.candidateIdentities(set));
-		return candidates.length === 1 ? candidates[0] : null;
+		const column = this.newSetIdentityColumn();
+		const rows = this.preparedIdentityRows?.rows;
+		// A declared ID column must pass the same test even if the filenames match.
+		const same = sets.filter(set => !(column && set.identity_column) &&
+			(slugifyForCurie(set.ontology ?? '') === prefix || set.ontologyPrefixes.includes(prefix)));
+		const candidates = identityOverlappingSets(same, set => this.candidateIdentities(set));
+		if (candidates.length > 1) return null;
+		if (column && rows && this.parsedData) {
+			const cached = this.spreadsheetMatches.get(rows);
+			const matches = cached && cached.column === column && cached.sets === sets ? cached.matches
+				: this.matchSpreadsheetIds(sets, rows, column, this.parsedData.columns);
+			this.spreadsheetMatches.set(rows, { column, sets, matches });
+			if (matches.size + candidates.length > 1) return null;
+			for (const [set, reason] of matches) {
+				reasons.set(set.id, reason);
+				return set;
+			}
+		}
+		return candidates[0] ?? null;
+	}
+
+	// Let the source rows go when the wizard releases its review materialization.
+	private spreadsheetMatches = new WeakMap<object, {
+		column: string; sets: readonly DiscoveredImportSet[]; matches: Map<DiscoveredImportSet, string>;
+	}>();
+
+	private matchSpreadsheetIds(sets: readonly DiscoveredImportSet[], rows: readonly Record<string, unknown>[], column: string, headers: string[]): Map<DiscoveredImportSet, string> {
+		const matches = new Map<DiscoveredImportSet, string>();
+		const ids = new Set<string>();
+		for (const row of rows) {
+			if (!columnNamesRow(row)) continue;
+			const id = identityColumnValue(row, column);
+			if (id !== null) ids.add(injectiveDeclaredIdLocalPart(id));
+		}
+		for (const set of sets) {
+			if (!set.identity_column || !set.ontology || ImportFlow.isIdentitySentinel(slugifyForCurie(set.ontology))) continue;
+			const found = findIdentityHeader(set.identity_column, headers);
+			if (!('header' in found) || found.header !== column) continue;
+			const controls = set.controlCuries ?? set.curies;
+			const minimum = Math.max(2, Math.floor(Math.max(ids.size, controls.size) / 2) + 1);
+			if (ids.size < minimum || controls.size < minimum) continue;
+			const prefix = curiePrefixFor(set, set.ontology);
+			let count = 0;
+			for (const id of ids) if (controls.has(`${prefix}:${id}`)) count++;
+			if (count >= minimum) matches.set(set, `${count} of ${ids.size} IDs match`);
+			if (matches.size > 1) break;
+		}
+		return matches;
 	}
 
 	/**
@@ -3121,9 +3218,10 @@ export class ImportFlow {
 			}
 			this.indexingBlocked = null;
 			try {
+				this.discoveredSets = await discoverImportSets(app, undefined);
+				this.updateSpreadsheet();
 				this.preparedIdentityRows = inputs && this.parsedData
 					? await candidateSourceRows(this.parsedData, inputs.recipe) : null;
-				this.discoveredSets = await discoverImportSets(app, undefined);
 				this.identityClaims = await discoverIdentityClaims(app, this.discoveredSets);
 				this.setDiscoveryError = null;
 				// The set list names the recipe that made each set. Without the
@@ -3165,6 +3263,7 @@ export class ImportFlow {
 			// look unchanged from "discovery has not run" and suppressed the re-render.
 			this.discoveredSets === null ? '<undiscovered>' : this.discoveredSets.map((set) => `${set.id}@${set.root ?? ''}`).join(','),
 			choiceKey,
+			this.preparedIdentityRows ? 'ready' : 'pending',
 		].join('|');
 	}
 
@@ -3232,6 +3331,8 @@ export class ImportFlow {
 		}
 
 		const refreshing = this.refreshTargetSet();
+		const reasons = new Map<string, string>();
+		const offer = refreshing ? null : this.offeredRefreshSet(sets, reasons);
 		const wrap = container.createDiv({ cls: 'crosswalker-import-set-review' });
 
 		const line = wrap.createEl('p', { cls: 'setting-item-description' });
@@ -3242,7 +3343,8 @@ export class ImportFlow {
 			line.setText(refreshingLine(this.setDisplayName(refreshing), refreshing.noteCount, this.runAgain?.importSetId === refreshing.id));
 			line.addClass('crosswalker-import-set-refreshing');
 		} else {
-			line.setText(`Importing as a new set. Existing imports stay separate. ${this.newSetIdentityExplanation()}`);
+			const explanation = this.newSetIdentityExplanation(!!offer && reasons.has(offer.id));
+			line.setText(`Importing as a new set. Existing imports stay separate.${explanation ? ` ${explanation}` : ''}`);
 		}
 
 		// Every set, with the facts that tell them apart. A minted id is
@@ -3286,9 +3388,11 @@ export class ImportFlow {
 		// Matching a source to a set is a guess about ownership, and a wrong guess
 		// writes one framework into another and orphans the first. A guess is
 		// allowed to suggest; it is never allowed to decide.
-		const offer = refreshing ? null : this.offeredRefreshSet(sets);
 		if (offer) {
-			const suggest = wrap.createEl('button', { text: `Looks like ${this.setDisplayName(offer)} (${notesPhrase(offer.noteCount)}). Refresh it instead?` });
+			const reason = reasons.get(offer.id);
+			const suggest = wrap.createEl('button', { text: reason
+				? `${reason} in ${this.setDisplayName(offer)}. Refresh it instead?`
+				: `Looks like ${this.setDisplayName(offer)} (${notesPhrase(offer.noteCount)}). Refresh it instead?` });
 			suggest.addEventListener('click', () => this.chooseImportSet({ id: offer.id }));
 		}
 		if (refreshing || this.runAgainSetMissing()) {
@@ -3324,7 +3428,15 @@ export class ImportFlow {
 	 * no `the user chose it` flag to keep.
 	 */
 	private chooseImportSet(choice: ImportSetOption | null): void {
+		const previousRows = this.parsedData?.rows;
 		this.importSetChoice = choice;
+		this.updateSpreadsheet();
+		if (this.parsedData?.rows !== previousRows) this.step3Signature = null;
+		const set = this.refreshTargetSet();
+		if (set) {
+			this.readingLevelFields = this.loadLevelFields(set);
+			void this.readingLevelFields.then(() => { if (this.refreshTargetSet() === set) this.renderStep(); });
+		}
 		if (this.runAgain) this.runAgainSetOverridden = true;
 		this.renderStep();
 	}
@@ -3365,6 +3477,10 @@ export class ImportFlow {
 					? STALE_SET_MESSAGE
 					: 'Choose an import set to refresh, or choose to import as a new set.');
 			}
+			const group = set.fill_down_groups?.find(column => !this.parsedData?.columns.includes(column));
+			if (group) throw new Error(`This import starts a new group when “${group}” changes. Restore that column before refreshing.`);
+			const missing = set.fill_down?.find(column => !this.parsedData?.columns.includes(column));
+			if (missing) throw new Error(`This import repeats values in “${missing}”. Restore that column before refreshing.`);
 			const problem = this.refreshRootProblem() ?? identityColumnProblem(set.identity_column, this.parsedData?.columns ?? []);
 			if (problem) throw new Error(problem);
 			// Existing classic imports use a legacy shim rather than the workbench recipe.
@@ -3840,6 +3956,7 @@ export class ImportFlow {
 			overwriteMode: this.overwriteMode,
 			frameworkId: this.frameworkId,
 			...(this.identityColumnChosen ? { identityColumn: this.identityColumn } : {}),
+			...(this.fillDown.length ? { fillDown: this.fillDown } : {}),
 			...(this.trackingColumnsChosen ? { trackingColumns: [...this.trackingColumns] } : {}),
 			// B5: which entry path produced this draft's mapping (see
 			// hydrateFromDraft's / isWorkbenchMode's doc comments).
@@ -3896,7 +4013,8 @@ export class ImportFlow {
 		const config = buildConfigFromWizardState(
 			this.columnConfigs,
 			this.parsedData.columns,
-			this.appliedConfig?.config?.mapping?.filename
+			this.appliedConfig?.config?.mapping?.filename,
+			this.classicLevelKeys()
 		);
 
 		// Estimate output — stat cards, not a sentence
@@ -3990,7 +4108,7 @@ export class ImportFlow {
 			}
 		});
 
-		return { perRow, totalSourceRows: this.parsedData.rowCount ?? rows.length };
+		return { perRow, totalSourceRows: rows.length };
 	}
 
 	/**
@@ -4420,7 +4538,8 @@ export class ImportFlow {
 			const config = buildConfigFromWizardState(
 				this.columnConfigs,
 				this.parsedData.columns,
-				this.appliedConfig?.config?.mapping?.filename
+				this.appliedConfig?.config?.mapping?.filename,
+				this.classicLevelKeys()
 			);
 			const estimate = estimateOutput(this.parsedData, config);
 
@@ -4808,6 +4927,95 @@ export class ImportFlow {
 			this.identityRecipeInputs()?.recipe ?? { target: { layout: [] } }, this.newSetIdentityColumn());
 	}
 
+	// A level property is an ordinary managed field in the kept recipe, not
+	// another setting on the set. A refresh may restore it, never invent it.
+	private readingLevelFields?: Promise<void>;
+	private readonly keptLevelFields = new Map<string, Readonly<Record<string, string>>>();
+
+	private async loadLevelFields(set: DiscoveredImportSet): Promise<void> {
+		if (!this.isOwnFlatList() || this.isWorkbenchMode() || !this.app.vault.adapter || !this.levelColumns().length) return;
+		const digests = new Set<string>();
+		for (const path of set.paths) {
+			const file = this.app.vault.getFileByPath(path);
+			const fm = file && this.app.metadataCache.getFileCache(file)?.frontmatter;
+			if (!fm) continue;
+			const stamp = recipeStampOf(fm);
+			if (stamp.setId === set.id && stamp.digest) digests.add(stamp.digest);
+			if (digests.size > 1) return;
+		}
+		const [digest] = digests;
+		if (!digest) return;
+		const kept = await readImportSetRecipe(this.app.vault.adapter, set.id, digest);
+		const fields = kept?.target.also_emit?.frontmatter?.managed;
+		if (fields) this.keptLevelFields.set(set.id, fields);
+	}
+
+	private classicLevelKeys(): Map<string, string> {
+		if (!this.isOwnFlatList() || !this.parsedData) return new Map();
+		const keys = levelPropertyKeys(this.columnConfigs, this.parsedData.columns);
+		const set = this.refreshTargetSet();
+		if (!set || !keys.size) return keys;
+		const fields = this.keptLevelFields.get(set.id);
+		if (fields) return new Map([...keys].filter(([column, key]) => fields[key] === `{${column}|optional}` || fields[key] === `{${column}}`));
+		// The full layout hash is also proof when the kept copy is unavailable.
+		const config = buildConfigFromWizardState(this.columnConfigs, this.parsedData.columns, undefined, keys);
+		const recipe = legacyConfigToRecipe(config as ImportRecipe);
+		return set.recipeHashes?.includes(computeRecipeHash(recipe.target, recipe.source)) ? keys : new Map<string, string>();
+	}
+
+	private levelColumns(): string[] {
+		if (!this.workbench) return [...this.columnConfigs].filter(([, rule]) => rule.useAs === 'hierarchy' || rule.useAs === 'folder-tree').map(([key]) => key);
+		const levels = this.workbench.getMapping().mappings.flatMap(mapping => mapping.levels);
+		return [...new Set(levels.filter(level => level.destinations.some(d => d.primitive === 'folder' || d.primitive === 'note'))
+			.flatMap(level => [level.source].flat()).flatMap(ref => 'column' in ref ? [ref.column] : []))];
+	}
+
+	private updateSpreadsheet(): void {
+		if (!this.spreadsheet) return;
+		const set = this.refreshTargetSet();
+		const rule = set ?? newSpreadsheetRule(this.spreadsheet, this.fillDown, this.fillDown.length ? this.identityRecipeInputs()?.recipe : undefined, this.newSetIdentityColumn());
+		if ([...(rule.fill_down ?? []), ...(rule.fill_down_groups ?? [])].some(column => !this.spreadsheet!.columns.includes(column))) return;
+		const data = spreadsheetRows(this.spreadsheet, rule);
+		if (data === this.parsedData) return;
+		this.parsedData = data;
+		this.workbench?.setPreviewSource(data);
+		this.preparedIdentityRows = null;
+	}
+
+	private renderRepeatChoice(container: HTMLElement): void {
+		this.repeatBox = container.createDiv({ cls: 'crosswalker-repeat' });
+		this.refreshRepeatChoice();
+	}
+
+	private refreshRepeatChoice(): void {
+		const box = this.repeatBox;
+		const data = this.spreadsheet;
+		if (!box || !data) return;
+		box.replaceChildren();
+		if (data.unmerged) box.createEl('p', { text: 'Each row in a vertically merged cell uses the value shown in Excel.', cls: 'setting-item-description' });
+		const levels = this.levelColumns().filter(column => !spreadsheetIdentity(column, this.newSetIdentityColumn()));
+		this.fillDown = this.fillDown.filter(column => levels.includes(column));
+		this.updateSpreadsheet();
+		const recipe = this.identityRecipeInputs()?.recipe;
+		const folders = recipe ? folderColumns(recipe, this.newSetIdentityColumn()) : [];
+		for (const column of levels) {
+			const boundaries = groupColumns(data.columns, [column], [...folders, ...this.fillDown]);
+			const sample = repeatExample(data, column, boundaries);
+			if (!sample) continue;
+			const enabled = this.fillDown.includes(column);
+			const until = boundaries.length ? `, until ${boundaries.join(' or ')} changes` : '';
+			new Setting(box).setName(`Repeat “${column}” in blank cells`)
+				.setDesc(`${plural(sample.count, 'row')} ${sample.count === 1 ? 'has' : 'have'} a blank after a value like “${sample.example}”. ${enabled ? `Each blank uses the value above it${until}.` : 'Those cells will stay blank.'}`)
+				.addToggle(toggle => toggle.setValue(enabled).onChange(value => {
+					this.step3Signature = null;
+					this.fillDown = value ? [...this.fillDown, column] : this.fillDown.filter(key => key !== column);
+					this.scheduleDraftSave();
+					this.refreshRepeatChoice();
+					if (this.workbench) this.renderStep();
+				}));
+		}
+	}
+
 	/** "Tracking details", shown where columns are chosen and again on review. */
 	private renderTrackingChoice(container: HTMLElement): void {
 		this.trackingChoiceEl = container.createDiv({ cls: 'crosswalker-tracking-columns' });
@@ -4893,6 +5101,9 @@ export class ImportFlow {
 				dropdown.setValue(this.identityColumn ? `column:${this.identityColumn}` : '').onChange((value) => {
 					this.identityColumn = value === '' ? null : value.slice('column:'.length);
 					this.identityColumnChosen = true;
+					this.fillDown = this.fillDown.filter(column => !spreadsheetIdentity(column, this.newSetIdentityColumn()));
+					this.step3Signature = null;
+					this.updateSpreadsheet();
 					this.scheduleDraftSave();
 					this.renderStep();
 				});
@@ -4913,6 +5124,9 @@ export class ImportFlow {
 	/** The same answer on review: the choice for a new import, the recorded rule for a refresh, and the rows it refuses. */
 	private renderIdentityReview(container: HTMLElement): void {
 		const refreshing = this.refreshTargetSet();
+		const repeat = refreshing ? refreshing.fill_down : this.fillDown;
+		if (repeat?.length) container.createEl('p', { text: `Blank cells in ${repeat.join(', ')} repeat the value above them within each group. A refresh keeps this choice.` });
+		if (refreshing && !repeat && this.spreadsheet?.unmerged) container.createEl('p', { text: 'This set was imported before merged cells were repeated. A refresh keeps the original blanks.' });
 		if (refreshing) {
 			const problem = identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? []);
 			if (problem) {
@@ -4935,13 +5149,13 @@ export class ImportFlow {
 		const list = box.createEl('ul');
 		for (const row of refused.slice(0, 5)) list.createEl('li', { text: refusedRowLine(row, column) });
 		if (refused.length > 5) list.createEl('li', { text: `${(refused.length - 5).toLocaleString()} more, listed in the results after you import.` });
-		box.createEl('p', { text: `Everything else is imported. Fix these rows in your file first${refreshing ? '' : ', or choose another column'}.`, cls: 'setting-item-description' });
+		box.createEl('p', { text: `Fix these rows in your file first${refreshing ? '' : ', or choose another column'}.`, cls: 'setting-item-description' });
 	}
 
 	/** The rows this import would refuse, from the plan generation itself follows. */
 	private refusedRows(): readonly RefusedRow[] {
 		const refreshing = this.refreshTargetSet();
-		if (!(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
+		if (!this.isOwnFlatList() && !(refreshing ? refreshing.identity_column : this.newSetIdentityColumn())) return [];
 		// The column is gone, so the refresh stops before any row. Say only that.
 		if (refreshing && identityColumnProblem(refreshing.identity_column, this.parsedData?.columns ?? [])) return [];
 		return this.identityRefusals.get(this.candidateIdentities(refreshing ?? undefined)) ?? [];
@@ -5032,6 +5246,7 @@ export class ImportFlow {
 				}
 
 				this.parsedData = await parseCSVFile(this.sourceFile, {
+					headerRow: this.xlsxHeaderRow + 1,
 					streaming: useStreaming,
 					onProgress: (progress) => {
 						this.parseProgress = progress;
@@ -5096,8 +5311,10 @@ export class ImportFlow {
 				}
 			}
 
+			this.spreadsheet = this.sourceType === 'json' ? null : this.parsedData;
 			this.applySmartDefaults();
 			await this.suggestIdentity();
+			this.updateSpreadsheet();
 			this.isParsing = false;
 			return true;
 		} catch (error) {
@@ -5136,6 +5353,7 @@ export class ImportFlow {
 	}
 
 	private async doGenerate(): Promise<void> {
+		if (this.readingLevelFields) await this.readingLevelFields;
 		if (!this.parsedData) return;
 
 		// Build config from wizard state (preserves applied saved-config filename
@@ -5148,7 +5366,8 @@ export class ImportFlow {
 			: buildConfigFromWizardState(
 				this.columnConfigs,
 				this.parsedData.columns,
-				this.appliedConfig?.config?.mapping?.filename
+				this.appliedConfig?.config?.mapping?.filename,
+				this.classicLevelKeys()
 			);
 
 		// Prepare generation options
@@ -5273,6 +5492,7 @@ export class ImportFlow {
 				if (inputs) this.preparedIdentityRows = await candidateSourceRows(this.parsedData, inputs.recipe);
 			}
 			options.importSet = selectedSet;
+			options.fillDown = this.fillDown;
 			const identityColumn = this.newSetIdentityColumn();
 			if (identityColumn) options.identityColumn = identityColumn;
 			const trackingColumns = this.trackable(this.trackingColumns);
@@ -5286,7 +5506,7 @@ export class ImportFlow {
 			// Run generation
 			const result = await generateNotes(
 				this.app,
-				this.parsedData,
+				this.spreadsheet ?? this.parsedData,
 				config,
 				options,
 				this.plugin.debug

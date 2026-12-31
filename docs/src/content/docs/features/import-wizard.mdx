@@ -6,11 +6,13 @@ tags: [import, workspace, getting-started]
 
 Use the wizard to decide how a framework becomes notes in your vault. For example, you can give each control its own note, group controls by family and put the assessment steps inside each control note.
 
-**Status last verified:** 2026-12-29 for skipped-control reporting on **Skip existing (safe)** refreshes (`src/generation/skipped-changes.ts`, `src/import/import-wizard.ts`, `tests/skipped-changes.test.ts`). 2026-12-26 for the ID column and tracking detail choices (`tests/e2e/identity-column.spec.ts`, `tests/e2e/tracking-columns.spec.ts`). 2026-12-24 for number and date columns (`tests/detection-number-columns.test.ts`). 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior.
+**Status last verified:** 2026-12-30 for spreadsheet headings, categories, preview refusals and incomplete imports in the workspace (`tests/e2e/first-spreadsheet.spec.ts`). 2026-12-29 for skipped-control reporting on **Skip existing (safe)** refreshes (`src/generation/skipped-changes.ts`, `src/import/import-wizard.ts`, `tests/skipped-changes.test.ts`). 2026-12-26 for the ID column and tracking detail choices (`tests/e2e/identity-column.spec.ts`, `tests/e2e/tracking-columns.spec.ts`). 2026-12-24 for number and date columns (`tests/detection-number-columns.test.ts`). 2026-09-14 for the record filter, unfiltered preview notice, missing-value properties, preset guide and Escape behavior.
 
 ## Selecting a source
 
-Open the [command palette](/reference/commands/#import-and-reuse-an-import-setup) and run **Crosswalker: Start here: import structured data**. Select **Choose from vault** or pick a file from your computer. **Choose from vault** opens the file straight in the column editor and skips the recognized-source card and saved-configuration suggestions; pick the file from your computer to get them (source: `src/import/import-wizard.ts`, `selectVaultFile`).
+Open the [command palette](/reference/commands/#import-and-reuse-an-import-setup) and run **Crosswalker: Start here: import structured data**. Select **Choose from vault** or pick a file from your computer. Both pickers check the file for a known layout (source: `src/import/import-wizard.ts`, `afterStep1Parse`).
+
+If an Excel or CSV file starts with a title rather than column names, look for a suggestion such as **Use row 4**. Check the names shown beside it. Select that button to skip the title, or enter the correct **Header row** yourself. To keep the current row, select **Choose layout**. Crosswalker never accepts the suggestion for you. On a new import without `--header-row`, the command line stops before writing if only one cell is filled in the apparent title row and suggests an option such as `cw import --header-row 4`. Otherwise it warns and continues, including on a refresh.
 
 - **CSV:** Check that the column names identify the fields you want, such as control ID, family and description.
 - **XLSX:** Check **Sheet** and **Header row**. Use the row number you see in Excel, skipping any banner above the column names. You can change a suggested pair and restore it with **Use suggestion**.
@@ -20,11 +22,23 @@ For JSON, **Keep only matching records (optional)** accepts rules such as `statu
 
 **The wizard loads the whole file into memory**, even for a CSV that reports streaming. For large exports, see [import memory limits](/concepts/etl-and-import/#streaming-is-at-the-engine-boundary-not-before-it).
 
+### Filtering by family
+
+When you import your own spreadsheet with the column editor, a **Hierarchy level** creates a folder and also saves the value as a note property. For example, `Doors` in the `Family` column puts the note in `Doors/` and writes `family: Doors`. In [saved queries](/features/saved-queries/), choose **Controls by family** and enter `Doors` to find those controls. A refresh keeps the earlier layout. A saved configuration or recipe still determines which properties it writes.
+
+### Repeated categories
+
+If Excel merges a cell down a column, each data row it covers gets the displayed value. A merge across columns or in a heading does not assign a category. Other blanks stay blank. When you use a column with blanks as a folder level, the wizard shows how many rows could repeat an earlier value. For example, turn on **Repeat “Family” in blank cells** to keep the rows after `Access` in that folder until the next family starts. Check **Folder structure** in the preview. On the command line, use `cw import --fill-down Family`.
+
+A new group stops a repeat. For example, if `Family` is a folder to the left of `Sub`, repeating `Sub` will not put `Locks` under `Alarms` when the family changes from `Doors`. A blank or another `Doors` does not start a new group. The same rule applies when you repeat both columns with `--fill-down Family,Sub`. Crosswalker reads the columns from left to right, regardless of the order you name them. Only folders made from one whole column start groups. The ID column, folders made from part of a value and folders combining columns do not. The command line reports how many blanks it filled in each chosen column, including when it filled none.
+
+The [import set](/concepts/import-ownership-and-refresh/) remembers which columns to repeat and which folder columns start groups. A refresh needs those headings even if you change the layout. Refreshing an older import keeps its blanks so a software update alone cannot move notes or cancel approvals. To change the rule, create a new set.
+
 ### Find a file or check what's installed
 
 **Crosswalker: Start here: find framework sources in this vault** looks for recognizable exports. Choose **Open in wizard** to review a match when that action is available. **Create drafts for selected** saves work for later, while **Import selected** writes notes using the built-in layouts.
 
-**Crosswalker: Start here: open workspace** shows installed frameworks. Crosswalker checks recorded note identities across the whole vault, not subfolders of the current output folder. If Obsidian is still indexing, wait for the list to load or reopen the workspace to check again.
+**Crosswalker: Start here: open workspace** shows installed frameworks. Crosswalker checks recorded note identities across the whole vault, not subfolders of the current output folder. If Obsidian is still indexing, wait for the list to load or reopen the workspace to check again. If an import stopped after writing some notes, a warning under the framework gives the date of the incomplete run. Fix any rows listed in the results, then refresh that set with the complete source. An import that wrote no notes has no new framework to list.
 
 ## Recognized sources: the fast path
 

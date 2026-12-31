@@ -1,11 +1,12 @@
 /**
  * CSV Parser with Streaming Support
  *
- * Uses PapaParse for memory-efficient parsing of large CSV files.
- * Streaming mode processes rows one at a time without loading entire file into memory.
+ * PapaParse can deliver one row at a time. Both modes retain the source bytes
+ * and parsed rows so identity planning and generation read the same source.
  */
 
 import * as Papa from 'papaparse';
+import { likelyHeader, PEEK_ROWS } from './table-peek';
 import { computeSourceByteDigest } from '../../generation/hash';
 import { ParsedData, ColumnInfo } from '../../types/config';
 import { assertNoReservedSourceColumn } from '../../source/joins';
@@ -35,6 +36,27 @@ const DEFAULT_OPTIONS: CSVParserOptions = {
 	chunkSize: 1000
 };
 
+/** Count CSV records, including blank banner rows but not quoted newlines.
+ * Skip the preamble before delimiter detection for the actual table. */
+function csvTable(text: string, options: CSVParserOptions) {
+	const skip = Math.max(0, (options.headerRow ?? 1) - 1);
+	let cursor = 0;
+	let records = 0;
+	const rows: string[][] = [];
+	// PapaParse strips the byte order mark before computing its cursor.
+	if (text.startsWith('\uFEFF')) text = text.slice(1);
+	Papa.parse<string[]>(text, {
+		delimiter: options.delimiter || '', preview: Math.max(PEEK_ROWS, skip),
+		step: result => {
+			if (records++ < skip) cursor = result.meta.cursor;
+			if (rows.length < PEEK_ROWS) rows.push(result.data);
+		},
+	});
+	const skippedBlank = options.skipEmptyRows && rows[skip]?.length === 1 && rows[skip][0] === '';
+	const hint = skippedBlank ? undefined : likelyHeader(rows, skip);
+	return { content: text.slice(cursor), ...(hint ? { headerSuggestion: hint } : {}) };
+}
+
 /**
  * Parse CSV content into structured data
  *
@@ -47,6 +69,7 @@ export async function parseCSV(
 ): Promise<ParsedData> {
 	const opts = { ...DEFAULT_OPTIONS, ...options };
 
+	const table = csvTable(content, opts);
 	return new Promise((resolve, reject) => {
 		const rows: Record<string, unknown>[] = [];
 		let headers: string[] = [];
@@ -94,6 +117,7 @@ export async function parseCSV(
 				assertNoReservedSourceColumn(headers);
 				resolve({
 					columns: headers,
+					...(table.headerSuggestion ? { headerSuggestion: table.headerSuggestion } : {}),
 					rows: rows,
 					rowCount: rows.length,
 					...(unreadable.length > 0 ? { unreadable } : {}),
@@ -110,7 +134,7 @@ export async function parseCSV(
 			}
 		};
 
-		Papa.parse(content, config as Papa.ParseConfig);
+		Papa.parse(table.content, config as Papa.ParseConfig);
 	});
 }
 
@@ -132,6 +156,7 @@ export async function parseCSVFile(
 	const sourceByteDigest = computeSourceByteDigest(sourceBytes);
 	const content = new TextDecoder(opts.encoding).decode(sourceBytes);
 
+	const table = csvTable(content, opts);
 	return new Promise((resolve, reject) => {
 		const rows: Record<string, unknown>[] = [];
 		let headers: string[] = [];
@@ -205,6 +230,7 @@ export async function parseCSVFile(
 				assertNoReservedSourceColumn(headers);
 				resolve({
 					columns: headers,
+					...(table.headerSuggestion ? { headerSuggestion: table.headerSuggestion } : {}),
 					rows: rows,
 					rowCount: rows.length,
 					...(unreadable.length > 0 ? { unreadable } : {}),
@@ -223,7 +249,7 @@ export async function parseCSVFile(
 		};
 
 		// Parse the decoded form of the same captured bytes that were hashed.
-		(Papa.parse as (input: string, config: object) => void)(content, config);
+		(Papa.parse as (input: string, config: object) => void)(table.content, config);
 	});
 }
 
@@ -308,156 +334,6 @@ function detectColumnType(values: any[]): ColumnInfo['detectedType'] {
 	if (arrayCount / total >= threshold) return 'array';
 
 	return 'string';
-}
-
-/**
- * Parse a CSV File as a true streaming source — returns a ParsedData where
- * `rows` is an AsyncIterable that pulls one row at a time from PapaParse via
- * the step callback. The full dataset never lives in RAM.
- *
- * Backpressure: PapaParse pauses when the internal buffer reaches HIGH_WATER
- * rows; resumes when the consumer drains it below LOW_WATER. Memory ceiling
- * is roughly HIGH_WATER × avg-row-bytes.
- *
- * Per the [2026-05-05 two-mode architecture decision](https://cybersader.github.io/crosswalker/agent-context/zz-log/2026-05-05-two-mode-architecture/),
- * this is the path the wizard uses for files larger than the 5 MB threshold
- * (`shouldUseStreaming(file)`). External producers (the CSV cleanup tool, JSONaut, dbt)
- * can also build their own AsyncIterable<Row> and hand it to the engine via
- * `plugin.runImportFromRecipe()`.
- */
-export function parseCSVFileStream(
-	file: File,
-	options: CSVParserOptions = {},
-	/** Shared with every reopened read, so a caller holding the first one hears of the last. */
-	unreadable: string[] = [],
-): ParsedData {
-	const opts = { ...DEFAULT_OPTIONS, ...options };
-	const HIGH_WATER = 100;
-	const LOW_WATER = 10;
-
-	const buffer: Record<string, any>[] = [];
-	let columns: string[] = [];
-	let parser: { pause: () => void; resume: () => void } | null = null;
-	let parseError: Error | null = null;
-	let parseDone = false;
-	let waitingResolve: (() => void) | null = null;
-	let rowCount = 0;
-	const fileSize = file.size;
-
-	const config = {
-		delimiter: opts.delimiter || '',
-		header: true,
-		skipEmptyLines: opts.skipEmptyRows,
-		dynamicTyping: false,
-
-		step: (results: { data: unknown; errors?: { type?: string; message: string }[]; meta?: { cursor?: number; fields?: string[] } }, p: { pause: () => void; resume: () => void }) => {
-			parser = p;
-			unreadable.push(...swallowedRows(results.errors));
-			if (results.data) {
-				const raw = results.data as Record<string, unknown>;
-				// Trim whitespace from header keys lazily on first pull
-				const trimmed: Record<string, any> = {};
-				for (const [k, v] of Object.entries(raw)) {
-					trimmed[k.trim()] = v;
-				}
-				buffer.push(trimmed);
-				rowCount += 1;
-
-				// Capture columns from the first row's keys
-				if (columns.length === 0) {
-					columns = Object.keys(trimmed);
-				}
-			}
-
-			if (opts.onProgress && rowCount % (opts.chunkSize || 1000) === 0) {
-				const bytesProcessed = results.meta?.cursor || 0;
-				opts.onProgress({
-					rowsProcessed: rowCount,
-					bytesProcessed,
-					estimatedTotal: fileSize,
-					percentComplete: fileSize > 0 ? Math.round((bytesProcessed / fileSize) * 100) : undefined,
-				});
-			}
-
-			// Wake any waiting consumer
-			if (waitingResolve) {
-				const r = waitingResolve;
-				waitingResolve = null;
-				r();
-			}
-
-			// Backpressure — pause parser when buffer fills
-			if (buffer.length >= HIGH_WATER) {
-				p.pause();
-			}
-		},
-
-		complete: () => {
-			parseDone = true;
-			if (waitingResolve) {
-				const r = waitingResolve;
-				waitingResolve = null;
-				r();
-			}
-		},
-
-		error: (error: { message: string }) => {
-			parseError = new Error(`CSV streaming parse error: ${error.message}`);
-			parseDone = true;
-			if (waitingResolve) {
-				const r = waitingResolve;
-				waitingResolve = null;
-				r();
-			}
-		},
-	};
-
-	// Kick off parsing immediately. Step callback fills the buffer; consumer
-	// pulls via the async iterator below.
-	(Papa.parse as (input: File, config: object) => void)(file, config);
-
-	const rows: AsyncIterable<Record<string, any>> = {
-		[Symbol.asyncIterator]() {
-			return {
-				async next(): Promise<IteratorResult<Record<string, any>>> {
-					// Loop until we have a row, the parse errors, or the parse completes
-					 
-					while (true) {
-						if (parseError) throw parseError;
-
-						if (buffer.length > 0) {
-							const row = buffer.shift()!;
-							// Resume parser if buffer drained below low-water mark
-							if (parser && buffer.length < LOW_WATER && !parseDone) {
-								parser.resume();
-							}
-							return { done: false, value: row };
-						}
-
-						if (parseDone) {
-							return { done: true, value: undefined as never };
-						}
-
-						// Wait for parser to push more rows or signal completion
-						await new Promise<void>((resolve) => {
-							waitingResolve = resolve;
-						});
-					}
-				},
-			};
-		},
-	};
-
-	return {
-		columns,                  // populated lazily once first row arrives
-		rows,                     // AsyncIterable
-		// A planning clone inherits these still-empty columns. The reopened reader
-		// fills its own headers; this array fills when the live rows are consumed.
-		reopenRows: () => parseCSVFileStream(file, options, unreadable).rows as AsyncIterable<Record<string, any>>,
-		rowCount: -1,             // unknown until parse completes
-		unreadable,
-		container: { kind: 'flat' },
-	};
 }
 
 /**

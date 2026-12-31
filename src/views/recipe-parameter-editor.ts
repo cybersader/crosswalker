@@ -265,7 +265,10 @@ export function inspectFrameworkFamilyProperty(app: App, setId: string): Framewo
 		const kind = typeof fm.kind === 'string' ? fm.kind : '';
 		if (kind === 'hub' || kind === 'facet' || RELATIONSHIP_NOTE_KINDS.has(kind)) continue;
 		totalNotes += 1;
-		const family: unknown = fm.family;
+		// Bases prefers the exact key, even when empty, then the first spelling in the note.
+		const key = Object.prototype.hasOwnProperty.call(fm, 'family') ? 'family'
+			: Object.keys(fm).find(name => name.toLowerCase() === 'family');
+		const family: unknown = key === undefined ? undefined : fm[key];
 		if ((typeof family === 'string' && family.trim().length > 0) || typeof family === 'number') {
 			notesWithFamily += 1;
 		}

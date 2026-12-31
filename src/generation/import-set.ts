@@ -181,6 +181,10 @@ export interface ImportSetReference {
 	 * fingerprint an approval is compared with. Absent means every column counts.
 	 */
 	tracking_columns?: string[];
+	/** Absent keeps unexpanded cells. An empty list expands only vertical Excel merges. */
+	fill_down?: string[];
+	/** Other folder columns that start a group but never fill their own blanks. */
+	fill_down_groups?: string[];
 	/**
 	 * Read from the vault, never stamped: the set's notes disagree about their
 	 * tracking columns, or one record is damaged. Every column then counts, because
@@ -253,6 +257,8 @@ export interface DiscoveredImportSet extends ImportSetReference {
 	ontologyPrefixes: string[];
 	/** Exact identities actually held by this set, never reconstructed from its pin. */
 	curies: Set<string>;
+	/** For ID-column matching only. Omitted when every claimed identity is a control. */
+	controlCuries?: Set<string>;
 	/** Distinct source file/hash pairs recorded by this set, newest observation per pair. */
 	sources: Array<{
 		file: string | null;
@@ -286,12 +292,15 @@ interface ImportSetObservation {
 	hasInvalidRows?: boolean;
 	/** True for a note whose `kind` marks it as the set's release record. */
 	setNote: boolean;
+	nonControl?: boolean;
 	parentSet: string | null;
 	/** Nested level identity modes pinned in this note's import_set block, if any. */
 	nestIdentity: Record<string, 'global' | 'path'> | null;
 	outlineIdentity: OutlineIdentityPin | null;
 	/** The ID column pinned in this note's import_set block, if any. */
 	identityColumn: string | null;
+	fillDown?: string[];
+	fillDownGroups?: string[];
 	trackingColumns: string[] | null;
 	trackingColumnsDamaged: boolean;
 	/** Source provenance stamped beside the import-set ownership block. */
@@ -549,12 +558,12 @@ export function identityOverlappingSets(
 export function newSetIdentitySummary(
 	candidates: ReadonlySet<string>, claims: ReadonlySet<string>,
 	sets: readonly DiscoveredImportSet[], label: (set: DiscoveredImportSet) => string,
-	forceQualified = false,
+	forceQualified = false, omitPlain = false,
 ): string {
 	const overlaps = [...candidates].filter((curie) => claims.has(curie));
 	if (overlaps.length === 0) return forceQualified
 		? 'Set-suffixed: you chose to keep this release separate.'
-		: 'Plain identifiers: none overlap an existing set.';
+		: omitPlain ? '' : 'Plain identifiers: none overlap an existing set.';
 	const owners = sets.filter((set) => overlaps.some((curie) => set.curies.has(curie))).map(label);
 	const unowned = overlaps.some((curie) => !sets.some((set) => set.curies.has(curie)));
 	if (unowned) owners.push('existing notes');
@@ -684,6 +693,7 @@ export async function resolveImportSet(
 	proposedIdentityColumn?: string,
 	/** The headers a MINT pins as tracking details. Ignored in the same cases. */
 	proposedTrackingColumns?: readonly string[],
+	spreadsheet?: import('../source/spreadsheet').SpreadsheetRule,
 ): Promise<ImportSetReference> {
 	// Where this run writes is stamped onto every note it writes. Recorded, not
 	// inferred: without it a later refresh has no way to ask where its own set
@@ -707,6 +717,8 @@ export async function resolveImportSet(
 	const mint = (scheme: ImportSetScheme): ImportSetReference => ({
 		id: mintImportSetId(collectKnownIds(app)),
 		scheme,
+		...(spreadsheet?.fill_down ? { fill_down: [...spreadsheet.fill_down] } : {}),
+		...(spreadsheet?.fill_down_groups?.length ? { fill_down_groups: [...spreadsheet.fill_down_groups] } : {}),
 		...(proposedTrackingColumns?.length && flat ? { tracking_columns: [...proposedTrackingColumns] } : {}),
 		...(proposedIdentityColumn?.trim() && flat
 			? { derivation: DECLARED_COLUMN_DERIVATION, identity_column: proposedIdentityColumn }
@@ -753,6 +765,8 @@ export async function resolveImportSet(
 					scheme: existing.scheme,
 					...(existing.derivation ? { derivation: existing.derivation } : {}),
 					...(existing.identity_column ? { identity_column: existing.identity_column } : {}),
+					...(existing.fill_down ? { fill_down: existing.fill_down } : {}),
+					...(existing.fill_down_groups ? { fill_down_groups: existing.fill_down_groups } : {}),
 					...(existing.tracking_columns ? { tracking_columns: [...existing.tracking_columns] } : {}),
 					...(existing.trackingColumnsUnclear ? { trackingColumnsUnclear: true as const } : {}),
 					// Only a table pin is carried. Absence already means notes, and
@@ -896,16 +910,23 @@ async function collectObservations(
 		// Scheme and derivation are checked per set below, where every note that
 		// disagrees can be named at once.
 		const block = validateImportSetBlock(raw, file.path, { schemeAndDerivation: 'set' });
-		observations.push(observationOf(
+		const properties = fm as Record<string, unknown>;
+		const note = observationOf(
 			block,
 			provenance as Record<string, unknown>,
 			file.path,
-			readString((fm as Record<string, unknown>).curie),
+			readString(properties.curie),
 			'note',
 			0,
 			undefined,
-			(fm as Record<string, unknown>).kind === MAPPING_SET_KIND,
-		));
+			properties.kind === MAPPING_SET_KIND,
+		);
+		if (block.identityColumn) {
+			const kind = properties.kind;
+			note.nonControl = kind === 'hub' || kind === 'facet' || kind === 'junction-note' || kind === 'crosswalk-edge'
+				|| note.setNote || typeof properties.implied_level === 'string';
+		}
+		observations.push(note);
 	}
 	observations.push(...await collectTableObservations(app, basePath, onlyId, reads, snapshot));
 	return observations;
@@ -1031,6 +1052,8 @@ function observationOf(
 		nestIdentity: block.nestIdentity,
 		outlineIdentity: block.outlineIdentity,
 		identityColumn: block.identityColumn,
+		fillDown: block.fillDown,
+		fillDownGroups: block.fillDownGroups,
 		trackingColumns: block.trackingColumns,
 		trackingColumnsDamaged: block.trackingColumnsDamaged,
 		sourceFile: readString(sourceRecord?.file),
@@ -1085,6 +1108,9 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 		const pinnedDerivation = agreedDerivation(id, group);
 		const pinnedMappingForm = agreedMappingForm(id, group);
 		const pinnedIdentityColumn = agreedIdentityColumn(id, group);
+		if (new Set(group.map(entry => JSON.stringify([entry.fillDown, entry.fillDownGroups]))).size > 1) {
+			throw new ImportSetProvenanceError(`The notes in ${id} disagree about which cells to repeat. Restore the original import details before refreshing.`, paths);
+		}
 		const pinnedNestIdentity = agreedNestIdentity(id, group);
 		const pinnedOutlineIdentity = agreedOutlineIdentity(id, group);
 		const setNoteCount = group.filter((entry) => entry.storage === 'note' && entry.setNote).length;
@@ -1105,11 +1131,15 @@ function buildDiscoveredSets(observations: ImportSetObservation[], markers: read
 				? { recipeHashes: distinctSorted(group.map((entry) => entry.recipeHash)) } : {}),
 			ontologyPrefixes: distinctSorted(group.flatMap((entry) => [...entry.curies].map(curiePrefix))),
 			curies: new Set(group.flatMap((entry) => [...entry.curies])),
+			...(pinnedIdentityColumn && group.some(entry => entry.nonControl)
+				? { controlCuries: new Set(group.flatMap(entry => entry.nonControl ? [] : [...entry.curies])) } : {}),
 			sources: sourceObservations(group),
 			...(recorded ? { destination: recorded } : {}),
 			...(pinnedOntology ? { ontology: pinnedOntology } : {}),
 			...(pinnedDerivation ? { derivation: pinnedDerivation } : {}),
 			...(pinnedIdentityColumn ? { identity_column: pinnedIdentityColumn } : {}),
+			...(group[0].fillDown ? { fill_down: group[0].fillDown } : {}),
+			...(group[0].fillDownGroups ? { fill_down_groups: group[0].fillDownGroups } : {}),
 			...agreedTrackingColumns(group),
 			...(pinnedNestIdentity ? { nest_identity: pinnedNestIdentity } : {}),
 			...(pinnedOutlineIdentity ? { outline_identity: pinnedOutlineIdentity } : {}),
