@@ -2738,6 +2738,39 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
+## [0.1.12] (draft)
+
+Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+
+**Importing your own spreadsheet is easier to get right the first time.** Sets you already have keep reading their cells the way they were first imported, so refreshing them with this version does not move notes or cancel approvals.
+
+### Your first spreadsheet (2026-12-30)
+
+- **Merged categories reach every row they cover.** If your sheet leaves a category blank instead of merging it, the wizard asks whether to repeat the value above. On the command line, use `cw import --fill-down Family`.
+- **A title above the column names is noticed.** The wizard suggests the row with the names. `cw import` stops before writing anything and tells you which `--header-row` to pass.
+- **The preview counts the rows that cannot become notes**, such as two controls with the same name. The workspace marks an import that did not finish and says what to do.
+- **A renamed file can still refresh your earlier import.** The wizard says how many IDs match and offers it. You decide.
+- **Controls by family finds more notes**, and each result links to its control. In new imports, a category used as a folder is also kept as a property.
+- **Save as recipe counts from the first import.** Notes could name the built-in recipe instead of the copy you had just saved.
+
+### Linking evidence (2026-12-30)
+
+- **Review and approve a link from its own note.** Open the note's menu and choose **Review or update evidence link**. Approving there records which version of the control you reviewed, so Crosswalker can warn you if it changes.
+- **Add a reviewer and an expiry date** when you link evidence.
+- **New link notes no longer say "Counted" or "Not yet counted"**, because that went out of date. They say where to check. Older notes change only when you save them through the window.
+- **Explore framework connections no longer warns about a healthy new vault.**
+
+### What you may notice (2026-12-30)
+
+- If a script runs `cw import` on a new file with a title row, it now stops until you add `--header-row`. Refreshing an existing set does not stop for this.
+- If you saved a copy of a built-in linked layout before your first import, the next run with that copy updates those notes once to name the right recipe. Approvals stay.
+- If you did the same with the nested NIST 800-53 or CRI Profile layout, refresh with the built-in layout, or start a new set with your copy.
+
+### Requirements and installation (2026-12-30)
+
+- Obsidian 1.10.0 or newer.
+- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+
 ## [0.1.11] - 2026-12-30
 
 Eleventh public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
