@@ -2738,9 +2738,9 @@ AJV (Ajv2020) + ajv-formats wired into plugin startup; `spec/*.schema.json` comp
 
 ---
 
-## [0.1.12] (draft)
+## [0.1.12] - 2026-12-30
 
-Desktop tester prerelease candidate. Downloads become available after publication. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
+Twelfth public prerelease, for early testing on desktop. Use a test vault or a backup, not your only copy. Mobile testing is still pending.
 
 **Importing your own spreadsheet is easier to get right the first time.** Sets you already have keep reading their cells the way they were first imported, so refreshing them with this version does not move notes or cancel approvals.
 
@@ -2769,7 +2769,7 @@ Desktop tester prerelease candidate. Downloads become available after publicatio
 ### Requirements and installation (2026-12-30)
 
 - Obsidian 1.10.0 or newer.
-- [Verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) against the release commit, then copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
+- Install through BRAT (add `cybersader/crosswalker`), or [verify the download](https://crosswalker.io/getting-started/installation/#verify-your-download) and copy `main.js`, `manifest.json` and `styles.css` into `.obsidian/plugins/crosswalker/`.
 
 ## [0.1.11] - 2026-12-30
 
