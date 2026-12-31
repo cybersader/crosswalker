@@ -411,7 +411,10 @@ describe('Visual — import wizard XLSX + JSON paths', function () {
           : { b64: XLSX.write(wb, { type: 'base64', bookType: 'xlsx' }) as string, fileName: `${control}.xlsx`, sheet: 'First' });
         expect(result).toMatch(/^STEP 2/);
         await click('Review import');
-        await browser.waitUntil(async () => (await readStep()) === 3, { timeout: 15_000 });
+        // The step number changes before the draft is saved and the screen is drawn.
+        await browser.waitUntil(async () => (await readStep()) === 3 && browser.executeObsidian((_o, wizard) =>
+          Array.from(document.querySelectorAll<HTMLButtonElement>(`${wizard} button`)).some(b => b.textContent?.trim() === 'Save as recipe' && !b.disabled), WIZARD),
+        { timeout: 15_000, timeoutMsg: 'Review never offered Save as recipe' });
         await click('Save as recipe');
         await browser.waitUntil(async () => browser.executeObsidian(() => !!document.querySelector('.crosswalker-save-recipe-name')), { timeout: 5_000 });
         await browser.executeObsidian((_o, name) => {
